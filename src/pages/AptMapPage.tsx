@@ -1,0 +1,238 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { type ComplexSummary, type Sigungu, fetchComplexes, fetchRegions } from '../api/client'
+import { ApiProblem } from '../components/ApiProblem'
+import { ComplexMap } from '../components/ComplexMap'
+import { useAuthStore, useCurrentUser } from '../store/authStore'
+import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
+import { formatManwon } from '../utils/format'
+
+type Sort = 'name' | 'priceAsc' | 'priceDesc' | 'trades' | 'newest'
+
+const LAST_REGION_KEY = 'hw-last-sigungu'
+
+function readLastRegion(): string {
+  try {
+    return localStorage.getItem(LAST_REGION_KEY) ?? '41135'
+  } catch {
+    return '41135'
+  }
+}
+
+/** 호갱노노처럼 지도 + 단지별 실거래 시세. 데이터는 국토교통부 실거래가 API 에서 바로 받는다 */
+export function AptMapPage() {
+  const user = useCurrentUser()
+  const toggleLikeComplex = useAuthStore((s) => s.toggleLikeComplex)
+  const openAuthModal = useUiStore((s) => s.openAuthModal)
+
+  const [regions, setRegions] = useState<Sigungu[]>([])
+  const [code, setCode] = useState(readLastRegion)
+  const [complexes, setComplexes] = useState<ComplexSummary[]>([])
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const [query, setQuery] = useState('')
+  const [sort, setSort] = useState<Sort>('trades')
+  const [selectedId, setSelectedId] = useState<string | null>(null)
+
+  useEffect(() => {
+    fetchRegions().then(setRegions).catch(setError)
+  }, [])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    setLoading(true)
+    setError(null)
+    setSelectedId(null)
+    try {
+      localStorage.setItem(LAST_REGION_KEY, code)
+    } catch {
+      /* 저장이 막힌 브라우저 */
+    }
+    fetchComplexes(code, controller.signal)
+      .then(setComplexes)
+      .catch((err) => {
+        if (!controller.signal.aborted) {
+          setComplexes([])
+          setError(err)
+        }
+      })
+      .finally(() => !controller.signal.aborted && setLoading(false))
+    return () => controller.abort()
+  }, [code])
+
+  const region = regions.find((r) => r.code === code)
+  const sidos = useMemo(() => [...new Set(regions.map((r) => r.sido))], [regions])
+
+  const visible = useMemo(() => {
+    const q = query.trim()
+    const list = q ? complexes.filter((c) => c.aptNm.includes(q) || c.umdNm.includes(q)) : complexes
+    const sorted = [...list]
+    switch (sort) {
+      case 'priceAsc':
+        sorted.sort((a, b) => a.stats.price - b.stats.price)
+        break
+      case 'priceDesc':
+        sorted.sort((a, b) => b.stats.price - a.stats.price)
+        break
+      case 'trades':
+        sorted.sort((a, b) => b.stats.tradeCount12m - a.stats.tradeCount12m)
+        break
+      case 'newest':
+        sorted.sort((a, b) => (b.buildYear ?? 0) - (a.buildYear ?? 0))
+        break
+      default:
+        sorted.sort((a, b) => a.aptNm.localeCompare(b.aptNm))
+    }
+    return sorted
+  }, [complexes, query, sort])
+
+  const selected = complexes.find((c) => c.id === selectedId) ?? null
+
+  const like = (id: string) => {
+    if (!user) {
+      openAuthModal(AUTH_REQUIRED_MESSAGE)
+      return
+    }
+    toggleLikeComplex(id)
+  }
+
+  return (
+    <div className="flex h-[calc(100vh-53px)] flex-col md:flex-row">
+      <aside className="flex w-full flex-col border-r border-slate-100 md:w-[380px]">
+        <div className="space-y-2 border-b border-slate-100 p-4">
+          <div className="flex gap-2">
+            <select
+              className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
+              value={region?.sido ?? ''}
+              onChange={(e) => {
+                const first = regions.find((r) => r.sido === e.target.value)
+                if (first) setCode(first.code)
+              }}
+            >
+              {sidos.map((s) => (
+                <option key={s}>{s}</option>
+              ))}
+            </select>
+            <select
+              className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
+              value={code}
+              onChange={(e) => setCode(e.target.value)}
+            >
+              {regions
+                .filter((r) => r.sido === region?.sido)
+                .map((r) => (
+                  <option key={r.code} value={r.code}>
+                    {r.name}
+                  </option>
+                ))}
+            </select>
+          </div>
+          <div className="flex gap-2">
+            <input
+              className="flex-1 rounded-lg border border-slate-200 px-3 py-1.5 text-sm outline-none focus:border-slate-400"
+              placeholder="단지명·동 검색"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+            />
+            <select
+              className="rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
+              value={sort}
+              onChange={(e) => setSort(e.target.value as Sort)}
+            >
+              <option value="trades">거래 많은 순</option>
+              <option value="priceAsc">낮은 가격 순</option>
+              <option value="priceDesc">높은 가격 순</option>
+              <option value="newest">신축 순</option>
+              <option value="name">이름 순</option>
+            </select>
+          </div>
+          <p className="text-xs text-slate-400">
+            {loading
+              ? '실거래가를 불러오는 중… 처음 여는 지역은 10초쯤 걸려요'
+              : `${visible.length.toLocaleString()}개 단지 · 가격은 최근 6개월 실거래 중앙값`}
+          </p>
+        </div>
+
+        <div className="flex-1 overflow-y-auto">
+          {error != null && (
+            <div className="p-4">
+              <ApiProblem error={error} />
+            </div>
+          )}
+          <ul>
+            {visible.map((c) => (
+              <li key={c.id}>
+                <button
+                  onClick={() => setSelectedId(c.id)}
+                  className={[
+                    'block w-full cursor-pointer border-b border-slate-50 px-4 py-3 text-left hover:bg-slate-50',
+                    c.id === selectedId ? 'bg-emerald-50' : '',
+                  ].join(' ')}
+                >
+                  <div className="flex items-baseline justify-between gap-2">
+                    <span className="truncate text-sm font-semibold text-slate-900">{c.aptNm}</span>
+                    <span className="shrink-0 text-sm font-bold text-emerald-700">{formatManwon(c.stats.price)}</span>
+                  </div>
+                  <div className="mt-0.5 text-xs text-slate-500">
+                    {c.umdNm} · {c.buildYear ? `${c.buildYear}년` : '연식 미상'} · 전용 {c.stats.area.toFixed(0)}㎡ · 1년 거래{' '}
+                    {c.stats.tradeCount12m}건
+                    {c.stats.growthPct != null && (
+                      <span className={c.stats.growthPct >= 0 ? 'text-rose-500' : 'text-blue-500'}>
+                        {' '}
+                        · {c.stats.growthPct > 0 ? '+' : ''}
+                        {c.stats.growthPct}%
+                      </span>
+                    )}
+                  </div>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      </aside>
+
+      <section className="relative min-h-[320px] flex-1">
+        {region && (
+          <ComplexMap
+            complexes={visible}
+            center={selected?.lat != null && selected.lng != null ? { lat: selected.lat, lng: selected.lng } : region}
+            selectedId={selectedId}
+            onSelect={setSelectedId}
+          />
+        )}
+        {selected && (
+          <div className="absolute bottom-4 left-4 right-4 max-w-sm rounded-xl bg-white p-4 shadow-lg ring-1 ring-slate-200 md:right-auto">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <p className="text-base font-semibold text-slate-900">{selected.aptNm}</p>
+                <p className="text-xs text-slate-500">
+                  {selected.sggName} {selected.umdNm} {selected.jibun ?? ''}
+                  {selected.approximateLocation && ' (위치는 법정동 중심 근사)'}
+                </p>
+              </div>
+              <button
+                onClick={() => like(selected.id)}
+                className="cursor-pointer text-lg"
+                aria-label="관심 단지"
+              >
+                {user?.likedComplexIds.includes(selected.id) ? '★' : '☆'}
+              </button>
+            </div>
+            <p className="mt-2 text-sm text-slate-700">
+              최근 실거래 중앙값 <b>{formatManwon(selected.stats.price)}</b> (전용 {selected.stats.area}㎡)
+            </p>
+            <p className="text-xs text-slate-500">
+              마지막 거래 {selected.stats.lastDealDate} · {formatManwon(selected.stats.lastDealPrice)}
+            </p>
+            <Link
+              to={`/apt/${selected.id}`}
+              className="mt-3 block rounded-lg bg-slate-900 py-2 text-center text-sm font-medium text-white hover:bg-slate-800"
+            >
+              실거래 상세 보기
+            </Link>
+          </div>
+        )}
+      </section>
+    </div>
+  )
+}

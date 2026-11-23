@@ -11,6 +11,7 @@ import {
   type RiskLevel,
   type Verdict,
 } from '../api/client'
+import { JevExplainPanel } from '../components/JevExplainPanel'
 import { formatManwon } from '../utils/format'
 
 const VERDICT_STYLE: Record<Verdict, string> = {
@@ -207,6 +208,8 @@ export function AnalysisPage() {
               <p className="mt-2 text-sm font-medium">{view?.headline}</p>
             </div>
           )}
+
+          {view?.analysisId && <JevExplainPanel analysisId={view.analysisId} />}
 
           <Panel title="부동산 표시">
             <p className="text-sm text-slate-700">{result.propertyDescription ?? '표제부에서 읽지 못했습니다.'}</p>

@@ -57,3 +57,20 @@ export function formatDate(iso: string): string {
   const d = new Date(iso)
   return `${d.getFullYear()}.${String(d.getMonth() + 1).padStart(2, '0')}.${String(d.getDate()).padStart(2, '0')}`
 }
+
+/** 원 → "1억 2,345만원" */
+export function formatWon(won: number | null): string {
+  if (won == null) return '-'
+  const manwon = Math.round(won / 10000)
+  const eok = Math.floor(manwon / 10000)
+  const rest = manwon % 10000
+  if (eok > 0 && rest > 0) return `${eok}억 ${rest.toLocaleString()}만원`
+  if (eok > 0) return `${eok}억원`
+  return `${rest.toLocaleString()}만원`
+}
+
+/** yyyyMMddHHmm → "2026.12.01 14:00" */
+export function formatBidTime(value: string | null): string {
+  if (!value || value.length < 12) return value ?? '-'
+  return `${value.slice(0, 4)}.${value.slice(4, 6)}.${value.slice(6, 8)} ${value.slice(8, 10)}:${value.slice(10, 12)}`
+}

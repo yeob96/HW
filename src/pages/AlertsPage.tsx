@@ -119,7 +119,8 @@ function describe(sub: AlertSubscription): string {
 export function AlertsPage() {
   const user = useCurrentUser()
   const openAuthModal = useUiStore((s) => s.openAuthModal)
-  const userId = user?.id ?? null
+  // 알림 API 는 토큰으로 회원을 알아본다. 여기서는 로그인 여부와 재구독 시점만 본다
+  const userId = user?.memberId ?? null
 
   const [subs, setSubs] = useState<AlertSubscription[]>([])
   const [inbox, setInbox] = useState<{ unreadCount: number; notifications: AlertNotification[] }>({
@@ -135,7 +136,7 @@ export function AlertsPage() {
 
   const reload = useCallback(async () => {
     if (!userId) return
-    const [nextSubs, nextInbox] = await Promise.all([fetchSubscriptions(userId), fetchInbox(userId)])
+    const [nextSubs, nextInbox] = await Promise.all([fetchSubscriptions(), fetchInbox()])
     setSubs(nextSubs)
     setInbox(nextInbox)
   }, [userId])
@@ -146,7 +147,7 @@ export function AlertsPage() {
     fetchCollectorStatus().then(setStatus).catch(() => undefined)
 
     unsubscribe.current?.()
-    unsubscribe.current = subscribeAlerts(userId, () => {
+    unsubscribe.current = subscribeAlerts(() => {
       void reload()
     })
     return () => {
@@ -179,7 +180,6 @@ export function AlertsPage() {
     try {
       await saveSubscription({
         id: editingId ?? undefined,
-        userId,
         name: form.name,
         sdNm: form.sdNm || null,
         sggNm: form.sggNm || null,
@@ -243,7 +243,7 @@ export function AlertsPage() {
           action={
             inbox.unreadCount > 0 ? (
               <button
-                onClick={() => markAllNotificationsRead(userId).then(reload)}
+                onClick={() => markAllNotificationsRead().then(reload)}
                 className="cursor-pointer text-xs font-medium text-slate-500 hover:text-slate-700"
               >
                 모두 읽음
@@ -284,7 +284,7 @@ export function AlertsPage() {
                       )}
                       {!n.readAt && (
                         <button
-                          onClick={() => markNotificationRead(n.id, userId).then(reload)}
+                          onClick={() => markNotificationRead(n.id).then(reload)}
                           className="cursor-pointer text-xs text-slate-400 hover:text-slate-600"
                         >
                           읽음
@@ -424,7 +424,7 @@ export function AlertsPage() {
                   </div>
                   <div className="flex shrink-0 gap-2 text-xs">
                     <button
-                      onClick={() => setSubscriptionEnabled(sub.id, userId, !sub.enabled).then(reload)}
+                      onClick={() => setSubscriptionEnabled(sub.id, !sub.enabled).then(reload)}
                       className="cursor-pointer text-slate-400 hover:text-slate-600"
                     >
                       {sub.enabled ? '끄기' : '켜기'}
@@ -433,7 +433,7 @@ export function AlertsPage() {
                       수정
                     </button>
                     <button
-                      onClick={() => deleteSubscription(sub.id, userId).then(reload)}
+                      onClick={() => deleteSubscription(sub.id).then(reload)}
                       className="cursor-pointer text-red-400 hover:text-red-600"
                     >
                       삭제

@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import { ALL_PROPERTY_TYPES, PROPERTY_TYPE_STYLES } from '../data/dealTypeRanges'
 import { findTransactionById } from '../data/mockTransactions'
 import { REGIONS } from '../data/regions'
+import { login as verifyPassword } from '../api/client'
+import { SocialLinkSection } from '../components/SocialLinkSection'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 import type { PropertyType, Transaction } from '../types'
 
@@ -206,27 +208,35 @@ export function ProfilePage() {
 
   useEffect(() => {
     if (user) {
-      setEmail(user.email)
-      setPhone(user.phone)
-      setAddress(user.address)
+      setEmail(user.email ?? '')
+      setPhone(user.phone ?? '')
+      setAddress(user.address ?? '')
     }
   }, [user])
 
   if (!user) return null
 
-  const handleUnlock = () => {
+  // 소셜로만 가입한 회원은 비밀번호가 없다 — 토큰으로 이미 본인 확인이 됐으므로 바로 연다
+  const isUnlocked = unlocked || !user.hasPassword
+
+  const handleUnlock = async () => {
     setGateError('')
-    if (gatePassword !== user.password) {
+    try {
+      await verifyPassword({ loginId: user.loginId ?? '', password: gatePassword })
+      setUnlocked(true)
+    } catch {
       setGateError('비밀번호가 일치하지 않아요.')
-      return
     }
-    setUnlocked(true)
   }
 
-  const handleSave = () => {
+  const handleSave = async () => {
     setSaveMessage('')
     setSaveError('')
-    const result = updateProfile(gatePassword, { email: email.trim(), phone: phone.trim(), address: address.trim() })
+    const result = await updateProfile(gatePassword, {
+      email: email.trim(),
+      phone: phone.trim(),
+      address: address.trim(),
+    })
     if (!result.ok) {
       setSaveError(result.error)
       return
@@ -234,9 +244,9 @@ export function ProfilePage() {
     setSaveMessage('저장했어요.')
   }
 
-  const handleDelete = () => {
+  const handleDelete = async () => {
     setDeleteError('')
-    const result = deleteAccount(gatePassword)
+    const result = await deleteAccount(gatePassword)
     if (!result.ok) {
       setDeleteError(result.error)
       return
@@ -248,7 +258,7 @@ export function ProfilePage() {
     <div className="mx-auto max-w-lg px-6 py-10">
       <h1 className="text-lg font-semibold text-slate-900">회원정보 수정</h1>
 
-      {!unlocked ? (
+      {!isUnlocked ? (
         <div className="mt-6 space-y-3 rounded-lg border border-slate-200 p-4">
           <p className="text-sm text-slate-500">계속하려면 비밀번호를 다시 입력해주세요.</p>
           <input
@@ -288,6 +298,7 @@ export function ProfilePage() {
 
           {activeTab === 'profile' && (
             <>
+              <SocialLinkSection user={user} />
               <div className="mt-6 space-y-3 rounded-lg border border-slate-200 p-4">
                 <p className="text-sm font-medium text-slate-700">
                   <span className="text-slate-900">{user.id}</span> 님

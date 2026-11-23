@@ -5,8 +5,15 @@ import { AuctionDetailPage } from './pages/AuctionDetailPage'
 import { AuctionListPage } from './pages/AuctionListPage'
 import { AlertsPage } from './pages/AlertsPage'
 import { AnalysisPage } from './pages/AnalysisPage'
+import { AptMapPage } from './pages/AptMapPage'
+import { AuthCallbackPage } from './pages/AuthCallbackPage'
+import { ComplexDetailPage } from './pages/ComplexDetailPage'
 import { HealthPage } from './pages/HealthPage'
 import { InputPage } from './pages/InputPage'
+import { JevSearchPage } from './pages/JevSearchPage'
+import { OnbidDetailPage } from './pages/OnbidDetailPage'
+import { OnbidListPage } from './pages/OnbidListPage'
+import { PresalePage } from './pages/PresalePage'
 import { ProfilePage } from './pages/ProfilePage'
 import { RegionDetailPage } from './pages/RegionDetailPage'
 import { ResultsPage } from './pages/ResultsPage'
@@ -106,8 +113,10 @@ function App() {
           </Link>
           <nav className="flex items-center gap-4">
             {[
-              { to: '/', label: '지역 찾기' },
-              { to: '/auction', label: '경매' },
+              { to: '/', label: '아파트 시세' },
+              { to: '/jev', label: 'JEV 검색' },
+              { to: '/presale', label: '분양' },
+              { to: '/auction', label: '공매' },
               { to: '/analysis', label: 'AI 등기분석' },
               { to: '/alerts', label: '알림' },
             ].map((menu) => (
@@ -131,11 +140,19 @@ function App() {
       </div>
       <ScrollToTop />
       <Routes>
-        <Route path="/" element={<InputPage />} />
+        <Route path="/" element={<AptMapPage />} />
+        <Route path="/apt/:id" element={<ComplexDetailPage />} />
+        <Route path="/jev" element={<JevSearchPage />} />
+        <Route path="/presale" element={<PresalePage />} />
+        <Route path="/auction" element={<OnbidListPage />} />
+        <Route path="/auction/:id" element={<OnbidDetailPage />} />
+        <Route path="/auth/callback" element={<AuthCallbackPage />} />
+        {/* 예전 목업 화면 (지역 찾기·법원경매). 실데이터 화면으로 대체되어 메뉴에서는 뺐다 */}
+        <Route path="/legacy/region" element={<InputPage />} />
         <Route path="/results" element={<ResultsPage />} />
         <Route path="/results/:dongCode" element={<RegionDetailPage />} />
-        <Route path="/auction" element={<AuctionListPage />} />
-        <Route path="/auction/:id" element={<AuctionDetailPage />} />
+        <Route path="/legacy/auction" element={<AuctionListPage />} />
+        <Route path="/legacy/auction/:id" element={<AuctionDetailPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/alerts" element={<AlertsPage />} />
         <Route path="/analysis" element={<AnalysisPage />} />

@@ -8,6 +8,8 @@ const BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
 
 export class ApiError extends Error {
   readonly status: number
+  /** 백엔드가 준 오류 코드 (NOT_REGISTERED, NOT_CONFIGURED …) */
+  code: string | null = null
 
   constructor(message: string, status: number) {
     super(message)
@@ -16,11 +18,42 @@ export class ApiError extends Error {
   }
 }
 
+/** 백엔드 주소(소셜 로그인처럼 브라우저가 직접 이동해야 할 때). 개발 중에는 Spring 8080 으로 바로 간다 */
+export const BACKEND_ORIGIN = BASE_URL || (import.meta.env.DEV ? 'http://localhost:8080' : '')
+
+let tokenProvider: () => string | null = () => null
+let onUnauthorized: () => void = () => {}
+
+/** authStore 가 등록한다. 요청마다 최신 토큰을 싣고, 토큰이 거절되면 로그아웃시킨다 */
+export function setAuthTokenProvider(provider: () => string | null, unauthorized: () => void) {
+  tokenProvider = provider
+  onUnauthorized = unauthorized
+}
+
+function authHeaders(): Record<string, string> {
+  const token = tokenProvider()
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
+/** 응답 본문의 message 를 꺼내 ApiError 로 만든다 */
+async function toError(res: Response): Promise<ApiError> {
+  const body = await res
+    .json()
+    .catch(() => null) as { message?: string; code?: string } | null
+  if (res.status === 401 && tokenProvider()) onUnauthorized()
+  const error = new ApiError(body?.message ?? `${res.status} ${res.statusText}`, res.status)
+  error.code = body?.code ?? null
+  return error
+}
+
 export async function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
   const url = `${BASE_URL}${path.startsWith('/') ? path : `/${path}`}`
-  const res = await fetch(url, { ...init, headers: { Accept: 'application/json', ...init?.headers } })
+  const res = await fetch(url, {
+    ...init,
+    headers: { Accept: 'application/json', ...authHeaders(), ...init?.headers },
+  })
   if (!res.ok) {
-    throw new ApiError(`${res.status} ${res.statusText}`, res.status)
+    throw await toError(res)
   }
   return (await res.json()) as T
 }
@@ -200,7 +233,6 @@ export interface AlertSubscription {
 
 export type SubscriptionInput = Omit<AlertSubscription, 'id' | 'enabled' | 'createdAt'> & {
   id?: string
-  userId: string
 }
 
 export interface AlertNotification {
@@ -236,56 +268,45 @@ export interface CollectorStatus {
 async function apiSend<T>(path: string, method: string, body?: unknown): Promise<T | null> {
   const res = await fetch(`${BASE_URL}${path}`, {
     method,
-    headers: body === undefined ? undefined : { 'Content-Type': 'application/json' },
+    headers: {
+      ...authHeaders(),
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
     body: body === undefined ? undefined : JSON.stringify(body),
   })
   if (!res.ok) {
-    const message = await res
-      .json()
-      .then((payload: { message?: string }) => payload.message)
-      .catch(() => null)
-    throw new ApiError(message ?? `${res.status} ${res.statusText}`, res.status)
+    throw await toError(res)
   }
   if (res.status === 204) return null
   return (await res.json()) as T
 }
 
-export function fetchSubscriptions(userId: string): Promise<AlertSubscription[]> {
-  return apiGet<AlertSubscription[]>(`/api/alerts/subscriptions?userId=${encodeURIComponent(userId)}`)
+export function fetchSubscriptions(): Promise<AlertSubscription[]> {
+  return apiGet<AlertSubscription[]>('/api/alerts/subscriptions')
 }
 
 export function saveSubscription(input: SubscriptionInput): Promise<AlertSubscription> {
   return apiSend<AlertSubscription>('/api/alerts/subscriptions', 'POST', input) as Promise<AlertSubscription>
 }
 
-export function setSubscriptionEnabled(id: string, userId: string, enabled: boolean): Promise<null> {
-  const query = `userId=${encodeURIComponent(userId)}&enabled=${enabled}`
-  return apiSend<null>(`/api/alerts/subscriptions/${id}/enabled?${query}`, 'POST') as Promise<null>
+export function setSubscriptionEnabled(id: string, enabled: boolean): Promise<null> {
+  return apiSend<null>(`/api/alerts/subscriptions/${id}/enabled?enabled=${enabled}`, 'POST') as Promise<null>
 }
 
-export function deleteSubscription(id: string, userId: string): Promise<null> {
-  return apiSend<null>(
-    `/api/alerts/subscriptions/${id}?userId=${encodeURIComponent(userId)}`,
-    'DELETE',
-  ) as Promise<null>
+export function deleteSubscription(id: string): Promise<null> {
+  return apiSend<null>(`/api/alerts/subscriptions/${id}`, 'DELETE') as Promise<null>
 }
 
-export function fetchInbox(userId: string): Promise<Inbox> {
-  return apiGet<Inbox>(`/api/alerts/notifications?userId=${encodeURIComponent(userId)}`)
+export function fetchInbox(): Promise<Inbox> {
+  return apiGet<Inbox>('/api/alerts/notifications')
 }
 
-export function markNotificationRead(id: string, userId: string): Promise<null> {
-  return apiSend<null>(
-    `/api/alerts/notifications/${id}/read?userId=${encodeURIComponent(userId)}`,
-    'POST',
-  ) as Promise<null>
+export function markNotificationRead(id: string): Promise<null> {
+  return apiSend<null>(`/api/alerts/notifications/${id}/read`, 'POST') as Promise<null>
 }
 
-export function markAllNotificationsRead(userId: string): Promise<null> {
-  return apiSend<null>(
-    `/api/alerts/notifications/read-all?userId=${encodeURIComponent(userId)}`,
-    'POST',
-  ) as Promise<null>
+export function markAllNotificationsRead(): Promise<null> {
+  return apiSend<null>('/api/alerts/notifications/read-all', 'POST') as Promise<null>
 }
 
 export function fetchCollectorStatus(): Promise<CollectorStatus> {
@@ -296,10 +317,352 @@ export function runCollector(): Promise<CollectorStatus> {
   return apiSend<CollectorStatus>('/api/collector/run', 'POST') as Promise<CollectorStatus>
 }
 
-/** 새 알림 스트림. 개수만 오므로 받으면 목록을 다시 부른다 */
-export function subscribeAlerts(userId: string, onAlert: () => void): () => void {
-  const source = new EventSource(`${BASE_URL}/api/alerts/stream?userId=${encodeURIComponent(userId)}`)
+/** 새 알림 스트림. 개수만 오므로 받으면 목록을 다시 부른다. EventSource 는 헤더를 못 실어 토큰을 쿼리로 보낸다 */
+export function subscribeAlerts(onAlert: () => void): () => void {
+  const token = tokenProvider() ?? ''
+  const source = new EventSource(`${BASE_URL}/api/alerts/stream?access_token=${encodeURIComponent(token)}`)
   source.addEventListener('alert', () => onAlert())
   source.onerror = () => source.close()
   return () => source.close()
+}
+
+// ───────────────────────── 회원 ─────────────────────────
+
+export type SocialProvider = 'naver' | 'google' | 'kakao'
+
+export interface MeView {
+  id: string
+  loginId: string | null
+  displayName: string
+  email: string | null
+  phone: string | null
+  address: string | null
+  hasPassword: boolean
+  socialAccounts: { provider: SocialProvider; email: string | null; nickname: string | null; linkedAt: string }[]
+}
+
+export interface TokenResponse {
+  token: string
+  me: MeView
+}
+
+export function signup(body: {
+  loginId: string
+  password: string
+  email: string
+  phone: string
+  address: string
+}): Promise<TokenResponse> {
+  return apiSend<TokenResponse>('/api/auth/signup', 'POST', body) as Promise<TokenResponse>
+}
+
+export function login(body: { loginId: string; password: string }): Promise<TokenResponse> {
+  return apiSend<TokenResponse>('/api/auth/login', 'POST', body) as Promise<TokenResponse>
+}
+
+export function fetchMe(): Promise<MeView> {
+  return apiGet<MeView>('/api/auth/me')
+}
+
+export function updateMe(body: {
+  currentPassword: string
+  email?: string | null
+  phone?: string | null
+  address?: string | null
+}): Promise<MeView> {
+  return apiSend<MeView>('/api/auth/me', 'PATCH', body) as Promise<MeView>
+}
+
+export function createCredentials(body: { loginId: string; password: string }): Promise<TokenResponse> {
+  return apiSend<TokenResponse>('/api/auth/me/credentials', 'POST', body) as Promise<TokenResponse>
+}
+
+export function deleteMe(currentPassword: string): Promise<null> {
+  return apiSend<null>('/api/auth/me/delete', 'POST', { currentPassword }) as Promise<null>
+}
+
+/** 백엔드에 키가 설정된 소셜 로그인 */
+export function fetchSocialProviders(): Promise<SocialProvider[]> {
+  return apiGet<SocialProvider[]>('/api/auth/providers')
+}
+
+/** 소셜 로그인 시작 주소 — 브라우저가 백엔드로 이동한다 */
+export function socialLoginUrl(provider: SocialProvider, linkCode?: string): string {
+  const query = linkCode ? `?link=${encodeURIComponent(linkCode)}` : ''
+  return `${BACKEND_ORIGIN}/oauth2/authorization/${provider}${query}`
+}
+
+/** 로그인한 계정에 소셜 계정 연결 — 일회용 코드를 받아 소셜 로그인 화면으로 이동한다 */
+export async function startSocialLink(provider: SocialProvider): Promise<void> {
+  const res = (await apiSend<{ linkCode: string }>('/api/auth/social/link-start', 'POST')) as { linkCode: string }
+  window.location.href = socialLoginUrl(provider, res.linkCode)
+}
+
+export function unlinkSocial(provider: string): Promise<MeView> {
+  return apiSend<MeView>(`/api/auth/social/${provider}`, 'DELETE') as Promise<MeView>
+}
+
+// ───────────────────────── 아파트 단지 · 실거래 ─────────────────────────
+
+export interface Sigungu {
+  code: string
+  sido: string
+  name: string
+  lat: number
+  lng: number
+}
+
+export interface ComplexStats {
+  /** 최근 6개월 실거래 중앙값(만원) */
+  price: number
+  area: number
+  pricePerM2: number
+  tradeCount12m: number
+  growthPct: number | null
+  lastDealDate: string
+  lastDealPrice: number
+}
+
+export interface ComplexSummary {
+  id: string
+  aptNm: string
+  lawdCd: string
+  sggName: string
+  umdNm: string
+  jibun: string | null
+  buildYear: number | null
+  lat: number | null
+  lng: number | null
+  approximateLocation: boolean
+  stats: ComplexStats
+}
+
+export interface ComplexDetail {
+  complex: ComplexSummary
+  areas: number[]
+  monthly: { month: string; medianPrice: number; medianPricePerM2: number; count: number }[]
+  trades: {
+    dealDate: string
+    area: number
+    floor: number | null
+    price: number
+    cancelled: boolean
+    dealingType: string | null
+  }[]
+  rentStatus: { available: boolean; message: string | null }
+  rents: {
+    dealDate: string
+    area: number
+    floor: number | null
+    deposit: number
+    monthlyRent: number
+    contractType: string | null
+  }[]
+  sourceNote: string
+}
+
+export interface Place {
+  name: string
+  address: string
+  lat: number
+  lng: number
+}
+
+export function fetchRegions(): Promise<Sigungu[]> {
+  return apiGet<Sigungu[]>('/api/regions')
+}
+
+export function fetchComplexes(lawdCd: string, signal?: AbortSignal): Promise<ComplexSummary[]> {
+  return apiGet<ComplexSummary[]>(`/api/regions/${lawdCd}/complexes`, { signal })
+}
+
+export function fetchComplex(id: string, signal?: AbortSignal): Promise<ComplexDetail> {
+  return apiGet<ComplexDetail>(`/api/complexes/${id}`, { signal })
+}
+
+export function searchPlaces(q: string, signal?: AbortSignal): Promise<Place[]> {
+  return apiGet<Place[]>(`/api/geo/search?q=${encodeURIComponent(q)}`, { signal })
+}
+
+// ───────────────────────── 분양 ─────────────────────────
+
+export interface Presale {
+  houseManageNo: string | null
+  pblancNo: string | null
+  houseName: string | null
+  address: string | null
+  area: string | null
+  houseType: string | null
+  totalHouseholds: number | null
+  announceDate: string | null
+  receiptStart: string | null
+  receiptEnd: string | null
+  winnerDate: string | null
+  moveInMonth: string | null
+  builder: string | null
+  homepage: string | null
+  pblancUrl: string | null
+}
+
+export interface PresaleModel {
+  houseType: string | null
+  supplyArea: string | null
+  households: number | null
+  specialHouseholds: number | null
+  topAmount: number | null
+}
+
+export interface PresalePage {
+  page: number
+  perPage: number
+  totalCount: number
+  items: Presale[]
+}
+
+export function fetchPresales(area: string, signal?: AbortSignal): Promise<PresalePage> {
+  const query = area ? `?area=${encodeURIComponent(area)}` : ''
+  return apiGet<PresalePage>(`/api/presales${query}`, { signal })
+}
+
+export function fetchPresaleModels(houseManageNo: string): Promise<PresaleModel[]> {
+  return apiGet<PresaleModel[]>(`/api/presales/${encodeURIComponent(houseManageNo)}/models`)
+}
+
+// ───────────────────────── JEV 검색 ─────────────────────────
+
+export type JevFactor = 'COMMUTE' | 'PRICE' | 'NEWNESS' | 'SIZE' | 'LIQUIDITY' | 'GROWTH'
+export type JevPurpose = 'INVEST' | 'LIVE'
+export type JevMode = 'CAR' | 'TRANSIT'
+
+export interface JevRequest {
+  workplace: { name: string; lat: number; lng: number }
+  mode: JevMode
+  maxMinutes: number
+  purpose: JevPurpose
+  budgetMin: number | null
+  budgetMax: number | null
+  areaMin: number | null
+  areaMax: number | null
+  priorities: JevFactor[]
+  limit?: number
+}
+
+export interface LlmInfo {
+  used: boolean
+  provider: string | null
+  model: string | null
+  note: string | null
+}
+
+export interface JevResult {
+  rank: number
+  score: number
+  factors: Record<JevFactor, number>
+  reason: string
+  commuteMinutes: number
+  complex: ComplexSummary
+}
+
+export interface JevResponse {
+  results: JevResult[]
+  weights: Partial<Record<JevFactor, number>>
+  funnel: { regions: string[]; complexes: number; withinBudget: number; commuteChecked: number; matched: number }
+  llm: LlmInfo
+  dataNote: string
+}
+
+export function jevSearch(body: JevRequest): Promise<JevResponse> {
+  return apiSend<JevResponse>('/api/jev/search', 'POST', body) as Promise<JevResponse>
+}
+
+export interface JevStatus {
+  status: string
+  message?: string
+  llm?: { provider: string; model: string | null; configured: boolean; note: string }
+}
+
+export function fetchJevStatus(): Promise<JevStatus> {
+  return apiGet<JevStatus>('/api/jev/status')
+}
+
+// ───────────────────────── 공매(온비드) 물건 ─────────────────────────
+
+export interface OnbidItem {
+  onbidCltrno: number
+  cltrMngNo: string | null
+  pbctCdtnNo: string | null
+  cltrNm: string | null
+  prptDivNm: string | null
+  dspsMthodNm: string | null
+  usgMclsId: string | null
+  usgMclsNm: string | null
+  usgSclsNm: string | null
+  sdNm: string | null
+  sggNm: string | null
+  emdNm: string | null
+  ltnoPnu: string | null
+  /** 원 */
+  apslEvlAmt: number | null
+  /** 원 */
+  lowstBidPrc: number | null
+  lowstRatio: number | null
+  usbdNft: number | null
+  pbctStatNm: string | null
+  bidBgngDt: string | null
+  bidEndDt: string | null
+  firstSeenAt: string
+  lastSeenAt: string
+}
+
+export type OnbidSort = 'endAsc' | 'ratioAsc' | 'priceAsc' | 'priceDesc' | 'newest'
+
+export interface OnbidSearch {
+  sdNm?: string
+  sggNm?: string
+  usgMclsId?: string
+  q?: string
+  maxRatio?: number
+  minUsbdNft?: number
+  onlyOpen?: boolean
+  sort?: OnbidSort
+  page?: number
+  size?: number
+}
+
+export interface OnbidPage {
+  items: OnbidItem[]
+  total: number
+  page: number
+  size: number
+  collectorConfigured: boolean
+}
+
+export function fetchOnbidItems(search: OnbidSearch, signal?: AbortSignal): Promise<OnbidPage> {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries(search)) {
+    if (v !== undefined && v !== null && v !== '') params.set(k, String(v))
+  }
+  return apiGet<OnbidPage>(`/api/auction-items?${params}`, { signal })
+}
+
+export function fetchOnbidItem(id: string | number, signal?: AbortSignal): Promise<OnbidItem> {
+  return apiGet<OnbidItem>(`/api/auction-items/${id}`, { signal })
+}
+
+export function fetchOnbidRegions(): Promise<Record<string, string[]>> {
+  return apiGet<Record<string, string[]>>('/api/auction-items/regions')
+}
+
+// ───────────────────────── JEV 등기 설명 ─────────────────────────
+
+export interface RegistryExplanation {
+  summary: string
+  keyPoints: string[]
+  checklist: string[]
+  llm: LlmInfo
+}
+
+export function explainAnalysis(analysisId: string, refresh = false): Promise<RegistryExplanation> {
+  const query = refresh ? '?refresh=true' : ''
+  return apiSend<RegistryExplanation>(`/api/analyses/${analysisId}/explain${query}`, 'POST') as Promise<RegistryExplanation>
 }

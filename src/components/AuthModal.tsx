@@ -1,5 +1,12 @@
 import { useEffect, useState } from 'react'
+import { type SocialProvider, fetchSocialProviders, socialLoginUrl } from '../api/client'
 import { useAuthStore } from '../store/authStore'
+
+export const SOCIAL_LABELS: Record<SocialProvider, { label: string; className: string }> = {
+  naver: { label: '네이버로 계속하기', className: 'bg-[#03C75A] text-white hover:brightness-95' },
+  kakao: { label: '카카오로 계속하기', className: 'bg-[#FEE500] text-[#191919] hover:brightness-95' },
+  google: { label: 'Google로 계속하기', className: 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50' },
+}
 
 interface AuthModalProps {
   open: boolean
@@ -21,6 +28,8 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
   const [mounted, setMounted] = useState(false)
   const [visible, setVisible] = useState(false)
   const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [providers, setProviders] = useState<SocialProvider[] | null>(null)
 
   const [loginId, setLoginId] = useState('')
   const [loginPassword, setLoginPassword] = useState('')
@@ -44,6 +53,9 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
       setSignupEmail('')
       setSignupPhone('')
       setSignupAddress('')
+      fetchSocialProviders()
+        .then(setProviders)
+        .catch(() => setProviders([]))
     }
   }, [open])
 
@@ -74,9 +86,12 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
     setMode(next)
   }
 
-  const handleLogin = () => {
+  const handleLogin = async () => {
+    if (busy) return
     setError('')
-    const result = login(loginId.trim(), loginPassword)
+    setBusy(true)
+    const result = await login(loginId.trim(), loginPassword)
+    setBusy(false)
     if (!result.ok) {
       setError(result.error)
       return
@@ -84,7 +99,8 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
     onClose()
   }
 
-  const handleSignup = () => {
+  const handleSignup = async () => {
+    if (busy) return
     setError('')
     if (!signupId.trim() || !signupPassword) {
       setError('아이디와 비밀번호를 입력해주세요.')
@@ -94,13 +110,15 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
       setError('비밀번호가 서로 일치하지 않아요.')
       return
     }
-    const result = signup({
+    setBusy(true)
+    const result = await signup({
       id: signupId.trim(),
       password: signupPassword,
       email: signupEmail.trim(),
       phone: signupPhone.trim(),
       address: signupAddress.trim(),
     })
+    setBusy(false)
     if (!result.ok) {
       setError(result.error)
       return
@@ -108,8 +126,8 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
     setMode('signupDone')
   }
 
+  // 가입하면 바로 로그인 상태가 된다 (서버가 토큰을 함께 준다)
   const handleLoginAfterSignup = () => {
-    login(signupId.trim(), signupPassword)
     onClose()
   }
 
@@ -166,9 +184,10 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
             {error && <p className="text-xs text-red-500">{error}</p>}
             <button
               onClick={handleLogin}
-              className="w-full cursor-pointer rounded-lg bg-slate-900 py-2.5 text-sm font-medium text-white hover:bg-slate-800"
+              disabled={busy}
+              className="w-full cursor-pointer rounded-lg bg-slate-900 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
             >
-              로그인
+              {busy ? '확인 중…' : '로그인'}
             </button>
             <button
               onClick={() => switchMode('signup')}
@@ -221,9 +240,11 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
               onChange={(e) => setSignupAddress(e.target.value)}
             />
             {error && <p className="text-xs text-red-500">{error}</p>}
+            <p className="text-xs text-slate-400">아이디는 영문 소문자·숫자·밑줄 4~20자, 비밀번호는 8자 이상</p>
             <button
               onClick={handleSignup}
-              className="w-full cursor-pointer rounded-lg bg-slate-900 py-2.5 text-sm font-medium text-white hover:bg-slate-800"
+              disabled={busy}
+              className="w-full cursor-pointer rounded-lg bg-slate-900 py-2.5 text-sm font-medium text-white hover:bg-slate-800 disabled:opacity-60"
             >
               회원가입
             </button>
@@ -236,6 +257,32 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
           </div>
         )}
 
+        {mode === 'login' && (
+          <div className="mt-5 border-t border-slate-100 pt-4">
+            <p className="mb-2 text-center text-xs text-slate-400">또는 소셜 계정으로</p>
+            {providers === null ? null : providers.length === 0 ? (
+              <p className="text-center text-xs text-slate-400">
+                소셜 로그인은 백엔드에 네이버·구글·카카오 키를 넣으면 켜져요 (docs/setup-keys.md)
+              </p>
+            ) : (
+              <div className="space-y-2">
+                {providers.map((p) => (
+                  <a
+                    key={p}
+                    href={socialLoginUrl(p)}
+                    className={[
+                      'block w-full rounded-lg py-2.5 text-center text-sm font-medium',
+                      SOCIAL_LABELS[p].className,
+                    ].join(' ')}
+                  >
+                    {SOCIAL_LABELS[p].label}
+                  </a>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {mode === 'signupDone' && (
           <div className="mt-5 space-y-4 text-center">
             <p className="text-sm text-slate-600">
@@ -245,7 +292,7 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
               onClick={handleLoginAfterSignup}
               className="w-full cursor-pointer rounded-lg bg-slate-900 py-2.5 text-sm font-medium text-white hover:bg-slate-800"
             >
-              로그인하기
+              시작하기
             </button>
           </div>
         )}
