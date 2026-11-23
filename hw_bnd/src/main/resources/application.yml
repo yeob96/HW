@@ -56,7 +56,7 @@ app:
       # 카카오 앱의 REST API 키와 [보안] 메뉴의 Client Secret
       client-id: ${KAKAO_LOGIN_CLIENT_ID:}
       client-secret: ${KAKAO_LOGIN_CLIENT_SECRET:}
-  # JEV 에이전트 (agent/ 폴더, FastAPI + LangGraph)
+  # JEV 에이전트 (hw_ai/ 폴더, FastAPI + LangGraph)
   agent:
     base-url: ${JEV_AGENT_URL:http://localhost:8001}
   # ODsay LAB 대중교통 길찾기 키 (docs/setup-keys.md)

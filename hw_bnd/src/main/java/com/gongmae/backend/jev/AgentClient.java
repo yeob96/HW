@@ -16,7 +16,7 @@ import org.springframework.web.client.RestClient;
 import com.gongmae.backend.realestate.PublicApiException;
 
 /**
- * JEV 에이전트(파이썬 LangGraph, agent/ 폴더) 호출.
+ * JEV 에이전트(파이썬 LangGraph, hw_ai/ 폴더) 호출.
  * 스프링은 데이터를 모으고, 점수·설명은 에이전트가 만든다.
  */
 @Component
@@ -87,7 +87,7 @@ public class AgentClient {
 					.body(type);
 		} catch (ResourceAccessException e) {
 			throw new PublicApiException(PublicApiException.Code.UPSTREAM_ERROR, API,
-					"JEV 에이전트(" + baseUrl + ")가 꺼져 있습니다. agent/README.md 대로 실행해 주세요.");
+					"JEV 에이전트(" + baseUrl + ")가 꺼져 있습니다. hw_ai/README.md 대로 실행해 주세요.");
 		} catch (HttpStatusCodeException e) {
 			throw new PublicApiException(PublicApiException.Code.UPSTREAM_ERROR, API,
 					"JEV 에이전트 오류 " + e.getStatusCode().value() + ": " + e.getResponseBodyAsString());

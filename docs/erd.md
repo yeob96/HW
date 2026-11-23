@@ -259,7 +259,7 @@ erDiagram
 | 실거래가 | `apt_complex`, `apt_trade`, `apt_rent` | `/`, `/apt/:id`, `/jev` |
 | 캐시 | `rtms_sync_log`, `geo_cache`, `commute_cache` | (내부) 외부 API 호출 절약 |
 
-테이블이 아닌 것: 시군구 목록은 `backend/src/main/resources/data/sigungu.json`(82개), 분양 정보는 저장하지 않고 1시간 메모리 캐시.
+테이블이 아닌 것: 시군구 목록은 `hw_bnd/src/main/resources/data/sigungu.json`(82개), 분양 정보는 저장하지 않고 1시간 메모리 캐시.
 
 ## 2. 문제점
 

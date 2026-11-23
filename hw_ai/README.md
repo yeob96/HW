@@ -22,7 +22,7 @@
 ## 실행
 
 ```bash
-cd agent
+cd hw_ai
 python -m venv .venv
 .venv/Scripts/python -m pip install -r requirements.txt     # 맥·리눅스: .venv/bin/python
 .venv/Scripts/python -m uvicorn jev.server:app --port 8001

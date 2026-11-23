@@ -96,7 +96,7 @@ ORACLE_DB_PASSWORD=4단계에서_정한_비밀번호
 PowerShell:
 
 ```powershell
-cd backend
+cd hw_bnd
 $env:SPRING_PROFILES_ACTIVE = 'oracle'
 ./gradlew bootRun
 ```
@@ -104,7 +104,7 @@ $env:SPRING_PROFILES_ACTIVE = 'oracle'
 Git Bash:
 
 ```bash
-cd backend && SPRING_PROFILES_ACTIVE=oracle ./gradlew bootRun
+cd hw_bnd && SPRING_PROFILES_ACTIVE=oracle ./gradlew bootRun
 ```
 
 정상이면 로그에 다음이 보입니다.

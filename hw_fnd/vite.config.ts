@@ -5,6 +5,8 @@ import { defineConfig } from 'vite'
 // https://vite.dev/config/
 export default defineConfig({
   plugins: [react(), tailwindcss()],
+  // 프론트·백엔드·에이전트가 저장소 루트의 .env 하나를 같이 쓴다 (VITE_ 로 시작하는 값만 브라우저로 나간다)
+  envDir: '..',
   optimizeDeps: {
     exclude: ['maplibre-gl'],
   },

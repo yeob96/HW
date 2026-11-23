@@ -16,15 +16,15 @@
 ## 구조
 
 ```
-프론트 (React + Vite, :5173)
+hw_fnd/  프론트 (React + Vite, :5173)
    │  /api 프록시
    ▼
-백엔드 (Spring Boot 4, Java 25, :8080) ── H2(로컬) / Oracle Autonomous DB(oracle 프로파일) / PostgreSQL
+hw_bnd/  백엔드 (Spring Boot 4, Java 25, :8080) ── H2(로컬) / Oracle Autonomous DB(oracle 프로파일) / PostgreSQL
    │   ├─ 국토부 실거래가 · 청약홈 · 온비드 (공공데이터포털)
    │   ├─ 카카오 로컬 · 카카오모빌리티 · ODsay
    │   └─ 네이버 · 구글 · 카카오 OAuth2
    ▼
-JEV 에이전트 (Python, FastAPI + LangGraph, :8001) ── Gemini API 무료 티어 (TODO: 본 서비스 때 교체)
+hw_ai/   JEV 에이전트 (Python, FastAPI + LangGraph, :8001) ── Gemini API 무료 티어 (TODO: 본 서비스 때 교체)
 ```
 
 ## 실행
@@ -37,26 +37,27 @@ JEV 에이전트 (Python, FastAPI + LangGraph, :8001) ── Gemini API 무료 �
 따로 띄우려면
 
 ```bash
-cd backend && ./gradlew bootRun                                   # :8080
-cd agent && .venv/Scripts/python -m uvicorn jev.server:app --port 8001
-npm run dev                                                       # :5173
+cd hw_bnd && ./gradlew bootRun                                    # :8080
+cd hw_ai && .venv/Scripts/python -m uvicorn jev.server:app --port 8001
+cd hw_fnd && npm run dev                                          # :5173
 ```
 
-처음 한 번: `npm install`, 그리고 에이전트 가상환경 ([agent/README.md](agent/README.md)).
+처음 한 번: `cd hw_fnd && npm install`, 그리고 에이전트 가상환경 ([hw_ai/README.md](hw_ai/README.md)).
+API 키는 저장소 루트의 `.env` 하나를 세 폴더가 같이 쓴다.
 
 ## 문서
 
 - [docs/setup-keys.md](docs/setup-keys.md) — API 키·활용신청·소셜 로그인 앱 등록
 - [docs/oracle-cloud-setup.md](docs/oracle-cloud-setup.md) — Oracle Cloud Autonomous DB 연결 단계별 가이드
-- [agent/README.md](agent/README.md) — JEV 점수 계산 방식과 그래프
+- [hw_ai/README.md](hw_ai/README.md) — JEV 점수 계산 방식과 그래프
 - [docs/onbid-codes.md](docs/onbid-codes.md) — 온비드 공통코드
 
 ## 테스트
 
 ```bash
-cd backend && ./gradlew test
-cd agent && .venv/Scripts/python -m pytest -q
-npx tsc -b && npm run lint
+cd hw_bnd && ./gradlew test
+cd hw_ai && .venv/Scripts/python -m pytest -q
+cd hw_fnd && npx tsc -b && npm run lint
 ```
 
 ## 예전 목업 화면

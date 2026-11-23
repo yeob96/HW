@@ -66,7 +66,7 @@ export function HealthPage() {
             </div>
             <p className="mt-2 text-sm text-slate-500">{state.message}</p>
             <p className="mt-3 rounded-lg bg-slate-50 px-3 py-2.5 text-xs leading-relaxed text-slate-400">
-              백엔드를 먼저 띄우세요: <code>cd backend</code> → <code>./gradlew bootRun</code>
+              백엔드를 먼저 띄우세요: <code>cd hw_bnd</code> → <code>./gradlew bootRun</code>
             </p>
           </div>
         )}

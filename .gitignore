@@ -19,7 +19,7 @@ dist-ssr
 
 # 업로드된 등기부등본 원문 — 개인정보가 들어 있어 저장소에 올리지 않는다
 data/
-backend/data/
+hw_bnd/data/
 
 # Editor directories and files
 .vscode/*

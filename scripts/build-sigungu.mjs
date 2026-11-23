@@ -105,6 +105,6 @@ for (const [sido, names] of Object.entries(REGIONS)) {
   }
 }
 
-const target = resolve(root, 'backend/src/main/resources/data/sigungu.json')
+const target = resolve(root, 'hw_bnd/src/main/resources/data/sigungu.json')
 writeFileSync(target, JSON.stringify(out, null, 1) + '\n')
 console.log(`\n${out.length}개 저장 → ${target}`)

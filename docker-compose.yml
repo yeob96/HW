@@ -6,7 +6,7 @@
 #   docker compose down -v          # 데이터까지 지우기
 #
 # 띄운 뒤 백엔드는 postgres 프로파일로 실행한다:
-#   cd backend && SPRING_PROFILES_ACTIVE=postgres ./gradlew bootRun
+#   cd hw_bnd && SPRING_PROFILES_ACTIVE=postgres ./gradlew bootRun
 
 services:
   postgres:
