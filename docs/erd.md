@@ -3,7 +3,8 @@
 2026-11-23, `feat/jev-realdata-auth` 의 JPA 엔티티 기준. 테이블은 `ddl-auto: update` 로 엔티티에서 만들어진다.
 
 - **현재 (as-is)**: 테이블 사이에 **외래키(FK)가 하나도 없다.** 아래 그림의 점선은 "값으로만 가리키는" 논리적 관계다.
-- **정리안 (to-be)**: Oracle 에 데이터가 쌓이기 전에 고칠 것. 맨 아래.
+- **정리안 (to-be)**: Oracle 에 데이터가 쌓이기 전에 고칠 것. 3장.
+- **등기분석 파이프라인 추가안**: 처리 상태·단계 이력·수집 출처·근거 추적·재현성. 4장.
 
 ## 1. 현재 ERD
 
@@ -273,7 +274,251 @@ erDiagram
 H2 로 정리안을 먼저 적용·검증 → Oracle 에 처음부터 정리된 스키마로 생성 → 그 시점에 `ddl-auto: validate` + Flyway `V1__init.sql` 로 고정.
 엔티티의 `@ManyToOne` 연관관계까지 바꿀지(객체 그래프), FK 제약만 걸지(지금처럼 id 값 보관) 는 선택 — 이 프로젝트는 조회가 대부분 id 기반이라 **FK 제약만** 거는 쪽이 변경이 적다.
 
-## 4. Oracle 에서의 타입
+## 4. 등기분석 파이프라인 추가안
+
+기준 문서: 「AI 기반 부동산 경매 분석 서비스 처리 흐름」(사용자 정리본, 이하 §번호는 그 문서).
+지금 분석 테이블은 "등기부 PDF 업로드 → 규칙 판정 → JSON 결과 하나 저장"까지만 담는다.
+그 문서가 요구하는 **단계별 처리 상태, 수집 출처·기준일, 판단 근거 추적, 재현성**을 담을 자리를 만든다.
+
+### 4.1 처리 상태
+
+```
+READY ──▶ QUEUED ──▶ PROCESSING ──▶ COMPLETED
+                         │  ▲
+                         ▼  │
+                       RETRYING ──▶ FAILED
+          (어느 단계에서든) ──▶ CANCELLED
+```
+
+| 상태 | 의미 | 지금 |
+|---|---|---|
+| `READY` | 요청 접수, 아직 큐에 안 넣음 | 있음 |
+| `QUEUED` | MQ(지금은 메모리 디스패처)에 넣음 | 추가 |
+| `PROCESSING` | 워크플로 실행 중. 어느 단계인지는 `current_step` | 있음 |
+| `RETRYING` | 일시 오류로 `next_retry_at` 에 다시 실행 | 추가 |
+| `COMPLETED` | 결과 저장까지 끝남. 일부 자료가 빠졌으면 결과의 `completeness = PARTIAL` | 있음 |
+| `FAILED` | 재시도를 다 썼거나 되살릴 수 없는 오류 | 있음 |
+| `CANCELLED` | 사용자·운영자가 취소 | 추가 |
+
+"부분 분석"(§11)은 상태로 두지 않는다. 끝나긴 했으니 `COMPLETED` 이고, 무엇이 빠졌는지는 결과 쪽에 남긴다.
+
+**중복 실행 방지 (§4.2) — 현재 구멍.** 지금은 "진행 중인 요청 조회 → 없으면 새로 만들기"라서 동시에 두 요청이 오면 둘 다 시작한다
+(`@Version` 은 같은 행 수정만 막는다). `active_key` 컬럼을 두고 진행 중에는 `target_key`, 끝나면 `null` 로 바꾼 뒤
+**`active_key` 에 유니크 제약**을 건다. null 은 여러 개 허용되므로 H2·PostgreSQL·Oracle 모두 같은 방식으로 동작한다.
+
+### 4.2 분석 도메인 to-be ERD
+
+굵게 표시한 컬럼은 새로 넣는 것. 기존 컬럼은 생략했다(1장 참고).
+
+```mermaid
+erDiagram
+    analysis_request {
+        uuid id PK "analysisId, 전 과정 추적 키"
+        varchar target_key "기존"
+        varchar active_key UK "추가: 진행 중에만 값, 중복 실행 차단"
+        bigint auction_id FK "추가: auction_item, null 허용"
+        uuid member_id FK "추가: requested_by 대체"
+        varchar status "추가 값: QUEUED RETRYING CANCELLED"
+        varchar current_step "추가: 진행 중 노드"
+        timestamp next_retry_at "추가"
+    }
+    analysis_step {
+        uuid id PK
+        uuid analysis_id FK
+        varchar step "수집 파싱 검증 말소기준 임차인 RAG 종합 설명 스키마검증 저장"
+        int attempt
+        varchar status "SUCCESS FAILED SKIPPED RETRYING"
+        varchar failure_kind "COLLECTION PARSE TIMEOUT LLM SAVE"
+        varchar error_code
+        varchar error_summary "개인정보·원문 금지"
+        timestamp started_at
+        timestamp ended_at
+    }
+    analysis_result {
+        uuid id PK "= analysis_request.id"
+        varchar completeness "추가: FULL PARTIAL"
+        clob missing_items "추가: 분석 못 한 항목"
+        date data_as_of "추가: 분석 기준일"
+        varchar rule_version "추가"
+        varchar parser_version "추가"
+        varchar llm_provider "추가"
+        varchar llm_model "추가"
+        varchar prompt_version "추가"
+        varchar rag_index_version "추가"
+        varchar result_schema_version "추가"
+        bigint market_low "추가: 시세 참고 범위 하한(만원)"
+        bigint market_high "추가: 상한"
+        int market_sample_count "추가"
+    }
+    analysis_source {
+        uuid id PK
+        uuid analysis_id FK
+        varchar source_type "AUCTION_INFO REGISTRY TENANT MARKET"
+        varchar provider "온비드 인터넷등기소 국토부 업로드"
+        varchar source_ref "원천 식별자"
+        uuid registry_document_id FK "REGISTRY 일 때"
+        varchar property_ref "PNU 등 대상 부동산"
+        timestamp fetched_at
+        date as_of_date "데이터 기준일"
+        varchar storage_key "원문 위치"
+        varchar parse_version
+        varchar status "OK FAILED MISSING"
+        varchar error_summary
+    }
+    registry_document {
+        uuid id PK
+        timestamp issued_at "추가: 등기부 발급·열람 일시 = 기준일"
+        boolean ocr_used "추가"
+        varchar extraction_status "추가: OK PARTIAL FAILED"
+    }
+    registry_right {
+        uuid id PK
+        uuid document_id FK
+        int page_no "추가: 원문 위치"
+        int line_no "추가"
+        varchar extraction_method "추가: TEXT OCR"
+        varchar cancelled_by_rank_no "추가: 말소한 등기"
+        boolean needs_verification "추가: OCR 등 원문 대조 필요"
+    }
+    analysis_tenant {
+        uuid id PK
+        uuid analysis_id FK
+        uuid source_id FK "근거 자료"
+        varchar tenant_alias "임차인A, 실명 저장 안 함"
+        date move_in_date "전입"
+        date fixed_date "확정일자"
+        boolean dividend_requested "배당요구"
+        date dividend_deadline "배당요구 종기"
+        bigint deposit "보증금(원)"
+        bigint monthly_rent
+        varchar opposing_power "있음 없음 판단보류"
+        varchar priority_repayment "있음 없음 판단보류"
+        bigint assumed_amount "인수 예상액, 모르면 null"
+        double confidence
+        varchar reason
+    }
+    analysis_finding {
+        uuid id PK
+        uuid analysis_id FK
+        varchar finding_type "BASE_RIGHT RIGHT_VERDICT TENANCY RISK OPEN_QUESTION"
+        uuid right_id FK "권리 판정일 때"
+        uuid tenant_id FK "임차인 판정일 때"
+        varchar verdict "소멸 인수 판단보류 해당없음"
+        varchar rule_id "적용 규칙"
+        varchar reason
+        varchar llm_opinion "LLM 의견, 판정을 바꾸지 않음"
+        boolean llm_conflict "규칙과 LLM 이 다름"
+        boolean needs_review "자동 확정 안 함"
+    }
+    finding_evidence {
+        uuid id PK
+        uuid finding_id FK
+        varchar evidence_type "REGISTRY_RIGHT SOURCE KNOWLEDGE"
+        uuid registry_right_id FK
+        uuid source_id FK
+        uuid knowledge_chunk_id FK
+        varchar locator "페이지 줄 조항 등"
+    }
+    analysis_comparable {
+        uuid id PK
+        uuid analysis_id FK
+        varchar complex_id "apt_complex, 값 참고용"
+        date deal_date "사본"
+        double area "사본"
+        int floor_no "사본"
+        bigint price "사본(만원)"
+        double distance_km
+        double similarity
+        boolean included "시세 범위 계산에 포함"
+        varchar exclude_reason
+    }
+    knowledge_document {
+        uuid id PK
+        varchar title
+        varchar source "법령 판례 매뉴얼 내부기준"
+        date effective_from "시행일"
+        date effective_to
+        varchar doc_version
+        varchar scope "적용 범위"
+    }
+    knowledge_chunk {
+        uuid id PK
+        uuid document_id FK
+        varchar locator "조 항 쪽"
+        clob body
+        vector embedding "Oracle 23ai VECTOR / pgvector"
+    }
+    outbox_event {
+        uuid id PK
+        uuid aggregate_id "analysisId"
+        varchar event_type "ANALYSIS_REQUESTED STATUS_CHANGED"
+        clob payload "참조만, 원문 금지"
+        timestamp created_at
+        timestamp published_at "null 이면 미발행"
+        int attempts
+    }
+    processed_message {
+        varchar message_id PK
+        varchar consumer PK
+        timestamp processed_at
+    }
+    document_access_log {
+        uuid id PK
+        uuid member_id FK
+        varchar target_type "REGISTRY_DOCUMENT ANALYSIS_RESULT"
+        uuid target_id
+        varchar action "VIEW DOWNLOAD"
+        timestamp accessed_at
+    }
+
+    app_member |o--o{ analysis_request : "member_id SET NULL"
+    auction_item |o--o{ analysis_request : "auction_id"
+    analysis_request ||--o{ analysis_step : "단계 이력"
+    analysis_request ||--o| analysis_result : "같은 id"
+    analysis_request ||--o{ analysis_source : "수집 자료"
+    registry_document |o--o{ analysis_source : "REGISTRY"
+    registry_document ||--o{ registry_right : "document_id"
+    analysis_request ||--o{ analysis_tenant : "임차인"
+    analysis_source |o--o{ analysis_tenant : "근거 자료"
+    analysis_request ||--o{ analysis_finding : "판단"
+    registry_right |o--o{ analysis_finding : "권리 판정"
+    analysis_tenant |o--o{ analysis_finding : "임차인 판정"
+    analysis_finding ||--o{ finding_evidence : "근거"
+    registry_right |o--o{ finding_evidence : "등기 근거"
+    analysis_source |o--o{ finding_evidence : "자료 근거"
+    knowledge_chunk |o--o{ finding_evidence : "법령 근거"
+    knowledge_document ||--o{ knowledge_chunk : "조각"
+    analysis_request ||--o{ analysis_comparable : "비교 사례"
+    analysis_request ||--o{ outbox_event : "aggregate_id"
+    app_member |o--o{ document_access_log : "열람자"
+```
+
+### 4.3 테이블별 근거와 순서
+
+| 순위 | 테이블·컬럼 | 문서 근거 | 왜 |
+|---|---|---|---|
+| 1 | `analysis_request` 상태값·`active_key`·`current_step`·`next_retry_at`·`auction_id`·`member_id` | §4.1, §4.2 | 동시 요청 중복 실행 구멍을 DB 제약으로 막는다. 화면에 진행 단계를 보여준다 |
+| 1 | `analysis_step` | §4.4, §11 | 노드마다 성공·실패·재시도를 남기고, **수집 실패와 판단 불확실을 구분**한다. SSE 진행 이벤트의 원천 |
+| 1 | `analysis_result` 버전·기준일·`completeness` | §11, §12 | 같은 결과를 다시 만들 수 있게(재현성), 부분 분석임을 명시 |
+| 1 | `registry_document.issued_at`, `registry_right` 위치·추출 방식 | §6.1, §6.2 | 등기 데이터 기준일은 발급 일시다. OCR 값은 원문 대조 전 확정하지 않는다 |
+| 2 | `analysis_source` | §5, §9.2 | 수집한 자료마다 출처·기준일·성공 여부. `registry_document` 는 그중 한 종류 |
+| 2 | `analysis_finding` + `finding_evidence` | §6.5, §9 | 판정이 JSON 안에만 있어 조회·검증이 안 된다. 규칙·LLM 충돌을 `needs_review` 로 남긴다 |
+| 2 | `analysis_tenant` | §6.4 | 임차인별 대항력·우선변제·인수액. **온비드 API 5종에는 임차인 정보가 없다** — 확보 경로(매각물건명세서 업로드 등)부터 정해야 한다 |
+| 2 | `analysis_comparable`, 결과의 시세 범위 | §8 | 비교에 쓴 거래를 남긴다. `apt_trade` 는 월 단위로 지우고 다시 넣어 id 가 바뀌므로 **FK 대신 값 사본** |
+| 3 | `knowledge_document`, `knowledge_chunk` | §7 | 시행일·버전으로 개정 전후 법령이 섞이지 않게. Oracle 23ai 의 `VECTOR` 타입을 쓰면 벡터 DB 를 따로 두지 않아도 된다 |
+| 3 | `outbox_event`, `processed_message` | §4.3 | MQ 를 정하면. 상태 저장과 메시지 발행을 한 트랜잭션에 묶고, 중복 수신을 걸러낸다 |
+| 3 | `document_access_log` | §12 | 원문 등기부·분석 결과 열람 이력 |
+
+### 4.4 같이 정할 것
+
+- **누가 DB 에 쓰나.** 문서는 Agent 가 수집부터 판정까지 하고 결과를 백엔드로 넘기는 구조다. Agent 는 DB 에 직접 쓰지 않고
+  Spring API 로 단계 결과(`analysis_step`)와 최종 결과를 보고해야 §10.1 의 "결과 저장과 상태 갱신을 한 트랜잭션으로"를 지킨다.
+  지금 HW 는 Spring 이 파싱·규칙 판정을 하고 Agent 는 설명만 쓴다.
+- **권리자 실명.** `registry_right.holder` 에 실명이 그대로 남는다. 판정에는 기관/개인 구분과 동일인 여부만 필요하므로
+  암호화 컬럼 + 화면 마스킹을 검토한다 (§12).
+- **판정 JSON 과 `analysis_finding` 의 관계.** 2순위를 적용하면 `payload_json` 은 화면용 스냅샷, 판정의 원본은 `analysis_finding` 이 된다.
+
+## 5. Oracle 에서의 타입
 
 Hibernate 7 + Oracle 23ai 기본 매핑 (실제 ADB 에서는 아직 확인 전):
 
