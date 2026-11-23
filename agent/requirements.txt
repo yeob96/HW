@@ -1,0 +1,11 @@
+# JEV 에이전트 (Python 3.12+ 에서 확인, 개발 PC 는 3.14)
+langgraph==1.2.24
+langchain-core==1.8.4
+langchain-google-genai==4.5.2
+fastapi==0.165.0
+uvicorn==0.54.0
+pydantic==2.14.4
+python-dotenv==1.2.4
+# 테스트
+pytest==9.2.0
+httpx==0.28.1
