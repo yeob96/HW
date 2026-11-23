@@ -14,14 +14,16 @@ import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
 /**
  * 관심조건과 알림 API.
  *
- * <p>인증이 아직 없어 {@code userId} 를 파라미터로 받는다. 프론트의 목업 계정 아이디를 그대로 쓴다.
- * 실제 인증이 붙으면 이 파라미터를 토큰에서 꺼내도록 바꾸면 된다.
+ * <p>로그인이 필요하다. 회원 식별값은 JWT 의 subject(회원 UUID)에서 꺼낸다.
+ * SSE 스트림은 EventSource 가 헤더를 못 실어 {@code ?access_token=} 으로 토큰을 받는다.
  */
 @RestController
 @RequestMapping("/api/alerts")
@@ -37,7 +39,6 @@ public class AlertController {
 
 	public record SubscriptionRequest(
 			UUID id,
-			String userId,
 			String name,
 			String sdNm,
 			String sggNm,
@@ -93,54 +94,55 @@ public class AlertController {
 	}
 
 	@GetMapping("/subscriptions")
-	public List<SubscriptionView> listSubscriptions(@RequestParam String userId) {
-		return service.listSubscriptions(userId).stream().map(SubscriptionView::of).toList();
+	public List<SubscriptionView> listSubscriptions(@AuthenticationPrincipal Jwt principal) {
+		return service.listSubscriptions(principal.getSubject()).stream().map(SubscriptionView::of).toList();
 	}
 
 	@PostMapping("/subscriptions")
-	public SubscriptionView saveSubscription(@RequestBody SubscriptionRequest request) {
-		AlertSubscription saved = service.saveSubscription(request.id(), request.userId(), request.name(),
+	public SubscriptionView saveSubscription(@AuthenticationPrincipal Jwt principal,
+			@RequestBody SubscriptionRequest request) {
+		AlertSubscription saved = service.saveSubscription(request.id(), principal.getSubject(), request.name(),
 				request.sdNm(), request.sggNm(), request.usgMclsIds(), request.prptDivCds(), request.minPrice(),
 				request.maxPrice(), request.maxLowstRatio(), request.minUsbdNft());
 		return SubscriptionView.of(saved);
 	}
 
 	@PostMapping("/subscriptions/{id}/enabled")
-	public ResponseEntity<Void> setEnabled(@PathVariable UUID id, @RequestParam String userId,
+	public ResponseEntity<Void> setEnabled(@PathVariable UUID id, @AuthenticationPrincipal Jwt principal,
 			@RequestParam boolean enabled) {
-		service.setEnabled(id, userId, enabled);
+		service.setEnabled(id, principal.getSubject(), enabled);
 		return ResponseEntity.noContent().build();
 	}
 
 	@DeleteMapping("/subscriptions/{id}")
-	public ResponseEntity<Void> deleteSubscription(@PathVariable UUID id, @RequestParam String userId) {
-		service.deleteSubscription(id, userId);
+	public ResponseEntity<Void> deleteSubscription(@PathVariable UUID id, @AuthenticationPrincipal Jwt principal) {
+		service.deleteSubscription(id, principal.getSubject());
 		return ResponseEntity.noContent().build();
 	}
 
 	@GetMapping("/notifications")
-	public InboxView notifications(@RequestParam String userId,
+	public InboxView notifications(@AuthenticationPrincipal Jwt principal,
 			@RequestParam(defaultValue = "50") int limit) {
-		return new InboxView(service.unreadCount(userId),
-				service.listNotifications(userId, limit).stream().map(NotificationView::of).toList());
+		return new InboxView(service.unreadCount(principal.getSubject()),
+				service.listNotifications(principal.getSubject(), limit).stream().map(NotificationView::of).toList());
 	}
 
 	@PostMapping("/notifications/{id}/read")
-	public ResponseEntity<Void> markRead(@PathVariable UUID id, @RequestParam String userId) {
-		service.markRead(id, userId);
+	public ResponseEntity<Void> markRead(@PathVariable UUID id, @AuthenticationPrincipal Jwt principal) {
+		service.markRead(id, principal.getSubject());
 		return ResponseEntity.noContent().build();
 	}
 
 	@PostMapping("/notifications/read-all")
-	public ResponseEntity<Void> markAllRead(@RequestParam String userId) {
-		service.markAllRead(userId);
+	public ResponseEntity<Void> markAllRead(@AuthenticationPrincipal Jwt principal) {
+		service.markAllRead(principal.getSubject());
 		return ResponseEntity.noContent().build();
 	}
 
 	/** 새 알림 스트림. 본문은 싣지 않고 "새 알림이 있다"와 읽지 않은 개수만 보낸다 */
 	@GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-	public SseEmitter stream(@RequestParam String userId) {
-		return events.subscribe(userId);
+	public SseEmitter stream(@AuthenticationPrincipal Jwt principal) {
+		return events.subscribe(principal.getSubject());
 	}
 
 	@ExceptionHandler(AlertService.Rejected.class)

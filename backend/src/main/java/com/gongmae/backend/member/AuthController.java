@@ -1,0 +1,139 @@
+package com.gongmae.backend.member;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+
+import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.web.bind.annotation.DeleteMapping;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PatchMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RestController;
+
+/** 회원가입·로그인·내 정보·소셜 연동 API */
+@RestController
+@RequestMapping("/api/auth")
+public class AuthController {
+
+	private final MemberService members;
+	private final JwtService jwt;
+	private final SocialProviders providers;
+	private final SocialLoginFlow socialFlow;
+
+	public AuthController(MemberService members, JwtService jwt, SocialProviders providers,
+			SocialLoginFlow socialFlow) {
+		this.members = members;
+		this.jwt = jwt;
+		this.providers = providers;
+		this.socialFlow = socialFlow;
+	}
+
+	public record SignupRequest(String loginId, String password, String email, String phone, String address) {
+	}
+
+	public record LoginRequest(String loginId, String password) {
+	}
+
+	public record ProfileRequest(String currentPassword, String email, String phone, String address) {
+	}
+
+	public record CredentialsRequest(String loginId, String password) {
+	}
+
+	public record DeleteRequest(String currentPassword) {
+	}
+
+	public record SocialView(String provider, String email, String nickname, Instant linkedAt) {
+	}
+
+	public record MeView(String id, String loginId, String displayName, String email, String phone, String address,
+			boolean hasPassword, List<SocialView> socialAccounts) {
+	}
+
+	public record TokenResponse(String token, MeView me) {
+	}
+
+	public record ErrorResponse(String message) {
+	}
+
+	@GetMapping("/providers")
+	public List<String> providers() {
+		return providers.enabled();
+	}
+
+	@PostMapping("/signup")
+	public TokenResponse signup(@RequestBody SignupRequest request) {
+		Member member = members.signup(request.loginId(), request.password(), request.email(), request.phone(),
+				request.address());
+		return new TokenResponse(jwt.issue(member), view(member));
+	}
+
+	@PostMapping("/login")
+	public TokenResponse login(@RequestBody LoginRequest request) {
+		Member member = members.login(request.loginId(), request.password());
+		return new TokenResponse(jwt.issue(member), view(member));
+	}
+
+	@GetMapping("/me")
+	public MeView me(@AuthenticationPrincipal Jwt principal) {
+		return view(members.get(memberId(principal)));
+	}
+
+	@PatchMapping("/me")
+	public MeView updateMe(@AuthenticationPrincipal Jwt principal, @RequestBody ProfileRequest request) {
+		return view(members.updateProfile(memberId(principal), request.currentPassword(), request.email(),
+				request.phone(), request.address()));
+	}
+
+	@PostMapping("/me/credentials")
+	public TokenResponse createCredentials(@AuthenticationPrincipal Jwt principal,
+			@RequestBody CredentialsRequest request) {
+		Member member = members.createCredentials(memberId(principal), request.loginId(), request.password());
+		return new TokenResponse(jwt.issue(member), view(member));
+	}
+
+	@PostMapping("/me/delete")
+	public ResponseEntity<Void> deleteMe(@AuthenticationPrincipal Jwt principal, @RequestBody DeleteRequest request) {
+		members.delete(memberId(principal), request.currentPassword());
+		return ResponseEntity.noContent().build();
+	}
+
+	/** 소셜 계정 연동 시작. 받은 코드를 붙여 /oauth2/authorization/{provider}?link=코드 로 이동한다 */
+	@PostMapping("/social/link-start")
+	public java.util.Map<String, String> linkStart(@AuthenticationPrincipal Jwt principal) {
+		UUID memberId = memberId(principal);
+		members.get(memberId);
+		return java.util.Map.of("linkCode", socialFlow.issueLinkCode(memberId));
+	}
+
+	@DeleteMapping("/social/{provider}")
+	public MeView unlink(@AuthenticationPrincipal Jwt principal, @PathVariable String provider) {
+		UUID memberId = memberId(principal);
+		members.unlink(memberId, provider);
+		return view(members.get(memberId));
+	}
+
+	@ExceptionHandler(MemberService.Rejected.class)
+	public ResponseEntity<ErrorResponse> rejected(MemberService.Rejected e) {
+		return ResponseEntity.status(e.status()).body(new ErrorResponse(e.getMessage()));
+	}
+
+	private MeView view(Member m) {
+		List<SocialView> socials = members.socialAccounts(m.getId()).stream()
+				.map(s -> new SocialView(s.getProvider(), s.getEmail(), s.getNickname(), s.getLinkedAt()))
+				.toList();
+		return new MeView(m.getId().toString(), m.getLoginId(), m.displayName(), m.getEmail(), m.getPhone(),
+				m.getAddress(), m.getPasswordHash() != null, socials);
+	}
+
+	static UUID memberId(Jwt principal) {
+		return UUID.fromString(principal.getSubject());
+	}
+}

@@ -1,0 +1,27 @@
+# Oracle Cloud Autonomous Database 에 붙을 때 쓰는 프로파일.
+#   SPRING_PROFILES_ACTIVE=oracle ./gradlew bootRun
+#
+# 연결 방법(지갑 내려받기, 사용자 만들기, 네트워크 설정)은 docs/oracle-cloud-setup.md 에 단계별로 적어 두었다.
+#
+# ORACLE_WALLET_DIR : 압축을 푼 전자지갑(Wallet) 폴더. 윈도우도 슬래시로 쓴다 (C:/oracle/wallet_hwdb)
+# ORACLE_TNS_ALIAS  : 지갑 안 tnsnames.ora 의 별칭. 무료 티어 소규모 앱은 _low 나 _tp 로 충분하다
+spring:
+  datasource:
+    url: jdbc:oracle:thin:@${ORACLE_TNS_ALIAS:hwdb_low}?TNS_ADMIN=${ORACLE_WALLET_DIR:./wallet}
+    username: ${ORACLE_DB_USER:HW_APP}
+    password: ${ORACLE_DB_PASSWORD:}
+    driver-class-name: oracle.jdbc.OracleDriver
+    hikari:
+      # Always Free ADB 는 동시 세션 수가 적다(약 20). 여유를 남긴다
+      maximum-pool-size: 5
+      connection-timeout: 30000
+  jpa:
+    # 스키마가 확정되면 validate + 마이그레이션(Flyway)으로 옮긴다
+    hibernate:
+      ddl-auto: update
+    open-in-view: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.OracleDialect
+        jdbc:
+          time_zone: UTC
