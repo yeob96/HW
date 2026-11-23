@@ -1,29 +1,64 @@
-# 출퇴근 기반 부동산 검색 서비스 (프론트엔드 프로토타입)
+# HW — 실거래가 · JEV 매물 점수 · 공매 알림 & 등기 분석
 
-`PROJECT.md`의 스펙을 기반으로 한 화면 흐름 프로토타입입니다. 실제 백엔드/외부 API 없이
-모든 지역·실거래가 데이터는 목업(mock)으로 생성됩니다.
+| 기능 | 화면 | 데이터 |
+|---|---|---|
+| ① 호갱노노형 단지 시세 | `/` 지도 + 단지 목록, `/apt/:id` 단지 상세(월별 시세·매매·전월세) | 국토교통부 실거래가 |
+| ① 분양 정보 | `/presale` | 청약홈 분양정보 |
+| ② JEV 매물 점수 검색 | `/jev` 직장·출퇴근·예산·우선순위 → 점수 순위 | 실거래 단지 + 카카오모빌리티/ODsay + JEV 에이전트 |
+| ③ 공매 물건 · 신규 알림 | `/auction`, `/alerts` | 온비드 (1시간마다 수집) |
+| ③ 등기부등본 권리분석 | `/analysis` (규칙 엔진 + JEV 쉬운 설명) | 업로드한 등기부 PDF |
+| 회원 | 아이디 로그인(JWT) + 네이버·구글·카카오 연동 | 백엔드 DB |
+
+**실제 API 만 씁니다.** 키가 없거나 활용신청이 안 된 기능은 화면에 해야 할 일이 뜹니다 → [docs/setup-keys.md](docs/setup-keys.md)
+
+> 지금은 실거래가에 찍힌 아파트 단지를 "매물"로 보여줍니다. 중개사 매물은 나중에 단지(`AptComplex`)에 매달 계획입니다.
+
+## 구조
+
+```
+프론트 (React + Vite, :5173)
+   │  /api 프록시
+   ▼
+백엔드 (Spring Boot 4, Java 25, :8080) ── H2(로컬) / Oracle Autonomous DB(oracle 프로파일) / PostgreSQL
+   │   ├─ 국토부 실거래가 · 청약홈 · 온비드 (공공데이터포털)
+   │   ├─ 카카오 로컬 · 카카오모빌리티 · ODsay
+   │   └─ 네이버 · 구글 · 카카오 OAuth2
+   ▼
+JEV 에이전트 (Python, FastAPI + LangGraph, :8001) ── Gemini API 무료 티어 (TODO: 본 서비스 때 교체)
+```
 
 ## 실행
 
-```bash
-npm install
-npm run dev
+```powershell
+./dev.ps1            # 세 서버를 각각 새 창으로 (H2)
+./dev.ps1 -Oracle    # DB 를 Oracle Autonomous DB 로
 ```
 
-## 화면 흐름
+따로 띄우려면
 
-1. **직장 위치 선택** — 프리셋 거점(강남역, 여의도역, 판교역 등) 중 선택
-2. **출퇴근 조건** — 이동수단(대중교통/자차), 최대 소요시간
-3. **예산 조건** — 거래유형(매매/전세/월세), 가격대
-4. **결과** — 조건에 맞는 지역을 지도(플레이스홀더)와 목록에 표시
-5. **지역 상세** — 소요시간, 최근 실거래 목록, 가격 추이 차트
+```bash
+cd backend && ./gradlew bootRun                                   # :8080
+cd agent && .venv/Scripts/python -m uvicorn jev.server:app --port 8001
+npm run dev                                                       # :5173
+```
 
-## 목업 데이터 안내
+처음 한 번: `npm install`, 그리고 에이전트 가상환경 ([agent/README.md](agent/README.md)).
 
-- 좌표 기반 소요시간은 카카오모빌리티/ODsay 연동 대신 직선거리 기반 추정치입니다 ([geo.ts](src/utils/geo.ts)).
-- 실거래가는 지역·거래유형 시드 기반으로 결정론적으로 생성됩니다 ([mockTransactions.ts](src/data/mockTransactions.ts)).
-- 지도는 실제 카카오맵 SDK 대신 좌표를 정규화해 배치한 플레이스홀더입니다 ([MapPlaceholder.tsx](src/components/MapPlaceholder.tsx)).
+## 문서
 
-## 기술 스택
+- [docs/setup-keys.md](docs/setup-keys.md) — API 키·활용신청·소셜 로그인 앱 등록
+- [docs/oracle-cloud-setup.md](docs/oracle-cloud-setup.md) — Oracle Cloud Autonomous DB 연결 단계별 가이드
+- [agent/README.md](agent/README.md) — JEV 점수 계산 방식과 그래프
+- [docs/onbid-codes.md](docs/onbid-codes.md) — 온비드 공통코드
 
-React + Vite + TypeScript, React Router, Zustand, Tailwind CSS, Recharts
+## 테스트
+
+```bash
+cd backend && ./gradlew test
+cd agent && .venv/Scripts/python -m pytest -q
+npx tsc -b && npm run lint
+```
+
+## 예전 목업 화면
+
+처음 만든 목업 화면(지역 찾기, 법원경매)은 메뉴에서 빼고 `/legacy/region`, `/legacy/auction` 에 남겨 두었습니다.
