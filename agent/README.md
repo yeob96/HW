@@ -38,6 +38,7 @@ python -m venv .venv
 | `GEMINI_API_KEY` | (없음) | 없으면 점수는 정상, 설명은 규칙 기반 |
 | `GEMINI_MODEL` | `gemini-flash-latest` | 무료 티어용 최신 Flash 별칭 |
 | `LLM_TIMEOUT_SECONDS` | `60` | |
+| `LLM_DAILY_REQUEST_LIMIT` | `200` | 하루 호출 상한. 넘거나 구글이 한도 초과(429)를 주면 LLM 을 멈추고 규칙 기반으로 (`jev/quota.py`) |
 
 > TODO(LLM 교체): 지금은 무료로 쓰려고 Gemini 무료 티어를 붙였습니다. 본격적으로 쓸 때
 > `jev/llm.py` 에 공급자를 추가하고 `LLM_PROVIDER` 를 바꿉니다.

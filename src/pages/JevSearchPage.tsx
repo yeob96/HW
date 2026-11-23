@@ -170,8 +170,13 @@ export function JevSearchPage() {
               <span className="text-slate-400">JEV 상태 확인 중…</span>
             ) : status.status !== 'UP' ? (
               <span className="text-red-500">● JEV 에이전트 꺼짐 — {status.message}</span>
+            ) : llmReady && status.llm?.usage?.blockedUntil ? (
+              <span className="text-amber-600">● JEV 켜짐 · 무료 한도 소진으로 LLM 멈춤 (점수는 정상, 설명은 규칙 기반)</span>
             ) : llmReady ? (
-              <span className="text-emerald-600">● JEV 켜짐 · {status.llm?.model} 설명 사용</span>
+              <span className="text-emerald-600">
+                ● JEV 켜짐 · {status.llm?.model} 설명 사용
+                {status.llm?.usage && ` · 오늘 ${status.llm.usage.used}/${status.llm.usage.dailyLimit}회`}
+              </span>
             ) : (
               <span className="text-amber-600">● JEV 켜짐 · LLM 키 없음 (점수는 정상, 설명은 규칙 기반)</span>
             )}

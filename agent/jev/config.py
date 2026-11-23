@@ -24,6 +24,10 @@ class Settings:
     # 무료 티어에서 쓸 수 있는 최신 Flash 를 가리키는 별칭. 특정 버전에 묶으려면 .env 에서 바꾼다
     gemini_model: str = os.getenv("GEMINI_MODEL", "gemini-flash-latest").strip()
     llm_timeout_seconds: float = float(os.getenv("LLM_TIMEOUT_SECONDS", "60"))
+    # 하루 LLM 호출 상한. 무료 한도보다 낮게 잡아 우리가 먼저 멈춘다 (0 이면 LLM 을 아예 안 부른다).
+    # JEV 검색 1회 = 1호출(상위 10개를 한 번에), 등기 설명 1회 = 1호출(결과는 DB 에 저장돼 재사용)
+    llm_daily_request_limit: int = int(os.getenv("LLM_DAILY_REQUEST_LIMIT", "200"))
+    llm_usage_file: Path = Path(os.getenv("LLM_USAGE_FILE", str(Path(__file__).resolve().parents[1] / ".llm_usage.json")))
     port: int = int(os.getenv("JEV_AGENT_PORT", "8001"))
 
 

@@ -578,7 +578,14 @@ export function jevSearch(body: JevRequest): Promise<JevResponse> {
 export interface JevStatus {
   status: string
   message?: string
-  llm?: { provider: string; model: string | null; configured: boolean; note: string }
+  llm?: {
+    provider: string
+    model: string | null
+    configured: boolean
+    note: string
+    /** 오늘 LLM 호출 수와 상한. blockedUntil 이 있으면 무료 한도 소진으로 막힌 상태 */
+    usage?: { date: string; used: number; dailyLimit: number; blockedUntil: string | null }
+  }
 }
 
 export function fetchJevStatus(): Promise<JevStatus> {

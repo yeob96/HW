@@ -8,6 +8,10 @@ from functools import lru_cache
 from langchain_core.language_models.chat_models import BaseChatModel
 
 from .config import settings
+from .quota import QuotaGuard
+
+# 무료 한도를 넘으면 LLM 을 더 부르지 않는다 (jev/quota.py)
+guard = QuotaGuard(settings.llm_daily_request_limit, settings.llm_usage_file)
 
 
 @dataclass(frozen=True)
@@ -43,6 +47,7 @@ def chat_model() -> BaseChatModel | None:
             google_api_key=settings.gemini_api_key,
             temperature=0.2,
             timeout=settings.llm_timeout_seconds,
-            max_retries=1,
+            # 429(한도 초과)를 다시 두드리면 한도만 더 깎인다. 실패하면 바로 규칙 기반으로 넘어간다
+            max_retries=0,
         )
     return None

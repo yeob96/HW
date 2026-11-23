@@ -74,6 +74,10 @@ def explain_node(state: ScoreState) -> ScoreState:
     top = results[: max(0, state.get("explain_top", 10))]
     if model is None or not top:
         return {"llm": info}
+    allowed, reason = llm_mod.guard.acquire()
+    if not allowed:
+        info["note"] = reason
+        return {"llm": info}
 
     purpose = "투자" if state["purpose"] == "INVEST" else "실거주"
     weights_text = ", ".join(f"{LABELS[f]} {w:.0%}" for f, w in sorted(state["weights"].items(), key=lambda x: -x[1]) if w > 0)
@@ -104,7 +108,7 @@ def explain_node(state: ScoreState) -> ScoreState:
         info["note"] = f"상위 {len(top)}개 근거를 {status.model} 로 작성했습니다."
     except Exception as e:  # 무료 티어 한도·네트워크 — 규칙 기반 문장으로 남긴다
         log.warning("LLM 설명 실패: %s", e)
-        info["note"] = f"LLM 호출 실패로 규칙 기반 설명을 씁니다 ({type(e).__name__})."
+        info["note"] = llm_mod.guard.on_error(e) or f"LLM 호출 실패로 규칙 기반 설명을 씁니다 ({type(e).__name__})."
     return {"results": results, "llm": info}
 
 
@@ -148,6 +152,10 @@ def registry_explain_node(state: RegistryState) -> RegistryState:
     model = llm_mod.chat_model()
     if model is None:
         return {"summary": "", "key_points": [], "checklist": [], "llm": info}
+    allowed, reason = llm_mod.guard.acquire()
+    if not allowed:
+        info["note"] = reason
+        return {"summary": "", "key_points": [], "checklist": [], "llm": info}
 
     prompt = (
         "너는 경공매 권리분석을 쉬운 말로 풀어주는 도우미 JEV 다.\n"
@@ -165,7 +173,7 @@ def registry_explain_node(state: RegistryState) -> RegistryState:
         return {"summary": out.summary.strip(), "key_points": out.key_points, "checklist": out.checklist, "llm": info}
     except Exception as e:
         log.warning("등기 설명 실패: %s", e)
-        info["note"] = f"LLM 호출에 실패했습니다 ({type(e).__name__}). 잠시 후 다시 시도하세요."
+        info["note"] = llm_mod.guard.on_error(e) or f"LLM 호출에 실패했습니다 ({type(e).__name__}). 잠시 후 다시 시도하세요."
         return {"summary": "", "key_points": [], "checklist": [], "llm": info}
 
 

@@ -6,6 +6,8 @@ fastapi==0.165.0
 uvicorn==0.54.0
 pydantic==2.14.4
 python-dotenv==1.2.4
+# 윈도우 파이썬에는 시간대 DB 가 없어 zoneinfo 에 필요하다
+tzdata>=2025.2
 # 테스트
 pytest==9.2.0
 httpx==0.28.1

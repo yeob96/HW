@@ -50,7 +50,11 @@ class ExplainRequest(BaseModel):
 @app.get("/health")
 def health() -> dict:
     s = llm_mod.status()
-    return {"status": "UP", "llm": {"provider": s.provider, "model": s.model, "configured": s.configured, "note": s.note}}
+    return {
+        "status": "UP",
+        "llm": {"provider": s.provider, "model": s.model, "configured": s.configured, "note": s.note,
+                "usage": llm_mod.guard.snapshot()},
+    }
 
 
 @app.post("/jev/score")
