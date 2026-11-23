@@ -8,18 +8,18 @@ import org.springframework.data.jpa.repository.JpaRepository;
 
 interface AlertSubscriptionRepository extends JpaRepository<AlertSubscription, UUID> {
 
-	List<AlertSubscription> findByUserIdOrderByCreatedAtDesc(String userId);
+	List<AlertSubscription> findByMemberIdOrderByCreatedAtDesc(UUID memberId);
 
 	List<AlertSubscription> findByEnabledTrue();
 }
 
 interface AlertNotificationRepository extends JpaRepository<AlertNotification, UUID> {
 
-	List<AlertNotification> findByUserIdOrderByCreatedAtDesc(String userId, Pageable pageable);
+	List<AlertNotification> findByMemberIdOrderByCreatedAtDesc(UUID memberId, Pageable pageable);
 
-	long countByUserIdAndReadAtIsNull(String userId);
+	long countByMemberIdAndReadAtIsNull(UUID memberId);
 
-	List<AlertNotification> findByUserIdAndReadAtIsNull(String userId);
+	List<AlertNotification> findByMemberIdAndReadAtIsNull(UUID memberId);
 
 	boolean existsBySubscriptionIdAndOnbidCltrno(UUID subscriptionId, Long onbidCltrno);
 }

@@ -2,7 +2,7 @@
 
 2026-11-23, `feat/jev-realdata-auth` 의 JPA 엔티티 기준 (4장 1순위 적용 후). 테이블은 `ddl-auto: update` 로 엔티티에서 만들어진다.
 
-- **현재 (as-is)**: 테이블 사이에 **외래키(FK)가 하나도 없다.** 아래 그림의 점선은 "값으로만 가리키는" 논리적 관계다.
+- **현재**: 2026-11-23 관계 정리(3장)를 적용해 **외래키 15개**가 걸려 있다. 아래 그림의 실선이 외래키다.
 - **정리안 (to-be)**: Oracle 에 데이터가 쌓이기 전에 고칠 것. 3장.
 - **등기분석 파이프라인 추가안**: 처리 상태·단계 이력·수집 출처·근거 추적·재현성. 4장.
 
@@ -23,7 +23,7 @@ erDiagram
     }
     social_account {
         uuid id PK
-        uuid member_id "FK 없음"
+        uuid member_id FK
         varchar provider "naver·google·kakao"
         varchar provider_user_id "100"
         varchar email
@@ -50,7 +50,7 @@ erDiagram
     }
     alert_subscription {
         uuid id PK
-        varchar user_id "100, 회원 UUID 를 문자열로"
+        uuid member_id FK "회원, 탈퇴 시 CASCADE"
         varchar name
         boolean enabled
         varchar sd_nm
@@ -65,10 +65,10 @@ erDiagram
     }
     alert_notification {
         uuid id PK
-        varchar user_id "100"
-        uuid subscription_id UK "(subscription_id, onbid_cltrno)"
+        uuid member_id FK "회원, 탈퇴 시 CASCADE"
+        uuid subscription_id FK "구독 삭제 시 SET NULL"
         varchar subscription_name "구독 삭제 후에도 남기는 사본"
-        bigint onbid_cltrno UK
+        bigint onbid_cltrno FK "auction_item"
         varchar cltr_mng_no
         varchar title
         varchar body
@@ -87,14 +87,14 @@ erDiagram
         varchar parse_version
         boolean text_extracted
         timestamp uploaded_at
-        varchar uploaded_by "100"
+        uuid uploader_id FK "올린 회원, 탈퇴 시 SET NULL"
         timestamp issued_at "발급·열람 일시 = 기준일"
         boolean ocr_used
         varchar extraction_status "OK PARTIAL FAILED"
     }
     registry_right {
         uuid id PK
-        uuid document_id "FK 없음"
+        uuid document_id FK
         varchar section "갑구·을구"
         int order_index
         varchar rank_no
@@ -117,9 +117,9 @@ erDiagram
         uuid id PK
         varchar target_key "물건관리번호 또는 사건번호"
         varchar active_key UK "진행 중에만 값, 중복 실행 차단"
-        bigint auction_id "온비드 물건, FK 없음"
-        uuid document_id "FK 없음"
-        uuid member_id "요청 회원, FK 없음"
+        bigint auction_id FK "온비드 물건, SET NULL"
+        uuid document_id FK
+        uuid member_id FK "요청 회원, SET NULL"
         varchar analysis_type
         varchar analysis_version
         varchar status "READY QUEUED PROCESSING RETRYING COMPLETED FAILED CANCELLED"
@@ -135,7 +135,7 @@ erDiagram
     }
     analysis_step {
         uuid id PK
-        uuid analysis_id "FK 없음"
+        uuid analysis_id FK "CASCADE"
         varchar step "LOAD_DOCUMENT … SAVE_RESULT, EXPLAIN"
         int attempt
         varchar status "RUNNING SUCCESS FAILED SKIPPED"
@@ -185,7 +185,7 @@ erDiagram
         uuid id PK
         varchar lawd_cd "월 단위 교체용"
         varchar deal_ym "yyyyMM"
-        varchar complex_id "FK 없음"
+        varchar complex_id FK
         double area "전용㎡"
         int floor_no
         bigint price "만원"
@@ -197,13 +197,21 @@ erDiagram
         uuid id PK
         varchar lawd_cd
         varchar deal_ym
-        varchar complex_id "FK 없음"
+        varchar complex_id FK
         double area
         int floor_no
         bigint deposit "만원"
         bigint monthly_rent "0 이면 전세"
         date deal_date
         varchar contract_type
+    }
+
+    favorite {
+        uuid id PK
+        uuid member_id FK "탈퇴 시 CASCADE"
+        varchar target_type "COMPLEX AUCTION"
+        varchar target_id "단지 id 또는 온비드 물건번호"
+        timestamp created_at
     }
 
     %% ───── 외부 API 캐시 (독립) ─────
@@ -224,26 +232,28 @@ erDiagram
         timestamp cached_at
     }
 
-    app_member ||..o{ social_account : "member_id"
-    app_member ||..o{ alert_subscription : "user_id (문자열)"
-    app_member ||..o{ alert_notification : "user_id (문자열)"
-    alert_subscription ||..o{ alert_notification : "subscription_id"
-    auction_item ||..o{ alert_notification : "onbid_cltrno"
-    registry_document ||..o{ registry_right : "document_id"
-    registry_document ||..o{ analysis_request : "document_id"
-    analysis_request ||..o| analysis_result : "같은 id"
-    analysis_request ||..o{ analysis_step : "analysis_id"
-    app_member ||..o{ analysis_request : "member_id"
-    auction_item ||..o{ analysis_request : "auction_id"
-    apt_complex ||..o{ apt_trade : "complex_id"
-    apt_complex ||..o{ apt_rent : "complex_id"
+    app_member ||--o{ social_account : "CASCADE"
+    app_member ||--o{ favorite : "CASCADE"
+    app_member ||--o{ alert_subscription : "CASCADE"
+    app_member ||--o{ alert_notification : "CASCADE"
+    app_member |o--o{ analysis_request : "member_id SET NULL"
+    app_member |o--o{ registry_document : "uploader_id SET NULL"
+    alert_subscription |o--o{ alert_notification : "SET NULL"
+    auction_item ||--o{ alert_notification : "onbid_cltrno"
+    auction_item |o--o{ analysis_request : "auction_id SET NULL"
+    registry_document ||--o{ registry_right : "CASCADE"
+    registry_document |o--o{ analysis_request : "document_id"
+    analysis_request ||--o| analysis_result : "같은 id CASCADE"
+    analysis_request ||--o{ analysis_step : "CASCADE"
+    apt_complex ||--o{ apt_trade : "complex_id"
+    apt_complex ||--o{ apt_rent : "complex_id"
 ```
 
 ### 도메인별로 보면
 
 | 도메인 | 테이블 | 쓰는 화면 |
 |---|---|---|
-| 회원 | `app_member`, `social_account` | 로그인, 회원정보·계정 연동 |
+| 회원 | `app_member`, `social_account`, `favorite` | 로그인, 회원정보·계정 연동, 관심 단지·물건 |
 | 공매·알림 | `auction_item`, `alert_subscription`, `alert_notification` | `/auction`, `/alerts` |
 | 등기 분석 | `registry_document`, `registry_right`, `analysis_request`, `analysis_step`, `analysis_result` | `/analysis` |
 | 실거래가 | `apt_complex`, `apt_trade`, `apt_rent` | `/`, `/apt/:id`, `/jev` |
@@ -253,14 +263,14 @@ erDiagram
 
 ## 2. 문제점
 
-| # | 문제 | 영향 | 우선 |
-|---|---|---|---|
-| 1 | **회원을 지워도 알림 구독·알림이 남는다.** `MemberService.delete` 가 `social_account` 만 지운다 | 탈퇴 회원 데이터가 남음 (개인정보) · 수집기가 탈퇴자 구독으로 계속 알림을 만든다 | 높음 |
-| 2 | `alert_subscription.user_id`, `alert_notification.user_id` 가 **VARCHAR(100)** 인데 `app_member.id` 는 UUID (Oracle 에선 RAW(16)) | 타입이 달라 FK 를 걸 수 없다. 목업 시절 아이디 문자열이 섞여 있을 수 있다 | 높음 |
-| 3 | FK 가 하나도 없다 | 고아 레코드(없는 단지를 가리키는 거래 등)를 DB 가 막지 못한다 | 중간 |
-| 4 | 관심 단지·관심 물건이 브라우저(localStorage)에만 있다 | 다른 기기에서 안 보이고, 알림과 엮을 수 없다 | 중간 |
-| 5 | `analysis_request.requested_by`, `registry_document.uploaded_by` 가 자유 문자열 | 내가 올린 등기부 목록 같은 기능을 만들 수 없다. 개인정보(권리자 이름)가 든 문서의 주인이 불분명 | 중간 |
-| 6 | `alert_subscription.usg_mcls_ids`, `prpt_div_cds` 가 쉼표 구분 문자열 | 조건으로 검색하기 어렵다. 지금은 구독 수가 적어 앱에서 거르니 괜찮다 | 낮음 |
+| # | 문제 | 영향 | 우선 | 상태 |
+|---|---|---|---|---|
+| 1 | **회원을 지워도 알림 구독·알림이 남는다.** `MemberService.delete` 가 `social_account` 만 지운다 | 탈퇴 회원 데이터가 남음 (개인정보) · 수집기가 탈퇴자 구독으로 계속 알림을 만든다 | 높음 | ✅ 해결 |
+| 2 | `alert_subscription.user_id`, `alert_notification.user_id` 가 **VARCHAR(100)** 인데 `app_member.id` 는 UUID (Oracle 에선 RAW(16)) | 타입이 달라 FK 를 걸 수 없다. 목업 시절 아이디 문자열이 섞여 있을 수 있다 | 높음 | ✅ 해결 |
+| 3 | FK 가 하나도 없다 | 고아 레코드(없는 단지를 가리키는 거래 등)를 DB 가 막지 못한다 | 중간 | ✅ 해결 |
+| 4 | 관심 단지·관심 물건이 브라우저(localStorage)에만 있다 | 다른 기기에서 안 보이고, 알림과 엮을 수 없다 | 중간 | ✅ 해결 |
+| 5 | `analysis_request.requested_by`, `registry_document.uploaded_by` 가 자유 문자열 | 내가 올린 등기부 목록 같은 기능을 만들 수 없다. 개인정보(권리자 이름)가 든 문서의 주인이 불분명 | 중간 | ✅ 해결 |
+| 6 | `alert_subscription.usg_mcls_ids`, `prpt_div_cds` 가 쉼표 구분 문자열 | 조건으로 검색하기 어렵다. 지금은 구독 수가 적어 앱에서 거르니 괜찮다 | 낮음 | 대기 |
 
 의도적으로 그대로 둘 것:
 - `apt_trade.lawd_cd` / `deal_ym` 중복 — (시군구, 월) 단위로 통째로 지우고 다시 넣기 위한 열
@@ -268,7 +278,29 @@ erDiagram
 - `alert_notification.subscription_name` — 구독을 지운 뒤에도 알림 제목을 보여주려는 사본
 - 캐시 세 테이블 — 어디에도 묶이지 않는 게 맞다
 
-## 3. 정리안 (to-be)
+## 3. 정리안 — ✅ 2026-11-23 적용
+
+적용 결과: 외래키 15개, `favorite` 테이블, 알림의 `member_id`, 등기부 `uploader_id`.
+`RelationsTest` 가 회원 탈퇴 CASCADE·SET NULL, 고아 행 거절, 분석 요청 삭제 시 결과·단계 삭제를 확인한다.
+
+- 외래키는 엔티티에 id 값 필드를 그대로 두고, 같은 컬럼에 읽기 전용 `@ManyToOne` 과 `@OnDelete` 를 붙여 만들었다.
+  조회 코드는 바뀌지 않는다
+- `analysis_result.id → analysis_request.id` 는 `@OneToOne` 으로 PK 컬럼에 매핑하면 Hibernate 가 외래키를 만들지 않아
+  `@ManyToOne` 으로 두었다
+- 관심 목록은 로그인할 때 서버에서 받고, 예전에 브라우저에만 있던 것은 한 번 서버로 옮긴 뒤 지운다
+- 개발 H2 DB 는 알림 테스트 데이터(구독 2건·알림 50건)를 지우고 옛 `user_id` 컬럼을 손으로 뺐다:
+
+```sql
+DELETE FROM ALERT_NOTIFICATION; DELETE FROM ALERT_SUBSCRIPTION;
+DROP INDEX IF EXISTS IDX_NOTIFICATION_USER; DROP INDEX IF EXISTS IDX_SUB_USER;
+ALTER TABLE ALERT_NOTIFICATION DROP COLUMN USER_ID;
+ALTER TABLE ALERT_SUBSCRIPTION DROP COLUMN USER_ID;
+ALTER TABLE ALERT_NOTIFICATION ALTER COLUMN SUBSCRIPTION_ID SET NULL;
+```
+
+  `registry_document.uploaded_by`(옛 문자열 컬럼)는 개발 DB 에 빈 채로 남아 있다. 새 DB 에는 생기지 않는다.
+
+### 3.1 정리안 원안
 
 ```mermaid
 erDiagram

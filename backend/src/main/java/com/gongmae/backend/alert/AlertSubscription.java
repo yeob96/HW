@@ -6,10 +6,19 @@ import java.util.List;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
+import jakarta.persistence.FetchType;
+import jakarta.persistence.ForeignKey;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
+
+import com.gongmae.backend.member.Member;
 
 /**
  * 사용자가 등록한 관심조건. 새 물건이 이 조건에 맞으면 알림이 간다.
@@ -18,14 +27,21 @@ import jakarta.persistence.Table;
  * 등록할 때 최소 한 가지는 받도록 서비스에서 막는다.
  */
 @Entity
-@Table(name = "alert_subscription", indexes = @Index(name = "idx_sub_user", columnList = "user_id"))
+@Table(name = "alert_subscription", indexes = @Index(name = "idx_sub_member", columnList = "member_id"))
 public class AlertSubscription {
 
 	@Id
 	private UUID id;
 
-	@Column(name = "user_id", nullable = false, length = 100)
-	private String userId;
+	/** 구독한 회원. 회원이 탈퇴하면 DB 가 구독을 함께 지운다 */
+	@Column(name = "member_id", nullable = false)
+	private UUID memberId;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "member_id", insertable = false, updatable = false,
+			foreignKey = @ForeignKey(name = "fk_alert_sub_member"))
+	@OnDelete(action = OnDeleteAction.CASCADE)
+	private Member member;
 
 	/** 사용자가 붙인 이름 (예: "강남 아파트 5억 이하") */
 	@Column(nullable = false, length = 100)
@@ -70,9 +86,9 @@ public class AlertSubscription {
 		// JPA
 	}
 
-	public AlertSubscription(String userId, String name) {
+	public AlertSubscription(UUID memberId, String name) {
 		this.id = UUID.randomUUID();
-		this.userId = userId;
+		this.memberId = memberId;
 		this.name = name;
 		this.enabled = true;
 		this.createdAt = Instant.now();
@@ -127,8 +143,8 @@ public class AlertSubscription {
 		return id;
 	}
 
-	public String getUserId() {
-		return userId;
+	public UUID getMemberId() {
+		return memberId;
 	}
 
 	public String getName() {

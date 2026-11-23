@@ -732,3 +732,32 @@ export function explainAnalysis(analysisId: string, refresh = false): Promise<Re
 export function cancelAnalysis(analysisId: string): Promise<AnalysisView> {
   return apiSend<AnalysisView>(`/api/analyses/${analysisId}/cancel`, 'POST') as Promise<AnalysisView>
 }
+
+// ───────────────────────── 관심 단지·물건 ─────────────────────────
+
+export type FavoriteType = 'COMPLEX' | 'AUCTION'
+
+export interface FavoriteView {
+  targetType: FavoriteType
+  targetId: string
+  createdAt: string
+}
+
+export function fetchFavorites(): Promise<FavoriteView[]> {
+  return apiGet<FavoriteView[]>('/api/favorites')
+}
+
+export function addFavorite(type: FavoriteType, targetId: string): Promise<FavoriteView> {
+  return apiSend<FavoriteView>(`/api/favorites/${type}/${encodeURIComponent(targetId)}`, 'PUT') as Promise<FavoriteView>
+}
+
+export function removeFavorite(type: FavoriteType, targetId: string): Promise<null> {
+  return apiSend<null>(`/api/favorites/${type}/${encodeURIComponent(targetId)}`, 'DELETE') as Promise<null>
+}
+
+/** 브라우저에만 있던 관심 목록을 서버로 옮긴다 */
+export function importFavorites(complexIds: string[], auctionIds: string[]): Promise<FavoriteView[]> {
+  return apiSend<FavoriteView[]>('/api/favorites/import', 'POST', { complexIds, auctionIds }) as Promise<
+    FavoriteView[]
+  >
+}

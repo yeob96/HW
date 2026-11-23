@@ -5,10 +5,17 @@ import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ForeignKey;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
+
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 
 /** 회원에 연결된 소셜 계정. 한 소셜 계정은 한 회원에게만 붙는다 */
 @Entity
@@ -23,6 +30,12 @@ public class SocialAccount {
 
 	@Column(name = "member_id", nullable = false)
 	private UUID memberId;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "member_id", insertable = false, updatable = false,
+			foreignKey = @ForeignKey(name = "fk_social_member"))
+	@OnDelete(action = OnDeleteAction.CASCADE)
+	private Member member;
 
 	/** naver · google · kakao */
 	@Column(name = "provider", length = 20, nullable = false)

@@ -5,11 +5,18 @@ import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ForeignKey;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 
 /**
  * 등기부등본에서 뽑아낸 권리 한 건. 갑구·을구의 각 등기 항목이 하나씩 대응된다.
@@ -28,6 +35,12 @@ public class RegistryRight {
 
 	@Column(name = "document_id", nullable = false)
 	private UUID documentId;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "document_id", insertable = false, updatable = false,
+			foreignKey = @ForeignKey(name = "fk_right_document"))
+	@OnDelete(action = OnDeleteAction.CASCADE)
+	private RegistryDocument document;
 
 	@Enumerated(EnumType.STRING)
 	@Column(nullable = false, length = 10)

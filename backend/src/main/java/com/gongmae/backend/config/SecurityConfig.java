@@ -57,7 +57,8 @@ public class SecurityConfig {
 				.formLogin(form -> form.disable())
 				.httpBasic(basic -> basic.disable())
 				.authorizeHttpRequests(auth -> auth
-						.requestMatchers("/api/auth/me", "/api/auth/me/**", "/api/auth/social/**", "/api/alerts/**")
+						.requestMatchers("/api/auth/me", "/api/auth/me/**", "/api/auth/social/**", "/api/alerts/**",
+								"/api/favorites/**")
 						.authenticated()
 						.anyRequest().permitAll())
 				.oauth2ResourceServer(rs -> rs.bearerTokenResolver(bearer).jwt(j -> j.decoder(jwt.decoder())))

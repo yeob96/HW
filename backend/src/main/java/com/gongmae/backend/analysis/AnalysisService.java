@@ -211,7 +211,7 @@ public class AnalysisService {
 
 		try {
 			return documents.saveAndFlush(new RegistryDocument(hash, filename, bytes.length, storageKey, pageCount,
-					RegistryParser.PARSE_VERSION, textExtracted, memberId == null ? null : memberId.toString()));
+					RegistryParser.PARSE_VERSION, textExtracted, memberId));
 		} catch (DataIntegrityViolationException e) {
 			// 같은 등본이 같은 순간에 두 번 올라왔다 (content_hash 유니크) — 먼저 저장된 기록을 쓴다
 			return documents.findByContentHash(hash)

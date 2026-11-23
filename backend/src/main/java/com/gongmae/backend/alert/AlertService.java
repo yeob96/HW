@@ -46,15 +46,15 @@ public class AlertService {
 
 	// ── 관심조건 ──
 
-	public List<AlertSubscription> listSubscriptions(String userId) {
-		return subscriptions.findByUserIdOrderByCreatedAtDesc(requireUser(userId));
+	public List<AlertSubscription> listSubscriptions(UUID memberId) {
+		return subscriptions.findByMemberIdOrderByCreatedAtDesc(requireMember(memberId));
 	}
 
 	@Transactional
-	public AlertSubscription saveSubscription(UUID id, String userId, String name, String sdNm, String sggNm,
+	public AlertSubscription saveSubscription(UUID id, UUID memberId, String name, String sdNm, String sggNm,
 			String usgMclsIds, String prptDivCds, Long minPrice, Long maxPrice, Double maxLowstRatio,
 			Integer minUsbdNft) {
-		String user = requireUser(userId);
+		UUID user = requireMember(memberId);
 		if (name == null || name.isBlank()) {
 			throw new Rejected("관심조건 이름을 입력해주세요.");
 		}
@@ -67,7 +67,7 @@ public class AlertService {
 			subscription = new AlertSubscription(user, name.strip());
 		} else {
 			subscription = subscriptions.findById(id).orElseThrow(() -> new Rejected("관심조건을 찾지 못했습니다."));
-			if (!subscription.getUserId().equals(user)) {
+			if (!subscription.getMemberId().equals(user)) {
 				throw new Rejected("다른 사용자의 관심조건은 수정할 수 없습니다.");
 			}
 			subscription.rename(name.strip());
@@ -81,10 +81,10 @@ public class AlertService {
 	}
 
 	@Transactional
-	public void setEnabled(UUID id, String userId, boolean enabled) {
+	public void setEnabled(UUID id, UUID memberId, boolean enabled) {
 		AlertSubscription subscription = subscriptions.findById(id)
 				.orElseThrow(() -> new Rejected("관심조건을 찾지 못했습니다."));
-		if (!subscription.getUserId().equals(requireUser(userId))) {
+		if (!subscription.getMemberId().equals(requireMember(memberId))) {
 			throw new Rejected("다른 사용자의 관심조건은 바꿀 수 없습니다.");
 		}
 		subscription.setEnabled(enabled);
@@ -92,10 +92,10 @@ public class AlertService {
 	}
 
 	@Transactional
-	public void deleteSubscription(UUID id, String userId) {
+	public void deleteSubscription(UUID id, UUID memberId) {
 		AlertSubscription subscription = subscriptions.findById(id)
 				.orElseThrow(() -> new Rejected("관심조건을 찾지 못했습니다."));
-		if (!subscription.getUserId().equals(requireUser(userId))) {
+		if (!subscription.getMemberId().equals(requireMember(memberId))) {
 			throw new Rejected("다른 사용자의 관심조건은 지울 수 없습니다.");
 		}
 		subscriptions.delete(subscription);
@@ -103,20 +103,20 @@ public class AlertService {
 
 	// ── 알림 ──
 
-	public List<AlertNotification> listNotifications(String userId, int limit) {
-		return notifications.findByUserIdOrderByCreatedAtDesc(requireUser(userId),
+	public List<AlertNotification> listNotifications(UUID memberId, int limit) {
+		return notifications.findByMemberIdOrderByCreatedAtDesc(requireMember(memberId),
 				PageRequest.of(0, Math.clamp(limit, 1, 200)));
 	}
 
-	public long unreadCount(String userId) {
-		return notifications.countByUserIdAndReadAtIsNull(requireUser(userId));
+	public long unreadCount(UUID memberId) {
+		return notifications.countByMemberIdAndReadAtIsNull(requireMember(memberId));
 	}
 
 	@Transactional
-	public void markRead(UUID notificationId, String userId) {
+	public void markRead(UUID notificationId, UUID memberId) {
 		AlertNotification notification = notifications.findById(notificationId)
 				.orElseThrow(() -> new Rejected("알림을 찾지 못했습니다."));
-		if (!notification.getUserId().equals(requireUser(userId))) {
+		if (!notification.getMemberId().equals(requireMember(memberId))) {
 			throw new Rejected("다른 사용자의 알림입니다.");
 		}
 		notification.markRead();
@@ -124,8 +124,8 @@ public class AlertService {
 	}
 
 	@Transactional
-	public int markAllRead(String userId) {
-		List<AlertNotification> unread = notifications.findByUserIdAndReadAtIsNull(requireUser(userId));
+	public int markAllRead(UUID memberId) {
+		List<AlertNotification> unread = notifications.findByMemberIdAndReadAtIsNull(requireMember(memberId));
 		unread.forEach(AlertNotification::markRead);
 		notifications.saveAll(unread);
 		return unread.size();
@@ -147,7 +147,7 @@ public class AlertService {
 			return 0;
 		}
 
-		Map<String, Integer> perUser = new LinkedHashMap<>();
+		Map<UUID, Integer> perUser = new LinkedHashMap<>();
 		List<AlertNotification> created = new ArrayList<>();
 
 		for (AuctionItem item : newItems) {
@@ -155,7 +155,7 @@ public class AlertService {
 				if (!matcher.matches(subscription, item)) {
 					continue;
 				}
-				String user = subscription.getUserId();
+				UUID user = subscription.getMemberId();
 				int already = perUser.getOrDefault(user, 0);
 				if (already >= MAX_NOTIFICATIONS_PER_RUN_PER_USER) {
 					continue;
@@ -175,14 +175,14 @@ public class AlertService {
 		markAlerted(newItems);
 
 		// 사용자별로 한 번씩만 알린다
-		for (Map.Entry<String, Integer> entry : perUser.entrySet()) {
-			String user = entry.getKey();
+		for (Map.Entry<UUID, Integer> entry : perUser.entrySet()) {
+			UUID user = entry.getKey();
 			String title = created.stream()
-					.filter(n -> n.getUserId().equals(user))
+					.filter(n -> n.getMemberId().equals(user))
 					.map(AlertNotification::getTitle)
 					.findFirst()
 					.orElse("새 물건 알림");
-			events.publish(user, notifications.countByUserIdAndReadAtIsNull(user),
+			events.publish(user.toString(), notifications.countByMemberIdAndReadAtIsNull(user),
 					entry.getValue() > 1 ? title + " 외 " + (entry.getValue() - 1) + "건" : title);
 		}
 
@@ -195,10 +195,10 @@ public class AlertService {
 		items.saveAll(newItems);
 	}
 
-	private static String requireUser(String userId) {
-		if (userId == null || userId.isBlank()) {
+	private static UUID requireMember(UUID memberId) {
+		if (memberId == null) {
 			throw new Rejected("사용자 정보가 필요합니다. 로그인 후 이용해주세요.");
 		}
-		return userId.strip();
+		return memberId;
 	}
 }

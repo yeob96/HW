@@ -5,11 +5,18 @@ import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ForeignKey;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 
 /**
  * 분석 워크플로 단계 하나의 실행 기록. 설계 문서 §4.4·§11
@@ -46,6 +53,12 @@ public class AnalysisStep {
 
 	@Column(name = "analysis_id", nullable = false)
 	private UUID analysisId;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "analysis_id", insertable = false, updatable = false,
+			foreignKey = @ForeignKey(name = "fk_step_analysis"))
+	@OnDelete(action = OnDeleteAction.CASCADE)
+	private AnalysisRequestEntity request;
 
 	@Enumerated(EnumType.STRING)
 	@Column(name = "step", nullable = false, length = 30)

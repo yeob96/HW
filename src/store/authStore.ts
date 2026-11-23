@@ -6,8 +6,14 @@ import {
   type MeView,
   ApiError,
   createCredentials as apiCreateCredentials,
+  type FavoriteType,
+  type FavoriteView,
+  addFavorite,
   deleteMe,
+  fetchFavorites,
   fetchMe,
+  importFavorites,
+  removeFavorite,
   login as apiLogin,
   setAuthTokenProvider,
   signup as apiSignup,
@@ -18,8 +24,9 @@ import {
 /**
  * 로그인 상태. 회원 정보는 백엔드(Spring Security + JWT)에 있고, 여기에는 토큰과 내 정보 사본만 둔다.
  *
- * 관심 지역·매물 좋아요는 아직 서버 저장소가 없어 브라우저에 회원별로 남긴다.
- * TODO(관심목록 서버 저장): 백엔드에 favorites 테이블을 만들고 옮긴다.
+ * 관심 단지·관심 물건은 서버(favorite 테이블)에 저장한다. 예전 버전에서 브라우저에만 저장했던 것은
+ * 로그인할 때 한 번 서버로 옮기고 지운다.
+ * 예전 목업 화면(/legacy)의 지역·거래 좋아요는 여전히 브라우저에만 남긴다.
  */
 interface Preferences {
   likedDongCodes: string[]
@@ -47,12 +54,16 @@ interface AuthState {
   token: string | null
   me: MeView | null
   prefs: Record<string, Preferences>
+  /** 서버에 저장된 관심 목록 (저장하지 않고 로그인할 때마다 받는다) */
+  favorites: { COMPLEX: string[]; AUCTION: string[] }
 
   signup: (input: { id: string; password: string; email: string; phone: string; address: string }) => Promise<Result>
   login: (id: string, password: string) => Promise<Result>
   /** 소셜 로그인 콜백에서 받은 토큰으로 로그인 */
   acceptToken: (token: string) => Promise<Result>
   refreshMe: () => Promise<void>
+  /** 서버 관심 목록을 받고, 브라우저에만 있던 것은 서버로 옮긴다 */
+  loadFavorites: () => Promise<void>
   logout: () => void
   updateProfile: (
     currentPassword: string,
@@ -89,9 +100,6 @@ function toggleExclusive(likedList: string[], dislikedList: string[], id: string
   }
 }
 
-function toggleIn(list: string[], id: string) {
-  return list.includes(id) ? list.filter((v) => v !== id) : [...list, id]
-}
 
 export const useAuthStore = create<AuthState>()(
   persist(
@@ -104,15 +112,61 @@ export const useAuthStore = create<AuthState>()(
         set({ prefs: { ...get().prefs, [me.id]: { ...current, ...fn(current) } } })
       }
 
+      const EMPTY_FAVORITES = { COMPLEX: [] as string[], AUCTION: [] as string[] }
+
+      const group = (list: FavoriteView[]) => ({
+        COMPLEX: list.filter((f) => f.targetType === 'COMPLEX').map((f) => f.targetId),
+        AUCTION: list.filter((f) => f.targetType === 'AUCTION').map((f) => f.targetId),
+      })
+
+      /** 낙관적으로 먼저 바꾸고, 서버가 거절하면 되돌린다 */
+      const toggleFavorite = async (type: FavoriteType, id: string) => {
+        if (!get().me) return
+        const before = get().favorites
+        const on = before[type].includes(id)
+        set({ favorites: { ...before, [type]: on ? before[type].filter((v) => v !== id) : [...before[type], id] } })
+        try {
+          if (on) await removeFavorite(type, id)
+          else await addFavorite(type, id)
+        } catch {
+          set({ favorites: before })
+        }
+      }
+
       return {
         token: null,
         me: null,
         prefs: {},
+        favorites: EMPTY_FAVORITES,
+
+        loadFavorites: async () => {
+          const me = get().me
+          if (!me) {
+            set({ favorites: EMPTY_FAVORITES })
+            return
+          }
+          try {
+            const local = get().prefs[me.id]
+            const complexIds = local?.likedComplexIds ?? []
+            const auctionIds = local?.likedAuctionIds ?? []
+            const list =
+              complexIds.length || auctionIds.length
+                ? await importFavorites(complexIds, auctionIds)
+                : await fetchFavorites()
+            if (complexIds.length || auctionIds.length) {
+              updatePrefs(() => ({ likedComplexIds: [], likedAuctionIds: [] }))
+            }
+            set({ favorites: group(list) })
+          } catch {
+            /* 백엔드가 꺼져 있으면 다음 로그인 때 다시 받는다 */
+          }
+        },
 
         signup: async ({ id, password, email, phone, address }) => {
           try {
             const res = await apiSignup({ loginId: id, password, email, phone, address })
             set({ token: res.token, me: res.me })
+            void get().loadFavorites()
             return { ok: true }
           } catch (err) {
             return { ok: false, error: errorText(err) }
@@ -123,6 +177,7 @@ export const useAuthStore = create<AuthState>()(
           try {
             const res = await apiLogin({ loginId: id, password })
             set({ token: res.token, me: res.me })
+            void get().loadFavorites()
             return { ok: true }
           } catch (err) {
             return { ok: false, error: errorText(err) }
@@ -133,6 +188,7 @@ export const useAuthStore = create<AuthState>()(
           set({ token })
           try {
             set({ me: await fetchMe() })
+            void get().loadFavorites()
             return { ok: true }
           } catch (err) {
             set({ token: null, me: null })
@@ -144,12 +200,13 @@ export const useAuthStore = create<AuthState>()(
           if (!get().token) return
           try {
             set({ me: await fetchMe() })
+            await get().loadFavorites()
           } catch (err) {
             if (err instanceof ApiError && err.status === 401) set({ token: null, me: null })
           }
         },
 
-        logout: () => set({ token: null, me: null }),
+        logout: () => set({ token: null, me: null, favorites: EMPTY_FAVORITES }),
 
         updateProfile: async (currentPassword, patch) => {
           try {
@@ -185,7 +242,7 @@ export const useAuthStore = create<AuthState>()(
             await deleteMe(currentPassword)
             const prefs = { ...get().prefs }
             if (me) delete prefs[me.id]
-            set({ token: null, me: null, prefs })
+            set({ token: null, me: null, prefs, favorites: EMPTY_FAVORITES })
             return { ok: true }
           } catch (err) {
             return { ok: false, error: errorText(err) }
@@ -212,8 +269,8 @@ export const useAuthStore = create<AuthState>()(
             const { liked, disliked } = toggleExclusive(p.likedTransactionIds, p.dislikedTransactionIds, id, false)
             return { likedTransactionIds: liked, dislikedTransactionIds: disliked }
           }),
-        toggleLikeAuction: (id) => updatePrefs((p) => ({ likedAuctionIds: toggleIn(p.likedAuctionIds, id) })),
-        toggleLikeComplex: (id) => updatePrefs((p) => ({ likedComplexIds: toggleIn(p.likedComplexIds, id) })),
+        toggleLikeAuction: (id) => void toggleFavorite('AUCTION', id),
+        toggleLikeComplex: (id) => void toggleFavorite('COMPLEX', id),
       }
     },
     {
@@ -237,11 +294,22 @@ export type CurrentUser = MeView & Preferences & { /** 화면 표기용 이름 *
 /** 현재 로그인한 사용자 정보 (없으면 undefined). id 는 화면에 보일 이름이다 */
 export function useCurrentUser(): CurrentUser | undefined {
   const picked = useAuthStore(
-    useShallow((s) => ({ me: s.me, prefs: s.me ? s.prefs[s.me.id] : undefined })),
+    useShallow((s) => ({ me: s.me, prefs: s.me ? s.prefs[s.me.id] : undefined, favorites: s.favorites })),
   )
-  const { me, prefs } = picked
+  const { me, prefs, favorites } = picked
   return useMemo(
-    () => (me ? { ...me, ...EMPTY_PREFS, ...prefs, id: me.displayName, memberId: me.id } : undefined),
-    [me, prefs],
+    () =>
+      me
+        ? {
+            ...me,
+            ...EMPTY_PREFS,
+            ...prefs,
+            likedComplexIds: favorites.COMPLEX,
+            likedAuctionIds: favorites.AUCTION,
+            id: me.displayName,
+            memberId: me.id,
+          }
+        : undefined,
+    [me, prefs, favorites],
   )
 }

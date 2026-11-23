@@ -28,7 +28,7 @@ class AlertMatcherTest {
 	}
 
 	private AlertSubscription subscription() {
-		return new AlertSubscription("user1", "테스트 조건");
+		return new AlertSubscription(java.util.UUID.randomUUID(), "테스트 조건");
 	}
 
 	@Test

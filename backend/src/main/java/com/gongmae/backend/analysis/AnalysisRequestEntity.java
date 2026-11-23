@@ -5,6 +5,10 @@ import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ForeignKey;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.EnumType;
 import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
@@ -12,6 +16,12 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 import jakarta.persistence.UniqueConstraint;
 import jakarta.persistence.Version;
+
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
+import com.gongmae.backend.auction.AuctionItem;
+import com.gongmae.backend.member.Member;
+import com.gongmae.backend.registry.RegistryDocument;
 
 /**
  * 분석 요청 1건의 실행 이력. 설계 문서 §4.2
@@ -50,12 +60,29 @@ public class AnalysisRequestEntity {
 	@Column(name = "auction_id")
 	private Long auctionId;
 
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "auction_id", insertable = false, updatable = false,
+			foreignKey = @ForeignKey(name = "fk_analysis_auction"))
+	@OnDelete(action = OnDeleteAction.SET_NULL)
+	private AuctionItem auctionItem;
+
 	@Column(name = "document_id")
 	private UUID documentId;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "document_id", insertable = false, updatable = false,
+			foreignKey = @ForeignKey(name = "fk_analysis_document"))
+	private RegistryDocument document;
 
 	/** 요청한 회원. 비로그인 분석이면 null */
 	@Column(name = "member_id")
 	private UUID memberId;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "member_id", insertable = false, updatable = false,
+			foreignKey = @ForeignKey(name = "fk_analysis_member"))
+	@OnDelete(action = OnDeleteAction.SET_NULL)
+	private Member member;
 
 	@Column(name = "analysis_type", nullable = false, length = 40)
 	private String analysisType;

@@ -6,10 +6,17 @@ import java.util.UUID;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ForeignKey;
+import jakarta.persistence.FetchType;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Lob;
 import jakarta.persistence.Table;
+
+import org.hibernate.annotations.OnDelete;
+import org.hibernate.annotations.OnDeleteAction;
 
 /**
  * 분석 결과. 설계 문서 §9·§10.1
@@ -29,6 +36,14 @@ public class AnalysisResultEntity {
 	/** analysisId 와 동일하게 둔다 */
 	@Id
 	private UUID id;
+
+	/** 결과의 id 는 요청의 id 와 같다. 요청을 지우면 결과도 지운다 */
+	// 1:1 이지만 @OneToOne 으로 PK 컬럼에 매핑하면 Hibernate 가 외래키를 만들지 않아 @ManyToOne 으로 둔다
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "id", insertable = false, updatable = false,
+			foreignKey = @ForeignKey(name = "fk_result_request"))
+	@OnDelete(action = OnDeleteAction.CASCADE)
+	private AnalysisRequestEntity request;
 
 	@Column(name = "target_key", nullable = false, length = 100)
 	private String targetKey;

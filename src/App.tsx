@@ -100,6 +100,11 @@ function ScrollToTop() {
 }
 
 function App() {
+  const refreshMe = useAuthStore((s) => s.refreshMe)
+  useEffect(() => {
+    void refreshMe()
+  }, [refreshMe])
+
   const authModalOpen = useUiStore((s) => s.authModalOpen)
   const authModalMessage = useUiStore((s) => s.authModalMessage)
   const closeAuthModal = useUiStore((s) => s.closeAuthModal)

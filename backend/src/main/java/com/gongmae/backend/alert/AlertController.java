@@ -95,13 +95,13 @@ public class AlertController {
 
 	@GetMapping("/subscriptions")
 	public List<SubscriptionView> listSubscriptions(@AuthenticationPrincipal Jwt principal) {
-		return service.listSubscriptions(principal.getSubject()).stream().map(SubscriptionView::of).toList();
+		return service.listSubscriptions(memberId(principal)).stream().map(SubscriptionView::of).toList();
 	}
 
 	@PostMapping("/subscriptions")
 	public SubscriptionView saveSubscription(@AuthenticationPrincipal Jwt principal,
 			@RequestBody SubscriptionRequest request) {
-		AlertSubscription saved = service.saveSubscription(request.id(), principal.getSubject(), request.name(),
+		AlertSubscription saved = service.saveSubscription(request.id(), memberId(principal), request.name(),
 				request.sdNm(), request.sggNm(), request.usgMclsIds(), request.prptDivCds(), request.minPrice(),
 				request.maxPrice(), request.maxLowstRatio(), request.minUsbdNft());
 		return SubscriptionView.of(saved);
@@ -110,32 +110,32 @@ public class AlertController {
 	@PostMapping("/subscriptions/{id}/enabled")
 	public ResponseEntity<Void> setEnabled(@PathVariable UUID id, @AuthenticationPrincipal Jwt principal,
 			@RequestParam boolean enabled) {
-		service.setEnabled(id, principal.getSubject(), enabled);
+		service.setEnabled(id, memberId(principal), enabled);
 		return ResponseEntity.noContent().build();
 	}
 
 	@DeleteMapping("/subscriptions/{id}")
 	public ResponseEntity<Void> deleteSubscription(@PathVariable UUID id, @AuthenticationPrincipal Jwt principal) {
-		service.deleteSubscription(id, principal.getSubject());
+		service.deleteSubscription(id, memberId(principal));
 		return ResponseEntity.noContent().build();
 	}
 
 	@GetMapping("/notifications")
 	public InboxView notifications(@AuthenticationPrincipal Jwt principal,
 			@RequestParam(defaultValue = "50") int limit) {
-		return new InboxView(service.unreadCount(principal.getSubject()),
-				service.listNotifications(principal.getSubject(), limit).stream().map(NotificationView::of).toList());
+		return new InboxView(service.unreadCount(memberId(principal)),
+				service.listNotifications(memberId(principal), limit).stream().map(NotificationView::of).toList());
 	}
 
 	@PostMapping("/notifications/{id}/read")
 	public ResponseEntity<Void> markRead(@PathVariable UUID id, @AuthenticationPrincipal Jwt principal) {
-		service.markRead(id, principal.getSubject());
+		service.markRead(id, memberId(principal));
 		return ResponseEntity.noContent().build();
 	}
 
 	@PostMapping("/notifications/read-all")
 	public ResponseEntity<Void> markAllRead(@AuthenticationPrincipal Jwt principal) {
-		service.markAllRead(principal.getSubject());
+		service.markAllRead(memberId(principal));
 		return ResponseEntity.noContent().build();
 	}
 
@@ -143,6 +143,10 @@ public class AlertController {
 	@GetMapping(value = "/stream", produces = MediaType.TEXT_EVENT_STREAM_VALUE)
 	public SseEmitter stream(@AuthenticationPrincipal Jwt principal) {
 		return events.subscribe(principal.getSubject());
+	}
+
+	private static UUID memberId(Jwt principal) {
+		return UUID.fromString(principal.getSubject());
 	}
 
 	@ExceptionHandler(AlertService.Rejected.class)

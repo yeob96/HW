@@ -22,6 +22,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 
+import com.gongmae.backend.member.Member;
+import com.gongmae.backend.member.MemberRepository;
 import com.gongmae.backend.registry.RegistryDocument;
 import com.gongmae.backend.registry.RegistryDocumentRepository;
 import com.gongmae.backend.registry.RegistryParser;
@@ -52,6 +54,9 @@ class AnalysisFlowTest {
 
 	@Autowired
 	RegistryDocumentRepository documents;
+
+	@Autowired
+	MemberRepository members;
 
 	private static byte[] samplePdf() throws Exception {
 		File font = SampleRegistryPdf.koreanFont();
@@ -165,8 +170,11 @@ class AnalysisFlowTest {
 	@Test
 	@DisplayName("다른 회원이 요청한 분석은 취소할 수 없다")
 	void onlyRequesterCanCancel() {
+		// 회원 칸에는 외래키가 있으니 실제 회원을 만든다
+		Member owner = members.saveAndFlush(Member.withPassword("own" + UUID.randomUUID().toString().substring(0, 8),
+				null, null, null, null));
 		AnalysisRequestEntity r = requests.saveAndFlush(new AnalysisRequestEntity("TEST-OWNER-" + UUID.randomUUID(),
-				null, null, UUID.randomUUID(), "REGISTRY", "1.0"));
+				null, null, owner.getId(), "REGISTRY", "1.0"));
 		assertThatThrownBy(() -> service.cancel(r.getId(), UUID.randomUUID()))
 				.isInstanceOf(AnalysisService.RequestRejected.class);
 	}
