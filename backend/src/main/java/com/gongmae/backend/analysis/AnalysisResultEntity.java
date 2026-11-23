@@ -54,6 +54,11 @@ public class AnalysisResultEntity {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
+	/** JEV 에이전트가 만든 쉬운 설명(JSON). 요청할 때만 만든다 */
+	@Lob
+	@Column(name = "ai_explanation")
+	private String aiExplanation;
+
 	/** 이 시각이 지나면 캐시로 쓰지 않는다 */
 	@Column(name = "expires_at", nullable = false)
 	private Instant expiresAt;
@@ -101,6 +106,14 @@ public class AnalysisResultEntity {
 
 	public String getHeadline() {
 		return headline;
+	}
+
+	public String getAiExplanation() {
+		return aiExplanation;
+	}
+
+	public void setAiExplanation(String aiExplanation) {
+		this.aiExplanation = aiExplanation;
 	}
 
 	public String getPayloadJson() {

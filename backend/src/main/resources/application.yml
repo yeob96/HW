@@ -37,7 +37,31 @@ management:
 app:
   # Vite 개발 서버
   cors:
-    allowed-origins: http://localhost:5173
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  # 소셜 로그인이 끝나면 돌려보낼 프론트 주소
+  frontend-url: ${APP_FRONTEND_URL:http://localhost:5173}
+  auth:
+    # 32바이트 이상 무작위 문자열. 비우면 재시작마다 로그인이 풀린다
+    jwt-secret: ${APP_JWT_SECRET:}
+    token-ttl: P7D
+  # 네이버·구글·카카오 로그인. 키를 채운 서비스만 켜진다 (docs/setup-keys.md)
+  oauth:
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+    naver:
+      client-id: ${NAVER_CLIENT_ID:}
+      client-secret: ${NAVER_CLIENT_SECRET:}
+    kakao:
+      # 카카오 앱의 REST API 키와 [보안] 메뉴의 Client Secret
+      client-id: ${KAKAO_LOGIN_CLIENT_ID:}
+      client-secret: ${KAKAO_LOGIN_CLIENT_SECRET:}
+  # JEV 에이전트 (agent/ 폴더, FastAPI + LangGraph)
+  agent:
+    base-url: ${JEV_AGENT_URL:http://localhost:8001}
+  # ODsay LAB 대중교통 길찾기 키 (docs/setup-keys.md)
+  odsay:
+    api-key: ${ODSAY_API_KEY:}
   analysis:
     # 분석 결과를 재사용하는 기간. 이 시간이 지난 뒤 다시 요청하면 수집부터 새로 돈다
     cache-ttl: PT24H
@@ -59,8 +83,13 @@ app:
     collect-on-startup: false
   # 국토교통부 실거래가 API (공공데이터포털)
   molit:
-    base-url: http://apis.data.go.kr/1613000
+    base-url: https://apis.data.go.kr/1613000
     service-key: ${DATA_GO_KR_SERVICE_KEY:}
+    # 받아 두는 기간(개월). 1년 시세 상승률을 보려면 15개월 이상이 필요하다
+    months: 16
+  # 청약홈 분양정보 (같은 공공데이터포털 키, 별도 활용신청)
+  applyhome:
+    base-url: https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1
   # 카카오 로컬 API (주소 → 좌표 · 법정동코드)
   kakao:
     rest-api-key: ${KAKAO_REST_API_KEY:}

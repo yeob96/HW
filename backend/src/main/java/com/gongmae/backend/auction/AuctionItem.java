@@ -238,6 +238,18 @@ public class AuctionItem {
 		return pbctStatNm;
 	}
 
+	public String getBidBgngDt() {
+		return bidBgngDt;
+	}
+
+	public String getDspsMthodCd() {
+		return dspsMthodCd;
+	}
+
+	public Instant getLastSeenAt() {
+		return lastSeenAt;
+	}
+
 	public String getBidEndDt() {
 		return bidEndDt;
 	}

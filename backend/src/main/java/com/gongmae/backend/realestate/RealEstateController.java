@@ -1,0 +1,51 @@
+package com.gongmae.backend.realestate;
+
+import java.util.List;
+
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+
+/** 시군구·단지·실거래·장소 검색 API */
+@RestController
+@RequestMapping("/api")
+public class RealEstateController {
+
+	private final SigunguCatalog sigungu;
+	private final ComplexService complexes;
+	private final KakaoLocalClient kakao;
+
+	public RealEstateController(SigunguCatalog sigungu, ComplexService complexes, KakaoLocalClient kakao) {
+		this.sigungu = sigungu;
+		this.complexes = complexes;
+		this.kakao = kakao;
+	}
+
+	@GetMapping("/regions")
+	public List<SigunguCatalog.Sigungu> regions() {
+		return sigungu.all();
+	}
+
+	/** 시군구의 단지 목록. 처음 부르면 실거래가를 받아 오느라 수 초~수십 초 걸린다 */
+	@GetMapping("/regions/{lawdCd}/complexes")
+	public List<ComplexService.ComplexSummary> complexes(@PathVariable String lawdCd,
+			@RequestParam(required = false) Double areaMin, @RequestParam(required = false) Double areaMax) {
+		return complexes.listBySigungu(lawdCd, areaMin, areaMax);
+	}
+
+	@GetMapping("/complexes/{id}")
+	public ComplexService.ComplexDetail complex(@PathVariable String id) {
+		return complexes.detail(id);
+	}
+
+	/** 직장 등 장소 검색 */
+	@GetMapping("/geo/search")
+	public List<KakaoLocalClient.Place> search(@RequestParam String q) {
+		if (q == null || q.isBlank()) {
+			throw new IllegalArgumentException("검색어를 입력하세요.");
+		}
+		return kakao.searchPlaces(q.trim());
+	}
+}

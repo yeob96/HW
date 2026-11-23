@@ -1,0 +1,177 @@
+package com.gongmae.backend.realestate;
+
+import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Collection;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+import java.util.stream.Collectors;
+
+import org.springframework.stereotype.Service;
+
+/**
+ * 단지 목록·상세 (호갱노노처럼 지도 + 단지별 실거래).
+ * 실거래가 API 를 필요할 때 불러 DB 에 쌓고, 단지별 요약을 계산해 돌려준다.
+ */
+@Service
+public class ComplexService {
+
+	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+	private static final DateTimeFormatter YM = DateTimeFormatter.ofPattern("yyyy-MM");
+
+	private final SigunguCatalog sigungu;
+	private final RtmsSyncService sync;
+	private final GeocodeService geocode;
+	private final AptComplexRepository complexes;
+	private final AptTradeRepository trades;
+	private final AptRentRepository rents;
+
+	public ComplexService(SigunguCatalog sigungu, RtmsSyncService sync, GeocodeService geocode,
+			AptComplexRepository complexes, AptTradeRepository trades, AptRentRepository rents) {
+		this.sigungu = sigungu;
+		this.sync = sync;
+		this.geocode = geocode;
+		this.complexes = complexes;
+		this.trades = trades;
+		this.rents = rents;
+	}
+
+	/** 지도·목록에 쓰는 단지 요약 */
+	public record ComplexSummary(String id, String aptNm, String lawdCd, String sggName, String umdNm, String jibun,
+			Integer buildYear, Double lat, Double lng, boolean approximateLocation, ComplexStats stats) {
+	}
+
+	public record TradeView(LocalDate dealDate, double area, Integer floor, long price, boolean cancelled,
+			String dealingType) {
+	}
+
+	public record RentView(LocalDate dealDate, double area, Integer floor, long deposit, long monthlyRent,
+			String contractType) {
+	}
+
+	/** 월별 시세 — 차트용 */
+	public record MonthPoint(String month, long medianPrice, double medianPricePerM2, int count) {
+	}
+
+	public record RentStatus(boolean available, String message) {
+	}
+
+	public record ComplexDetail(ComplexSummary complex, List<Double> areas, List<MonthPoint> monthly,
+			List<TradeView> trades, RentStatus rentStatus, List<RentView> rents, String sourceNote) {
+	}
+
+	public LocalDate today() {
+		return LocalDate.now(KST);
+	}
+
+	/** 한 시군구의 단지 전부 (실거래가 있는 단지만) */
+	public List<ComplexSummary> listBySigungu(String lawdCd, Double areaMin, Double areaMax) {
+		sigungu.require(lawdCd);
+		return summaries(List.of(lawdCd), areaMin, areaMax, true);
+	}
+
+	/**
+	 * 여러 시군구의 단지 요약. {@code locateAll} 이 false 면 좌표가 없는 단지는 법정동 대표 좌표로 대신한다
+	 * (JEV 검색처럼 후보가 많을 때 카카오 호출을 줄이기 위해).
+	 */
+	public List<ComplexSummary> summaries(Collection<String> lawdCds, Double areaMin, Double areaMax,
+			boolean locateAll) {
+		sync.ensureTrades(lawdCds);
+		LocalDate today = today();
+		Map<String, List<AptTrade>> byComplex = trades.findActive(lawdCds, today.minusMonths(sync.months()))
+				.stream()
+				.collect(Collectors.groupingBy(AptTrade::getComplexId));
+		List<AptComplex> targets = complexes.findByLawdCdIn(lawdCds).stream()
+				.filter(c -> byComplex.containsKey(c.getId()))
+				.toList();
+		if (locateAll) {
+			geocode.locate(targets);
+		}
+
+		List<ComplexSummary> result = new ArrayList<>();
+		for (AptComplex c : targets) {
+			ComplexStats stats = ComplexStats.of(byComplex.get(c.getId()), today, areaMin, areaMax);
+			if (stats == null) {
+				continue;
+			}
+			result.add(summary(c, stats));
+		}
+		result.sort(Comparator.comparing(ComplexSummary::aptNm));
+		return result;
+	}
+
+	/** 지정한 단지들의 정확한 좌표를 채워 다시 요약한다 */
+	public List<ComplexSummary> relocate(List<ComplexSummary> list) {
+		List<AptComplex> targets = complexes.findAllById(list.stream().map(ComplexSummary::id).toList());
+		geocode.locate(targets);
+		Map<String, AptComplex> byId = targets.stream().collect(Collectors.toMap(AptComplex::getId, c -> c));
+		return list.stream().map(s -> {
+			AptComplex c = byId.get(s.id());
+			return c == null ? s : summary(c, s.stats());
+		}).toList();
+	}
+
+	public ComplexDetail detail(String id) {
+		AptComplex c = complexes.findById(id)
+				.orElseThrow(() -> new IllegalArgumentException("단지를 찾지 못했습니다: " + id));
+		geocode.locate(List.of(c));
+		LocalDate today = today();
+		List<AptTrade> list = trades.findByComplexIdOrderByDealDateDesc(id);
+		ComplexStats stats = ComplexStats.of(list, today, null, null);
+
+		List<Double> areas = list.stream().map(t -> Math.round(t.getArea() * 10) / 10.0).distinct().sorted().toList();
+
+		Map<String, List<AptTrade>> byMonth = new TreeMap<>();
+		for (AptTrade t : list) {
+			if (!t.isCancelled()) {
+				byMonth.computeIfAbsent(t.getDealDate().format(YM), k -> new ArrayList<>()).add(t);
+			}
+		}
+		List<MonthPoint> monthly = byMonth.entrySet().stream()
+				.map(e -> new MonthPoint(e.getKey(),
+						Math.round(ComplexStats.median(e.getValue().stream().map(t -> (double) t.getPrice()).toList())),
+						Math.round(ComplexStats.median(e.getValue().stream().map(t -> t.getPrice() / t.getArea()).toList()) * 10) / 10.0,
+						e.getValue().size()))
+				.toList();
+
+		RentStatus rentStatus;
+		List<RentView> rentViews = List.of();
+		try {
+			sync.ensureRents(c.getLawdCd());
+			rentViews = rents.findByComplexIdOrderByDealDateDesc(id).stream()
+					.map(r -> new RentView(r.getDealDate(), r.getArea(), r.getFloor(), r.getDeposit(),
+							r.getMonthlyRent(), r.getContractType()))
+					.toList();
+			rentStatus = new RentStatus(true, null);
+		} catch (PublicApiException e) {
+			rentStatus = new RentStatus(false, e.getMessage());
+		}
+
+		return new ComplexDetail(summary(c, stats), areas, monthly,
+				list.stream().map(t -> new TradeView(t.getDealDate(), t.getArea(), t.getFloor(), t.getPrice(),
+						t.isCancelled(), t.getDealingType())).toList(),
+				rentStatus, rentViews,
+				"국토교통부 실거래가 공개시스템 기준 최근 " + sync.months() + "개월. 실거래 신고는 계약 후 30일 안에 하므로 최근 한 달은 덜 잡힐 수 있습니다.");
+	}
+
+	private ComplexSummary summary(AptComplex c, ComplexStats stats) {
+		SigunguCatalog.Sigungu s = sigungu.require(c.getLawdCd());
+		Double lat = c.getLat();
+		Double lng = c.getLng();
+		boolean approximate = false;
+		if (lat == null || lng == null) {
+			var dong = geocode.dong(c.getLawdCd(), c.getUmdNm());
+			if (dong.isPresent()) {
+				lat = dong.get().lat();
+				lng = dong.get().lng();
+				approximate = true;
+			}
+		}
+		return new ComplexSummary(c.getId(), c.getAptNm(), c.getLawdCd(), s.fullName(), c.getUmdNm(), c.getJibun(),
+				c.getBuildYear(), lat, lng, approximate, stats);
+	}
+}
