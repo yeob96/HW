@@ -1,6 +1,6 @@
 # ERD
 
-2026-11-23, `feat/jev-realdata-auth` 의 JPA 엔티티 기준. 테이블은 `ddl-auto: update` 로 엔티티에서 만들어진다.
+2026-11-23, `feat/jev-realdata-auth` 의 JPA 엔티티 기준 (4장 1순위 적용 후). 테이블은 `ddl-auto: update` 로 엔티티에서 만들어진다.
 
 - **현재 (as-is)**: 테이블 사이에 **외래키(FK)가 하나도 없다.** 아래 그림의 점선은 "값으로만 가리키는" 논리적 관계다.
 - **정리안 (to-be)**: Oracle 에 데이터가 쌓이기 전에 고칠 것. 3장.
@@ -88,6 +88,9 @@ erDiagram
         boolean text_extracted
         timestamp uploaded_at
         varchar uploaded_by "100"
+        timestamp issued_at "발급·열람 일시 = 기준일"
+        boolean ocr_used
+        varchar extraction_status "OK PARTIAL FAILED"
     }
     registry_right {
         uuid id PK
@@ -104,22 +107,43 @@ erDiagram
         boolean cancelled
         varchar source_text "1000"
         double confidence
+        int page_no "원문 위치"
+        int line_no
+        varchar extraction_method "TEXT OCR"
+        varchar cancelled_by_rank_no "말소한 등기"
+        boolean needs_verification
     }
     analysis_request {
         uuid id PK
         varchar target_key "물건관리번호 또는 사건번호"
+        varchar active_key UK "진행 중에만 값, 중복 실행 차단"
+        bigint auction_id "온비드 물건, FK 없음"
         uuid document_id "FK 없음"
-        varchar requested_by "100"
+        uuid member_id "요청 회원, FK 없음"
         varchar analysis_type
         varchar analysis_version
-        varchar status "READY·PROCESSING·COMPLETED·FAILED"
+        varchar status "READY QUEUED PROCESSING RETRYING COMPLETED FAILED CANCELLED"
+        varchar current_step
         timestamp requested_at
         timestamp started_at
         timestamp completed_at
+        timestamp next_retry_at
         varchar error_code
         varchar error_summary
         int retry_count
         bigint lock_version "낙관적 잠금"
+    }
+    analysis_step {
+        uuid id PK
+        uuid analysis_id "FK 없음"
+        varchar step "LOAD_DOCUMENT … SAVE_RESULT, EXPLAIN"
+        int attempt
+        varchar status "RUNNING SUCCESS FAILED SKIPPED"
+        varchar failure_kind "COLLECTION PARSE RULE LLM SAVE"
+        varchar error_code
+        varchar summary
+        timestamp started_at
+        timestamp ended_at
     }
     analysis_result {
         uuid id PK "= analysis_request.id"
@@ -129,6 +153,16 @@ erDiagram
         varchar risk_level
         varchar headline
         clob payload_json "판정 결과 전체"
+        varchar completeness "FULL PARTIAL"
+        clob missing_items "분석 못 한 항목"
+        date data_as_of "등기부 발급일"
+        varchar rule_version
+        varchar parser_version
+        varchar result_schema_version
+        varchar llm_provider
+        varchar llm_model
+        varchar prompt_version
+        varchar rag_index_version
         clob ai_explanation "JEV 쉬운 설명"
         timestamp created_at
         timestamp expires_at "24시간 캐시"
@@ -198,6 +232,9 @@ erDiagram
     registry_document ||..o{ registry_right : "document_id"
     registry_document ||..o{ analysis_request : "document_id"
     analysis_request ||..o| analysis_result : "같은 id"
+    analysis_request ||..o{ analysis_step : "analysis_id"
+    app_member ||..o{ analysis_request : "member_id"
+    auction_item ||..o{ analysis_request : "auction_id"
     apt_complex ||..o{ apt_trade : "complex_id"
     apt_complex ||..o{ apt_rent : "complex_id"
 ```
@@ -208,7 +245,7 @@ erDiagram
 |---|---|---|
 | 회원 | `app_member`, `social_account` | 로그인, 회원정보·계정 연동 |
 | 공매·알림 | `auction_item`, `alert_subscription`, `alert_notification` | `/auction`, `/alerts` |
-| 등기 분석 | `registry_document`, `registry_right`, `analysis_request`, `analysis_result` | `/analysis` |
+| 등기 분석 | `registry_document`, `registry_right`, `analysis_request`, `analysis_step`, `analysis_result` | `/analysis` |
 | 실거래가 | `apt_complex`, `apt_trade`, `apt_rent` | `/`, `/apt/:id`, `/jev` |
 | 캐시 | `rtms_sync_log`, `geo_cache`, `commute_cache` | (내부) 외부 API 호출 절약 |
 
@@ -495,21 +532,44 @@ erDiagram
 
 ### 4.3 테이블별 근거와 순서
 
-| 순위 | 테이블·컬럼 | 문서 근거 | 왜 |
-|---|---|---|---|
-| 1 | `analysis_request` 상태값·`active_key`·`current_step`·`next_retry_at`·`auction_id`·`member_id` | §4.1, §4.2 | 동시 요청 중복 실행 구멍을 DB 제약으로 막는다. 화면에 진행 단계를 보여준다 |
-| 1 | `analysis_step` | §4.4, §11 | 노드마다 성공·실패·재시도를 남기고, **수집 실패와 판단 불확실을 구분**한다. SSE 진행 이벤트의 원천 |
-| 1 | `analysis_result` 버전·기준일·`completeness` | §11, §12 | 같은 결과를 다시 만들 수 있게(재현성), 부분 분석임을 명시 |
-| 1 | `registry_document.issued_at`, `registry_right` 위치·추출 방식 | §6.1, §6.2 | 등기 데이터 기준일은 발급 일시다. OCR 값은 원문 대조 전 확정하지 않는다 |
-| 2 | `analysis_source` | §5, §9.2 | 수집한 자료마다 출처·기준일·성공 여부. `registry_document` 는 그중 한 종류 |
-| 2 | `analysis_finding` + `finding_evidence` | §6.5, §9 | 판정이 JSON 안에만 있어 조회·검증이 안 된다. 규칙·LLM 충돌을 `needs_review` 로 남긴다 |
-| 2 | `analysis_tenant` | §6.4 | 임차인별 대항력·우선변제·인수액. **온비드 API 5종에는 임차인 정보가 없다** — 확보 경로(매각물건명세서 업로드 등)부터 정해야 한다 |
-| 2 | `analysis_comparable`, 결과의 시세 범위 | §8 | 비교에 쓴 거래를 남긴다. `apt_trade` 는 월 단위로 지우고 다시 넣어 id 가 바뀌므로 **FK 대신 값 사본** |
-| 3 | `knowledge_document`, `knowledge_chunk` | §7 | 시행일·버전으로 개정 전후 법령이 섞이지 않게. Oracle 23ai 의 `VECTOR` 타입을 쓰면 벡터 DB 를 따로 두지 않아도 된다 |
-| 3 | `outbox_event`, `processed_message` | §4.3 | MQ 를 정하면. 상태 저장과 메시지 발행을 한 트랜잭션에 묶고, 중복 수신을 걸러낸다 |
-| 3 | `document_access_log` | §12 | 원문 등기부·분석 결과 열람 이력 |
+| 순위 | 테이블·컬럼 | 문서 근거 | 왜 | 상태 |
+|---|---|---|---|---|
+| 1 | `analysis_request` 상태값·`active_key`·`current_step`·`next_retry_at`·`auction_id`·`member_id` | §4.1, §4.2 | 동시 요청 중복 실행 구멍을 DB 제약으로 막는다. 화면에 진행 단계를 보여준다 | ✅ 적용 |
+| 1 | `analysis_step` | §4.4, §11 | 노드마다 성공·실패·재시도를 남기고, **수집 실패와 판단 불확실을 구분**한다. SSE 진행 이벤트의 원천 | ✅ 적용 |
+| 1 | `analysis_result` 버전·기준일·`completeness` | §11, §12 | 같은 결과를 다시 만들 수 있게(재현성), 부분 분석임을 명시 | ✅ 적용 |
+| 1 | `registry_document.issued_at`, `registry_right` 위치·추출 방식 | §6.1, §6.2 | 등기 데이터 기준일은 발급 일시다. OCR 값은 원문 대조 전 확정하지 않는다 | ✅ 적용 |
+| 2 | `analysis_source` | §5, §9.2 | 수집한 자료마다 출처·기준일·성공 여부. `registry_document` 는 그중 한 종류 | 대기 |
+| 2 | `analysis_finding` + `finding_evidence` | §6.5, §9 | 판정이 JSON 안에만 있어 조회·검증이 안 된다. 규칙·LLM 충돌을 `needs_review` 로 남긴다 | 대기 |
+| 2 | `analysis_tenant` | §6.4 | 임차인별 대항력·우선변제·인수액. **온비드 API 5종에는 임차인 정보가 없다** — 확보 경로(매각물건명세서 업로드 등)부터 정해야 한다 | 대기 |
+| 2 | `analysis_comparable`, 결과의 시세 범위 | §8 | 비교에 쓴 거래를 남긴다. `apt_trade` 는 월 단위로 지우고 다시 넣어 id 가 바뀌므로 **FK 대신 값 사본** | 대기 |
+| 3 | `knowledge_document`, `knowledge_chunk` | §7 | 시행일·버전으로 개정 전후 법령이 섞이지 않게. Oracle 23ai 의 `VECTOR` 타입을 쓰면 벡터 DB 를 따로 두지 않아도 된다 | 대기 |
+| 3 | `outbox_event`, `processed_message` | §4.3 | MQ 를 정하면. 상태 저장과 메시지 발행을 한 트랜잭션에 묶고, 중복 수신을 걸러낸다 | 대기 |
+| 3 | `document_access_log` | §12 | 원문 등기부·분석 결과 열람 이력 | 대기 |
 
-### 4.4 같이 정할 것
+### 4.4 1순위 적용 내역 (2026-11-23)
+
+- 상태 7개, `active_key` 유니크 제약, `current_step`·`next_retry_at`·`auction_id`·`member_id` — `AnalysisRequestEntity`
+- `analysis_step` 신설. 작업자가 단계마다 따로 커밋해 진행 단계가 밖에서 보이고 SSE 로 알린다.
+  아직 연동하지 않은 단계(경매정보·임차인·실거래·RAG)는 `SKIPPED` 로 남겨 무엇 없이 분석했는지 드러낸다
+- 재시도: 수집·저장·예기치 못한 오류만 최대 3회(30초·60초 간격). 문서 해석 실패는 다시 해도 같아 바로 실패.
+  `AnalysisRecoveryJob` 이 재시도 시각이 된 요청, 디스패치가 사라진 대기 요청, 15분 넘게 멈춘 진행 요청을 되살린다
+- 취소: `POST /api/analyses/{id}/cancel`. 작업자는 단계 사이마다 상태를 다시 읽어 멈춘다
+- 결과: `completeness`·`missing_items`·`data_as_of`·규칙/파서/결과형식/LLM/프롬프트 버전. 지금은 임차인·실거래 자료가 없어
+  모든 결과가 `PARTIAL` 이다 — 설계 문서 §11 대로 부분 분석임을 숨기지 않는다
+- 등기부: 발급·열람 일시(`issued_at`), 항목별 원문 쪽·줄, 추출 방식, 말소한 등기 번호, 원문 대조 필요 여부
+- FK 제약은 아직 걸지 않았다 (3장 관계 정리 작업에서 한꺼번에)
+
+**스키마 변경 주의.** H2 는 `@Enumerated(STRING)` 컬럼을 ENUM 타입으로 만들고, `ddl-auto: update` 는 기존 컬럼의 타입을
+바꾸지 않는다. 그래서 이미 있던 개발 DB 에서는 새 상태값(QUEUED 등)이 거절됐고 한 번 손으로 고쳤다:
+
+```sql
+ALTER TABLE ANALYSIS_REQUEST ALTER COLUMN STATUS
+  ENUM('READY','QUEUED','PROCESSING','RETRYING','COMPLETED','FAILED','CANCELLED') NOT NULL;
+```
+
+새로 만드는 DB(테스트, Oracle)는 문제없다. enum 값을 또 늘리게 되면 같은 일이 생기므로, Oracle 로 옮길 때 Flyway 로 바꾸는 이유가 하나 더 생겼다.
+
+### 4.5 같이 정할 것
 
 - **누가 DB 에 쓰나.** 문서는 Agent 가 수집부터 판정까지 하고 결과를 백엔드로 넘기는 구조다. Agent 는 DB 에 직접 쓰지 않고
   Spring API 로 단계 결과(`analysis_step`)와 최종 결과를 보고해야 §10.1 의 "결과 저장과 상태 갱신을 한 트랜잭션으로"를 지킨다.

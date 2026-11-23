@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import {
+  ANALYSIS_RUNNING,
+  ANALYSIS_TERMINAL,
   ApiError,
+  cancelAnalysis,
   fetchAnalysis,
   fetchAnalysisByTarget,
   requestAnalysis,
@@ -11,6 +14,7 @@ import {
   type RiskLevel,
   type Verdict,
 } from '../api/client'
+import { AnalysisProvenancePanel, AnalysisSteps } from '../components/AnalysisSteps'
 import { JevExplainPanel } from '../components/JevExplainPanel'
 import { formatManwon } from '../utils/format'
 
@@ -91,14 +95,13 @@ export function AnalysisPage() {
       unsubscribe.current?.()
       unsubscribe.current = subscribeAnalysis(
         analysisId,
-        (status) => {
-          if (status === 'COMPLETED' || status === 'FAILED') {
+        (event) => {
+          if (ANALYSIS_TERMINAL.includes(event.status)) {
             unsubscribe.current?.()
             unsubscribe.current = null
-            void load(analysisId)
-          } else {
-            setView((prev) => (prev ? { ...prev, status } : prev))
           }
+          // 이벤트에는 상태만 온다. 단계 이력·결과는 조회 API 로 다시 받는다 (§10.2)
+          void load(analysisId)
         },
         () => {
           // 이벤트를 놓쳐도 상태 조회로 복구한다
@@ -120,7 +123,7 @@ export function AnalysisPage() {
         setParams({ target: targetKey.trim() }, { replace: true })
       }
       const current = await load(ticket.analysisId)
-      if (current.status === 'READY' || current.status === 'PROCESSING') {
+      if (ANALYSIS_RUNNING.includes(current.status)) {
         watch(ticket.analysisId)
       }
     } catch (err) {
@@ -130,7 +133,20 @@ export function AnalysisPage() {
     }
   }
 
-  const running = view?.status === 'READY' || view?.status === 'PROCESSING'
+  const [cancelling, setCancelling] = useState(false)
+  const cancel = async () => {
+    if (!view) return
+    setCancelling(true)
+    try {
+      setView(await cancelAnalysis(view.analysisId))
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : '취소하지 못했습니다.')
+    } finally {
+      setCancelling(false)
+    }
+  }
+
+  const running = view != null && ANALYSIS_RUNNING.includes(view.status)
   const result = view?.result ?? null
   const risk = view?.riskLevel ? RISK_STYLE[view.riskLevel] : null
 
@@ -175,12 +191,15 @@ export function AnalysisPage() {
         {error && <p className="mt-3 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">{error}</p>}
       </div>
 
-      {running && (
-        <div className="mt-4 flex items-center gap-3 rounded-lg border border-slate-200 bg-white px-5 py-4">
-          <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-emerald-500" />
-          <span className="text-sm text-slate-600">
-            {view?.status === 'READY' ? '대기 중…' : '등본을 읽고 권리관계를 검토하고 있습니다…'}
-          </span>
+      {view && (running || view.steps.length > 0) && (
+        <div className="mt-4">
+          <AnalysisSteps view={view} onCancel={cancel} cancelling={cancelling} />
+        </div>
+      )}
+
+      {view?.status === 'CANCELLED' && (
+        <div className="mt-4 rounded-lg border border-slate-200 bg-slate-50 px-5 py-4 text-sm text-slate-600">
+          분석을 취소했습니다. 다시 요청하면 처음부터 분석합니다.
         </div>
       )}
 
@@ -208,6 +227,8 @@ export function AnalysisPage() {
               <p className="mt-2 text-sm font-medium">{view?.headline}</p>
             </div>
           )}
+
+          {view?.provenance && <AnalysisProvenancePanel provenance={view.provenance} />}
 
           {view?.analysisId && <JevExplainPanel analysisId={view.analysisId} />}
 

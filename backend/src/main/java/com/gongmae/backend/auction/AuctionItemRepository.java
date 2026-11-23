@@ -20,6 +20,9 @@ public interface AuctionItemRepository extends JpaRepository<AuctionItem, Long>,
 
 	List<AuctionItem> findTop50ByOrderByFirstSeenAtDesc();
 
+	/** 등기 분석 대상 식별자(물건관리번호)로 수집한 물건을 찾는다 */
+	java.util.Optional<AuctionItem> findFirstByCltrMngNo(String cltrMngNo);
+
 	/** 검색 필터용 시도·시군구 목록 */
 	@Query("select distinct i.sdNm, i.sggNm from AuctionItem i where i.sdNm is not null order by i.sdNm, i.sggNm")
 	List<Object[]> findRegions();

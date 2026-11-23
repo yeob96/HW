@@ -35,7 +35,8 @@ public class AgentClient {
 	public record Scored(String id, double score, Map<String, Double> factors, String reason) {
 	}
 
-	public record LlmInfo(boolean used, String provider, String model, String note) {
+	/** promptVersion: 에이전트 프롬프트 버전 — 결과 재현성 기록용 (§12) */
+	public record LlmInfo(boolean used, String provider, String model, String note, String promptVersion) {
 	}
 
 	public record ScoreResponse(Map<String, Double> weights, List<Scored> results, LlmInfo llm) {

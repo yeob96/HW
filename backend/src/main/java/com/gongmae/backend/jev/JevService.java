@@ -116,7 +116,7 @@ public class JevService {
 				inBudget.size(), located.size(), matched.size());
 		if (matched.isEmpty()) {
 			return new SearchResponse(List.of(), Map.of(), funnel,
-					new AgentClient.LlmInfo(false, null, null, "조건에 맞는 단지가 없어 점수를 매기지 않았습니다."), dataNote());
+					new AgentClient.LlmInfo(false, null, null, "조건에 맞는 단지가 없어 점수를 매기지 않았습니다.", null), dataNote());
 		}
 
 		// ⑤

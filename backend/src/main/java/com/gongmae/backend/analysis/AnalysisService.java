@@ -9,7 +9,12 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
+
+import com.gongmae.backend.auction.AuctionItem;
+import com.gongmae.backend.auction.AuctionItemRepository;
 
 import com.gongmae.backend.registry.DocumentStorage;
 import com.gongmae.backend.registry.RegistryDocument;
@@ -35,16 +40,20 @@ public class AnalysisService {
 	private final DocumentStorage storage;
 	private final RegistryTextExtractor extractor;
 	private final AnalysisDispatcher dispatcher;
+	private final AuctionItemRepository auctionItems;
+	private final AnalysisStepRepository steps;
 
 	public AnalysisService(AnalysisRequestRepository requests, AnalysisResultRepository results,
 			RegistryDocumentRepository documents, DocumentStorage storage, RegistryTextExtractor extractor,
-			AnalysisDispatcher dispatcher) {
+			AnalysisDispatcher dispatcher, AuctionItemRepository auctionItems, AnalysisStepRepository steps) {
 		this.requests = requests;
 		this.results = results;
 		this.documents = documents;
 		this.storage = storage;
 		this.extractor = extractor;
 		this.dispatcher = dispatcher;
+		this.auctionItems = auctionItems;
+		this.steps = steps;
 	}
 
 	/** 접수 결과 — 새로 시작했는지, 캐시를 돌려주는지, 이미 진행 중인지 */
@@ -81,12 +90,16 @@ public class AnalysisService {
 		return results.findById(analysisId);
 	}
 
+	public List<AnalysisStep> findSteps(UUID analysisId) {
+		return steps.findByAnalysisIdOrderByStartedAtAsc(analysisId);
+	}
+
 	/**
 	 * 분석 요청. 등본 파일은 캐시가 없을 때만 필요하다.
 	 *
 	 * @param fileBytes null 이면 캐시 조회만 한다
 	 */
-	public Ticket request(String targetKey, String filename, byte[] fileBytes, String requestedBy) {
+	public Ticket request(String targetKey, String filename, byte[] fileBytes, UUID memberId) {
 		String key = normalizeTargetKey(targetKey);
 
 		// 1) 24시간 캐시가 살아 있으면 분석하지 않는다
@@ -97,12 +110,12 @@ public class AnalysisService {
 					result.getExpiresAt());
 		}
 
-		// 2) 이미 진행 중인 분석이 있으면 거기에 붙인다 (중복 실행 방지, §4.2)
-		List<AnalysisRequestEntity> inFlight = requests.findByTargetKeyAndStatusIn(key,
-				List.of(AnalysisStatus.READY, AnalysisStatus.PROCESSING));
-		if (!inFlight.isEmpty()) {
-			AnalysisRequestEntity existing = inFlight.get(0);
-			return new Ticket(existing.getId(), key, existing.getStatus(), Ticket.Origin.IN_PROGRESS, null);
+		// 2) 이미 진행 중인 분석이 있으면 거기에 붙인다. 여기는 빠른 길일 뿐이고,
+		//    동시에 들어온 요청은 아래 4) 의 유니크 제약이 막는다 (§4.2)
+		String activeKey = AnalysisRequestEntity.activeKeyOf(key, TYPE_REGISTRY);
+		Optional<AnalysisRequestEntity> inFlight = requests.findByActiveKey(activeKey);
+		if (inFlight.isPresent()) {
+			return inProgress(inFlight.get());
 		}
 
 		// 3) 새로 분석하려면 등본이 필요하다
@@ -110,19 +123,67 @@ public class AnalysisService {
 			throw new RequestRejected("이 물건의 저장된 분석 결과가 없거나 만료됐습니다. 등기부등본 PDF 를 올려야 분석할 수 있습니다.");
 		}
 
-		RegistryDocument document = storeDocument(filename, fileBytes, requestedBy);
+		RegistryDocument document = storeDocument(filename, fileBytes, memberId);
 
-		AnalysisRequestEntity request = new AnalysisRequestEntity(key, document.getId(), requestedBy, TYPE_REGISTRY,
-				RightsAnalyzer.ANALYSIS_VERSION);
-		requests.save(request);
+		// 4) 접수. 같은 순간에 같은 물건이 접수되면 active_key 유니크 제약에 걸려 둘째가 거절된다
+		AnalysisRequestEntity request = new AnalysisRequestEntity(key, auctionIdOf(key), document.getId(), memberId,
+				TYPE_REGISTRY, RightsAnalyzer.ANALYSIS_VERSION);
+		try {
+			requests.saveAndFlush(request);
+		} catch (DataIntegrityViolationException e) {
+			return requests.findByActiveKey(activeKey)
+					.map(this::inProgress)
+					.orElseThrow(() -> new RequestRejected("같은 물건의 분석이 방금 접수됐습니다. 잠시 후 다시 확인해주세요."));
+		}
 
-		// 저장이 끝난 뒤에 작업을 넘긴다 — 작업자가 레코드를 못 찾는 상황을 막는다
+		// 5) 큐에 넣는다. 저장이 커밋된 뒤라 작업자가 레코드를 못 찾는 일이 없다
+		request.markQueued();
+		request = requests.saveAndFlush(request);
 		dispatcher.enqueue(request.getId());
 
 		return new Ticket(request.getId(), key, request.getStatus(), Ticket.Origin.STARTED, null);
 	}
 
-	private RegistryDocument storeDocument(String filename, byte[] bytes, String uploadedBy) {
+	/**
+	 * 분석 취소. 요청한 회원만 취소할 수 있다(비로그인 요청은 analysisId 를 아는 쪽이 취소할 수 있다).
+	 * 작업자는 단계 사이마다 상태를 다시 읽어 취소를 확인한다.
+	 */
+	public AnalysisRequestEntity cancel(UUID analysisId, UUID memberId) {
+		AnalysisRequestEntity request = requests.findById(analysisId)
+				.orElseThrow(() -> new RequestRejected("분석 요청을 찾지 못했습니다."));
+		if (request.getMemberId() != null && !request.getMemberId().equals(memberId)) {
+			throw new RequestRejected("다른 회원이 요청한 분석은 취소할 수 없습니다.");
+		}
+		if (request.getStatus().isTerminal()) {
+			throw new RequestRejected("이미 끝난 분석입니다 (" + request.getStatus() + ").");
+		}
+		request.markCancelled("사용자가 취소했습니다.");
+		try {
+			return requests.saveAndFlush(request);
+		} catch (ObjectOptimisticLockingFailureException e) {
+			throw new RequestRejected("작업 상태가 막 바뀌었습니다. 다시 시도해주세요.");
+		}
+	}
+
+	private Ticket inProgress(AnalysisRequestEntity existing) {
+		return new Ticket(existing.getId(), existing.getTargetKey(), existing.getStatus(), Ticket.Origin.IN_PROGRESS,
+				null);
+	}
+
+	/** 물건 식별자가 수집한 온비드 물건(물건관리번호 또는 물건번호)이면 그 물건번호 */
+	private Long auctionIdOf(String key) {
+		Optional<AuctionItem> byMngNo = auctionItems.findFirstByCltrMngNo(key);
+		if (byMngNo.isPresent()) {
+			return byMngNo.get().getOnbidCltrno();
+		}
+		if (key.matches("\\d{1,18}")) {
+			long id = Long.parseLong(key);
+			return auctionItems.existsById(id) ? id : null;
+		}
+		return null;
+	}
+
+	private RegistryDocument storeDocument(String filename, byte[] bytes, UUID memberId) {
 		String hash = sha256(bytes);
 
 		// 같은 등본을 이미 올린 적이 있으면 그 기록을 쓴다
@@ -148,8 +209,14 @@ public class AnalysisService {
 			throw new RequestRejected("등본을 보관하지 못했습니다: " + e.getMessage());
 		}
 
-		return documents.save(new RegistryDocument(hash, filename, bytes.length, storageKey, pageCount,
-				RegistryParser.PARSE_VERSION, textExtracted, uploadedBy));
+		try {
+			return documents.saveAndFlush(new RegistryDocument(hash, filename, bytes.length, storageKey, pageCount,
+					RegistryParser.PARSE_VERSION, textExtracted, memberId == null ? null : memberId.toString()));
+		} catch (DataIntegrityViolationException e) {
+			// 같은 등본이 같은 순간에 두 번 올라왔다 (content_hash 유니크) — 먼저 저장된 기록을 쓴다
+			return documents.findByContentHash(hash)
+					.orElseThrow(() -> new RequestRejected("등본 기록을 저장하지 못했습니다. 다시 시도해주세요."));
+		}
 	}
 
 	private static String normalizeTargetKey(String targetKey) {

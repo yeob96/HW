@@ -1,6 +1,7 @@
 package com.gongmae.backend.registry;
 
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
@@ -53,6 +54,18 @@ public class RegistryDocument {
 	@Column(name = "uploaded_by", length = 100)
 	private String uploadedBy;
 
+	/** 등기부 발급(열람) 일시, 한국시간. 등기 데이터의 기준일이다. 문서에서 읽지 못하면 null (§5) */
+	@Column(name = "issued_at")
+	private LocalDateTime issuedAt;
+
+	/** OCR 로 읽었는지. 지금은 OCR 단계가 없어 항상 false */
+	@Column(name = "ocr_used")
+	private Boolean ocrUsed;
+
+	/** OK · PARTIAL(일부 항목 원문 대조 필요) · FAILED(텍스트 없음) */
+	@Column(name = "extraction_status", length = 10)
+	private String extractionStatus;
+
 	protected RegistryDocument() {
 		// JPA
 	}
@@ -69,6 +82,25 @@ public class RegistryDocument {
 		this.textExtracted = textExtracted;
 		this.uploadedAt = Instant.now();
 		this.uploadedBy = uploadedBy;
+	}
+
+	/** 파싱이 끝나면 기준일과 추출 상태를 기록한다. 같은 문서를 다시 분석하면 덮어쓴다 */
+	public void markParsed(LocalDateTime issuedAt, boolean ocrUsed, String extractionStatus) {
+		this.issuedAt = issuedAt;
+		this.ocrUsed = ocrUsed;
+		this.extractionStatus = extractionStatus;
+	}
+
+	public LocalDateTime getIssuedAt() {
+		return issuedAt;
+	}
+
+	public boolean isOcrUsed() {
+		return Boolean.TRUE.equals(ocrUsed);
+	}
+
+	public String getExtractionStatus() {
+		return extractionStatus;
 	}
 
 	public UUID getId() {

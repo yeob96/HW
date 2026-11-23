@@ -1,6 +1,7 @@
 package com.gongmae.backend.analysis;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
@@ -53,6 +54,44 @@ public class AnalysisResultEntity {
 
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
+
+	/** FULL · PARTIAL — 일부 자료 없이 분석했으면 PARTIAL (§11) */
+	@Column(name = "completeness", length = 10)
+	private String completeness = "PARTIAL";
+
+	/** 분석하지 못한 항목 목록(JSON 배열 문자열) */
+	@Lob
+	@Column(name = "missing_items")
+	private String missingItems;
+
+	/** 분석 기준일 — 등기부 발급·열람일. 읽지 못하면 null */
+	@Column(name = "data_as_of")
+	private LocalDate dataAsOf;
+
+	// ── 재현성 (§12): 이 결과를 만든 규칙·파서·모델·프롬프트·지식 버전 ──
+
+	@Column(name = "rule_version", length = 20)
+	private String ruleVersion;
+
+	@Column(name = "parser_version", length = 20)
+	private String parserVersion;
+
+	@Column(name = "result_schema_version", length = 20)
+	private String resultSchemaVersion;
+
+	/** 쉬운 설명을 만든 LLM. 설명을 만들기 전에는 null */
+	@Column(name = "llm_provider", length = 30)
+	private String llmProvider;
+
+	@Column(name = "llm_model", length = 80)
+	private String llmModel;
+
+	@Column(name = "prompt_version", length = 20)
+	private String promptVersion;
+
+	/** RAG 지식 색인 버전. RAG 를 붙이기 전에는 null */
+	@Column(name = "rag_index_version", length = 20)
+	private String ragIndexVersion;
 
 	/** JEV 에이전트가 만든 쉬운 설명(JSON). 요청할 때만 만든다 */
 	@Lob
@@ -108,13 +147,69 @@ public class AnalysisResultEntity {
 		return headline;
 	}
 
+	/** 분석 결과의 출처·버전을 남긴다 */
+	public void recordProvenance(boolean complete, String missingItemsJson, LocalDate dataAsOf, String ruleVersion,
+			String parserVersion, String resultSchemaVersion) {
+		this.completeness = complete ? "FULL" : "PARTIAL";
+		this.missingItems = missingItemsJson;
+		this.dataAsOf = dataAsOf;
+		this.ruleVersion = ruleVersion;
+		this.parserVersion = parserVersion;
+		this.resultSchemaVersion = resultSchemaVersion;
+	}
+
+	/** 쉬운 설명을 만든 모델·프롬프트를 남긴다 */
+	public void recordExplanation(String explanationJson, String llmProvider, String llmModel, String promptVersion) {
+		this.aiExplanation = explanationJson;
+		this.llmProvider = llmProvider;
+		this.llmModel = llmModel;
+		this.promptVersion = promptVersion;
+	}
+
+	public String getCompleteness() {
+		return completeness;
+	}
+
+	public String getMissingItems() {
+		return missingItems;
+	}
+
+	public LocalDate getDataAsOf() {
+		return dataAsOf;
+	}
+
+	public String getRuleVersion() {
+		return ruleVersion;
+	}
+
+	public String getParserVersion() {
+		return parserVersion;
+	}
+
+	public String getResultSchemaVersion() {
+		return resultSchemaVersion;
+	}
+
+	public String getLlmProvider() {
+		return llmProvider;
+	}
+
+	public String getLlmModel() {
+		return llmModel;
+	}
+
+	public String getPromptVersion() {
+		return promptVersion;
+	}
+
+	public String getRagIndexVersion() {
+		return ragIndexVersion;
+	}
+
 	public String getAiExplanation() {
 		return aiExplanation;
 	}
 
-	public void setAiExplanation(String aiExplanation) {
-		this.aiExplanation = aiExplanation;
-	}
 
 	public String getPayloadJson() {
 		return payloadJson;

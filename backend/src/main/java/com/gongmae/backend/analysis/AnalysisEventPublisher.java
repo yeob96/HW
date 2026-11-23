@@ -27,8 +27,10 @@ public class AnalysisEventPublisher {
 
 	private final Map<UUID, List<SseEmitter>> emitters = new ConcurrentHashMap<>();
 
-	public record StatusEvent(UUID analysisId, String targetKey, AnalysisStatus status, Instant at, String errorCode,
-			String errorSummary) {
+	/** 상태 변경 이벤트. 결과 본문·원문은 싣지 않는다 (§10.2) */
+	public record StatusEvent(UUID analysisId, String targetKey, Long auctionId, AnalysisStatus status,
+			String currentStep, String currentStepLabel, int retryCount, Instant nextRetryAt, Instant at,
+			String errorCode, String errorSummary) {
 	}
 
 	public SseEmitter subscribe(UUID analysisId) {
@@ -58,8 +60,11 @@ public class AnalysisEventPublisher {
 	}
 
 	public void publish(AnalysisRequestEntity request) {
-		StatusEvent event = new StatusEvent(request.getId(), request.getTargetKey(), request.getStatus(),
-				Instant.now(), request.getErrorCode(), request.getErrorSummary());
+		AnalysisStepName step = request.getCurrentStep();
+		StatusEvent event = new StatusEvent(request.getId(), request.getTargetKey(), request.getAuctionId(),
+				request.getStatus(), step == null ? null : step.name(), step == null ? null : step.label(),
+				request.getRetryCount(), request.getNextRetryAt(), Instant.now(), request.getErrorCode(),
+				request.getErrorSummary());
 		List<SseEmitter> list = emitters.get(request.getId());
 		if (list == null) {
 			return;

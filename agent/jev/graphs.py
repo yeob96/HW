@@ -27,6 +27,10 @@ from .scoring import LABELS, blend_weights, score_candidates, template_reason, v
 
 log = logging.getLogger("jev")
 
+# 프롬프트를 고치면 올린다. 결과에 함께 저장돼 어떤 프롬프트로 만든 설명인지 추적한다 (설계 문서 §12)
+SCORE_PROMPT_VERSION = "score-1"
+REGISTRY_PROMPT_VERSION = "registry-1"
+
 
 # ───────────────────────── 점수 ─────────────────────────
 
@@ -68,7 +72,8 @@ class Reasons(BaseModel):
 
 def explain_node(state: ScoreState) -> ScoreState:
     status = llm_mod.status()
-    info = {"used": False, "provider": status.provider, "model": status.model, "note": status.note}
+    info = {"used": False, "provider": status.provider, "model": status.model, "note": status.note,
+            "promptVersion": SCORE_PROMPT_VERSION}
     model = llm_mod.chat_model()
     results = state["results"]
     top = results[: max(0, state.get("explain_top", 10))]
@@ -148,7 +153,8 @@ DISCLAIMER = "이 설명은 등기부등본만으로 만든 참고 자료이며 
 
 def registry_explain_node(state: RegistryState) -> RegistryState:
     status = llm_mod.status()
-    info = {"used": False, "provider": status.provider, "model": status.model, "note": status.note}
+    info = {"used": False, "provider": status.provider, "model": status.model, "note": status.note,
+            "promptVersion": REGISTRY_PROMPT_VERSION}
     model = llm_mod.chat_model()
     if model is None:
         return {"summary": "", "key_points": [], "checklist": [], "llm": info}

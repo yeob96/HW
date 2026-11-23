@@ -74,6 +74,26 @@ public class RegistryRight {
 	@Column(nullable = false)
 	private double confidence;
 
+	/** 원문 위치 — 이 등기 항목이 시작하는 쪽(1부터) */
+	@Column(name = "page_no")
+	private Integer pageNo;
+
+	/** 그 쪽 안에서 몇 번째 줄인가(빈 줄 제외, 1부터) */
+	@Column(name = "line_no")
+	private Integer lineNo;
+
+	/** TEXT(PDF 텍스트 레이어) · OCR */
+	@Column(name = "extraction_method", length = 10)
+	private String extractionMethod;
+
+	/** 이 항목을 지운 말소등기의 순위번호. 말소되지 않았으면 null */
+	@Column(name = "cancelled_by_rank_no", length = 20)
+	private String cancelledByRankNo;
+
+	/** 원문 대조 전에는 확정하지 않을 항목 — 신뢰도가 낮거나 OCR 로 읽었다 (§6.1) */
+	@Column(name = "needs_verification")
+	private Boolean needsVerification;
+
 	protected RegistryRight() {
 		// JPA
 	}
@@ -95,6 +115,38 @@ public class RegistryRight {
 		this.cancelled = cancelled;
 		this.sourceText = sourceText;
 		this.confidence = confidence;
+	}
+
+	/** 신뢰도가 이 값보다 낮으면 원문 대조가 필요하다고 본다 */
+	public static final double VERIFY_BELOW = 0.7;
+
+	/** 파서가 원문 위치와 추출 방식을 붙인다 */
+	public void locate(Integer pageNo, Integer lineNo, String extractionMethod, String cancelledByRankNo) {
+		this.pageNo = pageNo;
+		this.lineNo = lineNo;
+		this.extractionMethod = extractionMethod;
+		this.cancelledByRankNo = cancelledByRankNo;
+		this.needsVerification = confidence < VERIFY_BELOW || "OCR".equals(extractionMethod);
+	}
+
+	public Integer getPageNo() {
+		return pageNo;
+	}
+
+	public Integer getLineNo() {
+		return lineNo;
+	}
+
+	public String getExtractionMethod() {
+		return extractionMethod;
+	}
+
+	public String getCancelledByRankNo() {
+		return cancelledByRankNo;
+	}
+
+	public boolean isNeedsVerification() {
+		return Boolean.TRUE.equals(needsVerification);
 	}
 
 	public UUID getId() {

@@ -1,6 +1,8 @@
 package com.gongmae.backend.registry;
 
 import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 
 import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
@@ -20,17 +22,27 @@ public class RegistryTextExtractor {
 	/** 이 글자 수 미만이면 텍스트 레이어가 없는 스캔본으로 본다 */
 	private static final int MIN_MEANINGFUL_CHARS = 200;
 
-	public record Extraction(String text, int pageCount, boolean textExtracted) {
+	/**
+	 * @param text  전체 텍스트 (쪽을 줄바꿈으로 이어 붙인 것)
+	 * @param pages 쪽별 텍스트 — 권리 항목의 원문 위치(쪽·줄)를 남기는 데 쓴다
+	 */
+	public record Extraction(String text, List<String> pages, int pageCount, boolean textExtracted) {
 	}
 
 	public Extraction extract(byte[] pdfBytes) throws IOException {
 		try (PDDocument document = Loader.loadPDF(pdfBytes)) {
 			PDFTextStripper stripper = new PDFTextStripper();
 			stripper.setSortByPosition(true);
-			String text = stripper.getText(document);
-			String normalized = normalize(text);
+			int pageCount = document.getNumberOfPages();
+			List<String> pages = new ArrayList<>(pageCount);
+			for (int page = 1; page <= pageCount; page++) {
+				stripper.setStartPage(page);
+				stripper.setEndPage(page);
+				pages.add(normalize(stripper.getText(document)));
+			}
+			String normalized = String.join("\n", pages).strip();
 			boolean extracted = normalized.replaceAll("\\s", "").length() >= MIN_MEANINGFUL_CHARS;
-			return new Extraction(normalized, document.getNumberOfPages(), extracted);
+			return new Extraction(normalized, List.copyOf(pages), pageCount, extracted);
 		}
 	}
 

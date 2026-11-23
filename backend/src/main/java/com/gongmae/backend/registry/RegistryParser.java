@@ -2,10 +2,11 @@ package com.gongmae.backend.registry;
 
 import java.time.DateTimeException;
 import java.time.LocalDate;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Set;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -23,7 +24,7 @@ import org.springframework.stereotype.Component;
 public class RegistryParser {
 
 	/** 파싱 규칙이 바뀌면 올린다. 저장된 결과의 재현성 추적에 쓰인다 */
-	public static final String PARSE_VERSION = "1.0";
+	public static final String PARSE_VERSION = "1.1";
 
 	private static final Pattern SECTION_MARKER = Pattern.compile("[\\[【]?\\s*(표\\s*제\\s*부|갑\\s*구|을\\s*구)\\s*[\\]】]?");
 	/** 등기 항목의 시작 — 줄머리의 순위번호 (가지번호 포함) */
@@ -39,11 +40,31 @@ public class RegistryParser {
 	private static final Pattern ADDRESS_HINT = Pattern.compile(
 			"(특별시|광역시|특별자치시|특별자치도|[가-힣]{2,}도)\\s|[가-힣]+(시|군|구)\\s+[가-힣]+(동|읍|면|리|로|길)");
 
-	public record ParseResult(List<RegistryRight> rights, String propertyDescription, List<String> warnings) {
+	/**
+	 * 등기부 발급·열람 일시. 인터넷등기소 등본 하단의 "열람일시 : 2025년03월05일 14시30분12초",
+	 * 발급 등본의 "발행일 2025/03/05" 같은 표기를 읽는다. 등기 데이터의 기준일이 된다.
+	 */
+	private static final Pattern ISSUED_AT = Pattern.compile(
+			"(?:열람|발급|발행)\\s*일\\s*시?\\s*[:：]?\\s*(\\d{4})\\s*[년./-]\\s*(\\d{1,2})\\s*[월./-]\\s*(\\d{1,2})\\s*일?"
+					+ "(?:\\s*(\\d{1,2})\\s*[시:]\\s*(\\d{1,2})\\s*분?(?:\\s*[:]?\\s*(\\d{1,2})\\s*초?)?)?");
+
+	/** 지금은 PDF 텍스트 레이어만 읽는다. OCR 단계가 붙으면 그 결과에는 "OCR" 을 쓴다 */
+	public static final String METHOD_TEXT = "TEXT";
+
+	/**
+	 * @param issuedAt 등기부 발급·열람 일시(한국시간). 문서에서 못 읽으면 null
+	 */
+	public record ParseResult(List<RegistryRight> rights, String propertyDescription, List<String> warnings,
+			LocalDateTime issuedAt) {
 	}
 
+	/** 쪽 구분 없이 받은 텍스트 — 모든 항목을 1쪽으로 본다 (테스트·단순 호출용) */
 	public ParseResult parse(UUID documentId, String text) {
-		List<String> lines = text.lines().map(String::strip).toList();
+		return parse(documentId, List.of(text));
+	}
+
+	/** 쪽별 텍스트를 받아 각 항목의 원문 위치(쪽·줄)까지 남긴다 */
+	public ParseResult parse(UUID documentId, List<String> pages) {
 		List<String> warnings = new ArrayList<>();
 
 		RegistrySection current = null;
@@ -52,10 +73,15 @@ public class RegistryParser {
 		List<Block> blocks = new ArrayList<>();
 		Block open = null;
 
-		for (String line : lines) {
+		for (int pageIndex = 0; pageIndex < pages.size(); pageIndex++) {
+			int lineNo = 0;
+			for (String raw : pages.get(pageIndex).lines().toList()) {
+			String line = raw.strip();
 			if (line.isEmpty()) {
 				continue;
 			}
+			lineNo++;
+			int pageNo = pageIndex + 1;
 
 			RegistrySection marker = sectionOf(line);
 			if (marker != null) {
@@ -83,13 +109,19 @@ public class RegistryParser {
 				if (open != null) {
 					blocks.add(open);
 				}
-				open = new Block(current, entry.group(1), purpose, line);
+				open = new Block(current, entry.group(1), purpose, line, pageNo, lineNo);
 			} else if (open != null) {
 				open.append(line);
+			}
 			}
 		}
 		if (open != null) {
 			blocks.add(open);
+		}
+
+		LocalDateTime issuedAt = parseIssuedAt(String.join("\n", pages));
+		if (issuedAt == null) {
+			warnings.add("등기부 발급·열람 일시를 찾지 못했습니다. 이 분석의 기준일을 확인할 수 없습니다.");
 		}
 
 		if (blocks.isEmpty()) {
@@ -99,13 +131,16 @@ public class RegistryParser {
 			warnings.add("표제부에서 부동산 표시를 찾지 못했습니다.");
 		}
 
-		// 말소등기가 가리키는 순위번호를 모아 둔다
-		Set<String> cancelledRanks = new LinkedHashSet<>();
+		// 말소등기가 가리키는 순위번호 → 그 말소등기의 순위번호
+		Map<String, String> cancelledBy = new LinkedHashMap<>();
 		for (Block block : blocks) {
 			if (block.purpose().contains("말소")) {
 				Matcher m = CANCEL_TARGET.matcher(block.fullText());
 				while (m.find()) {
-					cancelledRanks.add(block.section().name() + ":" + m.group(1));
+					// 말소등기 자신의 순위번호("5 3번근저당권설정등기말소" 의 5)는 대상이 아니다
+					if (!m.group(1).equals(block.rankNo())) {
+						cancelledBy.putIfAbsent(block.section().name() + ":" + m.group(1), block.rankNo());
+					}
 				}
 			}
 		}
@@ -117,8 +152,10 @@ public class RegistryParser {
 				// 말소등기 자체는 권리가 아니라 다른 권리를 지우는 기록이다
 				continue;
 			}
-			rights.add(toRight(documentId, block, index++,
-					cancelledRanks.contains(block.section().name() + ":" + block.rankNo())));
+			String canceller = cancelledBy.get(block.section().name() + ":" + block.rankNo());
+			RegistryRight right = toRight(documentId, block, index++, canceller != null);
+			right.locate(block.pageNo(), block.lineNo(), METHOD_TEXT, canceller);
+			rights.add(right);
 		}
 
 		long unknownKind = rights.stream().filter(r -> r.getKind() == RightKind.기타).count();
@@ -130,7 +167,25 @@ public class RegistryParser {
 			warnings.add("접수일을 읽지 못한 항목이 %d건 있습니다. 선후관계 판단에서 제외됩니다.".formatted(noDate));
 		}
 
-		return new ParseResult(rights, propertyDescription, warnings);
+		return new ParseResult(rights, propertyDescription, warnings, issuedAt);
+	}
+
+	/** 등기부 발급·열람 일시. 문서에 여러 번 나오면(쪽마다 꼬리말) 첫 번째를 쓴다 */
+	static LocalDateTime parseIssuedAt(String text) {
+		Matcher m = ISSUED_AT.matcher(text);
+		if (!m.find()) {
+			return null;
+		}
+		try {
+			LocalDate date = LocalDate.of(Integer.parseInt(m.group(1)), Integer.parseInt(m.group(2)),
+					Integer.parseInt(m.group(3)));
+			int hour = m.group(4) != null ? Integer.parseInt(m.group(4)) : 0;
+			int minute = m.group(5) != null ? Integer.parseInt(m.group(5)) : 0;
+			int second = m.group(6) != null ? Integer.parseInt(m.group(6)) : 0;
+			return date.atTime(hour, minute, second);
+		} catch (NumberFormatException | DateTimeException e) {
+			return null;
+		}
 	}
 
 	private RegistryRight toRight(UUID documentId, Block block, int index, boolean cancelled) {
@@ -302,12 +357,24 @@ public class RegistryParser {
 		private final String rankNo;
 		private final String purpose;
 		private final StringBuilder rest = new StringBuilder();
+		private final int pageNo;
+		private final int lineNo;
 
-		Block(RegistrySection section, String rankNo, String purpose, String firstLine) {
+		Block(RegistrySection section, String rankNo, String purpose, String firstLine, int pageNo, int lineNo) {
 			this.section = section;
 			this.rankNo = rankNo;
 			this.purpose = purpose;
+			this.pageNo = pageNo;
+			this.lineNo = lineNo;
 			this.rest.append(firstLine).append('\n');
+		}
+
+		int pageNo() {
+			return pageNo;
+		}
+
+		int lineNo() {
+			return lineNo;
 		}
 
 		void append(String line) {

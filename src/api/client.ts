@@ -72,7 +72,40 @@ export function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
 
 // ───────────────────────── 등기 분석 ─────────────────────────
 
-export type AnalysisStatus = 'READY' | 'PROCESSING' | 'COMPLETED' | 'FAILED'
+/** READY → QUEUED → PROCESSING ⇄ RETRYING → COMPLETED / FAILED / CANCELLED */
+export type AnalysisStatus = 'READY' | 'QUEUED' | 'PROCESSING' | 'RETRYING' | 'COMPLETED' | 'FAILED' | 'CANCELLED'
+
+export const ANALYSIS_RUNNING: AnalysisStatus[] = ['READY', 'QUEUED', 'PROCESSING', 'RETRYING']
+export const ANALYSIS_TERMINAL: AnalysisStatus[] = ['COMPLETED', 'FAILED', 'CANCELLED']
+
+/** 분석 워크플로 단계 하나의 실행 기록 */
+export interface AnalysisStepView {
+  step: string
+  label: string
+  attempt: number
+  status: 'RUNNING' | 'SUCCESS' | 'FAILED' | 'SKIPPED'
+  /** 수집 실패(COLLECTION)·문서 해석 실패(PARSE)·규칙·LLM·저장 실패를 구분한다 */
+  failureKind: 'COLLECTION' | 'PARSE' | 'RULE' | 'LLM' | 'SAVE' | 'UNEXPECTED' | null
+  errorCode: string | null
+  summary: string | null
+  startedAt: string
+  endedAt: string | null
+}
+
+/** 결과가 무엇으로, 언제 기준으로 만들어졌는지 */
+export interface AnalysisProvenance {
+  completeness: 'FULL' | 'PARTIAL'
+  missingItems: string[]
+  /** 등기부 발급·열람일 */
+  dataAsOf: string | null
+  ruleVersion: string | null
+  parserVersion: string | null
+  resultSchemaVersion: string | null
+  llmProvider: string | null
+  llmModel: string | null
+  promptVersion: string | null
+  ragIndexVersion: string | null
+}
 /** STARTED: 새로 분석 시작 · CACHED: 24시간 캐시 재사용 · IN_PROGRESS: 진행 중인 분석에 연결 */
 export type AnalysisOrigin = 'STARTED' | 'CACHED' | 'IN_PROGRESS'
 export type Verdict = '소멸' | '인수' | '판단보류' | '해당없음'
@@ -139,7 +172,15 @@ export interface AnalysisPayload {
 export interface AnalysisView {
   analysisId: string
   targetKey: string
+  /** 수집한 온비드 물건과 연결되면 물건번호 */
+  auctionId: number | null
   status: AnalysisStatus
+  currentStep: string | null
+  currentStepLabel: string | null
+  retryCount: number
+  nextRetryAt: string | null
+  provenance: AnalysisProvenance | null
+  steps: AnalysisStepView[]
   requestedAt: string | null
   startedAt: string | null
   completedAt: string | null
@@ -162,7 +203,8 @@ export async function requestAnalysis(targetKey: string, file?: File | null): Pr
   if (file) form.append('file', file)
 
   const url = `${BASE_URL}/api/analyses?targetKey=${encodeURIComponent(targetKey)}`
-  const res = await fetch(url, { method: 'POST', body: form })
+  // 로그인했으면 토큰을 실어 요청한 회원으로 남긴다 (비로그인도 분석할 수 있다)
+  const res = await fetch(url, { method: 'POST', body: form, headers: authHeaders() })
   if (!res.ok) {
     const message = await res
       .json()
@@ -191,17 +233,29 @@ export async function fetchAnalysisByTarget(targetKey: string, signal?: AbortSig
  * 상태 변경 스트림. 결과 본문은 오지 않으므로, 완료 이벤트를 받으면 fetchAnalysis 로 결과를 가져온다.
  * 연결이 끊겨 이벤트를 놓쳐도 fetchAnalysis 로 현재 상태를 다시 확인할 수 있다.
  */
+/** SSE 상태 이벤트 — 결과 본문은 없고 상태·현재 단계만 온다 */
+export interface AnalysisStatusEvent {
+  analysisId: string
+  status: AnalysisStatus
+  currentStep: string | null
+  currentStepLabel: string | null
+  retryCount: number
+  nextRetryAt: string | null
+  errorCode: string | null
+  errorSummary: string | null
+}
+
 export function subscribeAnalysis(
   analysisId: string,
-  onStatus: (status: AnalysisStatus) => void,
+  onStatus: (event: AnalysisStatusEvent) => void,
   onError?: () => void,
 ): () => void {
   const source = new EventSource(`${BASE_URL}/api/analyses/${analysisId}/events`)
 
   source.addEventListener('status', (event) => {
     try {
-      const data = JSON.parse((event as MessageEvent<string>).data) as { status: AnalysisStatus }
-      onStatus(data.status)
+      const data = JSON.parse((event as MessageEvent<string>).data) as AnalysisStatusEvent
+      onStatus(data)
     } catch {
       /* 이벤트가 깨져도 폴링으로 복구한다 */
     }
@@ -672,4 +726,9 @@ export interface RegistryExplanation {
 export function explainAnalysis(analysisId: string, refresh = false): Promise<RegistryExplanation> {
   const query = refresh ? '?refresh=true' : ''
   return apiSend<RegistryExplanation>(`/api/analyses/${analysisId}/explain${query}`, 'POST') as Promise<RegistryExplanation>
+}
+
+/** 분석 취소 — 다음 단계에 들어가기 전에 멈춘다 */
+export function cancelAnalysis(analysisId: string): Promise<AnalysisView> {
+  return apiSend<AnalysisView>(`/api/analyses/${analysisId}/cancel`, 'POST') as Promise<AnalysisView>
 }
