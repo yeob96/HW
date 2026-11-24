@@ -5,6 +5,7 @@
 - **현재**: 2026-11-23 관계 정리(3장)를 적용해 **외래키 15개**가 걸려 있다. 아래 그림의 실선이 외래키다.
 - **정리안 (to-be)**: Oracle 에 데이터가 쌓이기 전에 고칠 것. 3장.
 - **등기분석 파이프라인 추가안**: 처리 상태·단계 이력·수집 출처·근거 추적·재현성. 4장.
+- **온비드 공매 ERD 초안**: 물건·공고·회차·입찰결과·공통코드. 5장 (확정 전).
 
 ## 1. 현재 ERD
 
@@ -610,7 +611,141 @@ ALTER TABLE ANALYSIS_REQUEST ALTER COLUMN STATUS
   암호화 컬럼 + 화면 마스킹을 검토한다 (§12).
 - **판정 JSON 과 `analysis_finding` 의 관계.** 2순위를 적용하면 `payload_json` 은 화면용 스냅샷, 판정의 원본은 `analysis_finding` 이 된다.
 
-## 5. Oracle 에서의 타입
+## 5. 온비드 공매 ERD 초안 — 물건 · 공고 · 회차 · 입찰결과 · 공통코드 (노션 11/20)
+
+> 상태: **초안. 확정 전이다.** 노션 일정 11/21 "ERD 확정"은 이 장을 검토해 정하는 단계다.
+> 근거: `docs/api-samples/onbid/` 의 실제 응답 5종(2026-11-17 수집)과 `docs/onbid-codes.md`.
+> 지금 코드에는 `auction_item` 하나만 있고, 아래 나머지 테이블은 아직 없다.
+
+### 5.1 응답에서 읽은 키 구조
+
+| 키 | 뜻 | 어디서 오나 | 관찰 |
+|---|---|---|---|
+| `onbidCltrno` | 온비드 **물건**번호 | 물건목록·공고상세·입찰결과상세 | 회차가 바뀌어도 같다 (01·05 에서 1573873 동일) |
+| `cltrMngNo` | 물건관리번호 (사람이 보는 번호) | 같음 | 물건 1:1 |
+| `onbidPbancNo` / `pbancMngNo` | **공고**번호 / 공고관리번호 | 공고목록·입찰결과목록 | |
+| `pbctNo` | 공매(입찰) **회차** 번호 | 공고목록·물건목록 | 같은 물건이 회차마다 다른 값 (9621162 → 9621163) |
+| `pbctNsq` / `pbctsn` | 회차 차수 / 순번 | 같음 | 문자열 ("037") |
+| `pbctCdtnNo` | **공매조건번호 = 물건 × 회차** | 물건목록·공고상세·입찰결과상세 | 같은 물건이 회차마다 다른 값 (3912721 → 3912726) |
+
+그래서 "물건이 이번 회차에 얼마로, 언제 입찰하는가"의 단위는 `pbctCdtnNo` 이고, 입찰결과도 이 단위로 붙는다.
+
+**회차번호는 공고 하나에 속하지 않는다.** 입찰결과목록 샘플에서 `pbctNo = 10064732` 가 서로 다른 두 공고
+(895346 `202607-21674-00`, 896422 `202607-22727-00`)에 함께 나왔다. 같은 날 같은 시각(2026-10-01 11:00) 개찰이다.
+그래서 회차는 `pbct_no` 단독이 아니라 **(공고번호, 회차번호)** 로 식별한다.
+
+### 5.2 초안 ERD
+
+```mermaid
+erDiagram
+    onbid_notice {
+        bigint onbid_pbanc_no PK "공고번호"
+        varchar pbanc_mng_no UK "공고관리번호"
+        varchar pbanc_nm "공고명"
+        varchar pbanc_kind_cd "공고종류 (일반공고 등)"
+        varchar prpt_div_cd "재산유형"
+        varchar dsps_mthod_cd "처분방식"
+        varchar bid_div_cd "입찰구분"
+        varchar org_nm "공고기관"
+        varchar rspb_sbr_nm "담당 지역본부"
+        date pbanc_ymd "공고일"
+        timestamp first_seen_at
+        timestamp last_seen_at
+    }
+    onbid_round {
+        bigint onbid_pbanc_no PK "공고 (복합키)"
+        bigint pbct_no PK "회차번호 (복합키)"
+        varchar pbct_nsq "차수"
+        varchar pbctsn "순번"
+        varchar bid_bgng_dt "입찰 시작 yyyyMMddHHmm"
+        varchar bid_end_dt "입찰 마감"
+        varchar opbd_dt "개찰 일시"
+        varchar exct_stat_cd "집행상태 (개찰완료 등)"
+        timestamp last_seen_at
+    }
+    auction_item {
+        bigint onbid_cltrno PK "물건번호 (기존 테이블)"
+        varchar cltr_mng_no UK "물건관리번호"
+        varchar cltr_nm
+        varchar usg_mcls_id "용도 중분류"
+        varchar ltno_pnu "앞 10자리 = 법정동코드"
+        double land_sqms "토지면적 — 추가"
+        double bld_sqms "건물면적 — 추가"
+        varchar current_pbct_cdtn_no "지금 진행 중인 조건 — 기존 pbct_cdtn_no"
+        timestamp first_seen_at "신규 알림 기준"
+        boolean alerted
+    }
+    onbid_item_round {
+        bigint pbct_cdtn_no PK "공매조건번호 = 물건 x 회차"
+        bigint onbid_cltrno FK "물건"
+        bigint onbid_pbanc_no FK "공고 + 회차 = onbid_round"
+        bigint pbct_no FK
+        int usbd_nft "이 회차 시점 유찰 횟수"
+        bigint apsl_evl_amt "감정가(원)"
+        bigint lowst_bid_prc "최저입찰가(원)"
+        double lowst_ratio "감정가 대비 최저가율"
+        double fee_rate "수수료율"
+        varchar bid_mthod_cd "낙찰방식"
+        varchar cptn_mthod_cd "경쟁방식"
+        varchar bid_bgng_dt
+        varchar bid_end_dt
+        varchar pbct_stat_cd "진행상태 (입찰준비중 유찰 낙찰 등)"
+        timestamp last_seen_at
+    }
+    onbid_bid_result {
+        bigint pbct_cdtn_no PK "= onbid_item_round, 1:1"
+        varchar opbd_bgng_dt "개찰 시작"
+        varchar opbd_cmptn_dt "개찰 완료"
+        varchar pbct_stat_cd "결과 상태 (낙찰 유찰 취소)"
+        bigint scfb_amt "낙찰가(원), 유찰이면 null"
+        int vld_bddr_nope "유효 입찰자 수"
+        int nfct_bddr_nope "무효 입찰자 수"
+        double apsl_ctrs_scfb_rto "감정가 대비 낙찰가율"
+        double lowst_ctrs_scfb_rto "최저가 대비 낙찰가율"
+        varchar rtrcn_rsn_cont "유찰·취소 사유"
+        varchar afsb_rtrcn_rsn_cont "낙찰 후 취소 사유"
+        timestamp collected_at
+    }
+    common_code {
+        varchar code_group PK "PRPT_DIV DSPS_MTHOD BID_DIV BID_MTHOD CPTN_MTHOD TOTALAMT_UNPC PBCT_STAT USG"
+        varchar code PK
+        varchar name "명칭, 공식표가 없으면 관찰값"
+        varchar parent_code "용도 대-중-소분류 계층"
+        int sort_order
+        varchar source "OBSERVED OFFICIAL"
+        int observed_count "응답에서 본 건수"
+        timestamp updated_at
+    }
+
+    onbid_notice ||--o{ onbid_round : "공고의 회차"
+    onbid_round ||--o{ onbid_item_round : "(공고, 회차)에 나온 물건"
+    auction_item ||--o{ onbid_item_round : "물건의 회차별 조건"
+    onbid_item_round ||--o| onbid_bid_result : "입찰결과"
+```
+
+### 5.3 설계 판단
+
+| 항목 | 판단 | 이유 |
+|---|---|---|
+| `auction_item` 은 유지 | 물건의 "지금 모습"(최신 회차 값)을 그대로 두고, 회차별 이력은 `onbid_item_round` 로 뺀다 | 목록·검색·알림이 이미 `auction_item` 을 쓴다. 회차 이력을 붙여도 기존 화면은 그대로 동작한다 |
+| 입찰결과는 `pbct_cdtn_no` 1:1 | 결과 상세 API 가 조건번호 단위로 온다 | 물건 단위로 두면 회차마다 결과가 덮인다 |
+| 낙찰가율 통계(12/19) | `onbid_bid_result` 를 `auction_item`(지역·용도)과 묶어 집계 | 낙찰된 건만 분모에 넣고, 유찰은 따로 센다 |
+| 공통코드는 `(code_group, code)` | 외래키는 걸지 않는다 | 공식 코드표 API(`OnbidCodeSrvc`)가 미신청이라 관찰값으로 채운다. 아직 모르는 코드가 들어오면 수집이 막히면 안 된다 |
+| 용도 분류 | `code_group = USG` 하나에 `parent_code` 로 대·중·소 계층 | 89개 조합이 관찰됐다 (`codes.json`) |
+| 날짜·시각 | 응답 그대로 `yyyyMMddHHmm` 문자열 | 기존 `auction_item` 과 맞춘다. 정렬은 문자열로도 맞다. 화면에서 바꿔 쓴다 |
+| 금액 | 원 단위 `bigint` | `lowstBidPrcIndctCont` 는 문자열로 와서 숫자로 바꿔 저장한다 |
+| 미래 날짜 `299912301000` | null 로 저장하지 않고 그대로 둔다 | 온비드가 "미정"에 쓰는 값으로 보인다. 화면에서 "미정"으로 표시 |
+
+### 5.4 확정 전에 정할 것 (11/21 "ERD 확정")
+
+1. **회차를 (공고, 회차) 복합키로 둘지** — 위 샘플대로 회차번호가 여러 공고에 걸칠 수 있어 복합키로 그렸다.
+   반대로 공고 하나에 회차가 여러 개인지는 샘플(공고당 1개)로는 알 수 없다. 공고목록을 몇 페이지 더 받아 보면 확인된다.
+   공고당 회차가 늘 하나라면 `onbid_round` 를 `onbid_notice` 에 합쳐 테이블을 하나 줄일 수 있다.
+2. **회차 이력을 얼마나 남길까** — 모든 회차를 쌓으면 물건당 수십 행이 된다. 통계(낙찰가율)에는 결과가 난 회차만 있으면 된다.
+3. **공통코드 공식표 신청 여부** — `OnbidCodeSrvc` 를 활용신청하면 `source = OFFICIAL` 로 교체한다.
+4. **임차인 정보** — 온비드 5종 어디에도 없다. 등기분석(4장)의 `analysis_tenant` 를 어떻게 채울지와 함께 정한다.
+
+## 6. Oracle 에서의 타입
 
 Hibernate 7 + Oracle 23ai 기본 매핑 (실제 ADB 에서는 아직 확인 전):
 
