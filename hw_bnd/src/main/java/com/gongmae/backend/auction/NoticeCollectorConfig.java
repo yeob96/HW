@@ -17,6 +17,7 @@ class NoticeCollectorConfig {
 
 	@Bean
 	NoticeCollector noticeCollector(OnbidClient client, NoticeWriter writer, AuctionNoticeRepository notices,
+			CollectRunLog runLog,
 			@Value("${app.onbid.notice.page-size:1000}") int pageSize,
 			@Value("${app.onbid.notice.max-calls-per-run:30}") int maxCallsPerRun,
 			@Value("${app.onbid.notice.window-days:30}") int windowDays,
@@ -25,11 +26,12 @@ class NoticeCollectorConfig {
 			String propertyDivisions) {
 		return new NoticeCollector(client, writer, notices,
 				new NoticeCollector.Settings(pageSize, maxCallsPerRun, windowDays, resyncAfter, propertyDivisions),
-				Clock.systemUTC());
+				Clock.systemUTC(), runLog);
 	}
 
 	@Bean
 	BidResultCollector bidResultCollector(OnbidClient client, NoticeWriter writer, AuctionRoundRepository rounds,
+			CollectRunLog runLog,
 			@Value("${app.onbid.bid-result.page-size:100}") int pageSize,
 			@Value("${app.onbid.bid-result.max-calls-per-run:30}") int maxCallsPerRun,
 			@Value("${app.onbid.bid-result.opening-wait:PT20H}") Duration openingWait,
@@ -37,7 +39,7 @@ class NoticeCollectorConfig {
 			@Value("${app.onbid.bid-result.recheck-after:PT24H}") Duration recheckAfter) {
 		return new BidResultCollector(client, writer, rounds,
 				new BidResultCollector.Settings(pageSize, maxCallsPerRun, openingWait, lookback, recheckAfter),
-				Clock.systemUTC());
+				Clock.systemUTC(), runLog);
 	}
 
 	/** 주기 실행. 서비스키가 없으면 건너뛴다 */

@@ -72,12 +72,14 @@ public class NoticeCollector {
 	private final AuctionNoticeRepository notices;
 	private final Settings settings;
 	private final Clock clock;
+	private final CollectRunLog runLog;
 
 	private final ReentrantLock lock = new ReentrantLock();
 	private final AtomicReference<Result> lastResult = new AtomicReference<>();
 
 	NoticeCollector(OnbidApi api, NoticeWriter writer, AuctionNoticeRepository notices, Settings settings,
-			Clock clock) {
+			Clock clock, CollectRunLog runLog) {
+		this.runLog = runLog;
 		this.api = api;
 		this.writer = writer;
 		this.notices = notices;
@@ -95,6 +97,7 @@ public class NoticeCollector {
 			return lastResult.get();
 		}
 		long startedAt = System.currentTimeMillis();
+		Instant startedInstant = clock.instant();
 		Run run = new Run();
 		try {
 			collectNotices(run);
@@ -115,6 +118,9 @@ public class NoticeCollector {
 				pendingCount(),
 				run.budgetExhausted, System.currentTimeMillis() - startedAt, run.error);
 		lastResult.set(result);
+		runLog.record(CollectRun.Collector.NOTICES, false, startedInstant, run.calls,
+				run.noticesReceived + run.roundsReceived, run.noticesCreated + run.roundsCreated, run.roundsUpdated,
+				run.noticesFailed, run.budgetExhausted, run.error);
 		log.info("공고 수집 — 호출 {}회, 공고 {}건(신규 {}), 회차 {}건(신규 {}·갱신 {}), 완료 공고 {}건, 남은 공고 {}건 ({}ms){}",
 				result.calls(), result.noticesReceived(), result.noticesCreated(), result.roundsReceived(),
 				result.roundsCreated(), result.roundsUpdated(), result.noticesSynced(), result.noticesPending(),

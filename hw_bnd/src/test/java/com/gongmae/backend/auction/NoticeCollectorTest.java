@@ -40,6 +40,9 @@ class NoticeCollectorTest {
 	@Autowired
 	AuctionRoundRepository rounds;
 
+	@Autowired
+	CollectRunLog runLog;
+
 	/** 샘플 개찰일보다 3주 앞 */
 	private final TestClock clock = new TestClock(Instant.parse("2026-10-01T00:00:00Z"));
 
@@ -152,7 +155,7 @@ class NoticeCollectorTest {
 
 	private NoticeCollector collector(OnbidApi api, int maxCalls) {
 		return new NoticeCollector(api, writer, notices,
-				new NoticeCollector.Settings(1000, maxCalls, 30, Duration.ofHours(24), "0007"), clock);
+				new NoticeCollector.Settings(1000, maxCalls, 30, Duration.ofHours(24), "0007"), clock, runLog);
 	}
 
 	/** 공고목록·공고상세 샘플을 돌려주는 가짜 온비드 */

@@ -54,12 +54,14 @@ public class BidResultCollector {
 	private final AuctionRoundRepository rounds;
 	private final Settings settings;
 	private final Clock clock;
+	private final CollectRunLog runLog;
 
 	private final ReentrantLock lock = new ReentrantLock();
 	private final AtomicReference<Result> lastResult = new AtomicReference<>();
 
 	BidResultCollector(OnbidApi api, NoticeWriter writer, AuctionRoundRepository rounds, Settings settings,
-			Clock clock) {
+			Clock clock, CollectRunLog runLog) {
+		this.runLog = runLog;
 		this.api = api;
 		this.writer = writer;
 		this.rounds = rounds;
@@ -82,6 +84,7 @@ public class BidResultCollector {
 			return lastResult.get();
 		}
 		long startedAt = System.currentTimeMillis();
+		Instant startedInstant = clock.instant();
 		Run run = new Run();
 		try {
 			collectAll(run);
@@ -98,6 +101,8 @@ public class BidResultCollector {
 				run.resultsReceived, run.resultsCreated, run.resultsUpdated, pendingCount(), run.budgetExhausted,
 				System.currentTimeMillis() - startedAt, run.error);
 		lastResult.set(result);
+		runLog.record(CollectRun.Collector.BID_RESULTS, false, startedInstant, run.calls, run.resultsReceived,
+				run.resultsCreated, run.resultsUpdated, run.itemsFailed, run.budgetExhausted, run.error);
 		log.info("입찰결과 수집 — 호출 {}회, 물건 {}건(실패 {}), 결과 {}건(신규 {}·갱신 {}), 남은 물건 {}건 ({}ms){}",
 				result.calls(), result.itemsChecked(), result.itemsFailed(), result.resultsReceived(),
 				result.resultsCreated(), result.resultsUpdated(), result.itemsPending(), result.durationMs(),

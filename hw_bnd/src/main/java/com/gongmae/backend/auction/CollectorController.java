@@ -7,6 +7,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** 수집 상태 확인과 수동 실행. 주기 수집을 기다리지 않고 바로 돌려볼 때 쓴다. */
@@ -18,15 +19,31 @@ public class CollectorController {
 	private final NoticeCollector noticeCollector;
 	private final BidResultCollector bidResultCollector;
 	private final OnbidQuota quota;
+	private final CollectRunLog runLog;
+	private final DataQualityService quality;
 	private final AuctionItemRepository items;
 
 	public CollectorController(CollectorService collector, NoticeCollector noticeCollector,
-			BidResultCollector bidResultCollector, OnbidQuota quota, AuctionItemRepository items) {
+			BidResultCollector bidResultCollector, OnbidQuota quota, CollectRunLog runLog, DataQualityService quality,
+			AuctionItemRepository items) {
 		this.collector = collector;
 		this.noticeCollector = noticeCollector;
 		this.bidResultCollector = bidResultCollector;
 		this.quota = quota;
+		this.runLog = runLog;
+		this.quality = quality;
 		this.items = items;
+	}
+
+	/** 수집 실행 기록 한 줄 */
+	public record RunView(String collector, String status, boolean fullSync, Instant startedAt, Instant endedAt,
+			int calls, int received, int created, int updated, int failed, String error) {
+
+		static RunView of(CollectRun r) {
+			return new RunView(r.getCollector().name(), r.getStatus().name(), r.isFullSync(), r.getStartedAt(),
+					r.getEndedAt(), r.getCalls(), r.getReceived(), r.getCreated(), r.getUpdated(), r.getFailed(),
+					r.getError());
+		}
 	}
 
 	/** 입찰결과 수집 상태 */
@@ -122,6 +139,23 @@ public class CollectorController {
 	@GetMapping("/quota")
 	public QuotaView quota() {
 		return new QuotaView(quota.dailyLimit(), quota.used(), quota.remaining());
+	}
+
+	/**
+	 * 수집 실행 기록 — 최근 순.
+	 *
+	 * @param collector ITEMS · NOTICES · BID_RESULTS · GEOCODE. 비우면 전부
+	 */
+	@GetMapping("/runs")
+	public List<RunView> runs(@RequestParam(required = false) CollectRun.Collector collector,
+			@RequestParam(defaultValue = "20") int limit) {
+		return runLog.recent(collector, limit).stream().map(RunView::of).toList();
+	}
+
+	/** 적재 데이터 검증 — 빠진 값·형식 오류·서로 안 맞는 값의 건수와 예시 키 */
+	@GetMapping("/quality")
+	public DataQualityService.Report quality() {
+		return quality.check();
 	}
 
 	/** 최근에 처음 본 물건들 — 알림이 제대로 걸리는지 눈으로 볼 때 쓴다 */

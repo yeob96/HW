@@ -42,6 +42,9 @@ class BidResultCollectorTest {
 	@Autowired
 	AuctionBidResultRepository results;
 
+	@Autowired
+	CollectRunLog runLog;
+
 	/** 10/16 09:00 KST — 035·036 은 개찰이 끝났고 037 은 아직 입찰 중 */
 	private final TestClock clock = new TestClock(Instant.parse("2026-10-16T00:00:00Z"));
 
@@ -118,7 +121,7 @@ class BidResultCollectorTest {
 
 	private BidResultCollector collector(OnbidApi api) {
 		return new BidResultCollector(api, writer, rounds, new BidResultCollector.Settings(100, 30,
-				Duration.ofHours(20), Duration.ofDays(45), Duration.ofHours(24)), clock);
+				Duration.ofHours(20), Duration.ofDays(45), Duration.ofHours(24)), clock, runLog);
 	}
 
 	/** 결과상세 샘플(다른 물건) 한 줄을 틀로 써서 2008574 의 035 유찰·036 낙찰 결과를 만든다 */
