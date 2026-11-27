@@ -18,7 +18,9 @@ dist-ssr
 !.env.example
 
 # 업로드된 등기부등본 원문 — 개인정보가 들어 있어 저장소에 올리지 않는다
-data/
+# 실행 위치 바로 아래 data/ 만 막는다. 그냥 data/ 라고 쓰면 src/main/resources/data/sigungu.json 같은
+# 소스 데이터까지 무시돼 다른 PC 에서 백엔드가 뜨지 않는다
+/data/
 hw_bnd/data/
 
 # Editor directories and files

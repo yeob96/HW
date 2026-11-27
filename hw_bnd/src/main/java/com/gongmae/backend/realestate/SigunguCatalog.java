@@ -6,6 +6,8 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Optional;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.stereotype.Component;
 
@@ -26,10 +28,21 @@ public class SigunguCatalog {
 		}
 	}
 
+	private static final Logger log = LoggerFactory.getLogger(SigunguCatalog.class);
+	private static final String RESOURCE = "data/sigungu.json";
+
 	private final List<Sigungu> all;
 
 	public SigunguCatalog(ObjectMapper objectMapper) throws IOException {
-		try (InputStream in = new ClassPathResource("data/sigungu.json").getInputStream()) {
+		ClassPathResource resource = new ClassPathResource(RESOURCE);
+		// 파일이 없다고 서버 전체가 안 뜨면 공매·등기 분석까지 못 쓴다. 시군구가 필요한 실거래가 기능만 비게 둔다
+		if (!resource.exists()) {
+			log.warn("{} 이 없어 시군구 목록이 비어 있습니다. 실거래가·JEV 검색이 동작하지 않습니다. "
+					+ "node scripts/build-sigungu.mjs 로 만들거나 다른 PC 에서 커밋하세요.", RESOURCE);
+			this.all = List.of();
+			return;
+		}
+		try (InputStream in = resource.getInputStream()) {
 			this.all = List.copyOf(objectMapper.readValue(in, new TypeReference<List<Sigungu>>() {
 			}));
 		}
