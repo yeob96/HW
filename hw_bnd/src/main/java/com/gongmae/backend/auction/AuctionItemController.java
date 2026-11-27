@@ -1,6 +1,7 @@
 package com.gongmae.backend.auction;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
@@ -11,8 +12,7 @@ import java.util.Map;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
-import org.springframework.data.domain.Sort;
-import org.springframework.data.jpa.domain.Specification;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -20,8 +20,6 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.gongmae.backend.common.ApiException;
-
-import jakarta.persistence.criteria.Predicate;
 
 /**
  * 수집한 온비드 공매 물건 검색·상세.
@@ -33,6 +31,7 @@ public class AuctionItemController {
 
 	private static final DateTimeFormatter BID_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmm");
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+	private static final int MAX_PAGE_SIZE = 100;
 
 	private final AuctionItemRepository items;
 	private final AuctionRoundRepository rounds;
@@ -85,55 +84,59 @@ public class AuctionItemController {
 		}
 	}
 
-	public record PageView(List<ItemView> items, long total, int page, int size, boolean collectorConfigured) {
+	/**
+	 * 검색 결과 한 페이지.
+	 *
+	 * @param totalPages 전체 페이지 수
+	 * @param hasNext    다음 페이지가 있는지
+	 * @param sort       실제로 적용한 정렬
+	 */
+	public record PageView(List<ItemView> items, long total, int page, int size, int totalPages, boolean hasNext,
+			String sort, boolean collectorConfigured) {
 	}
 
 	/**
-	 * @param q        물건명 검색어
-	 * @param maxRatio 감정가 대비 최저가율 상한(%)
-	 * @param minPrice 최저입찰가 하한(원)
-	 * @param maxPrice 최저입찰가 상한(원)
-	 * @param onlyOpen 입찰 마감이 아직 안 지난 것만
-	 * @param sort     endAsc(마감 임박) · ratioAsc(싼 순) · priceAsc · priceDesc · newest(새로 들어온 순)
+	 * 물건 검색 (노션 12/2–12/4). 조건은 모두 AND, 쉼표로 여러 값을 준 조건은 그중 하나(OR).
+	 * 조건 설명은 {@link AuctionItemSearch}.
+	 *
+	 * @param sort endAsc(마감 임박, 기본) · endDesc · ratioAsc(싼 순) · priceAsc · priceDesc · usbdDesc(유찰 많은 순) · newest
+	 * @param page 0부터
+	 * @param size 1–100 (기본 30)
 	 */
 	@GetMapping
 	public PageView search(@RequestParam(required = false) String sdNm,
 			@RequestParam(required = false) String sggNm,
 			@RequestParam(required = false) String usgMclsId,
+			@RequestParam(required = false) String prptDivCd,
+			@RequestParam(required = false) String dspsMthodCd,
 			@RequestParam(required = false) String q,
-			@RequestParam(required = false) Double maxRatio,
 			@RequestParam(required = false) Long minPrice,
 			@RequestParam(required = false) Long maxPrice,
+			@RequestParam(required = false) Double minRatio,
+			@RequestParam(required = false) Double maxRatio,
 			@RequestParam(required = false) Integer minUsbdNft,
+			@RequestParam(required = false) Integer maxUsbdNft,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endFrom,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endTo,
 			@RequestParam(defaultValue = "true") boolean onlyOpen,
 			@RequestParam(defaultValue = "endAsc") String sort,
 			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "30") int size) {
+		AuctionItemSearch search = new AuctionItemSearch(sdNm, sggNm, usgMclsId, prptDivCd, dspsMthodCd, q, minPrice,
+				maxPrice, minRatio, maxRatio, minUsbdNft, maxUsbdNft, endFrom, endTo, onlyOpen);
+		search.validate();
+		AuctionItemSearch.SortOrder order = AuctionItemSearch.SortOrder.parse(sort);
+		if (page < 0) {
+			throw ApiException.badRequest("page 는 0 이상입니다: " + page);
+		}
+		if (size < 1 || size > MAX_PAGE_SIZE) {
+			throw ApiException.badRequest("size 는 1–" + MAX_PAGE_SIZE + " 입니다: " + size);
+		}
+
 		String now = LocalDateTime.now(KST).format(BID_TIME);
-		Specification<AuctionItem> spec = (root, query, cb) -> {
-			List<Predicate> where = new ArrayList<>();
-			if (notBlank(sdNm)) where.add(cb.equal(root.get("sdNm"), sdNm));
-			if (notBlank(sggNm)) where.add(cb.equal(root.get("sggNm"), sggNm));
-			if (notBlank(usgMclsId)) where.add(cb.equal(root.get("usgMclsId"), usgMclsId));
-			if (notBlank(q)) where.add(cb.like(root.get("cltrNm"), "%" + q.trim() + "%"));
-			if (maxRatio != null) where.add(cb.le(root.get("lowstRatio"), maxRatio));
-			if (minPrice != null) where.add(cb.ge(root.get("lowstBidPrc"), minPrice));
-			if (maxPrice != null) where.add(cb.le(root.get("lowstBidPrc"), maxPrice));
-			if (minUsbdNft != null) where.add(cb.ge(root.get("usbdNft"), minUsbdNft));
-			if (onlyOpen) where.add(cb.greaterThanOrEqualTo(root.get("bidEndDt"), now));
-			return cb.and(where.toArray(Predicate[]::new));
-		};
-		Sort order = switch (sort) {
-			case "ratioAsc" -> Sort.by("lowstRatio").ascending();
-			case "priceAsc" -> Sort.by("lowstBidPrc").ascending();
-			case "priceDesc" -> Sort.by("lowstBidPrc").descending();
-			case "newest" -> Sort.by("firstSeenAt").descending();
-			default -> Sort.by("bidEndDt").ascending();
-		};
-		Page<AuctionItem> result = items.findAll(spec,
-				PageRequest.of(Math.max(0, page), Math.max(1, Math.min(100, size)), order.and(Sort.by("onbidCltrno"))));
+		Page<AuctionItem> result = items.findAll(search.toSpecification(now), PageRequest.of(page, size, order.toSort()));
 		return new PageView(result.map(ItemView::of).getContent(), result.getTotalElements(), result.getNumber(),
-				result.getSize(), collector.isConfigured());
+				result.getSize(), result.getTotalPages(), result.hasNext(), order.name(), collector.isConfigured());
 	}
 
 	@GetMapping("/{onbidCltrno}")
@@ -169,9 +172,5 @@ public class AuctionItemController {
 			}
 		}
 		return regions;
-	}
-
-	private static boolean notBlank(String value) {
-		return value != null && !value.isBlank();
 	}
 }

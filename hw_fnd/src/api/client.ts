@@ -675,15 +675,29 @@ export interface OnbidItem {
   lastSeenAt: string
 }
 
-export type OnbidSort = 'endAsc' | 'ratioAsc' | 'priceAsc' | 'priceDesc' | 'newest'
+export type OnbidSort = 'endAsc' | 'endDesc' | 'ratioAsc' | 'priceAsc' | 'priceDesc' | 'usbdDesc' | 'newest'
 
+/** GET /api/auction-items 조건. 쉼표로 여러 값을 줄 수 있는 것: sggNm · usgMclsId · prptDivCd */
 export interface OnbidSearch {
   sdNm?: string
   sggNm?: string
   usgMclsId?: string
+  /** 재산유형 (/api/codes/prpt-div) */
+  prptDivCd?: string
+  /** 0001 매각 · 0002 임대 */
+  dspsMthodCd?: string
   q?: string
+  /** 최저입찰가(원) */
+  minPrice?: number
+  maxPrice?: number
+  /** 감정가 대비 최저가율(%) */
+  minRatio?: number
   maxRatio?: number
   minUsbdNft?: number
+  maxUsbdNft?: number
+  /** 입찰 마감일 yyyy-MM-dd (그날 포함) */
+  endFrom?: string
+  endTo?: string
   onlyOpen?: boolean
   sort?: OnbidSort
   page?: number
@@ -695,6 +709,10 @@ export interface OnbidPage {
   total: number
   page: number
   size: number
+  totalPages: number
+  hasNext: boolean
+  /** 실제로 적용한 정렬 */
+  sort: OnbidSort
   collectorConfigured: boolean
 }
 
