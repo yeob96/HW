@@ -1,9 +1,12 @@
 package com.gongmae.backend.auction;
 
 import java.time.Instant;
+import java.util.Objects;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
@@ -19,6 +22,8 @@ import jakarta.persistence.Table;
 		@Index(name = "idx_item_first_seen", columnList = "first_seen_at"),
 		@Index(name = "idx_item_region", columnList = "sd_nm, sgg_nm"),
 		@Index(name = "idx_item_usage", columnList = "usg_mcls_id"),
+		@Index(name = "idx_item_geo_status", columnList = "geo_status"),
+		@Index(name = "idx_item_lat_lng", columnList = "lat, lng"),
 })
 public class AuctionItem {
 
@@ -73,6 +78,22 @@ public class AuctionItem {
 	@Column(name = "ltno_pnu", length = 40)
 	private String ltnoPnu;
 
+	/** 법정동코드 10자리 (PNU 앞 10자리). 앞 5자리가 시군구 = 실거래가 API 의 LAWD_CD */
+	@Column(name = "bjd_cd", length = 10)
+	private String bjdCd;
+
+	/** 좌표 — 카카오 로컬 API 로 지번 주소를 찾아 채운다 ({@link ItemGeocoder}) */
+	@Column(name = "lat")
+	private Double lat;
+
+	@Column(name = "lng")
+	private Double lng;
+
+	/** 좌표 상태. 주소(PNU)가 바뀌면 다시 PENDING */
+	@Enumerated(EnumType.STRING)
+	@Column(name = "geo_status", length = 10)
+	private GeoStatus geoStatus;
+
 	/** 감정평가금액(원) */
 	@Column(name = "apsl_evl_amt")
 	private Long apslEvlAmt;
@@ -117,6 +138,18 @@ public class AuctionItem {
 	@Column(name = "alerted", nullable = false)
 	private boolean alerted;
 
+	/** 좌표 상태 */
+	public enum GeoStatus {
+		/** 아직 안 찾음 */
+		PENDING,
+		/** 지번 주소로 찾음 */
+		OK,
+		/** 지번은 못 찾고 읍면동 중심으로 — 지도에는 대략적인 위치로 보여준다 */
+		APPROX,
+		/** 못 찾음 */
+		FAILED
+	}
+
 	protected AuctionItem() {
 		// JPA
 	}
@@ -143,7 +176,15 @@ public class AuctionItem {
 		this.sdNm = source.sdNm();
 		this.sggNm = source.sggNm();
 		this.emdNm = source.emdNm();
+		if (!Objects.equals(this.ltnoPnu, source.ltnoPnu()) || this.geoStatus == null) {
+			// 주소가 바뀌었거나 처음이면 좌표를 다시 찾는다
+			this.geoStatus = GeoStatus.PENDING;
+			this.lat = null;
+			this.lng = null;
+		}
 		this.ltnoPnu = source.ltnoPnu();
+		this.bjdCd = ltnoPnu != null && ltnoPnu.length() >= 10
+				&& ltnoPnu.substring(0, 10).chars().allMatch(Character::isDigit) ? ltnoPnu.substring(0, 10) : null;
 		this.apslEvlAmt = source.apslEvlAmt();
 		this.lowstBidPrc = source.lowstBidPrc();
 		this.lowstRatio = (source.apslEvlAmt() != null && source.apslEvlAmt() > 0 && source.lowstBidPrc() != null)
@@ -160,6 +201,60 @@ public class AuctionItem {
 
 	public void markAlerted() {
 		this.alerted = true;
+	}
+
+	void located(double lat, double lng, GeoStatus status) {
+		this.lat = lat;
+		this.lng = lng;
+		this.geoStatus = status;
+	}
+
+	void locateFailed() {
+		this.lat = null;
+		this.lng = null;
+		this.geoStatus = GeoStatus.FAILED;
+	}
+
+	/**
+	 * 지번 주소 — "경기도 평택시 장당동 483-6". PNU(19자리) = 법정동코드 10 + 산 구분 1(2 = 산) + 본번 4 + 부번 4.
+	 * PNU 가 없거나 형식이 다르면 null.
+	 */
+	public String jibunAddress() {
+		String dong = dongAddress();
+		if (dong == null || ltnoPnu == null || ltnoPnu.length() != 19 || !ltnoPnu.chars().allMatch(Character::isDigit)) {
+			return null;
+		}
+		int main = Integer.parseInt(ltnoPnu.substring(11, 15));
+		int sub = Integer.parseInt(ltnoPnu.substring(15, 19));
+		if (main == 0) {
+			return null;
+		}
+		String mountain = ltnoPnu.charAt(10) == '2' ? "산" : "";
+		return dong + " " + mountain + main + (sub > 0 ? "-" + sub : "");
+	}
+
+	/** 읍면동까지 — "경기도 평택시 장당동". 지번으로 못 찾을 때 대략적인 위치용 */
+	public String dongAddress() {
+		if (sdNm == null || sggNm == null || emdNm == null) {
+			return null;
+		}
+		return sdNm + " " + sggNm + " " + emdNm;
+	}
+
+	public String getBjdCd() {
+		return bjdCd;
+	}
+
+	public Double getLat() {
+		return lat;
+	}
+
+	public Double getLng() {
+		return lng;
+	}
+
+	public GeoStatus getGeoStatus() {
+		return geoStatus;
 	}
 
 	public Long getOnbidCltrno() {

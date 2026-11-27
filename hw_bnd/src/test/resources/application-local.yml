@@ -29,6 +29,9 @@ app:
       collect-interval: PT24H
   kakao:
     rest-api-key: ''
+    item-geocode:
+      initial-delay: PT24H
+      interval: PT24H
   registry:
     storage-dir: ./build/test-registry
 

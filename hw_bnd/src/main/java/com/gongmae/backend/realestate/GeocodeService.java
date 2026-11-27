@@ -78,6 +78,15 @@ public class GeocodeService {
 		tx.executeWithoutResult(status -> complexes.saveAll(done));
 	}
 
+	/** 주소 문자열 → 좌표 (캐시 우선). 공매 물건 좌표에도 쓴다 */
+	public Optional<KakaoLocalClient.LatLng> address(String address) {
+		return cached(address, true);
+	}
+
+	public boolean isConfigured() {
+		return kakao.isConfigured();
+	}
+
 	private Optional<KakaoLocalClient.LatLng> cached(String query, boolean address) {
 		String key = (address ? "A:" : "K:") + query;
 		Optional<GeoCache> hit = cache.findById(key.length() > 200 ? key.substring(0, 200) : key);

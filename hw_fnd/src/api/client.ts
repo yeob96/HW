@@ -673,6 +673,14 @@ export interface OnbidItem {
   bidEndDt: string | null
   firstSeenAt: string
   lastSeenAt: string
+  /** 법정동코드 10자리 (앞 5자리 = 시군구) */
+  bjdCd: string | null
+  /** PNU 로 만든 지번 주소 */
+  address: string | null
+  lat: number | null
+  lng: number | null
+  /** OK 지번 · APPROX 읍면동 중심 · FAILED · PENDING 아직 */
+  geoStatus: 'PENDING' | 'OK' | 'APPROX' | 'FAILED' | null
 }
 
 export type OnbidSort = 'endAsc' | 'endDesc' | 'ratioAsc' | 'priceAsc' | 'priceDesc' | 'usbdDesc' | 'newest'

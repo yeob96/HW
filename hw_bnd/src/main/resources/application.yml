@@ -127,6 +127,11 @@ app:
   kakao:
     rest-api-key: ${KAKAO_REST_API_KEY:}
     local-base-url: https://dapi.kakao.com/v2/local
+    # 공매 물건 좌표 (지번 주소 → 좌표). 수동 실행: POST /api/collector/geocode/run
+    item-geocode:
+      batch-size: 200
+      interval: PT10M
+      initial-delay: PT2M
 
 # API 문서 (노션 12/6) — 화면 /swagger-ui.html, 원본 /v3/api-docs
 springdoc:

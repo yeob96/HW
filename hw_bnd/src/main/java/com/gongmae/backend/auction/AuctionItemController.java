@@ -77,14 +77,16 @@ public class AuctionItemController {
 	public record ItemView(Long onbidCltrno, String cltrMngNo, String pbctCdtnNo, String cltrNm, String prptDivNm,
 			String dspsMthodNm, String usgMclsId, String usgMclsNm, String usgSclsNm, String sdNm, String sggNm,
 			String emdNm, String ltnoPnu, Long apslEvlAmt, Long lowstBidPrc, Double lowstRatio, Integer usbdNft,
-			String pbctStatNm, String bidBgngDt, String bidEndDt, Instant firstSeenAt, Instant lastSeenAt) {
+			String pbctStatNm, String bidBgngDt, String bidEndDt, Instant firstSeenAt, Instant lastSeenAt,
+			String bjdCd, String address, Double lat, Double lng, String geoStatus) {
 
 		static ItemView of(AuctionItem i) {
 			return new ItemView(i.getOnbidCltrno(), i.getCltrMngNo(), i.getPbctCdtnNo(), i.getCltrNm(),
 					i.getPrptDivNm(), i.getDspsMthodNm(), i.getUsgMclsId(), i.getUsgMclsNm(), i.getUsgSclsNm(),
 					i.getSdNm(), i.getSggNm(), i.getEmdNm(), i.getLtnoPnu(), i.getApslEvlAmt(), i.getLowstBidPrc(),
 					i.getLowstRatio(), i.getUsbdNft(), i.getPbctStatNm(), i.getBidBgngDt(), i.getBidEndDt(),
-					i.getFirstSeenAt(), i.getLastSeenAt());
+					i.getFirstSeenAt(), i.getLastSeenAt(), i.getBjdCd(), i.jibunAddress(), i.getLat(), i.getLng(),
+					i.getGeoStatus() == null ? null : i.getGeoStatus().name());
 		}
 	}
 

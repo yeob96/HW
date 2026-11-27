@@ -25,11 +25,13 @@ public class CollectorController {
 	private final OnbidQuota quota;
 	private final CollectRunLog runLog;
 	private final DataQualityService quality;
+	private final ItemGeocoder geocoder;
 	private final AuctionItemRepository items;
 
 	public CollectorController(CollectorService collector, NoticeCollector noticeCollector,
 			BidResultCollector bidResultCollector, OnbidQuota quota, CollectRunLog runLog, DataQualityService quality,
-			AuctionItemRepository items) {
+			ItemGeocoder geocoder, AuctionItemRepository items) {
+		this.geocoder = geocoder;
 		this.collector = collector;
 		this.noticeCollector = noticeCollector;
 		this.bidResultCollector = bidResultCollector;
@@ -144,6 +146,19 @@ public class CollectorController {
 	public BidResultStatusView runBidResults() {
 		bidResultCollector.collect();
 		return bidResultStatus();
+	}
+
+	@Operation(summary = "물건 좌표 상태", description = "좌표를 찾은(OK)·동 중심(APPROX)·실패·남은 물건 수")
+	@GetMapping("/geocode/status")
+	public ItemGeocoder.Summary geocodeStatus() {
+		return geocoder.summary();
+	}
+
+	@Operation(summary = "물건 좌표 찾기 즉시 실행", description = "카카오 로컬 API 로 지번 주소 → 좌표. 한 번에 200건")
+	@PostMapping("/geocode/run")
+	public ItemGeocoder.Summary runGeocode() {
+		geocoder.locate();
+		return geocoder.summary();
 	}
 
 	@Operation(summary = "온비드 일일 호출 한도", description = "세 수집기가 함께 쓴다. 한국 시간 자정에 초기화")

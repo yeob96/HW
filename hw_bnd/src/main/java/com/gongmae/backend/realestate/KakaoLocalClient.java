@@ -44,6 +44,11 @@ public class KakaoLocalClient {
 		this.restKey = restKey;
 	}
 
+	/** .env 에 REST 키가 있는지 */
+	public boolean isConfigured() {
+		return restKey != null && !restKey.isBlank();
+	}
+
 	/** 주소 → 좌표. 찾지 못하면 empty */
 	public Optional<LatLng> geocode(String address) {
 		JsonNode docs = get("/search/address.json?size=1&query=" + enc(address)).path("documents");
