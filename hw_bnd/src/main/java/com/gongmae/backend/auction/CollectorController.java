@@ -15,11 +15,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class CollectorController {
 
 	private final CollectorService collector;
+	private final NoticeCollector noticeCollector;
 	private final AuctionItemRepository items;
 
-	public CollectorController(CollectorService collector, AuctionItemRepository items) {
+	public CollectorController(CollectorService collector, NoticeCollector noticeCollector,
+			AuctionItemRepository items) {
 		this.collector = collector;
+		this.noticeCollector = noticeCollector;
 		this.items = items;
+	}
+
+	/** 공고·회차 수집 상태. 아직 한 번도 안 돌았으면 lastRun 이 null */
+	public record NoticeStatusView(boolean configured, long pendingNotices, NoticeCollector.Result lastRun) {
 	}
 
 	public record StatusView(
@@ -72,6 +79,19 @@ public class CollectorController {
 	public ResponseEntity<StatusView> run() {
 		collector.collect();
 		return ResponseEntity.ok(status());
+	}
+
+	@GetMapping("/notices/status")
+	public NoticeStatusView noticeStatus() {
+		return new NoticeStatusView(collector.isConfigured(), noticeCollector.pendingCount(),
+				noticeCollector.lastResult().orElse(null));
+	}
+
+	/** 공고목록 → 공고상세(회차별 물건) 수집을 바로 한 번 돌린다. 서비스키가 없으면 lastRun.error 에 이유가 남는다 */
+	@PostMapping("/notices/run")
+	public NoticeStatusView runNotices() {
+		noticeCollector.collect();
+		return noticeStatus();
 	}
 
 	/** 최근에 처음 본 물건들 — 알림이 제대로 걸리는지 눈으로 볼 때 쓴다 */

@@ -5,8 +5,7 @@ import tools.jackson.databind.JsonNode;
 /**
  * 온비드 부동산 물건목록 응답의 한 건. 62개 필드 중 쓰는 것만 담는다.
  *
- * <p>값이 숫자로도 문자열로도 오고(예: {@code lowstBidPrcIndctCont} 는 문자열),
- * null 이나 빈 문자열도 섞여 있어 읽을 때 전부 방어한다.
+ * <p>값 읽기는 {@link OnbidJson} 이 방어한다.
  */
 public record OnbidListItem(
 		Long onbidCltrno,
@@ -34,59 +33,33 @@ public record OnbidListItem(
 		String mdfcnDt) {
 
 	public static OnbidListItem from(JsonNode node) {
-		Long id = asLong(node, "onbidCltrno");
+		Long id = OnbidJson.asLong(node, "onbidCltrno");
 		if (id == null) {
 			return null;
 		}
 		return new OnbidListItem(
 				id,
-				asText(node, "cltrMngNo"),
-				asText(node, "pbctCdtnNo"),
-				asText(node, "onbidCltrNm"),
-				asText(node, "prptDivCd"),
-				asText(node, "prptDivNm"),
-				asText(node, "dspsMthodCd"),
-				asText(node, "dspsMthodNm"),
-				asText(node, "cltrUsgMclsCtgrId"),
-				asText(node, "cltrUsgMclsCtgrNm"),
-				asText(node, "cltrUsgSclsCtgrNm"),
-				asText(node, "lctnSdnm"),
-				asText(node, "lctnSggnm"),
-				asText(node, "lctnEmdNm"),
-				asText(node, "ltnoPnu"),
-				asLong(node, "apslEvlAmt"),
-				asLong(node, "lowstBidPrcIndctCont"),
-				asInt(node, "usbdNft"),
-				asText(node, "pbctStatCd"),
-				asText(node, "pbctStatNm"),
-				asText(node, "cltrBidBgngDt"),
-				asText(node, "cltrBidEndDt"),
-				asText(node, "mdfcnDt"));
-	}
-
-	private static String asText(JsonNode node, String field) {
-		JsonNode value = node.get(field);
-		if (value == null || value.isNull()) {
-			return null;
-		}
-		String text = value.asString().strip();
-		return text.isEmpty() || "null".equals(text) ? null : text;
-	}
-
-	private static Long asLong(JsonNode node, String field) {
-		String text = asText(node, field);
-		if (text == null) {
-			return null;
-		}
-		try {
-			return Long.parseLong(text.replaceAll("[^0-9-]", ""));
-		} catch (NumberFormatException e) {
-			return null;
-		}
-	}
-
-	private static Integer asInt(JsonNode node, String field) {
-		Long value = asLong(node, field);
-		return value == null ? null : value.intValue();
+				OnbidJson.text(node, "cltrMngNo"),
+				OnbidJson.text(node, "pbctCdtnNo"),
+				OnbidJson.text(node, "onbidCltrNm"),
+				OnbidJson.text(node, "prptDivCd"),
+				OnbidJson.text(node, "prptDivNm"),
+				OnbidJson.text(node, "dspsMthodCd"),
+				OnbidJson.text(node, "dspsMthodNm"),
+				OnbidJson.text(node, "cltrUsgMclsCtgrId"),
+				OnbidJson.text(node, "cltrUsgMclsCtgrNm"),
+				OnbidJson.text(node, "cltrUsgSclsCtgrNm"),
+				OnbidJson.text(node, "lctnSdnm"),
+				OnbidJson.text(node, "lctnSggnm"),
+				OnbidJson.text(node, "lctnEmdNm"),
+				OnbidJson.text(node, "ltnoPnu"),
+				OnbidJson.asLong(node, "apslEvlAmt"),
+				OnbidJson.asLong(node, "lowstBidPrcIndctCont"),
+				OnbidJson.asInt(node, "usbdNft"),
+				OnbidJson.text(node, "pbctStatCd"),
+				OnbidJson.text(node, "pbctStatNm"),
+				OnbidJson.text(node, "cltrBidBgngDt"),
+				OnbidJson.text(node, "cltrBidEndDt"),
+				OnbidJson.text(node, "mdfcnDt"));
 	}
 }

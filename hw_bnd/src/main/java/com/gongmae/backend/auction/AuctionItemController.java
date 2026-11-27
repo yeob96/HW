@@ -34,11 +34,26 @@ public class AuctionItemController {
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 
 	private final AuctionItemRepository items;
+	private final AuctionRoundRepository rounds;
 	private final CollectorService collector;
 
-	public AuctionItemController(AuctionItemRepository items, CollectorService collector) {
+	public AuctionItemController(AuctionItemRepository items, AuctionRoundRepository rounds,
+			CollectorService collector) {
 		this.items = items;
+		this.rounds = rounds;
 		this.collector = collector;
+	}
+
+	/** 회차 한 줄 — 상세 화면의 회차별 최저가 이력 */
+	public record RoundView(Long pbctCdtnNo, String pbancMngNo, String pbctNsq, String pbctsn, Integer usbdNft,
+			String bidBgngDt, String bidEndDt, Long apslEvlAmt, Long lowstBidPrc, Double lowstRatio, Double feeRate,
+			String pbctStatNm) {
+
+		static RoundView of(AuctionRound r) {
+			return new RoundView(r.getPbctCdtnNo(), r.getPbancMngNo(), r.getPbctNsq(), r.getPbctsn(), r.getUsbdNft(),
+					r.getBidBgngDt(), r.getBidEndDt(), r.getApslEvlAmt(), r.getLowstBidPrc(), r.getLowstRatio(),
+					r.getFeeRate(), r.getPbctStatNm());
+		}
 	}
 
 	public record ItemView(Long onbidCltrno, String cltrMngNo, String pbctCdtnNo, String cltrNm, String prptDivNm,
@@ -110,6 +125,13 @@ public class AuctionItemController {
 	public ResponseEntity<ItemView> detail(@PathVariable Long onbidCltrno) {
 		return items.findById(onbidCltrno).map(ItemView::of).map(ResponseEntity::ok)
 				.orElseGet(() -> ResponseEntity.notFound().build());
+	}
+
+	/** 물건의 회차 이력 (공고상세 수집분). 아직 수집 전이면 빈 목록 */
+	@GetMapping("/{onbidCltrno}/rounds")
+	public List<RoundView> rounds(@PathVariable Long onbidCltrno) {
+		return rounds.findByOnbidCltrnoOrderByBidBgngDtAscPbctCdtnNoAsc(onbidCltrno).stream().map(RoundView::of)
+				.toList();
 	}
 
 	/** 필터용: 시도 → 시군구 목록 */

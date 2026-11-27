@@ -81,6 +81,20 @@ app:
     collect-interval: PT1H
     # 애플리케이션이 뜰 때 바로 한 번 돌릴지. 끄면 POST /api/collector/run 으로 직접 돌린다
     collect-on-startup: false
+    # 공고목록 → 공고상세(회차별 물건 정보). 수동 실행: POST /api/collector/notices/run
+    notice:
+      page-size: 1000
+      # 물건목록(시간당 최대 20회)과 일일 한도 1,000회를 나눠 쓴다. 30회 × 하루 8번 = 240회
+      max-calls-per-run: 30
+      collect-interval: PT3H
+      collect-initial-delay: PT5M
+      # 개찰일이 어제 ~ 이 일수 뒤인 공고만 받는다
+      window-days: 30
+      # 회차를 받은 공고도 이 시간이 지나면 다시 받는다 (유찰 → 다음 회차 반영)
+      resync-after: PT24H
+      # TODO(실호출 확인): 공고목록에 재산유형을 쉼표로 여러 개 넘겨도 되는지 아직 확인 못 했다 (샘플은 0007 하나).
+      #   안 되면 lastRun.error 에 파라미터 오류가 뜬다 → 0007 처럼 하나만 남긴다
+      property-divisions: '0001,0002,0003,0004,0005,0006,0007,0008,0009,0010'
   # 국토교통부 실거래가 API (공공데이터포털)
   molit:
     base-url: https://apis.data.go.kr/1613000

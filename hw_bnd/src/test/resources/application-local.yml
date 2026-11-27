@@ -21,6 +21,9 @@ app:
     service-key: ''
     collect-initial-delay: PT24H
     collect-interval: PT24H
+    notice:
+      collect-initial-delay: PT24H
+      collect-interval: PT24H
   registry:
     storage-dir: ./build/test-registry
 
