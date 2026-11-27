@@ -7,7 +7,6 @@ import java.util.UUID;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -90,9 +89,6 @@ public class AlertController {
 	public record InboxView(long unreadCount, List<NotificationView> notifications) {
 	}
 
-	public record ErrorResponse(String message) {
-	}
-
 	@GetMapping("/subscriptions")
 	public List<SubscriptionView> listSubscriptions(@AuthenticationPrincipal Jwt principal) {
 		return service.listSubscriptions(memberId(principal)).stream().map(SubscriptionView::of).toList();
@@ -149,8 +145,4 @@ public class AlertController {
 		return UUID.fromString(principal.getSubject());
 	}
 
-	@ExceptionHandler(AlertService.Rejected.class)
-	public ResponseEntity<ErrorResponse> handleRejected(AlertService.Rejected e) {
-		return ResponseEntity.badRequest().body(new ErrorResponse(e.getMessage()));
-	}
 }

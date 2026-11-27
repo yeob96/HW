@@ -1,6 +1,7 @@
 package com.gongmae.backend.code;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import java.io.InputStream;
 import java.util.List;
@@ -11,6 +12,9 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.core.io.ClassPathResource;
+
+import com.gongmae.backend.common.ApiException;
+import com.gongmae.backend.common.ErrorCode;
 
 import tools.jackson.databind.ObjectMapper;
 
@@ -62,8 +66,9 @@ class OnbidCodeLoaderTest {
 		assertThat(all).containsKeys("PRPT_DIV", "USG_MCLS", "PBCT_STAT");
 		assertThat(all.get("USG_MCLS")).extracting(CodeController.CodeView::name).contains("주거용건물", "토지");
 
-		assertThat(controller.group("prpt-div").getBody()).extracting(CodeController.CodeView::code)
+		assertThat(controller.group("prpt-div")).extracting(CodeController.CodeView::code)
 				.containsExactly("0002", "0004", "0005", "0007", "0008", "0010");
-		assertThat(controller.group("nope").getStatusCode().value()).isEqualTo(404);
+		assertThatThrownBy(() -> controller.group("nope")).isInstanceOf(ApiException.class)
+				.extracting(e -> ((ApiException) e).code()).isEqualTo(ErrorCode.NOT_FOUND);
 	}
 }

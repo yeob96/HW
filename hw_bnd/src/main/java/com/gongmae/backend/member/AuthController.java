@@ -8,7 +8,6 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.DeleteMapping;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -58,9 +57,6 @@ public class AuthController {
 	}
 
 	public record TokenResponse(String token, MeView me) {
-	}
-
-	public record ErrorResponse(String message) {
 	}
 
 	@GetMapping("/providers")
@@ -120,10 +116,6 @@ public class AuthController {
 		return view(members.get(memberId));
 	}
 
-	@ExceptionHandler(MemberService.Rejected.class)
-	public ResponseEntity<ErrorResponse> rejected(MemberService.Rejected e) {
-		return ResponseEntity.status(e.status()).body(new ErrorResponse(e.getMessage()));
-	}
 
 	private MeView view(Member m) {
 		List<SocialView> socials = members.socialAccounts(m.getId()).stream()

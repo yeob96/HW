@@ -5,11 +5,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.gongmae.backend.common.ApiException;
 
 /** 온비드 공통코드 — 검색 필터의 선택지와 코드 → 이름 변환에 쓴다 */
 @RestController
@@ -44,10 +45,9 @@ public class CodeController {
 
 	/** 한 그룹 — {@code /api/codes/prpt-div} 또는 {@code /api/codes/PRPT_DIV} */
 	@GetMapping("/{group}")
-	public ResponseEntity<List<CodeView>> group(@PathVariable String group) {
-		return CodeGroup.parse(group)
-				.map(g -> codes.findByCodeGroupOrderByCodeAsc(g.name()).stream().map(CodeView::of).toList())
-				.map(ResponseEntity::ok)
-				.orElseGet(() -> ResponseEntity.notFound().build());
+	public List<CodeView> group(@PathVariable String group) {
+		CodeGroup g = CodeGroup.parse(group)
+				.orElseThrow(() -> ApiException.notFound("없는 코드 그룹입니다: " + group + " (예: prpt-div, usg-mcls)"));
+		return codes.findByCodeGroupOrderByCodeAsc(g.name()).stream().map(CodeView::of).toList();
 	}
 }

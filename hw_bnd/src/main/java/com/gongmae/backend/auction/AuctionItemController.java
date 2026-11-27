@@ -13,12 +13,13 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.data.jpa.domain.Specification;
-import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.gongmae.backend.common.ApiException;
 
 import jakarta.persistence.criteria.Predicate;
 
@@ -136,9 +137,9 @@ public class AuctionItemController {
 	}
 
 	@GetMapping("/{onbidCltrno}")
-	public ResponseEntity<ItemView> detail(@PathVariable Long onbidCltrno) {
-		return items.findById(onbidCltrno).map(ItemView::of).map(ResponseEntity::ok)
-				.orElseGet(() -> ResponseEntity.notFound().build());
+	public ItemView detail(@PathVariable Long onbidCltrno) {
+		return items.findById(onbidCltrno).map(ItemView::of)
+				.orElseThrow(() -> ApiException.notFound("물건을 찾을 수 없습니다: " + onbidCltrno));
 	}
 
 	/** 물건의 회차 이력 (공고상세 수집분). 아직 수집 전이면 빈 목록 */

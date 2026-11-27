@@ -1,12 +1,14 @@
 package com.gongmae.backend.config;
 
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
 import java.util.List;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
@@ -15,14 +17,20 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.oauth2.server.resource.web.DefaultBearerTokenResolver;
 import org.springframework.security.web.SecurityFilterChain;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
+import org.springframework.security.web.AuthenticationEntryPoint;
+import org.springframework.security.web.access.AccessDeniedHandler;
 import org.springframework.web.cors.CorsConfiguration;
 import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.cors.UrlBasedCorsConfigurationSource;
 
+import com.gongmae.backend.common.ApiError;
+import com.gongmae.backend.common.ErrorCode;
 import com.gongmae.backend.member.JwtService;
 import com.gongmae.backend.member.SocialLoginFlow;
 import com.gongmae.backend.member.SocialProviders;
+
+import jakarta.servlet.http.HttpServletResponse;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * 인증 설정.
@@ -45,7 +53,12 @@ public class SecurityConfig {
 
 	@Bean
 	public SecurityFilterChain securityFilterChain(HttpSecurity http, JwtService jwt, SocialProviders social,
-			SocialLoginFlow socialFlow) throws Exception {
+			SocialLoginFlow socialFlow, ObjectMapper objectMapper) throws Exception {
+		// 인증 실패도 컨트롤러 오류와 같은 형식(ApiError)으로. 로그인 페이지로 돌려보내지 않는다 — 화면 전환은 프론트가 한다
+		AuthenticationEntryPoint unauthorized = (request, response, e) -> writeError(response, objectMapper,
+				ApiError.of(ErrorCode.UNAUTHORIZED, "로그인이 필요합니다. 토큰이 없거나 만료됐습니다.", request.getRequestURI()));
+		AccessDeniedHandler denied = (request, response, e) -> writeError(response, objectMapper,
+				ApiError.of(ErrorCode.FORBIDDEN, "권한이 없습니다.", request.getRequestURI()));
 		DefaultBearerTokenResolver bearer = new DefaultBearerTokenResolver();
 		bearer.setAllowUriQueryParameter(true);
 
@@ -61,9 +74,9 @@ public class SecurityConfig {
 								"/api/favorites/**")
 						.authenticated()
 						.anyRequest().permitAll())
-				.oauth2ResourceServer(rs -> rs.bearerTokenResolver(bearer).jwt(j -> j.decoder(jwt.decoder())))
-				// 로그인 페이지로 돌려보내지 않고 401 만 준다 — 화면 전환은 프론트가 한다
-				.exceptionHandling(ex -> ex.authenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)));
+				.oauth2ResourceServer(rs -> rs.bearerTokenResolver(bearer).jwt(j -> j.decoder(jwt.decoder()))
+						.authenticationEntryPoint(unauthorized).accessDeniedHandler(denied))
+				.exceptionHandling(ex -> ex.authenticationEntryPoint(unauthorized).accessDeniedHandler(denied));
 
 		if (social.repository() != null) {
 			http.oauth2Login(oauth -> oauth
@@ -86,5 +99,13 @@ public class SecurityConfig {
 		UrlBasedCorsConfigurationSource source = new UrlBasedCorsConfigurationSource();
 		source.registerCorsConfiguration("/api/**", config);
 		return source;
+	}
+
+	private static void writeError(HttpServletResponse response, ObjectMapper objectMapper, ApiError error)
+			throws IOException {
+		response.setStatus(error.status());
+		response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+		response.setCharacterEncoding(StandardCharsets.UTF_8.name());
+		response.getWriter().write(objectMapper.writeValueAsString(error));
 	}
 }

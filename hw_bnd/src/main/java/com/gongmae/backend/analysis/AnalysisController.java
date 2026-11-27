@@ -12,7 +12,6 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
-import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -71,9 +70,6 @@ public class AnalysisController {
 			String currentStep, String currentStepLabel, int retryCount, Instant nextRetryAt, Instant requestedAt,
 			Instant startedAt, Instant completedAt, String errorCode, String errorSummary, String riskLevel,
 			String headline, Instant cachedUntil, ProvenanceView provenance, List<StepView> steps, JsonNode result) {
-	}
-
-	public record ErrorResponse(String message) {
 	}
 
 	/**
@@ -197,8 +193,4 @@ public class AnalysisController {
 				r.getPromptVersion(), r.getRagIndexVersion());
 	}
 
-	@ExceptionHandler(AnalysisService.RequestRejected.class)
-	public ResponseEntity<ErrorResponse> handleRejected(AnalysisService.RequestRejected e) {
-		return ResponseEntity.badRequest().body(new ErrorResponse(e.getMessage()));
-	}
 }

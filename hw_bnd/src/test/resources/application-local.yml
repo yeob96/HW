@@ -27,6 +27,8 @@ app:
     bid-result:
       collect-initial-delay: PT24H
       collect-interval: PT24H
+  kakao:
+    rest-api-key: ''
   registry:
     storage-dir: ./build/test-registry
 
