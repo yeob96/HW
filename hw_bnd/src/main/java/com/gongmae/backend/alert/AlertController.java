@@ -18,12 +18,15 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /**
  * 관심조건과 알림 API.
  *
  * <p>로그인이 필요하다. 회원 식별값은 JWT 의 subject(회원 UUID)에서 꺼낸다.
  * SSE 스트림은 EventSource 가 헤더를 못 실어 {@code ?access_token=} 으로 토큰을 받는다.
  */
+@Tag(name = "공매 알림", description = "관심조건과 신규 물건 알림 🔒")
 @RestController
 @RequestMapping("/api/alerts")
 public class AlertController {

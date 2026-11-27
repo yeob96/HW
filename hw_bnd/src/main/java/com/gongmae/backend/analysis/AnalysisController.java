@@ -26,12 +26,15 @@ import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /**
  * 등기 분석 API. 설계 문서 §4.1·§10.2
  *
  * <p>흐름: POST /api/analyses 로 접수 → SSE 로 상태 구독 → 완료되면 GET 으로 결과 조회.
  * SSE 를 놓쳐도 GET /api/analyses/{id} 로 현재 상태를 다시 확인할 수 있다.
  */
+@Tag(name = "등기 분석", description = "등기부등본 PDF 권리분석")
 @RestController
 @RequestMapping("/api/analyses")
 public class AnalysisController {

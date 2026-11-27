@@ -8,7 +8,10 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /** 시군구·단지·실거래·장소 검색 API */
+@Tag(name = "실거래가", description = "국토부 실거래가 단지 시세·장소 검색")
 @RestController
 @RequestMapping("/api")
 public class RealEstateController {

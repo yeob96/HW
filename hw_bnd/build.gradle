@@ -30,6 +30,8 @@ dependencies {
 	implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server'
 	// 등기부등본 PDF 텍스트 추출. 스캔 이미지 PDF는 텍스트가 없으므로 OCR 단계가 따로 필요하다.
 	implementation 'org.apache.pdfbox:pdfbox:3.0.3'
+	// API 문서 (/swagger-ui.html, /v3/api-docs). 3.2.0 이 Spring Boot 4.1.2 기준 버전이다
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0'
 	runtimeOnly 'com.h2database:h2'
 	runtimeOnly 'org.postgresql:postgresql'
 	// Oracle Autonomous Database (oracle 프로파일). oraclepki 는 전자지갑(Wallet) 접속에 필요하다

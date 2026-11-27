@@ -127,3 +127,16 @@ app:
   kakao:
     rest-api-key: ${KAKAO_REST_API_KEY:}
     local-base-url: https://dapi.kakao.com/v2/local
+
+# API 문서 (노션 12/6) — 화면 /swagger-ui.html, 원본 /v3/api-docs
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    # 태그는 이름 순, 태그 안의 API 는 경로 순
+    operations-sorter: alpha
+    tags-sorter: alpha
+    try-it-out-enabled: true
+    persist-authorization: true
+  default-produces-media-type: application/json

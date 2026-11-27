@@ -16,7 +16,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /** 회원가입·로그인·내 정보·소셜 연동 API */
+@Tag(name = "회원", description = "아이디 로그인·회원정보·소셜 계정 연동")
 @RestController
 @RequestMapping("/api/auth")
 public class AuthController {

@@ -21,10 +21,14 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.gongmae.backend.common.ApiException;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /**
  * 수집한 온비드 공매 물건 검색·상세.
  * 수집은 CollectorService 가 주기적으로 하고, 여기서는 DB 에 쌓인 것만 조회한다.
  */
+@Tag(name = "공매 물건", description = "온비드 공매 물건 검색·상세·회차 이력·입찰 결과")
 @RestController
 @RequestMapping("/api/auction-items")
 public class AuctionItemController {
@@ -103,6 +107,7 @@ public class AuctionItemController {
 	 * @param page 0부터
 	 * @param size 1–100 (기본 30)
 	 */
+	@Operation(summary = "물건 검색", description = "조건은 모두 AND, 쉼표로 여러 값을 준 조건(sggNm·usgMclsId·prptDivCd)은 OR. 범위가 뒤집혔거나 모르는 정렬이면 400.")
 	@GetMapping
 	public PageView search(@RequestParam(required = false) String sdNm,
 			@RequestParam(required = false) String sggNm,
@@ -139,6 +144,7 @@ public class AuctionItemController {
 				result.getSize(), result.getTotalPages(), result.hasNext(), order.name(), collector.isConfigured());
 	}
 
+	@Operation(summary = "물건 상세")
 	@GetMapping("/{onbidCltrno}")
 	public ItemView detail(@PathVariable Long onbidCltrno) {
 		return items.findById(onbidCltrno).map(ItemView::of)
@@ -146,6 +152,7 @@ public class AuctionItemController {
 	}
 
 	/** 물건의 회차 이력 (공고상세 수집분). 아직 수집 전이면 빈 목록 */
+	@Operation(summary = "회차 이력", description = "유찰될 때마다 최저입찰가가 내려간 기록. 공고상세 수집 전이면 빈 목록")
 	@GetMapping("/{onbidCltrno}/rounds")
 	public List<RoundView> rounds(@PathVariable Long onbidCltrno) {
 		return rounds.findByOnbidCltrnoOrderByBidBgngDtAscPbctCdtnNoAsc(onbidCltrno).stream().map(RoundView::of)
@@ -153,6 +160,7 @@ public class AuctionItemController {
 	}
 
 	/** 물건의 입찰 결과 (입찰결과상세 수집분). 개찰 순. 아직 수집 전이면 빈 목록 */
+	@Operation(summary = "입찰 결과", description = "낙찰가·낙찰가율·유효 입찰자 수, 유찰 사유")
 	@GetMapping("/{onbidCltrno}/bid-results")
 	public List<BidResultView> bidResults(@PathVariable Long onbidCltrno) {
 		return bidResults.findByOnbidCltrnoOrderByOpbdDtAscPbctCdtnNoAsc(onbidCltrno).stream()
@@ -160,6 +168,7 @@ public class AuctionItemController {
 	}
 
 	/** 필터용: 시도 → 시군구 목록 */
+	@Operation(summary = "필터용 시도 → 시군구 목록")
 	@GetMapping("/regions")
 	public Map<String, List<String>> regions() {
 		Map<String, List<String>> regions = new LinkedHashMap<>();

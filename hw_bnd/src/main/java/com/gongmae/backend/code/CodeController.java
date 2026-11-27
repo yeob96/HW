@@ -12,7 +12,11 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.gongmae.backend.common.ApiException;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /** 온비드 공통코드 — 검색 필터의 선택지와 코드 → 이름 변환에 쓴다 */
+@Tag(name = "공통코드", description = "온비드 공통코드 (재산유형·용도 등)")
 @RestController
 @RequestMapping("/api/codes")
 public class CodeController {
@@ -31,6 +35,7 @@ public class CodeController {
 	}
 
 	/** 전체 — 그룹 이름(PRPT_DIV 등) → 코드 목록 */
+	@Operation(summary = "공통코드 전체", description = "그룹 이름(PRPT_DIV 등) → 코드 목록")
 	@GetMapping
 	public Map<String, List<CodeView>> all() {
 		Map<String, List<CodeView>> grouped = new LinkedHashMap<>();
@@ -44,6 +49,7 @@ public class CodeController {
 	}
 
 	/** 한 그룹 — {@code /api/codes/prpt-div} 또는 {@code /api/codes/PRPT_DIV} */
+	@Operation(summary = "공통코드 한 그룹", description = "prpt-div 또는 PRPT_DIV. 없는 그룹이면 404")
 	@GetMapping("/{group}")
 	public List<CodeView> group(@PathVariable String group) {
 		CodeGroup g = CodeGroup.parse(group)

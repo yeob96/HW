@@ -9,10 +9,13 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /**
  * 프론트 ↔ 백엔드 연결 확인용 health check.
  * 액추에이터의 /actuator/health 와 달리, 프론트가 그대로 찍어볼 수 있는 모양으로 내려준다.
  */
+@Tag(name = "상태", description = "백엔드 상태 확인")
 @RestController
 @RequestMapping("/api")
 public class HealthController {

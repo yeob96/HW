@@ -10,7 +10,11 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /** 수집 상태 확인과 수동 실행. 주기 수집을 기다리지 않고 바로 돌려볼 때 쓴다. */
+@Tag(name = "수집 (운영)", description = "온비드 수집 상태·수동 실행·호출 한도·실행 기록·적재 데이터 검증")
 @RestController
 @RequestMapping("/api/collector")
 public class CollectorController {
@@ -94,6 +98,7 @@ public class CollectorController {
 		}
 	}
 
+	@Operation(summary = "물건목록 수집 상태")
 	@GetMapping("/status")
 	public StatusView status() {
 		return collector.lastResult()
@@ -104,12 +109,14 @@ public class CollectorController {
 						items.countByAlertedFalse(), null, null, null, null, null, null, null, null));
 	}
 
+	@Operation(summary = "물건목록 수집 즉시 실행")
 	@PostMapping("/run")
 	public ResponseEntity<StatusView> run() {
 		collector.collect();
 		return ResponseEntity.ok(status());
 	}
 
+	@Operation(summary = "공고·회차 수집 상태")
 	@GetMapping("/notices/status")
 	public NoticeStatusView noticeStatus() {
 		return new NoticeStatusView(collector.isConfigured(), noticeCollector.pendingCount(),
@@ -117,12 +124,14 @@ public class CollectorController {
 	}
 
 	/** 공고목록 → 공고상세(회차별 물건) 수집을 바로 한 번 돌린다. 서비스키가 없으면 lastRun.error 에 이유가 남는다 */
+	@Operation(summary = "공고·회차 수집 즉시 실행")
 	@PostMapping("/notices/run")
 	public NoticeStatusView runNotices() {
 		noticeCollector.collect();
 		return noticeStatus();
 	}
 
+	@Operation(summary = "입찰결과 수집 상태")
 	@GetMapping("/bid-results/status")
 	public BidResultStatusView bidResultStatus() {
 		return new BidResultStatusView(collector.isConfigured(), bidResultCollector.pendingCount(),
@@ -130,12 +139,14 @@ public class CollectorController {
 	}
 
 	/** 입찰이 끝난 회차의 결과(낙찰가·유찰 사유) 수집을 바로 한 번 돌린다 */
+	@Operation(summary = "입찰결과 수집 즉시 실행")
 	@PostMapping("/bid-results/run")
 	public BidResultStatusView runBidResults() {
 		bidResultCollector.collect();
 		return bidResultStatus();
 	}
 
+	@Operation(summary = "온비드 일일 호출 한도", description = "세 수집기가 함께 쓴다. 한국 시간 자정에 초기화")
 	@GetMapping("/quota")
 	public QuotaView quota() {
 		return new QuotaView(quota.dailyLimit(), quota.used(), quota.remaining());
@@ -146,6 +157,7 @@ public class CollectorController {
 	 *
 	 * @param collector ITEMS · NOTICES · BID_RESULTS · GEOCODE. 비우면 전부
 	 */
+	@Operation(summary = "수집 실행 기록")
 	@GetMapping("/runs")
 	public List<RunView> runs(@RequestParam(required = false) CollectRun.Collector collector,
 			@RequestParam(defaultValue = "20") int limit) {
@@ -153,12 +165,14 @@ public class CollectorController {
 	}
 
 	/** 적재 데이터 검증 — 빠진 값·형식 오류·서로 안 맞는 값의 건수와 예시 키 */
+	@Operation(summary = "적재 데이터 검증", description = "빠진 값·형식 오류·서로 안 맞는 값의 건수와 예시 키")
 	@GetMapping("/quality")
 	public DataQualityService.Report quality() {
 		return quality.check();
 	}
 
 	/** 최근에 처음 본 물건들 — 알림이 제대로 걸리는지 눈으로 볼 때 쓴다 */
+	@Operation(summary = "최근에 처음 본 물건 50건")
 	@GetMapping("/recent")
 	public List<RecentItemView> recent() {
 		return items.findTop50ByOrderByFirstSeenAtDesc().stream().map(RecentItemView::of).toList();

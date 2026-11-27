@@ -23,6 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /**
  * 청약홈 분양정보 (한국부동산원_청약홈 분양정보 조회 서비스, api.odcloud.kr).
  *
@@ -30,6 +32,7 @@ import tools.jackson.databind.ObjectMapper;
  * TODO(실키 확인): 2026-11-23 기준 이 키는 미신청이라 실제 응답으로 필드명을 검증하지 못했다.
  * 아래 필드명은 포털 명세(APT 분양정보 상세조회 / 주택형별 상세조회)를 따랐다. 활용신청 후 한 번 호출해 확인할 것.
  */
+@Tag(name = "분양", description = "청약홈 분양 정보")
 @RestController
 @RequestMapping("/api/presales")
 public class PresaleService {

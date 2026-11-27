@@ -25,7 +25,10 @@ import com.gongmae.backend.analysis.AnalysisStepRepository;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /** JEV 검색과 JEV 등기 설명 */
+@Tag(name = "JEV", description = "직장·출퇴근·예산 기반 매물 점수와 등기 쉬운 설명")
 @RestController
 public class JevController {
 

@@ -18,7 +18,10 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.swagger.v3.oas.annotations.tags.Tag;
+
 /** 관심 단지·물건 API. 로그인이 필요하다 */
+@Tag(name = "관심 목록", description = "관심 단지·물건 🔒")
 @RestController
 @RequestMapping("/api/favorites")
 public class FavoriteController {
