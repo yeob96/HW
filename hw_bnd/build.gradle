@@ -47,3 +47,11 @@ dependencies {
 tasks.named('test') {
 	useJUnitPlatform()
 }
+
+// 온비드 공통코드표는 scripts/build-onbid-codes.mjs 가 docs/ 에 만든 파일 하나를 원본으로 쓴다.
+// 복사본을 저장소에 두면 둘이 어긋나므로 빌드할 때 클래스패스(onbid/codes.json)로 넣는다
+tasks.named('processResources') {
+	from('../docs/api-samples/onbid/codes.json') {
+		into 'onbid'
+	}
+}
