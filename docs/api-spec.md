@@ -1,21 +1,43 @@
-# REST API 명세 (초안)
+# REST API 명세
 
-2026-11-27, `feat/jev-realdata-auth` 의 컨트롤러 기준. 모든 경로는 백엔드(`hw_bnd`, :8080) 기준이고, 프론트 개발 서버는 `/api` 를 그대로 프록시한다.
+2026-11-27, `feat/jev-realdata-auth` 의 컨트롤러 기준. **실행 중인 서버의 `/swagger-ui.html` 이 최신 원본이다** (노션 12/6) — 이 문서는 흐름과 규칙 위주로 본다. 모든 경로는 백엔드(`hw_bnd`, :8080) 기준이고, 프론트 개발 서버는 `/api` 를 그대로 프록시한다.
 
 - **인증**: 🔒 표시는 `Authorization: Bearer <JWT>` 필수 (없으면 401). 나머지는 누구나 호출할 수 있다.
   JWT 는 `POST /api/auth/login`·`/signup` 응답 또는 소셜 로그인이 끝난 뒤 프론트 콜백 화면에서 받는다.
 - **시각**: `Instant` 는 ISO-8601 UTC(`2026-11-27T00:44:30Z`). 온비드 원본 일시는 문자열 그대로 `yyyyMMddHHmm`(KST).
 - **금액**: 온비드는 원, 실거래가는 만원 (각 필드 설명에 표시).
-- **오류**: 외부 API 문제는 `{code, api, message}` — `NOT_CONFIGURED`·`NOT_REGISTERED` 503, `QUOTA_EXCEEDED` 429, `UPSTREAM_ERROR` 502, 잘못된 입력 400 `BAD_REQUEST`.
-  그 밖의 오류 형식은 아직 컨트롤러마다 다르다 → 노션 12/1 「공통 응답 포맷 · 예외 처리」에서 맞춘다.
+- **성공 응답**은 감싸지 않고 본문 그대로. 성공/실패는 HTTP 상태코드로 가른다.
+- **오류 응답**은 어디서 나든 한 형식 (노션 12/1, `GlobalExceptionHandler`):
+
+  ```json
+  { "code": "NOT_FOUND", "message": "물건을 찾을 수 없습니다: 1", "status": 404,
+    "path": "/api/auction-items/1", "timestamp": "2026-11-27T01:38:29Z" }
+  ```
+
+  외부 API 때문이면 `api`(예: "카카오 로컬 API"), 입력 검증 실패면 `fieldErrors: [{field, message}]` 가 붙는다.
+
+  | code | HTTP | 언제 |
+  |---|---|---|
+  | `BAD_REQUEST` | 400 | 파라미터 형식·필수값·범위 뒤집힘·모르는 정렬·깨진 JSON·서비스 규칙 위반 |
+  | `VALIDATION_FAILED` | 400 | 입력 검증 실패 (`fieldErrors`) |
+  | `UNAUTHORIZED` / `FORBIDDEN` | 401 / 403 | 토큰 없음·만료 / 권한 없음 (보안 필터가 내는 것도 같은 형식) |
+  | `NOT_FOUND` | 404 | 없는 대상·없는 경로 |
+  | `METHOD_NOT_ALLOWED` | 405 | |
+  | `CONFLICT` | 409 | 아이디 중복, DB 제약 위반 |
+  | `PAYLOAD_TOO_LARGE` | 413 | 업로드 파일이 너무 큼 |
+  | `QUOTA_EXCEEDED` | 429 | 외부 API 호출 한도 |
+  | `UPSTREAM_ERROR` | 502 | 외부 API 오류 |
+  | `NOT_CONFIGURED` / `NOT_REGISTERED` | 503 | 외부 API 키 없음 / 활용신청 안 됨 |
+  | `INTERNAL_ERROR` | 500 | 예상 못 한 오류 (내용은 로그에만) |
 
 ## 1. 공매 물건 (온비드)
 
 | 메서드 | 경로 | 설명 |
 |---|---|---|
-| GET | `/api/auction-items` | 물건 검색 (아래 파라미터). 응답 `{items, total, page, size, collectorConfigured}` |
+| GET | `/api/auction-items` | 물건 검색 (아래 파라미터). 응답 `{items, total, page, size, totalPages, hasNext, sort, collectorConfigured}` |
 | GET | `/api/auction-items/{onbidCltrno}` | 물건 상세. 없으면 404 |
 | GET | `/api/auction-items/{onbidCltrno}/rounds` | **회차 이력** — 공고상세 수집분. 입찰 시작 순. 수집 전이면 `[]` |
+| GET | `/api/auction-items/{onbidCltrno}/bid-results` | **입찰 결과** — 낙찰가·낙찰가율·유효 입찰자 수, 유찰 사유. 개찰 순 |
 | GET | `/api/auction-items/regions` | 필터용 `{시도: [시군구…]}` (수집된 물건 기준) |
 | GET | `/api/codes` | **온비드 공통코드** 전체 `{PRPT_DIV: [...], USG_MCLS: [...], …}` |
 | GET | `/api/codes/{group}` | 한 그룹. `prpt-div` 또는 `PRPT_DIV`. 없는 그룹 404 |
@@ -24,15 +46,24 @@
 
 | 이름 | 기본 | 설명 |
 |---|---|---|
-| `sdNm`, `sggNm` | | 시도·시군구 이름 (예: `경기도`, `평택시`) |
-| `usgMclsId` | | 용도 중분류 코드 (`/api/codes/usg-mcls`) |
-| `q` | | 물건명 부분 일치 |
-| `maxRatio` | | 감정가 대비 최저가율 상한(%) |
+| `sdNm` | | 시도 이름 (예: `경기도`) |
+| `sggNm` | | 시군구 이름, 쉼표로 여러 개 (예: `평택시,오산시`) |
+| `usgMclsId` | | 용도 중분류 코드, 쉼표로 여러 개 (`/api/codes/usg-mcls`) |
+| `prptDivCd` | | 재산유형, 쉼표로 여러 개 (`/api/codes/prpt-div`) |
+| `dspsMthodCd` | | 처분방식 `0001` 매각 · `0002` 임대 |
+| `q` | | 물건명 부분 일치 (`%`·`_` 도 글자로) |
 | `minPrice`, `maxPrice` | | 최저입찰가 범위(원) |
-| `minUsbdNft` | | 유찰 횟수 하한 |
+| `minRatio`, `maxRatio` | | 감정가 대비 최저가율 범위(%) |
+| `minUsbdNft`, `maxUsbdNft` | | 유찰 횟수 범위 |
+| `endFrom`, `endTo` | | 입찰 마감일 범위 `yyyy-MM-dd` (양 끝 포함) |
 | `onlyOpen` | `true` | 입찰 마감이 안 지난 것만 |
-| `sort` | `endAsc` | `endAsc` 마감 임박 · `ratioAsc` 싼 순 · `priceAsc` · `priceDesc` · `newest` |
-| `page`, `size` | `0`, `30` | `size` 최대 100 |
+| `sort` | `endAsc` | `endAsc` 마감 임박 · `endDesc` · `ratioAsc` 싼 순 · `priceAsc` · `priceDesc` · `usbdDesc` 유찰 많은 순 · `newest` |
+| `page`, `size` | `0`, `30` | `size` 1–100 |
+
+조건은 모두 AND, 쉼표로 여러 값을 준 조건 안은 OR. 범위가 뒤집혔거나(`minPrice > maxPrice` 등) 모르는 정렬·잘못된 날짜·범위 밖 `size` 는
+조용히 무시하지 않고 400. 같은 정렬 값끼리는 물건번호로 순서를 고정해 페이지를 넘겨도 중복·누락이 없다.
+
+물건 한 건에는 `bjdCd`(법정동코드 10자리), `address`(지번 주소), `lat`·`lng`, `geoStatus`(`OK` 지번 · `APPROX` 읍면동 중심 · `FAILED` · `PENDING`)가 함께 온다.
 
 **회차 한 줄 (`rounds`)**
 
@@ -55,11 +86,18 @@
 | GET | `/api/collector/recent` | 최근에 처음 본 물건 50건 |
 | GET | `/api/collector/notices/status` | **공고·회차 수집 상태** `{configured, pendingNotices, lastRun}` |
 | POST | `/api/collector/notices/run` | **공고목록 → 공고상세 수집 즉시 실행** (보통 3시간마다 자동) |
+| GET | `/api/collector/bid-results/status` | 입찰결과 수집 상태 `{configured, pendingItems, lastRun}` |
+| POST | `/api/collector/bid-results/run` | 입찰결과 수집 즉시 실행 (보통 6시간마다 자동) |
+| GET | `/api/collector/geocode/status` | 물건 좌표 상태 — OK·APPROX·FAILED·남은 수 |
+| POST | `/api/collector/geocode/run` | 물건 좌표 찾기 즉시 실행 (보통 10분마다 200건) |
+| GET | `/api/collector/quota` | 온비드 일일 호출 한도 `{dailyLimit, used, remaining}` — 세 수집기가 함께 쓴다 |
+| GET | `/api/collector/runs?collector=&limit=20` | 수집 실행 기록 (`ITEMS`·`NOTICES`·`BID_RESULTS`·`GEOCODE`) |
+| GET | `/api/collector/quality` | 적재 데이터 검증 — 검사마다 건수·예시 키·`OK`/`WARN`/`ERROR` |
 
 `lastRun`: `{at, calls, noticesReceived, noticesCreated, roundsReceived, roundsCreated, roundsUpdated, noticesSynced, noticesFailed, noticesPending, budgetExhausted, durationMs, error}`
 — `budgetExhausted: true` 면 호출 한도로 멈춘 것이고 다음 실행이 이어받는다.
 
-> TODO: 수동 실행 두 개는 지금 누구나 부를 수 있다. 배포 전에 관리자 전용으로 막는다.
+> TODO: 수동 실행(`POST …/run`)은 지금 누구나 부를 수 있다. 배포 전에 관리자 전용으로 막는다.
 
 ## 3. 공매 알림 🔒
 
@@ -123,8 +161,7 @@
 | GET | `/api/health` | 백엔드 상태·활성 프로파일 (프론트 `/health` 화면) |
 | GET | `/actuator/health` | 스프링 기본 헬스체크 (DB 등 세부 포함) |
 
-## 다음 (노션 WEEK 4)
+## 다음
 
-- 12/1 공통 응답 포맷 · 예외 처리 — 오류 형식을 `{code, message}` 하나로
-- 12/2–12/5 목록 페이징·정렬·필터 정리, 지도 범위(좌표) 조회 — 물건에 좌표가 아직 없다 (11/28 카카오 좌표 저장 후)
-- 12/6 Swagger(springdoc) — 이 문서를 `/swagger-ui` 로 대체
+- 12/5 상세 API 보강 · 지도 범위(좌표) 조회 — 좌표는 11/28 에 저장하기 시작했다 (카카오 키가 있어야 채워진다)
+- 수집 수동 실행(`POST /api/collector/**/run`)을 배포 전에 관리자 전용으로
