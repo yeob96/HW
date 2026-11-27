@@ -16,13 +16,25 @@ public class CollectorController {
 
 	private final CollectorService collector;
 	private final NoticeCollector noticeCollector;
+	private final BidResultCollector bidResultCollector;
+	private final OnbidQuota quota;
 	private final AuctionItemRepository items;
 
 	public CollectorController(CollectorService collector, NoticeCollector noticeCollector,
-			AuctionItemRepository items) {
+			BidResultCollector bidResultCollector, OnbidQuota quota, AuctionItemRepository items) {
 		this.collector = collector;
 		this.noticeCollector = noticeCollector;
+		this.bidResultCollector = bidResultCollector;
+		this.quota = quota;
 		this.items = items;
+	}
+
+	/** 입찰결과 수집 상태 */
+	public record BidResultStatusView(boolean configured, long pendingItems, BidResultCollector.Result lastRun) {
+	}
+
+	/** 온비드 일일 호출 한도 — 세 수집기가 함께 쓴다 */
+	public record QuotaView(int dailyLimit, int used, int remaining) {
 	}
 
 	/** 공고·회차 수집 상태. 아직 한 번도 안 돌았으면 lastRun 이 null */
@@ -92,6 +104,24 @@ public class CollectorController {
 	public NoticeStatusView runNotices() {
 		noticeCollector.collect();
 		return noticeStatus();
+	}
+
+	@GetMapping("/bid-results/status")
+	public BidResultStatusView bidResultStatus() {
+		return new BidResultStatusView(collector.isConfigured(), bidResultCollector.pendingCount(),
+				bidResultCollector.lastResult().orElse(null));
+	}
+
+	/** 입찰이 끝난 회차의 결과(낙찰가·유찰 사유) 수집을 바로 한 번 돌린다 */
+	@PostMapping("/bid-results/run")
+	public BidResultStatusView runBidResults() {
+		bidResultCollector.collect();
+		return bidResultStatus();
+	}
+
+	@GetMapping("/quota")
+	public QuotaView quota() {
+		return new QuotaView(quota.dailyLimit(), quota.used(), quota.remaining());
 	}
 
 	/** 최근에 처음 본 물건들 — 알림이 제대로 걸리는지 눈으로 볼 때 쓴다 */

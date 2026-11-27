@@ -5,6 +5,7 @@ import java.util.List;
 
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -37,4 +38,40 @@ interface AuctionRoundRepository extends JpaRepository<AuctionRound, Long> {
 	List<AuctionRound> findByOnbidCltrnoOrderByBidBgngDtAscPbctCdtnNoAsc(Long onbidCltrno);
 
 	long countByOnbidPbancNo(Long onbidPbancNo);
+
+	/**
+	 * 입찰결과를 물어볼 물건 — 입찰이 {@code endedBefore} 전에 끝났고(개찰을 기다린 뒤) {@code endedAfter} 이후인 회차 중
+	 * 결과가 아직 없고, 최근에 묻지 않은 것. 물건관리번호 단위로 묶고 최근에 끝난 물건부터.
+	 */
+	@Query("""
+			select r.cltrMngNo from AuctionRound r
+			where r.cltrMngNo is not null
+			  and r.bidEndDt < :endedBefore and r.bidEndDt >= :endedAfter
+			  and (r.resultCheckedAt is null or r.resultCheckedAt < :checkedBefore)
+			  and not exists (select 1 from AuctionBidResult b where b.pbctCdtnNo = r.pbctCdtnNo)
+			group by r.cltrMngNo
+			order by max(r.bidEndDt) desc, r.cltrMngNo asc
+			""")
+	List<String> findDueForResult(@Param("endedBefore") String endedBefore, @Param("endedAfter") String endedAfter,
+			@Param("checkedBefore") Instant checkedBefore, Pageable pageable);
+
+	@Query("""
+			select count(distinct r.cltrMngNo) from AuctionRound r
+			where r.cltrMngNo is not null
+			  and r.bidEndDt < :endedBefore and r.bidEndDt >= :endedAfter
+			  and (r.resultCheckedAt is null or r.resultCheckedAt < :checkedBefore)
+			  and not exists (select 1 from AuctionBidResult b where b.pbctCdtnNo = r.pbctCdtnNo)
+			""")
+	long countDueForResult(@Param("endedBefore") String endedBefore, @Param("endedAfter") String endedAfter,
+			@Param("checkedBefore") Instant checkedBefore);
+
+	@Modifying
+	@Query("update AuctionRound r set r.resultCheckedAt = :at where r.cltrMngNo = :cltrMngNo")
+	int markResultChecked(@Param("cltrMngNo") String cltrMngNo, @Param("at") Instant at);
+}
+
+interface AuctionBidResultRepository extends JpaRepository<AuctionBidResult, Long> {
+
+	/** 물건의 입찰 결과 — 개찰 순 */
+	List<AuctionBidResult> findByOnbidCltrnoOrderByOpbdDtAscPbctCdtnNoAsc(Long onbidCltrno);
 }

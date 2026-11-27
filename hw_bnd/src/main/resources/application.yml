@@ -75,6 +75,13 @@ app:
     service-key: ${DATA_GO_KR_SERVICE_KEY:}
     # 한 번에 받아오는 행 수. 5000까지 정상 동작을 확인했다
     page-size: 5000
+    # 하루 호출 상한 — 개발계정 1,000회보다 조금 낮게. 물건목록·공고·입찰결과 수집기가 함께 쓴다
+    # 최대치 기준 배분: 물건 20회×24 + 공고 30회×8 + 입찰결과 30회×4 = 840회 (물건 증분은 보통 실행당 2회)
+    daily-limit: 950
+    # 네트워크 오류·5xx 만 다시 부른다 (온비드 오류 코드는 다시 불러도 같다). 대기는 2초, 4초…
+    retry:
+      max-attempts: 3
+      backoff: PT2S
     # 개발계정 일일 호출 한도가 있어 한 번의 수집에서 쓰는 호출 수를 묶어 둔다
     max-calls-per-run: 20
     # 수집 주기. 전량 수집은 처음 한 번만 하고 이후에는 최종수정일 기준 증분으로 돈다
@@ -95,6 +102,18 @@ app:
       # TODO(실호출 확인): 공고목록에 재산유형을 쉼표로 여러 개 넘겨도 되는지 아직 확인 못 했다 (샘플은 0007 하나).
       #   안 되면 lastRun.error 에 파라미터 오류가 뜬다 → 0007 처럼 하나만 남긴다
       property-divisions: '0001,0002,0003,0004,0005,0006,0007,0008,0009,0010'
+    # 입찰이 끝난 회차의 결과(낙찰가·낙찰가율·유찰 사유). 수동 실행: POST /api/collector/bid-results/run
+    bid-result:
+      page-size: 100
+      max-calls-per-run: 30
+      collect-interval: PT6H
+      collect-initial-delay: PT20M
+      # 입찰 마감 뒤 개찰(보통 다음 날 오전)까지 기다린다
+      opening-wait: PT20H
+      # 이보다 오래전에 끝난 회차는 더 묻지 않는다
+      lookback: P45D
+      # 결과가 아직 없던 물건은 하루 뒤 다시 묻는다
+      recheck-after: PT24H
   # 국토교통부 실거래가 API (공공데이터포털)
   molit:
     base-url: https://apis.data.go.kr/1613000

@@ -119,6 +119,10 @@ public class AuctionRound {
 	@Column(name = "last_seen_at", nullable = false)
 	private Instant lastSeenAt;
 
+	/** 입찰결과상세를 마지막으로 물어본 시각. 개찰이 늦어 결과가 없었으면 하루 뒤 다시 묻는다 */
+	@Column(name = "result_checked_at")
+	private Instant resultCheckedAt;
+
 	protected AuctionRound() {
 		// JPA
 	}

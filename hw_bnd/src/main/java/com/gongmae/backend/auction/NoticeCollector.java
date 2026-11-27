@@ -99,6 +99,10 @@ public class NoticeCollector {
 		try {
 			collectNotices(run);
 			collectDetails(run);
+		} catch (OnbidClient.OnbidQuotaException e) {
+			// 일일 한도 — 오늘은 여기까지. 받은 것은 이미 커밋됐다
+			run.budgetExhausted = true;
+			run.error = e.getMessage();
 		} catch (Exception e) {
 			// 받은 데이터는 페이지마다 이미 커밋됐다. 실패 지점까지의 수치를 그대로 남긴다
 			log.warn("공고 수집 실패: {}", e.getMessage());
@@ -163,6 +167,8 @@ public class NoticeCollector {
 						return;
 					}
 					consecutiveFailures = 0;
+				} catch (OnbidClient.OnbidQuotaException e) {
+					throw e;
 				} catch (OnbidClient.OnbidException e) {
 					// 공고 하나가 계속 실패하면 매번 맨 앞에 걸려 뒤의 공고를 영영 못 받는다. 이번 주기는 넘기고 뒤로 보낸다.
 					// 두 번 연달아 실패하면 공고 문제가 아니라 키·한도·장애로 보고 실행을 멈춘다

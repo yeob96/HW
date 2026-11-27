@@ -35,13 +35,27 @@ public class AuctionItemController {
 
 	private final AuctionItemRepository items;
 	private final AuctionRoundRepository rounds;
+	private final AuctionBidResultRepository bidResults;
 	private final CollectorService collector;
 
 	public AuctionItemController(AuctionItemRepository items, AuctionRoundRepository rounds,
-			CollectorService collector) {
+			AuctionBidResultRepository bidResults, CollectorService collector) {
 		this.items = items;
 		this.rounds = rounds;
+		this.bidResults = bidResults;
 		this.collector = collector;
+	}
+
+	/** 회차의 입찰 결과 — 낙찰이면 낙찰가·낙찰가율, 유찰이면 사유 */
+	public record BidResultView(Long pbctCdtnNo, String pbancMngNo, String pbctNsq, String opbdDt,
+			String pbctStatNm, boolean sold, Long apslEvlAmt, Long lowstBidPrc, Long scfbAmt, Double apslScfbRatio,
+			Double lowstScfbRatio, Integer vldBddrNope, String rtrcnRsn) {
+
+		static BidResultView of(AuctionBidResult r) {
+			return new BidResultView(r.getPbctCdtnNo(), r.getPbancMngNo(), r.getPbctNsq(), r.getOpbdDt(),
+					r.getPbctStatNm(), r.isSold(), r.getApslEvlAmt(), r.getLowstBidPrc(), r.getScfbAmt(),
+					r.getApslScfbRatio(), r.getLowstScfbRatio(), r.getVldBddrNope(), r.getRtrcnRsn());
+		}
 	}
 
 	/** 회차 한 줄 — 상세 화면의 회차별 최저가 이력 */
@@ -132,6 +146,13 @@ public class AuctionItemController {
 	public List<RoundView> rounds(@PathVariable Long onbidCltrno) {
 		return rounds.findByOnbidCltrnoOrderByBidBgngDtAscPbctCdtnNoAsc(onbidCltrno).stream().map(RoundView::of)
 				.toList();
+	}
+
+	/** 물건의 입찰 결과 (입찰결과상세 수집분). 개찰 순. 아직 수집 전이면 빈 목록 */
+	@GetMapping("/{onbidCltrno}/bid-results")
+	public List<BidResultView> bidResults(@PathVariable Long onbidCltrno) {
+		return bidResults.findByOnbidCltrnoOrderByOpbdDtAscPbctCdtnNoAsc(onbidCltrno).stream()
+				.map(BidResultView::of).toList();
 	}
 
 	/** 필터용: 시도 → 시군구 목록 */

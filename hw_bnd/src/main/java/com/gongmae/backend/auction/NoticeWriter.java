@@ -17,7 +17,7 @@ import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 공고·회차 upsert. 한 페이지를 한 트랜잭션으로 쓴다.
+ * 공고·회차·입찰결과 upsert. 한 페이지를 한 트랜잭션으로 쓴다.
  *
  * <p>수집기와 같은 빈에 두면 {@code @Transactional} 프록시를 타지 않아 따로 뺐다 ({@link AuctionItemWriter} 와 같은 이유).
  */
@@ -26,10 +26,12 @@ class NoticeWriter {
 
 	private final AuctionNoticeRepository notices;
 	private final AuctionRoundRepository rounds;
+	private final AuctionBidResultRepository results;
 
-	NoticeWriter(AuctionNoticeRepository notices, AuctionRoundRepository rounds) {
+	NoticeWriter(AuctionNoticeRepository notices, AuctionRoundRepository rounds, AuctionBidResultRepository results) {
 		this.notices = notices;
 		this.rounds = rounds;
+		this.results = results;
 	}
 
 	record Counts(int received, int created, int updated, int skipped) {
@@ -49,6 +51,20 @@ class NoticeWriter {
 		return upsert(rows, AuctionRound::idOf, rounds::findAllById, AuctionRound::getPbctCdtnNo, AuctionRound::new,
 				(round, row) -> round.apply(onbidPbancNo, row), rounds::saveAll,
 				row -> AuctionRound.isRealEstate(row) && OnbidJson.asLong(row, "onbidCltrno") != null);
+	}
+
+	/** 입찰결과상세 한 페이지. 물건번호가 없는 줄은 건너뛴다 */
+	@Transactional
+	Counts upsertBidResults(List<JsonNode> rows) {
+		return upsert(rows, AuctionBidResult::idOf, results::findAllById, AuctionBidResult::getPbctCdtnNo,
+				AuctionBidResult::new, (result, row) -> result.apply(row), results::saveAll,
+				row -> OnbidJson.asLong(row, "onbidCltrno") != null);
+	}
+
+	/** 물건의 모든 회차에 "결과를 물어봤다"고 남긴다 — 결과가 없던 회차를 하루 동안 다시 묻지 않게 */
+	@Transactional
+	void markResultChecked(String cltrMngNo, Instant at) {
+		rounds.markResultChecked(cltrMngNo, at);
 	}
 
 	@Transactional

@@ -2,11 +2,8 @@ package com.gongmae.backend.auction;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.ZoneId;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -44,7 +41,7 @@ class NoticeCollectorTest {
 	AuctionRoundRepository rounds;
 
 	/** 샘플 개찰일보다 3주 앞 */
-	private final MutableClock clock = new MutableClock(Instant.parse("2026-10-01T00:00:00Z"));
+	private final TestClock clock = new TestClock(Instant.parse("2026-10-01T00:00:00Z"));
 
 	@BeforeEach
 	void clean() {
@@ -193,34 +190,6 @@ class NoticeCollectorTest {
 				return OnbidSamples.page(OnbidSamples.NOTICE_DETAIL);
 			}
 			return new RawPage(List.of(), 0);
-		}
-	}
-
-	private static final class MutableClock extends Clock {
-
-		private Instant now;
-
-		MutableClock(Instant now) {
-			this.now = now;
-		}
-
-		void advance(Duration duration) {
-			now = now.plus(duration);
-		}
-
-		@Override
-		public ZoneId getZone() {
-			return ZoneOffset.UTC;
-		}
-
-		@Override
-		public Clock withZone(ZoneId zone) {
-			return Clock.fixed(now, zone);
-		}
-
-		@Override
-		public Instant instant() {
-			return now;
 		}
 	}
 }

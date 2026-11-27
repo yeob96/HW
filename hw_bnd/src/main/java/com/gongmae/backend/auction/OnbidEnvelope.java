@@ -28,20 +28,20 @@ public final class OnbidEnvelope {
 	static RawPage parse(JsonNode root) {
 		JsonNode gateway = root.path("OpenAPI_ServiceResponse").path("cmmMsgHeader");
 		if (!gateway.isMissingNode() && !gateway.isNull()) {
-			throw new OnbidException("온비드 게이트웨이 오류: " + gateway.path("errMsg").asString("?") + " / "
-					+ gateway.path("returnAuthMsg").asString("?"));
+			throw new OnbidException(gateway.path("returnReasonCode").asString("?"), "온비드 게이트웨이 오류: "
+					+ gateway.path("errMsg").asString("?") + " / " + gateway.path("returnAuthMsg").asString("?"));
 		}
 		JsonNode plain = root.path("result");
 		if (!plain.isMissingNode() && root.path("body").isMissingNode() && root.path("response").isMissingNode()) {
 			String code = plain.path("resultCode").asString("?");
 			if (!"00".equals(code)) {
-				throw new OnbidException("온비드 오류 " + code + ": " + plain.path("resultMsg").asString("?"));
+				throw new OnbidException(code, "온비드 오류 " + code + ": " + plain.path("resultMsg").asString("?"));
 			}
 		}
 		JsonNode header = root.has("header") ? root.path("header") : root.path("response").path("header");
 		String resultCode = header.path("resultCode").asString("");
 		if (!resultCode.isEmpty() && !"00".equals(resultCode)) {
-			throw new OnbidException("온비드 오류 " + resultCode + ": " + header.path("resultMsg").asString("?"));
+			throw new OnbidException(resultCode, "온비드 오류 " + resultCode + ": " + header.path("resultMsg").asString("?"));
 		}
 
 		JsonNode body = root.has("body") ? root.path("body") : root.path("response").path("body");
