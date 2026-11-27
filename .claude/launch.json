@@ -10,7 +10,7 @@
     {
       "name": "hw_bnd",
       "runtimeExecutable": "cmd",
-      "runtimeArgs": ["/c", "cd hw_bnd && gradlew.bat bootRun"],
+      "runtimeArgs": ["/c", "cd /d hw_bnd && .\\gradlew.bat bootRun"],
       "port": 8080
     },
     {
