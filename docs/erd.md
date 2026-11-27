@@ -1,10 +1,11 @@
 # ERD
 
-2026-11-23, `feat/jev-realdata-auth` 의 JPA 엔티티 기준 (4장 1순위 적용 후). 테이블은 `ddl-auto: update` 로 엔티티에서 만들어진다.
+2026-11-23, `feat/jev-realdata-auth` 의 JPA 엔티티 기준 (4장 1순위 적용 후). 2026-11-27 공매 공고·회차·공통코드 추가 (6장). 테이블은 `ddl-auto: update` 로 엔티티에서 만들어진다.
 
-- **현재**: 2026-11-23 관계 정리(3장)를 적용해 **외래키 15개**가 걸려 있다. 아래 그림의 실선이 외래키다.
+- **현재**: 2026-11-23 관계 정리(3장)를 적용해 외래키 15개, 2026-11-27 공고·회차를 더해 **외래키 16개**가 걸려 있다. 아래 그림의 실선이 외래키다.
 - **정리안 (to-be)**: Oracle 에 데이터가 쌓이기 전에 고칠 것. 3장.
 - **등기분석 파이프라인 추가안**: 처리 상태·단계 이력·수집 출처·근거 추적·재현성. 4장.
+- **공매 도메인 (물건·공고·회차·입찰결과·공통코드)**: 온비드 5종 API 와 테이블 대응. 6장.
 
 ## 1. 현재 ERD
 
@@ -47,6 +48,40 @@ erDiagram
         varchar bid_end_dt "yyyyMMddHHmm"
         timestamp first_seen_at "알림 기준"
         boolean alerted
+    }
+    auction_notice {
+        bigint onbid_pbanc_no PK "온비드 공고번호"
+        varchar pbanc_mng_no UK "공고관리번호, 공고상세 API 키"
+        varchar title "500"
+        varchar prpt_div_cd
+        varchar org_nm "공고기관"
+        varchar pbanc_ymd "공고일"
+        varchar opbd_dt "개찰일시, 회차 수집 대상 기준"
+        timestamp detail_synced_at "공고상세를 끝까지 받은 시각"
+        int detail_row_count
+    }
+    auction_round {
+        bigint pbct_cdtn_no PK "공매조건번호, 회차마다 다름"
+        bigint onbid_pbanc_no FK "auction_notice, CASCADE"
+        bigint onbid_cltrno "물건번호 (FK 없음, 6장)"
+        varchar cltr_mng_no
+        varchar pbct_nsq "회차"
+        varchar bid_bgng_dt
+        varchar bid_end_dt
+        bigint apsl_evl_amt "감정가(원)"
+        bigint lowst_bid_prc "이 회차 최저입찰가(원)"
+        double lowst_ratio "감정가 대비(%)"
+        double fee_rate "입찰보증금률(%)"
+        varchar pbct_stat_nm "유찰 등"
+    }
+    onbid_code {
+        varchar id PK "그룹:코드"
+        varchar code_group "PRPT_DIV 등 10개"
+        varchar code
+        varchar name
+        varchar parent_code "용도 중·소분류의 상위"
+        int sample_count
+        varchar source "SAMPLE OFFICIAL"
     }
     alert_subscription {
         uuid id PK
@@ -241,6 +276,7 @@ erDiagram
     alert_subscription |o--o{ alert_notification : "SET NULL"
     auction_item ||--o{ alert_notification : "onbid_cltrno"
     auction_item |o--o{ analysis_request : "auction_id SET NULL"
+    auction_notice ||--o{ auction_round : "onbid_pbanc_no CASCADE"
     registry_document ||--o{ registry_right : "CASCADE"
     registry_document |o--o{ analysis_request : "document_id"
     analysis_request ||--o| analysis_result : "같은 id CASCADE"
@@ -254,7 +290,7 @@ erDiagram
 | 도메인 | 테이블 | 쓰는 화면 |
 |---|---|---|
 | 회원 | `app_member`, `social_account`, `favorite` | 로그인, 회원정보·계정 연동, 관심 단지·물건 |
-| 공매·알림 | `auction_item`, `alert_subscription`, `alert_notification` | `/auction`, `/alerts` |
+| 공매·알림 | `auction_item`, `auction_notice`, `auction_round`, `onbid_code`, `alert_subscription`, `alert_notification` | `/auction`, `/alerts` |
 | 등기 분석 | `registry_document`, `registry_right`, `analysis_request`, `analysis_step`, `analysis_result` | `/analysis` |
 | 실거래가 | `apt_complex`, `apt_trade`, `apt_rent` | `/`, `/apt/:id`, `/jev` |
 | 캐시 | `rtms_sync_log`, `geo_cache`, `commute_cache` | (내부) 외부 API 호출 절약 |
@@ -626,3 +662,86 @@ Hibernate 7 + Oracle 23ai 기본 매핑 (실제 ADB 에서는 아직 확인 전)
 | `double` | `double precision` | `BINARY_DOUBLE` 또는 `FLOAT` |
 
 이름 충돌을 피하려고 이미 바꾼 것: `member` → `app_member`, `floor` → `floor_no`.
+
+## 6. 공매 도메인 — 물건 · 공고 · 회차 · 입찰결과 · 공통코드
+
+2026-11-27. 노션 일정 11/20 「ERD 초안: 물건, 공고, 회차, 입찰결과, 공통코드」·11/21 「ERD 확정」.
+활용신청된 온비드 5종 API 응답(`docs/api-samples/onbid`)에서 키와 관계를 뽑았다.
+
+### 6.1 API ↔ 테이블
+
+| API | 한 행의 단위 | 키 | 테이블 | 상태 |
+|---|---|---|---|---|
+| ① 부동산 물건목록 `getRlstCltrList2` | 물건 × 회차 | `onbidCltrno` | `auction_item` (물건당 1행, 지금 회차 요약) | ✅ 1시간마다 |
+| ② 공고목록 `getPbancList2` | 공고 × 회차 | `onbidPbancNo`, `pbancMngNo` | `auction_notice` | ✅ 3시간마다 |
+| ③ 공고상세 물건정보 `getPbancCltrInf2` | 공고 안의 물건 × 회차 | `pbctCdtnNo` | `auction_round` | ✅ 3시간마다 |
+| ④ 공고 입찰결과목록 `getPbancBidRsltList2` | 공고 × 회차 (개찰 끝난 것) | `onbidPbancNo` + `pbctNsq` | (`auction_notice` 의 집행상태로) | 11/29 |
+| ⑤ 물건 입찰결과상세 `getCltrBidRsltDtl2` | 물건 × 회차 결과 | `pbctCdtnNo` | `auction_bid_result` | 11/29 |
+| 공통코드 `OnbidCodeSrvc` | 코드 | 그룹 + 코드 | `onbid_code` | 미신청 → 응답 역추출본으로 적재 ✅ |
+
+`pbctCdtnNo`(공매조건번호)가 회차 하나를 가리키는 공통 키다. ①③⑤ 모두에 있고 회차마다 다르다.
+
+### 6.2 ERD
+
+```mermaid
+erDiagram
+    auction_notice ||--o{ auction_round : "공고의 회차별 물건"
+    auction_item ||..o{ auction_round : "onbid_cltrno (FK 없음)"
+    auction_round ||--o| auction_bid_result : "pbct_cdtn_no (to-be)"
+    onbid_code ||..o{ auction_item : "코드 → 이름 (FK 없음)"
+
+    auction_item {
+        bigint onbid_cltrno PK
+        varchar cltr_mng_no "물건관리번호"
+        varchar pbct_cdtn_no "지금 회차"
+        bigint lowst_bid_prc "지금 회차 최저가"
+        int usbd_nft
+        varchar bid_end_dt
+    }
+    auction_notice {
+        bigint onbid_pbanc_no PK
+        varchar pbanc_mng_no UK
+        varchar opbd_dt
+        timestamp detail_synced_at
+    }
+    auction_round {
+        bigint pbct_cdtn_no PK
+        bigint onbid_pbanc_no FK
+        bigint onbid_cltrno
+        varchar pbct_nsq
+        bigint lowst_bid_prc
+        varchar pbct_stat_nm
+    }
+    auction_bid_result {
+        bigint pbct_cdtn_no PK "to-be"
+        bigint onbid_cltrno
+        varchar cltr_opbd_dt "개찰일시"
+        varchar pbct_stat_nm "낙찰 유찰 취소"
+        bigint scfb_amt "낙찰가(원)"
+        double apsl_ratio "감정가 대비 낙찰가율"
+        int vld_bddr_nope "유효 입찰자 수"
+        varchar rtrcn_rsn_cont "유찰·취소 사유"
+    }
+    onbid_code {
+        varchar id PK
+        varchar code_group
+        varchar code
+        varchar name
+        varchar parent_code
+    }
+```
+
+### 6.3 정한 것
+
+- **물건(`auction_item`)은 물건당 1행, 회차(`auction_round`)는 회차당 1행.** 물건목록 API 는 회차 단위로 같은 물건을 여러 줄 주지만
+  검색·알림은 물건 단위라 지금 회차만 남긴다. 가격이 회차마다 내려가는 이력은 `auction_round` 에서 본다
+  (`GET /api/auction-items/{id}/rounds`).
+- **`auction_round.onbid_cltrno` 에는 FK 를 걸지 않는다.** 공고상세에는 물건목록 수집 범위 밖의 물건도 있어
+  `auction_item` 보다 회차가 먼저 들어올 수 있다. 공고에는 FK(CASCADE)를 건다 — 회차는 항상 공고를 불러서 받기 때문이다.
+- **공통코드는 FK 없이 값 조회용.** 물건 행에 코드와 이름이 함께 오므로 화면이 코드표 없이도 동작한다. 코드표는 필터 선택지와
+  공식 코드표로 바꿀 때를 위한 것. 그룹마다 코드 값이 겹쳐(0001 = 매각 = 전자입찰) PK 는 `그룹:코드`.
+- **입찰결과(`auction_bid_result`)는 회차와 1:0..1.** 개찰이 끝난 회차만 결과가 생긴다. 낙찰가율 통계(노션 12/19)의 원천.
+- **증분·중복**: 세 테이블 모두 API 의 자연키를 PK 로 쓰고, 한 페이지를 한 번의 IN 조회로 읽어 upsert 한다.
+  같은 키가 한 페이지에 여러 번 와도 행은 하나다 (`AuctionItemWriterTest`, `NoticeCollectorTest`).
+- **호출 한도**: 개발계정 하루 1,000회를 나눠 쓴다. 물건목록 실행당 최대 20회(1시간마다), 공고 실행당 최대 30회(3시간마다).
+  공고상세를 끝 페이지까지 받은 공고만 완료로 표시하고, 남은 공고는 다음 실행이 개찰이 가까운 순으로 이어받는다.

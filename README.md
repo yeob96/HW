@@ -47,6 +47,8 @@ API 키는 저장소 루트의 `.env` 하나를 세 폴더가 같이 쓴다.
 
 ## 문서
 
+- [docs/api-spec.md](docs/api-spec.md) — REST API 명세 (초안)
+- [docs/erd.md](docs/erd.md) — ERD (6장: 공매 물건·공고·회차·입찰결과·공통코드)
 - [docs/setup-keys.md](docs/setup-keys.md) — API 키·활용신청·소셜 로그인 앱 등록
 - [docs/oracle-cloud-setup.md](docs/oracle-cloud-setup.md) — Oracle Cloud Autonomous DB 연결 단계별 가이드
 - [hw_ai/README.md](hw_ai/README.md) — JEV 점수 계산 방식과 그래프
