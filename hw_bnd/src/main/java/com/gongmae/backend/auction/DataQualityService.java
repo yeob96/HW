@@ -100,7 +100,8 @@ public class DataQualityService {
 				"from AuctionNotice n where n.detailRowCount > 0"
 						+ " and not exists (select 1 from AuctionRound r where r.onbidPbancNo = n.onbidPbancNo)",
 				"n.pbancMngNo", Map.of()));
-		checks.add(check("round.missing-price", "회차: 최저입찰가 없음", Level.ERROR,
+		checks.add(check("round.missing-price", "회차: 최저입찰가 없음 — 원본이 '비공개'로 준다 (숫자가 하나라도 있으면 읽는다)",
+				Level.WARN,
 				"from AuctionRound r where r.lowstBidPrc is null", "r.pbctCdtnNo", Map.of()));
 		checks.add(check("round.orphan-item", "회차: 물건목록에 없는 물건 (정상일 수 있다 — 수집 범위 밖 물건)", Level.WARN,
 				"from AuctionRound r where not exists (select 1 from AuctionItem i where i.onbidCltrno = r.onbidCltrno)",
