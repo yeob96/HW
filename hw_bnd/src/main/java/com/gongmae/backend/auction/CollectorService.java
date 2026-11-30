@@ -182,12 +182,15 @@ public class CollectorService {
 	/**
 	 * 전량 수집을 끝낸 적이 있는지. 수집 기록(collect_run)이 생기기 전에 만든 개발 DB 는 물건이 이미 있고 기록이 없으므로
 	 * 끝낸 것으로 본다 — 안 그러면 전량을 다시 받으며 그동안 쌓인 신규 알림을 기준선으로 덮어 버린다.
+	 *
+	 * <p>단, 기준선으로 표시된 물건(alerted)이 하나도 없으면 첫 전량 수집이 끝나기 전에 서버가 꺼진 것이다
+	 * (실행 기록은 끝날 때 남는다). 그때는 전량을 다시 받는다 — 안 그러면 받다 만 나머지를 증분 수집이 영영 못 받는다.
 	 */
 	private boolean fullSyncDone() {
 		if (runLog.hasCompletedFullSync()) {
 			return true;
 		}
-		return items.count() > 0 && !runLog.hasAnyRun(CollectRun.Collector.ITEMS);
+		return items.count() > 0 && !runLog.hasAnyRun(CollectRun.Collector.ITEMS) && items.existsByAlertedTrue();
 	}
 
 	/** 기준선 수집 중이면 들어온 물건을 알림 없이 표시만 하고, 아니면 아직 알림을 안 보낸 물건으로 알림을 만든다 */

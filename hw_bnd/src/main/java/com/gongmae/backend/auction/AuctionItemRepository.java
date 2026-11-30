@@ -5,6 +5,7 @@ import java.util.List;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
 
 public interface AuctionItemRepository extends JpaRepository<AuctionItem, Long>, JpaSpecificationExecutor<AuctionItem> {
@@ -13,6 +14,13 @@ public interface AuctionItemRepository extends JpaRepository<AuctionItem, Long>,
 	List<AuctionItem> findByAlertedFalse(Pageable pageable);
 
 	long countByAlertedFalse();
+
+	boolean existsByAlertedTrue();
+
+	/** 전량 수집분을 기준선으로 — 한 문장으로 끝낸다 (행마다 UPDATE 하면 수만 번 왕복) */
+	@Modifying
+	@Query("update AuctionItem i set i.alerted = true where i.alerted = false")
+	int markAllAlerted();
 
 	/** 증분 수집의 시작점 — 지금까지 받은 것 중 가장 최근 최종수정일시 */
 	@Query("select max(i.mdfcnDt) from AuctionItem i")

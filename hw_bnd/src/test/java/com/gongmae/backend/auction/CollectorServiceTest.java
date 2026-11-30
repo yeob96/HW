@@ -91,6 +91,26 @@ class CollectorServiceTest {
 	}
 
 	@Test
+	@DisplayName("첫 전량 수집 도중 서버가 꺼졌으면(기록도 기준선 표시도 없음) 다시 전량부터, 기준선이 있는 옛 DB 는 증분부터")
+	void interruptedFirstSyncRestarts() {
+		// 받다 만 물건만 있고 실행 기록은 없다 — 기록은 실행이 끝날 때 남는다
+		runs.deleteAll();
+		jdbc.update("update auction_item set alerted = false");
+		writer.upsert(List.of(listItem(PENDING_ITEM)));
+
+		CollectorService.CollectResult restarted = service(new FakeClient(5), 20).collect();
+		assertThat(restarted.baseline()).isTrue();
+		assertThat(restarted.complete()).isTrue();
+		// 기준선 표시는 한 문장으로 전부
+		assertThat(items.countByAlertedFalse()).isZero();
+
+		// 기록 없이 기준선 표시된 물건만 있는 옛 개발 DB 는 이미 전량을 받은 것으로 본다
+		runs.deleteAll();
+		CollectorService.CollectResult legacy = service(new FakeClient(5), 20).collect();
+		assertThat(legacy.baseline()).isFalse();
+	}
+
+	@Test
 	@DisplayName("중간에 실패해도 받은 건수와 오류가 기록에 남고, 알림 대기 물건은 처리된다")
 	void failureIsRecorded() {
 		// 전량 수집을 마친 상태로 만든다

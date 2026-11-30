@@ -3,6 +3,8 @@ package com.gongmae.backend.auction;
 import java.time.Instant;
 import java.util.Objects;
 
+import com.gongmae.backend.common.AssignedIdEntity;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -25,7 +27,7 @@ import jakarta.persistence.Table;
 		@Index(name = "idx_item_geo_status", columnList = "geo_status"),
 		@Index(name = "idx_item_lat_lng", columnList = "lat, lng"),
 })
-public class AuctionItem {
+public class AuctionItem extends AssignedIdEntity<Long> {
 
 	@Id
 	@Column(name = "onbid_cltrno")
@@ -359,5 +361,10 @@ public class AuctionItem {
 
 	public boolean isAlerted() {
 		return alerted;
+	}
+
+	@Override
+	public Long getId() {
+		return onbidCltrno;
 	}
 }

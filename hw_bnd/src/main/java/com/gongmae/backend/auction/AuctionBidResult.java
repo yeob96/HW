@@ -2,6 +2,8 @@ package com.gongmae.backend.auction;
 
 import java.time.Instant;
 
+import com.gongmae.backend.common.AssignedIdEntity;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -25,7 +27,7 @@ import tools.jackson.databind.JsonNode;
 		@Index(name = "idx_bid_result_cltr_mng_no", columnList = "cltr_mng_no"),
 		@Index(name = "idx_bid_result_opbd", columnList = "opbd_dt"),
 })
-public class AuctionBidResult {
+public class AuctionBidResult extends AssignedIdEntity<Long> {
 
 	/** 공매조건번호 = {@code auction_round.pbct_cdtn_no} */
 	@Id
@@ -211,5 +213,10 @@ public class AuctionBidResult {
 
 	public String getRtrcnRsn() {
 		return rtrcnRsn;
+	}
+
+	@Override
+	public Long getId() {
+		return pbctCdtnNo;
 	}
 }

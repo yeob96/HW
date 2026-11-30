@@ -8,7 +8,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -64,9 +63,6 @@ public class AuctionItemWriter {
 	/** 첫 수집분을 알림 없이 기준선으로 처리한다 */
 	@Transactional
 	public int markAllAlerted() {
-		List<AuctionItem> pending = items.findByAlertedFalse(Pageable.unpaged());
-		pending.forEach(AuctionItem::markAlerted);
-		items.saveAll(pending);
-		return pending.size();
+		return items.markAllAlerted();
 	}
 }

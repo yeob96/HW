@@ -15,6 +15,15 @@ spring:
       # 등기부등본 PDF는 보통 1MB 안쪽이지만 여러 장짜리 스캔본을 감안한다
       max-file-size: 20MB
       max-request-size: 25MB
+  jpa:
+    properties:
+      hibernate:
+        # INSERT·UPDATE 를 100건씩 묶어 한 번에 보낸다. 클라우드 DB(Oracle ADB)는 왕복이 30ms 쯤이라
+        # 한 건씩 보내면 물건목록 한 페이지(5000건)에만 몇 분이 걸린다
+        jdbc:
+          batch_size: 100
+        order_inserts: true
+        order_updates: true
 
 server:
   port: 8080

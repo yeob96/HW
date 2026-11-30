@@ -2,6 +2,8 @@ package com.gongmae.backend.auction;
 
 import java.time.Instant;
 
+import com.gongmae.backend.common.AssignedIdEntity;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -24,7 +26,7 @@ import tools.jackson.databind.JsonNode;
 @Table(name = "auction_notice",
 		uniqueConstraints = @UniqueConstraint(name = "uk_notice_mng_no", columnNames = "pbanc_mng_no"),
 		indexes = @Index(name = "idx_notice_opbd", columnList = "opbd_dt"))
-public class AuctionNotice {
+public class AuctionNotice extends AssignedIdEntity<Long> {
 
 	/** 온비드 공고번호 */
 	@Id
@@ -217,5 +219,10 @@ public class AuctionNotice {
 
 	public Integer getDetailRowCount() {
 		return detailRowCount;
+	}
+
+	@Override
+	public Long getId() {
+		return onbidPbancNo;
 	}
 }

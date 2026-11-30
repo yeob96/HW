@@ -53,4 +53,17 @@ class AuctionItemWriterTest {
 		assertThat(saved.getPbctCdtnNo()).isEqualTo(page.getLast().pbctCdtnNo());
 		assertThat(saved.getSggNm()).isEqualTo("평택시");
 	}
+
+	@Test
+	@DisplayName("새로 만든 물건은 새 행(SELECT 없이 INSERT), 읽어 온 물건과 저장한 물건은 기존 행")
+	void newnessIsTracked() {
+		AuctionItem fresh = new AuctionItem(SAMPLE_ITEM);
+		assertThat(fresh.isNew()).isTrue();
+		assertThat(fresh.getId()).isEqualTo(SAMPLE_ITEM);
+
+		AuctionItemWriter.UpsertResult created = writer.upsert(OnbidSamples.page(OnbidSamples.ITEM_LIST).items()
+				.stream().map(OnbidListItem::from).filter(Objects::nonNull).toList());
+		assertThat(created.newItems()).singleElement().extracting(AuctionItem::isNew).isEqualTo(false);
+		assertThat(items.findById(SAMPLE_ITEM)).get().extracting(AuctionItem::isNew).isEqualTo(false);
+	}
 }

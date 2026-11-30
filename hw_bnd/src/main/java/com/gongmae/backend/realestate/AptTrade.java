@@ -3,6 +3,8 @@ package com.gongmae.backend.realestate;
 import java.time.LocalDate;
 import java.util.UUID;
 
+import com.gongmae.backend.common.AssignedIdEntity;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.ManyToOne;
@@ -22,7 +24,7 @@ import jakarta.persistence.Table;
 		@Index(name = "idx_trade_lawd_ym", columnList = "lawd_cd, deal_ym"),
 		@Index(name = "idx_trade_complex", columnList = "complex_id, deal_date"),
 })
-public class AptTrade {
+public class AptTrade extends AssignedIdEntity<UUID> {
 
 	@Id
 	private UUID id;
@@ -105,5 +107,10 @@ public class AptTrade {
 
 	public String getDealingType() {
 		return dealingType;
+	}
+
+	@Override
+	public UUID getId() {
+		return id;
 	}
 }

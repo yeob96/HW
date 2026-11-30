@@ -5,6 +5,8 @@ import java.time.Instant;
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
+import com.gongmae.backend.common.AssignedIdEntity;
+
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.FetchType;
@@ -34,7 +36,7 @@ import tools.jackson.databind.JsonNode;
 		@Index(name = "idx_round_notice", columnList = "onbid_pbanc_no"),
 		@Index(name = "idx_round_cltr_mng_no", columnList = "cltr_mng_no"),
 })
-public class AuctionRound {
+public class AuctionRound extends AssignedIdEntity<Long> {
 
 	/** 공매조건번호 */
 	@Id
@@ -249,5 +251,10 @@ public class AuctionRound {
 
 	public Instant getFirstSeenAt() {
 		return firstSeenAt;
+	}
+
+	@Override
+	public Long getId() {
+		return pbctCdtnNo;
 	}
 }
