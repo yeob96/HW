@@ -16,8 +16,15 @@ import tools.jackson.databind.JsonNode;
  *   <li>{@code { OpenAPI_ServiceResponse: { cmmMsgHeader } }} — 게이트웨이 오류 (키 미등록 등)</li>
  *   <li>{@code { result: { resultCode, resultMsg } }} — 파라미터 오류·데이터 없음</li>
  * </ol>
+ *
+ * <p>{@code 03 NODATA_ERROR} 는 오류가 아니라 빈 페이지로 돌려준다. 증분 수집에서 그 기간에 바뀐 물건이 없으면
+ * 온비드가 이 코드를 준다 (2026-11-30 실측: 수의계약 Y 쪽). 오류로 던지면 그 실행이 실패로 남고,
+ * N 쪽이 비었을 때는 뒤따르는 Y 쪽을 아예 못 받는다.
  */
 public final class OnbidEnvelope {
+
+	/** 데이터 없음 */
+	static final String NO_DATA_CODE = "03";
 
 	private OnbidEnvelope() {
 	}
@@ -34,12 +41,18 @@ public final class OnbidEnvelope {
 		JsonNode plain = root.path("result");
 		if (!plain.isMissingNode() && root.path("body").isMissingNode() && root.path("response").isMissingNode()) {
 			String code = plain.path("resultCode").asString("?");
+			if (NO_DATA_CODE.equals(code)) {
+				return new RawPage(List.of(), 0);
+			}
 			if (!"00".equals(code)) {
 				throw new OnbidException(code, "온비드 오류 " + code + ": " + plain.path("resultMsg").asString("?"));
 			}
 		}
 		JsonNode header = root.has("header") ? root.path("header") : root.path("response").path("header");
 		String resultCode = header.path("resultCode").asString("");
+		if (NO_DATA_CODE.equals(resultCode)) {
+			return new RawPage(List.of(), 0);
+		}
 		if (!resultCode.isEmpty() && !"00".equals(resultCode)) {
 			throw new OnbidException(resultCode, "온비드 오류 " + resultCode + ": " + header.path("resultMsg").asString("?"));
 		}

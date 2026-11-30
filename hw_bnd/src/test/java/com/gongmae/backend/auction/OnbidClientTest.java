@@ -82,13 +82,13 @@ class OnbidClientTest {
 	@DisplayName("온비드가 준 오류 코드는 다시 불러도 같으므로 재시도하지 않는다")
 	void doesNotRetryApiErrors() {
 		server.expect(once(), requestTo(Matchers.startsWith(BASE)))
-				.andRespond(withSuccess("{\"result\":{\"resultCode\":\"03\",\"resultMsg\":\"NO_DATA\"}}",
+				.andRespond(withSuccess("{\"result\":{\"resultCode\":\"10\",\"resultMsg\":\"INVALID_REQUEST_PARAMETER_ERROR\"}}",
 						MediaType.APPLICATION_JSON));
 
 		assertThatThrownBy(() -> client(quota(100)).call("S", "O", params()))
 				.isInstanceOf(OnbidException.class)
 				.isNotInstanceOf(OnbidQuotaException.class)
-				.extracting(e -> ((OnbidException) e).code()).isEqualTo("03");
+				.extracting(e -> ((OnbidException) e).code()).isEqualTo("10");
 		server.verify();
 	}
 

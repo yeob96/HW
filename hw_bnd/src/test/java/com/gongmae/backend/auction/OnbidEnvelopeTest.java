@@ -41,14 +41,28 @@ class OnbidEnvelopeTest {
 	}
 
 	@Test
+	@DisplayName("03 NODATA 는 오류가 아니라 빈 페이지 — 증분 수집에서 바뀐 물건이 없을 때 온다")
+	void noDataIsEmptyPage() {
+		for (String json : new String[] { """
+				{"result":{"resultCode":"03","resultMsg":"NODATA_ERROR"}}
+				""", """
+				{"response":{"header":{"resultCode":"03","resultMsg":"NODATA_ERROR"}}}
+				""" }) {
+			RawPage page = OnbidEnvelope.parse(OnbidSamples.json(json));
+			assertThat(page.items()).isEmpty();
+			assertThat(page.totalCount()).isZero();
+		}
+	}
+
+	@Test
 	@DisplayName("HTTP 200 에 실려 온 오류 봉투 세 종류를 모두 오류로 본다")
 	void errorEnvelopes() {
 		assertThatThrownBy(() -> OnbidEnvelope.parse(OnbidSamples.json("""
 				{"OpenAPI_ServiceResponse":{"cmmMsgHeader":{"errMsg":"SERVICE ERROR","returnAuthMsg":"SERVICE_KEY_IS_NOT_REGISTERED_ERROR"}}}
 				"""))).isInstanceOf(OnbidClient.OnbidException.class).hasMessageContaining("NOT_REGISTERED");
 		assertThatThrownBy(() -> OnbidEnvelope.parse(OnbidSamples.json("""
-				{"result":{"resultCode":"03","resultMsg":"NO_DATA"}}
-				"""))).isInstanceOf(OnbidClient.OnbidException.class).hasMessageContaining("03");
+				{"result":{"resultCode":"10","resultMsg":"INVALID_REQUEST_PARAMETER_ERROR"}}
+				"""))).isInstanceOf(OnbidClient.OnbidException.class).hasMessageContaining("10");
 		assertThatThrownBy(() -> OnbidEnvelope.parse(OnbidSamples.json("""
 				{"response":{"header":{"resultCode":"22","resultMsg":"LIMITED_NUMBER_OF_SERVICE_REQUESTS_EXCEEDS_ERROR"}}}
 				"""))).isInstanceOf(OnbidClient.OnbidException.class).hasMessageContaining("22");
