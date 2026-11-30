@@ -17,8 +17,9 @@ import com.gongmae.backend.auction.AuctionItem.GeoStatus;
  * 공매 물건에 좌표를 채운다 (노션 11/28 카카오 로컬 API 로 좌표 · 법정동코드 저장).
  *
  * <p>법정동코드는 물건목록의 PNU 앞 10자리라 수집할 때 바로 저장된다({@link AuctionItem#getBjdCd()}).
- * 좌표는 PNU 로 만든 지번 주소("경기도 평택시 장당동 483-6")를 카카오 주소 검색에 넣어 찾고, 못 찾으면 읍면동 중심을
- * 대략적인 위치(APPROX)로 둔다. 주소 → 좌표는 geo_cache 에 남아 같은 주소는 다시 묻지 않는다.
+ * 좌표는 PNU 로 만든 지번 주소("경기도 평택시 장당동 483-6")를 카카오 주소 검색에 넣어 찾는다. PNU 가 없으면
+ * (기타일반재산 등은 원본에 비어 온다) 물건명 앞의 주소({@link AuctionItem#nameAddress()})로 찾고, 그래도 못 찾으면
+ * 읍면동 중심을 대략적인 위치(APPROX)로 둔다. 주소 → 좌표는 geo_cache 에 남아 같은 주소는 다시 묻지 않는다.
  *
  * <p>한 번에 {@code batchSize} 건씩, 좌표가 없는(PENDING·null) 물건 중 입찰 마감이 늦은 것(아직 입찰 중인 것)부터.
  */
@@ -117,6 +118,14 @@ public class ItemGeocoder {
 		String jibun = item.jibunAddress();
 		if (jibun != null) {
 			Optional<double[]> hit = locator.find(jibun);
+			if (hit.isPresent()) {
+				item.located(hit.get()[0], hit.get()[1], GeoStatus.OK);
+				return GeoStatus.OK;
+			}
+		}
+		String fromName = item.nameAddress();
+		if (fromName != null && !fromName.equals(jibun)) {
+			Optional<double[]> hit = locator.find(fromName);
 			if (hit.isPresent()) {
 				item.located(hit.get()[0], hit.get()[1], GeoStatus.OK);
 				return GeoStatus.OK;

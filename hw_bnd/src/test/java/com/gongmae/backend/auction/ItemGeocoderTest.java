@@ -23,6 +23,7 @@ class ItemGeocoderTest {
 	private static final long FOUND = 992_000_001L;
 	private static final long DONG_ONLY = 992_000_002L;
 	private static final long NOWHERE = 992_000_003L;
+	private static final long NAME_ONLY = 992_000_004L;
 
 	@Autowired
 	AuctionItemRepository items;
@@ -38,15 +39,17 @@ class ItemGeocoderTest {
 
 	private final Map<String, double[]> kakao = Map.of(
 			"경기도 평택시 장당동 483-6", new double[] { 37.0601, 127.0557 },
-			"경기도 평택시 비전동", new double[] { 36.9932, 127.0921 });
+			"경기도 평택시 비전동", new double[] { 36.9932, 127.0921 },
+			"경기도 평택시 비전동 12-9", new double[] { 36.9940, 127.0930 });
 
 	@BeforeEach
 	void seed() {
-		List.of(FOUND, DONG_ONLY, NOWHERE).forEach(items::deleteById);
+		List.of(FOUND, DONG_ONLY, NOWHERE, NAME_ONLY).forEach(items::deleteById);
 		writer.upsert(List.of(
 				item(FOUND, "장당동", "4122010200004830006"),
 				item(DONG_ONLY, "비전동", "4122010500100120003"),
-				item(NOWHERE, "없는동", "4122099900100010000")));
+				item(NOWHERE, "없는동", "4122099900100010000"),
+				item(NAME_ONLY, "비전동", null, "경기도  평택시 비전동 12-9 제1층 제101호 근린생활시설")));
 	}
 
 	@Test
@@ -61,6 +64,24 @@ class ItemGeocoderTest {
 		AuctionItem mountain = new AuctionItem(1L);
 		mountain.apply(item(1L, "장당동", "4122010200200120000"));
 		assertThat(mountain.jibunAddress()).isEqualTo("경기도 평택시 장당동 산12");
+	}
+
+	@Test
+	@DisplayName("PNU 가 없으면 물건명 앞의 주소(지번·도로명)를 쓴다 — 시도로 시작하고 번지가 있어야 한다")
+	void addressFromName() {
+		assertThat(named("경기도 안산시 단원구 원곡동 994-6 제316동 제3층 제318호 판매시설"))
+				.isEqualTo("경기도 안산시 단원구 원곡동 994-6");
+		assertThat(named("경기도 화성시 만세구 큰나래2길 53, 제1층 제122호 근린생활시설"))
+				.isEqualTo("경기도 화성시 만세구 큰나래2길 53");
+		assertThat(named("충청남도 공주시 우성면 오동리 산 22-1 임야")).isEqualTo("충청남도 공주시 우성면 오동리 산 22-1");
+		assertThat(named("경상북도 경주시 양남면 나산리 산53-2 임야")).isEqualTo("경상북도 경주시 양남면 나산리 산53-2");
+		assertThat(named("충청남도 아산시 탕정면 용두리 730, 999-3호 오피스텔")).isEqualTo("충청남도 아산시 탕정면 용두리 730");
+		assertThat(named("서울특별시 중구 세종대로 110")).isEqualTo("서울특별시 중구 세종대로 110");
+		// 번지가 없거나 시도로 시작하지 않으면 쓰지 않는다
+		assertThat(named("경상북도 구미시 오태동 구미화물터미널")).isNull();
+		assertThat(named("광나루역 546-101호 점포 임대차")).isNull();
+		assertThat(named("충신교회공영노상주차장")).isNull();
+		assertThat(named(null)).isNull();
 	}
 
 	@Test
@@ -79,6 +100,10 @@ class ItemGeocoderTest {
 		assertThat(approx.getGeoStatus()).isEqualTo(GeoStatus.APPROX);
 		assertThat(approx.getLat()).isEqualTo(36.9932);
 		assertThat(items.findById(NOWHERE).orElseThrow().getGeoStatus()).isEqualTo(GeoStatus.FAILED);
+		// PNU 가 없는 물건은 물건명의 주소로 찾는다
+		AuctionItem byName = items.findById(NAME_ONLY).orElseThrow();
+		assertThat(byName.getGeoStatus()).isEqualTo(GeoStatus.OK);
+		assertThat(byName.getLat()).isEqualTo(36.9940);
 		// 동 중심은 지번으로 못 찾았을 때만 묻는다
 		assertThat(asked).contains("경기도 평택시 장당동 483-6", "경기도 평택시 비전동 12-3", "경기도 평택시 비전동")
 				.doesNotContain("경기도 평택시 장당동");
@@ -104,6 +129,11 @@ class ItemGeocoderTest {
 		geocoder(new ArrayList<>(), true).locate();
 		writer.upsert(List.of(item(FOUND, "장당동", "4122010200004840001")));
 		assertThat(items.findById(FOUND).orElseThrow().getGeoStatus()).isNotEqualTo(GeoStatus.PENDING);
+
+		// PNU 없는 물건은 물건명(주소)이 바뀌면 다시 찾는다
+		assertThat(items.findById(NAME_ONLY).orElseThrow().getGeoStatus()).isEqualTo(GeoStatus.OK);
+		writer.upsert(List.of(item(NAME_ONLY, "비전동", null, "경기도 평택시 비전동 13 상가")));
+		assertThat(items.findById(NAME_ONLY).orElseThrow().getGeoStatus()).isEqualTo(GeoStatus.PENDING);
 	}
 
 	@Test
@@ -132,9 +162,19 @@ class ItemGeocoderTest {
 		return new ItemGeocoder(items, locator, tx, runLog, 200);
 	}
 
-	/** 입찰 마감을 멀리 둬서 좌표 찾기 순서(마감 늦은 순)의 맨 앞에 오게 한다 */
+	private static String named(String cltrNm) {
+		AuctionItem item = new AuctionItem(1L);
+		item.apply(item(1L, "역삼동", null, cltrNm));
+		return item.nameAddress();
+	}
+
 	private static OnbidListItem item(long id, String emd, String pnu) {
-		return new OnbidListItem(id, "GEO-" + id, "1", "좌표 테스트 " + emd, "0007", "압류재산", "0001", "매각", "10200",
+		return item(id, emd, pnu, "좌표 테스트 " + emd);
+	}
+
+	/** 입찰 마감을 멀리 둬서 좌표 찾기 순서(마감 늦은 순)의 맨 앞에 오게 한다 */
+	private static OnbidListItem item(long id, String emd, String pnu, String name) {
+		return new OnbidListItem(id, "GEO-" + id, "1", name, "0007", "압류재산", "0001", "매각", "10200",
 				"주거용건물", "아파트", "경기도", "평택시", emd, pnu, 100_000_000L, 70_000_000L, 0, "0001", "입찰준비중",
 				"209912011000", "209912311700", "20190101000000");
 	}

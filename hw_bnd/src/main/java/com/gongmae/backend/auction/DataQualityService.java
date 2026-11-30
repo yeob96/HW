@@ -22,6 +22,10 @@ import jakarta.persistence.TypedQuery;
  * <p>고치지는 않는다 — 원본(온비드)이 그렇게 준 것일 수 있어서다. 대신 건수와 예시 키를 보여줘서
  * 수집 코드가 잘못 읽은 것인지, 원본이 원래 그런 것인지 확인할 수 있게 한다.
  * {@code ERROR} 는 우리 쪽 문제일 가능성이 큰 것, {@code WARN} 은 원본에서도 생기는 것.
+ *
+ * <p>물건의 빈 값은 재산유형에 따라 다르다 (2026-11-30 온비드 원본 확인). 압류재산은 시도·가격·PNU 가 늘 차 있고,
+ * 기타일반재산(신탁·금융기관)·공유재산·임대 물건은 PNU·감정가·소재지가 비어 오거나 최저입찰가가 "비공개"다.
+ * 그래서 압류재산의 빈 값만 ERROR, 나머지는 WARN 으로 센다.
  */
 @Service
 public class DataQualityService {
@@ -29,6 +33,8 @@ public class DataQualityService {
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 	private static final DateTimeFormatter BID_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmm");
 	private static final int SAMPLE_SIZE = 5;
+	/** 재산유형 압류재산 */
+	private static final String SEIZED = "0007";
 	/** 입찰이 아직 안 끝났는데 이 기간 동안 물건목록에 안 나타나면 이상하다 (수집이 멈췄거나 물건이 내려갔다) */
 	private static final Duration STALE_AFTER = Duration.ofDays(3);
 
@@ -60,17 +66,28 @@ public class DataQualityService {
 		Instant staleBefore = Instant.now().minus(STALE_AFTER);
 		List<Check> checks = new ArrayList<>();
 
-		// 물건 — 검색·알림에 꼭 필요한 값
-		checks.add(check("item.missing-key", "물건: 물건관리번호·시도·최저입찰가·감정가 중 빠진 값", Level.ERROR,
-				"from AuctionItem i where i.cltrMngNo is null or i.sdNm is null or i.lowstBidPrc is null"
-						+ " or i.apslEvlAmt is null",
+		// 물건 — 우리가 잘못 읽었을 가능성이 큰 것
+		checks.add(check("item.missing-key", "물건: 물건관리번호가 빠짐", Level.ERROR,
+				"from AuctionItem i where i.cltrMngNo is null", "i.onbidCltrno", Map.of()));
+		// 압류재산은 원본이 시도·가격·PNU 를 늘 채워 준다 (2026-11-30 전량 21,758건 확인). 여기서 빠지면 우리 쪽 문제다
+		checks.add(check("item.seized-incomplete", "물건: 압류재산인데 시도·최저입찰가·감정가·PNU 중 빠진 값", Level.ERROR,
+				"from AuctionItem i where i.prptDivCd = '" + SEIZED + "' and (i.sdNm is null or i.lowstBidPrc is null"
+						+ " or i.apslEvlAmt is null or i.ltnoPnu is null or length(i.ltnoPnu) <> 19)",
 				"i.onbidCltrno", Map.of()));
+		// 물건 — 원본(기타일반재산·공유재산·임대 물건)에서 비어 오는 것
+		checks.add(check("item.no-region", "물건: 소재지(시도) 없음 — 원본이 비어 옴. 물건명이 주소로 시작하는 경우가 많다",
+				Level.WARN, "from AuctionItem i where i.sdNm is null", "i.onbidCltrno", Map.of()));
+		checks.add(check("item.no-lowest-price", "물건: 최저입찰가 없음 — 원본이 '비공개'로 준다", Level.WARN,
+				"from AuctionItem i where i.lowstBidPrc is null", "i.onbidCltrno", Map.of()));
+		checks.add(check("item.no-appraisal", "물건: 감정가 없음 — 신탁·임대 물건은 원본에 없다", Level.WARN,
+				"from AuctionItem i where i.apslEvlAmt is null", "i.onbidCltrno", Map.of()));
 		checks.add(check("item.bad-bid-time", "물건: 입찰 일시가 yyyyMMddHHmm(12자리)가 아님", Level.ERROR,
 				"from AuctionItem i where length(i.bidEndDt) <> 12 or length(i.bidBgngDt) <> 12",
 				"i.onbidCltrno", Map.of()));
 		checks.add(check("item.end-before-start", "물건: 입찰 마감이 시작보다 이름", Level.ERROR,
 				"from AuctionItem i where i.bidEndDt < i.bidBgngDt", "i.onbidCltrno", Map.of()));
-		checks.add(check("item.bad-pnu", "물건: 필지 PNU 가 19자리가 아님 (법정동코드를 못 뽑는다)", Level.WARN,
+		checks.add(check("item.bad-pnu", "물건: 필지 PNU 없음 — 원본에 지번·도로명 PNU 가 모두 없다. 법정동코드를 못 뽑고,"
+				+ " 좌표는 물건명의 주소로 찾는다", Level.WARN,
 				"from AuctionItem i where i.ltnoPnu is null or length(i.ltnoPnu) <> 19", "i.onbidCltrno", Map.of()));
 		checks.add(check("item.lowest-over-appraisal", "물건: 최저입찰가가 감정가보다 높음 (원본에도 있다)", Level.WARN,
 				"from AuctionItem i where i.lowstRatio > 100", "i.onbidCltrno", Map.of()));

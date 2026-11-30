@@ -2,6 +2,8 @@ package com.gongmae.backend.auction;
 
 import java.time.Instant;
 import java.util.Objects;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 
 import com.gongmae.backend.common.AssignedIdEntity;
 
@@ -28,6 +30,10 @@ import jakarta.persistence.Table;
 		@Index(name = "idx_item_lat_lng", columnList = "lat, lng"),
 })
 public class AuctionItem extends AssignedIdEntity<Long> {
+
+	/** 물건명 앞의 "시도 … 동·리·가·로·길 (산)번지" — 단어 2~6개 + 번지. 번지 뒤에 숫자·하이픈이 이어지면 안 된다 */
+	private static final Pattern NAME_ADDRESS = Pattern
+			.compile("^((?:\\S+\\s+){1,5}?\\S+(?:동|리|가|로|길)\\s+(?:산\\s*)?\\d+(?:-\\d+)?)(?![\\d-])");
 
 	@Id
 	@Column(name = "onbid_cltrno")
@@ -165,6 +171,9 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 
 	/** 수집한 값으로 갱신한다. 처음 본 시각과 알림 여부는 건드리지 않는다 */
 	public void apply(OnbidListItem source) {
+		// PNU 가 없는 물건은 물건명의 주소로 좌표를 찾으므로 물건명이 바뀌어도 다시 찾는다
+		boolean addressChanged = !Objects.equals(this.ltnoPnu, source.ltnoPnu())
+				|| source.ltnoPnu() == null && !Objects.equals(this.cltrNm, source.cltrNm());
 		this.cltrMngNo = source.cltrMngNo();
 		this.pbctCdtnNo = source.pbctCdtnNo();
 		this.cltrNm = source.cltrNm();
@@ -178,7 +187,7 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 		this.sdNm = source.sdNm();
 		this.sggNm = source.sggNm();
 		this.emdNm = source.emdNm();
-		if (!Objects.equals(this.ltnoPnu, source.ltnoPnu()) || this.geoStatus == null) {
+		if (addressChanged || this.geoStatus == null) {
 			// 주소가 바뀌었거나 처음이면 좌표를 다시 찾는다
 			this.geoStatus = GeoStatus.PENDING;
 			this.lat = null;
@@ -233,6 +242,26 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 		}
 		String mountain = ltnoPnu.charAt(10) == '2' ? "산" : "";
 		return dong + " " + mountain + main + (sub > 0 ? "-" + sub : "");
+	}
+
+	/**
+	 * 물건명 앞의 주소 — "경기도 안산시 단원구 원곡동 994-6 제316동 제3층…" → "경기도 안산시 단원구 원곡동 994-6".
+	 * 도로명("경기도 화성시 만세구 큰나래2길 53, 제1층…" → "…큰나래2길 53")도 된다.
+	 *
+	 * <p>기타일반재산 등은 원본에 PNU(지번·도로명 모두)가 비어 오지만 물건명은 주소로 시작하는 경우가 많다
+	 * (2026-11-30 확인, PNU 없는 물건의 약 2/3). 시도로 시작하지 않거나 번지가 없으면 null.
+	 */
+	public String nameAddress() {
+		if (cltrNm == null) {
+			return null;
+		}
+		Matcher m = NAME_ADDRESS.matcher(cltrNm.strip());
+		if (!m.find()) {
+			return null;
+		}
+		String address = m.group(1).replaceAll("\\s+", " ");
+		String first = address.substring(0, address.indexOf(' '));
+		return first.endsWith("도") || first.endsWith("시") ? address : null;
 	}
 
 	/** 읍면동까지 — "경기도 평택시 장당동". 지번으로 못 찾을 때 대략적인 위치용 */
