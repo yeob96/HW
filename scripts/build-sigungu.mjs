@@ -10,7 +10,7 @@
  *
  * 다른 지역을 넣으려면 아래 REGIONS에 이름을 추가하고 다시 돌리면 된다.
  */
-import { readFileSync, writeFileSync } from 'node:fs'
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { resolve, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -106,5 +106,6 @@ for (const [sido, names] of Object.entries(REGIONS)) {
 }
 
 const target = resolve(root, 'hw_bnd/src/main/resources/data/sigungu.json')
+mkdirSync(dirname(target), { recursive: true })
 writeFileSync(target, JSON.stringify(out, null, 1) + '\n')
 console.log(`\n${out.length}개 저장 → ${target}`)
