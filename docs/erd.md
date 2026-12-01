@@ -269,6 +269,22 @@ erDiagram
         boolean cancelled "해제 신고"
         varchar dealing_type
     }
+    house_trade {
+        uuid id PK
+        varchar kind "OFFI RH"
+        varchar lawd_cd "월 단위 교체용"
+        varchar deal_ym "yyyyMM"
+        varchar umd_nm "법정동"
+        varchar jibun
+        varchar bld_nm "오피스텔명·연립다세대명"
+        varchar house_type "연립 다세대"
+        int build_year
+        double area "전용㎡"
+        int floor_no
+        bigint price "만원"
+        date deal_date
+        boolean cancelled "해제 신고"
+    }
     apt_rent {
         uuid id PK
         varchar lawd_cd
@@ -292,7 +308,7 @@ erDiagram
 
     %% ───── 외부 API 캐시 (독립) ─────
     rtms_sync_log {
-        varchar id PK "TRADE|11680|202610"
+        varchar id PK "TRADE|11680|202610, RENT·OFFI·RH 도"
         timestamp synced_at
         int row_count
     }
@@ -355,6 +371,7 @@ erDiagram
 | 근거 문서 (테이블만) | `knowledge_document`, `knowledge_chunk` | 아직 쓰는 곳 없음 (법령 RAG) |
 | 메시지·감사 (테이블만) | `outbox_event`, `processed_message`, `document_access_log` | 아직 쓰는 곳 없음 (MQ 도입, 열람 기록) |
 | 실거래가 | `apt_complex`, `apt_trade`, `apt_rent` | `/`, `/apt/:id`, `/jev` |
+| 공매 시세 비교 | `apt_trade`(아파트), `house_trade`(오피스텔·연립다세대) | 공매 물건 상세 시세 비교 (§7) |
 | 공매 수집 결과 | `auction_bid_result`, `collect_run` | 물건 상세(입찰 결과), `/api/collector/*` |
 | 캐시 | `rtms_sync_log`, `geo_cache`, `commute_cache` | (내부) 외부 API 호출 절약. `geo_cache` 는 공매 물건 좌표도 같이 쓴다 |
 
@@ -873,3 +890,17 @@ erDiagram
 - **호출 한도**: 개발계정 하루 1,000회를 나눠 쓴다. 세 수집기가 함께 쓰는 상한 950회(`OnbidQuota`). 물건목록 실행당 최대 20회(1시간마다),
   공고 30회(3시간마다), 입찰결과 30회(6시간마다). 온비드가 한도 초과(코드 22)를 주면 그날은 멈춘다. 네트워크 오류·5xx 만 재시도.
   공고상세를 끝 페이지까지 받은 공고만 완료로 표시하고, 남은 공고는 다음 실행이 개찰이 가까운 순으로 이어받는다.
+
+## 7. 공매 시세 비교 · 낙찰가율 통계 (WEEK 6, 2026-12-01)
+
+- **시세 비교** (`GET /api/auction-items/{onbidCltrno}/market`): 물건의 법정동코드 앞 5자리(`auction_item.bjd_cd`, 없으면
+  시도·시군구 이름으로 `sigungu.json`)로 국토부 매매 실거래를 받아 전용면적 ±15% 거래의 중앙값을 시세로 본다.
+  같은 건물(법정동+지번) → 같은 법정동 → 같은 시군구 순으로 표본 3건 이상인 가장 좁은 범위, 최근 12개월(모자라면 24개월).
+  - 아파트는 기존 `apt_trade`·`apt_complex` 를 그대로 쓴다 — 단지 지도와 같은 캐시.
+  - 오피스텔·연립다세대는 **`house_trade`** 에 쌓는다 (`kind` = `OFFI`·`RH`). 단지 화면에 쓰지 않으니 `apt_complex` 에 묶지 않고
+    (법정동, 지번)으로 같은 건물을 알아본다. FK 없음 — `apt_trade` 처럼 (종류, 시군구, 월) 단위로 지우고 다시 넣는다.
+  - 받아 온 시각은 `rtms_sync_log` (`OFFI|11680|202610` 꼴). 최근 두 달 12시간, 그 전 7일 캐시.
+  - 호출 한도: 서비스마다 하루 900회(`app.molit.daily-limit`, `MolitQuota`). 재시작하면 오늘 받은 `rtms_sync_log` 수로 이어 센다.
+    처음 보는 시군구는 가장 최근 달을 먼저 혼자 불러 보고(미신청·한도 초과면 한 번에 멈춤), 미신청이면 한 시간 동안 다시 부르지 않는다.
+- **낙찰가율 통계** (`GET /api/auction-items/stats/bid-rate`): 새 테이블 없음. `auction_bid_result` 를 `auction_item` 에
+  붙여 시도·시군구 또는 용도 소분류로 묶는다. 임대(처분방식 0002) 물건은 뺀다. 10분 메모리 캐시.

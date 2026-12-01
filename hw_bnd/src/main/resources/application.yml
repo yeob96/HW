@@ -144,6 +144,8 @@ app:
     service-key: ${DATA_GO_KR_SERVICE_KEY:}
     # 받아 두는 기간(개월). 1년 시세 상승률을 보려면 15개월 이상이 필요하다
     months: 16
+    # 서비스(아파트 매매·전월세·오피스텔·연립다세대)마다 하루 호출 상한. 개발계정은 1,000회 (MolitQuota)
+    daily-limit: 900
   # 청약홈 분양정보 (같은 공공데이터포털 키, 별도 활용신청)
   applyhome:
     base-url: https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1

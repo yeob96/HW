@@ -24,14 +24,19 @@ import org.w3c.dom.NodeList;
  * <ul>
  *   <li>매매: RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade — 활용신청 확인됨</li>
  *   <li>전월세: RTMSDataSvcAptRent/getRTMSDataSvcAptRent — 별도 활용신청이 필요하다</li>
+ *   <li>오피스텔 매매: RTMSDataSvcOffiTrade/getRTMSDataSvcOffiTrade — 별도 활용신청 (공매 시세 비교)</li>
+ *   <li>연립다세대 매매: RTMSDataSvcRHTrade/getRTMSDataSvcRHTrade — 별도 활용신청 (공매 시세 비교)</li>
  * </ul>
  * 응답은 XML 이다. 키가 없거나 미신청이면 HTTP 200 에 {@code OpenAPI_ServiceResponse} 봉투로 오류가 실려 온다.
+ * 서비스마다 하루 호출 수를 {@link MolitQuota} 로 센다.
  */
 @Component
 public class MolitClient {
 
 	public static final String TRADE_API = "국토교통부 아파트 매매 실거래가";
 	public static final String RENT_API = "국토교통부 아파트 전월세 실거래가";
+	public static final String OFFI_TRADE_API = "국토교통부 오피스텔 매매 실거래가";
+	public static final String RH_TRADE_API = "국토교통부 연립다세대 매매 실거래가";
 
 	private static final int PAGE_SIZE = 1000;
 
@@ -45,14 +50,25 @@ public class MolitClient {
 			Integer floor, long deposit, long monthlyRent, LocalDate dealDate, String contractType) {
 	}
 
+	/**
+	 * 오피스텔·연립다세대 매매 한 건. 단지 개념이 약해 건물 이름·지번으로만 묶는다. 금액은 만원
+	 *
+	 * @param houseType 연립다세대의 주택 유형(연립·다세대). 오피스텔은 null
+	 */
+	public record HouseTradeRow(String lawdCd, String name, String umdNm, String jibun, Integer buildYear,
+			double area, Integer floor, long price, LocalDate dealDate, boolean cancelled, String houseType) {
+	}
+
 	private final RestClient restClient = RestClient.create();
 	private final String baseUrl;
 	private final String serviceKey;
+	private final MolitQuota quota;
 
 	public MolitClient(@Value("${app.molit.base-url}") String baseUrl,
-			@Value("${app.molit.service-key:}") String serviceKey) {
+			@Value("${app.molit.service-key:}") String serviceKey, MolitQuota quota) {
 		this.baseUrl = baseUrl.replaceAll("/$", "");
 		this.serviceKey = serviceKey;
+		this.quota = quota;
 	}
 
 	public List<TradeRow> trades(String lawdCd, String yearMonth) {
@@ -84,6 +100,30 @@ public class MolitClient {
 		});
 	}
 
+	/** 오피스텔 매매 */
+	public List<HouseTradeRow> offiTrades(String lawdCd, String yearMonth) {
+		return fetchAll("RTMSDataSvcOffiTrade/getRTMSDataSvcOffiTrade", OFFI_TRADE_API, lawdCd, yearMonth,
+				item -> houseRow(lawdCd, item, "offiNm", null));
+	}
+
+	/** 연립·다세대 매매 */
+	public List<HouseTradeRow> rhTrades(String lawdCd, String yearMonth) {
+		return fetchAll("RTMSDataSvcRHTrade/getRTMSDataSvcRHTrade", RH_TRADE_API, lawdCd, yearMonth,
+				item -> houseRow(lawdCd, item, "mhouseNm", text(item, "houseType")));
+	}
+
+	private static HouseTradeRow houseRow(String lawdCd, Element item, String nameTag, String houseType) {
+		LocalDate date = date(item);
+		Long price = amount(text(item, "dealAmount"));
+		Double area = decimal(text(item, "excluUseAr"));
+		if (date == null || price == null || area == null || area <= 0) {
+			return null;
+		}
+		return new HouseTradeRow(lawdCd, text(item, nameTag), text(item, "umdNm"), text(item, "jibun"),
+				integer(text(item, "buildYear")), area, integer(text(item, "floor")), price, date,
+				"O".equals(text(item, "cdealType")), houseType);
+	}
+
 	private <T> List<T> fetchAll(String path, String api, String lawdCd, String yearMonth, Function<Element, T> mapper) {
 		if (serviceKey == null || serviceKey.isBlank()) {
 			throw new PublicApiException(PublicApiException.Code.NOT_CONFIGURED, api,
@@ -108,6 +148,10 @@ public class MolitClient {
 	}
 
 	private Document call(String path, String api, String lawdCd, String yearMonth, int page) {
+		if (!quota.tryAcquire(api)) {
+			throw new PublicApiException(PublicApiException.Code.QUOTA_EXCEEDED, api,
+					"'" + api + "' 오늘 호출 한도(" + quota.dailyLimit() + "회)를 다 썼습니다. 저장된 자료만 씁니다.");
+		}
 		URI uri = URI.create(baseUrl + "/" + path
 				+ "?serviceKey=" + URLEncoder.encode(serviceKey, StandardCharsets.UTF_8)
 				+ "&LAWD_CD=" + lawdCd + "&DEAL_YMD=" + yearMonth
@@ -133,8 +177,11 @@ public class MolitClient {
 			switch (reason) {
 				case "30", "20" -> throw new PublicApiException(PublicApiException.Code.NOT_REGISTERED, api,
 						"공공데이터포털에서 '" + api + "' 활용신청이 필요합니다. (docs/setup-keys.md 참고)");
-				case "22" -> throw new PublicApiException(PublicApiException.Code.QUOTA_EXCEEDED, api,
+				case "22" -> {
+					quota.markExhausted(api);
+					throw new PublicApiException(PublicApiException.Code.QUOTA_EXCEEDED, api,
 						"오늘 호출 한도를 넘었습니다. 내일 다시 시도하거나 운영계정으로 전환하세요.");
+				}
 				default -> throw new PublicApiException(PublicApiException.Code.UPSTREAM_ERROR, api,
 						"오류 " + reason + ": " + firstText(doc, "returnAuthMsg"));
 			}
