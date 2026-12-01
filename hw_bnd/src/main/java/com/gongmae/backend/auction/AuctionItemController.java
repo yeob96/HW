@@ -80,7 +80,7 @@ public class AuctionItemController {
 			String emdNm, String ltnoPnu, Long apslEvlAmt, Long lowstBidPrc, Double lowstRatio, Integer usbdNft,
 			String pbctStatNm, String bidBgngDt, String bidEndDt, Instant firstSeenAt, Instant lastSeenAt,
 			String bjdCd, String address, Double lat, Double lng, String geoStatus, String orgNm,
-			String thumbnailUrl) {
+			String thumbnailUrl, String useAprDay) {
 
 		static ItemView of(AuctionItem i) {
 			return new ItemView(i.getOnbidCltrno(), i.getCltrMngNo(), i.getPbctCdtnNo(), i.getCltrNm(),
@@ -88,7 +88,8 @@ public class AuctionItemController {
 					i.getSdNm(), i.getSggNm(), i.getEmdNm(), i.getLtnoPnu(), i.getApslEvlAmt(), i.getLowstBidPrc(),
 					i.getLowstRatio(), i.getUsbdNft(), i.getPbctStatNm(), i.getBidBgngDt(), i.getBidEndDt(),
 					i.getFirstSeenAt(), i.getLastSeenAt(), i.getBjdCd(), i.jibunAddress(), i.getLat(), i.getLng(),
-					i.getGeoStatus() == null ? null : i.getGeoStatus().name(), i.getOrgNm(), i.getThumbnailUrl());
+					i.getGeoStatus() == null ? null : i.getGeoStatus().name(), i.getOrgNm(), i.getThumbnailUrl(),
+					i.getUseAprDay());
 		}
 	}
 
@@ -111,7 +112,7 @@ public class AuctionItemController {
 	 * @param page 0부터
 	 * @param size 1–100 (기본 30)
 	 */
-	@Operation(summary = "물건 검색", description = "조건은 모두 AND, 쉼표로 여러 값을 준 조건(sggNm·usgMclsId·prptDivCd·usgSclsNm)은 OR. 범위가 뒤집혔거나 모르는 정렬이면 400.")
+	@Operation(summary = "물건 검색", description = "조건은 모두 AND, 쉼표로 여러 값을 준 조건(sdNm·sggNm·emdNm·areas·usgMclsId·prptDivCd·usgSclsNm·orgNm)은 OR. areas 는 \"시도>시군구>읍면동\" 경로. 범위가 뒤집혔거나 모르는 정렬이면 400.")
 	@GetMapping
 	public PageView search(@RequestParam(required = false) String sdNm,
 			@RequestParam(required = false) String sggNm,
@@ -132,12 +133,13 @@ public class AuctionItemController {
 			@RequestParam(required = false) String usgSclsNm,
 			@RequestParam(required = false) String pbctStatCd,
 			@RequestParam(required = false) String orgNm,
+			@RequestParam(required = false) String areas,
 			@RequestParam(defaultValue = "endAsc") String sort,
 			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "30") int size) {
 		AuctionItemSearch search = new AuctionItemSearch(sdNm, sggNm, usgMclsId, prptDivCd, dspsMthodCd, q, minPrice,
 				maxPrice, minRatio, maxRatio, minUsbdNft, maxUsbdNft, endFrom, endTo, onlyOpen, emdNm, usgSclsNm,
-				pbctStatCd, orgNm);
+				pbctStatCd, orgNm, areas);
 		search.validate();
 		AuctionItemSearch.SortOrder order = AuctionItemSearch.SortOrder.parse(sort);
 		if (page < 0) {

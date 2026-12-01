@@ -110,6 +110,14 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 	@Column(name = "thumbnail_url", length = 500)
 	private String thumbnailUrl;
 
+	/** 건물 사용승인일 yyyyMMdd (연식) — 건축물대장 표제부 ({@link BuildingAgeUpdater}). 토지·대장 없음이면 null */
+	@Column(name = "use_apr_day", length = 8)
+	private String useAprDay;
+
+	/** 건축물대장을 확인한 시각. null 이면 아직 안 봤다 (주소가 바뀌면 다시 null) */
+	@Column(name = "bld_checked_at")
+	private Instant bldCheckedAt;
+
 	/** 감정평가금액(원) */
 	@Column(name = "apsl_evl_amt")
 	private Long apslEvlAmt;
@@ -201,6 +209,11 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 			this.lat = null;
 			this.lng = null;
 		}
+		if (!Objects.equals(this.ltnoPnu, source.ltnoPnu())) {
+			// 지번이 바뀌면 건축물대장도 다시 본다
+			this.useAprDay = null;
+			this.bldCheckedAt = null;
+		}
 		this.ltnoPnu = source.ltnoPnu();
 		this.bjdCd = ltnoPnu != null && ltnoPnu.length() >= 10
 				&& ltnoPnu.substring(0, 10).chars().allMatch(Character::isDigit) ? ltnoPnu.substring(0, 10) : null;
@@ -228,6 +241,19 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 		this.lat = lat;
 		this.lng = lng;
 		this.geoStatus = status;
+	}
+
+	void buildingChecked(String useAprDay) {
+		this.useAprDay = useAprDay;
+		this.bldCheckedAt = Instant.now();
+	}
+
+	public String getUseAprDay() {
+		return useAprDay;
+	}
+
+	public Instant getBldCheckedAt() {
+		return bldCheckedAt;
 	}
 
 	void locateFailed() {

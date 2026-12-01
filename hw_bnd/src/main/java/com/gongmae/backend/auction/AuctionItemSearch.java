@@ -16,7 +16,7 @@ import jakarta.persistence.criteria.Predicate;
 /**
  * 공매 물건 검색 조건 (노션 12/2–12/4). {@code GET /api/auction-items} 의 파라미터를 그대로 담는다.
  *
- * @param sdNm       시도 이름 (예: 경기도)
+ * @param sdNm       시도 이름. 쉼표로 여러 개 (예: 서울특별시,경기도)
  * @param sggNm      시군구 이름. 쉼표로 여러 개 (예: 성남시 분당구,용인시 수지구)
  * @param usgMclsId  용도 중분류 코드. 쉼표로 여러 개 (/api/codes/usg-mcls)
  * @param prptDivCd  재산유형 코드. 쉼표로 여러 개 (/api/codes/prpt-div, 예: 0007 압류재산)
@@ -31,22 +31,24 @@ import jakarta.persistence.criteria.Predicate;
  * @param endFrom    입찰 마감일 이후 (그날 포함)
  * @param endTo      입찰 마감일 이전 (그날 포함)
  * @param onlyOpen   입찰 마감이 아직 안 지난 것만
- * @param emdNm      읍면동 이름
+ * @param emdNm      읍면동 이름. 쉼표로 여러 개
  * @param usgSclsNm  용도 소분류 이름. 쉼표로 여러 개 (예: 아파트,다세대주택)
  * @param pbctStatCd 공매 상태 (0001 입찰준비중 · 0002 입찰진행중)
- * @param orgNm      처분기관 (예: 한국자산관리공사)
+ * @param orgNm      처분기관. 쉼표로 여러 개 (예: 한국자산관리공사)
+ * @param areas      지역 여러 곳 (OR). 쉼표로 나눈 "시도", "시도>시군구", "시도>시군구>읍면동"
+ *                   — 시군구 이름은 시도마다 겹치므로(중구·동구) 경로로 받는다
  */
 public record AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, String prptDivCd, String dspsMthodCd,
 		String q, Long minPrice, Long maxPrice, Double minRatio, Double maxRatio, Integer minUsbdNft,
 		Integer maxUsbdNft, LocalDate endFrom, LocalDate endTo, boolean onlyOpen, String emdNm, String usgSclsNm,
-		String pbctStatCd, String orgNm) {
+		String pbctStatCd, String orgNm, String areas) {
 
 	/** 읍면동·용도 소분류·상태·처분기관 없이 */
 	public AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, String prptDivCd, String dspsMthodCd,
 			String q, Long minPrice, Long maxPrice, Double minRatio, Double maxRatio, Integer minUsbdNft,
 			Integer maxUsbdNft, LocalDate endFrom, LocalDate endTo, boolean onlyOpen) {
 		this(sdNm, sggNm, usgMclsId, prptDivCd, dspsMthodCd, q, minPrice, maxPrice, minRatio, maxRatio, minUsbdNft,
-				maxUsbdNft, endFrom, endTo, onlyOpen, null, null, null, null);
+				maxUsbdNft, endFrom, endTo, onlyOpen, null, null, null, null, null);
 	}
 
 	private static final DateTimeFormatter YMD = DateTimeFormatter.BASIC_ISO_DATE;
@@ -66,7 +68,7 @@ public record AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, Str
 	Specification<AuctionItem> toSpecification(String now) {
 		return (root, query, cb) -> {
 			List<Predicate> where = new ArrayList<>();
-			if (notBlank(sdNm)) where.add(cb.equal(root.get("sdNm"), sdNm.trim()));
+			if (notBlank(sdNm)) where.add(root.get("sdNm").in(split(sdNm)));
 			if (notBlank(sggNm)) where.add(root.get("sggNm").in(split(sggNm)));
 			if (notBlank(usgMclsId)) where.add(root.get("usgMclsId").in(split(usgMclsId)));
 			if (notBlank(prptDivCd)) where.add(root.get("prptDivCd").in(split(prptDivCd)));
@@ -82,10 +84,23 @@ public record AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, Str
 			if (endFrom != null) where.add(cb.greaterThanOrEqualTo(root.get("bidEndDt"), endFrom.format(YMD) + "0000"));
 			if (endTo != null) where.add(cb.lessThanOrEqualTo(root.get("bidEndDt"), endTo.format(YMD) + "2359"));
 			if (onlyOpen) where.add(cb.greaterThanOrEqualTo(root.get("bidEndDt"), now));
-			if (notBlank(emdNm)) where.add(cb.equal(root.get("emdNm"), emdNm.trim()));
+			if (notBlank(emdNm)) where.add(root.get("emdNm").in(split(emdNm)));
 			if (notBlank(usgSclsNm)) where.add(root.get("usgSclsNm").in(split(usgSclsNm)));
 			if (notBlank(pbctStatCd)) where.add(cb.equal(root.get("pbctStatCd"), pbctStatCd.trim()));
-			if (notBlank(orgNm)) where.add(cb.equal(root.get("orgNm"), orgNm.trim()));
+			if (notBlank(orgNm)) where.add(root.get("orgNm").in(split(orgNm)));
+			if (notBlank(areas)) {
+				List<Predicate> any = new ArrayList<>();
+				for (String area : split(areas)) {
+					String[] parts = area.split(">");
+					List<Predicate> path = new ArrayList<>();
+					String[] fields = { "sdNm", "sggNm", "emdNm" };
+					for (int i = 0; i < Math.min(parts.length, fields.length); i++) {
+						if (!parts[i].isBlank()) path.add(cb.equal(root.get(fields[i]), parts[i].trim()));
+					}
+					if (!path.isEmpty()) any.add(cb.and(path.toArray(Predicate[]::new)));
+				}
+				if (!any.isEmpty()) where.add(cb.or(any.toArray(Predicate[]::new)));
+			}
 			return cb.and(where.toArray(Predicate[]::new));
 		};
 	}

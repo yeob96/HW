@@ -146,6 +146,9 @@ class AuctionItemSearchTest {
 				"테스트기관", "https://example.test/thumb.jpg")));
 
 		search("emdNm", "새동").andExpect(ids(E));
+		// 지역 경로 여러 곳 (OR) — 시군구만, 시군구>읍면동
+		mvc.perform(get("/api/auction-items").param("areas", REGION + ">나시," + REGION + ">가시>새동"))
+				.andExpect(status().isOk()).andExpect(ids(B, E));
 		search("usgSclsNm", "아파트,오피스텔").andExpect(ids(E));
 		search("pbctStatCd", "0002").andExpect(ids(E));
 		search("orgNm", "테스트기관").andExpect(ids(E))
