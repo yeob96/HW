@@ -10,6 +10,8 @@ import {
   fetchOnbidRounds,
 } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
+import { CautionIcon, LevelHint, WarningIcon } from '../components/CautionBadges'
+import { splitLevels } from '../utils/cautionLevels'
 import { BidRateStatsChart } from '../components/BidRateStatsChart'
 import { MarketComparePanel } from '../components/MarketComparePanel'
 import { OnbidLocationMap } from '../components/OnbidLocationMap'
@@ -166,17 +168,7 @@ function Header({ item: i }: { item: OnbidItemDetail }) {
             {i.usgSclsNm ?? i.usgMclsNm ?? '용도 미상'}
           </span>
           <UsbdBadge count={i.usbdNft} />
-          {i.cautions.length > 0 && (
-            <a
-              href="#cautions"
-              className="inline-flex items-center gap-1 rounded-md border border-red-300 px-1.5 py-0.5 font-medium text-red-700 hover:bg-red-50 dark:border-red-500/50 dark:text-red-300 dark:hover:bg-red-500/10"
-            >
-              <span className="inline-flex size-4 items-center justify-center rounded-full bg-red-600 text-[10px] leading-none font-bold text-white dark:bg-red-500" aria-hidden>
-                !
-              </span>
-              주의 {i.cautions.length}건
-            </a>
-          )}
+          <LevelChips item={i} />
           {i.pbctStatNm && <span className="text-neutral-500 dark:text-neutral-400">{i.pbctStatNm}</span>}
           {days != null && (
             <span
@@ -354,13 +346,41 @@ function Facts({ item: i }: { item: OnbidItemDetail }) {
 
 // ───────────────────────── 주의사항 ─────────────────────────
 
+/** 머리의 "경고 N건 · 주의 N건" — 누르면 아래 칸으로 */
+function LevelChips({ item: i }: { item: OnbidItemDetail }) {
+  const { warnings, cautions } = splitLevels(i.cautions)
+  return (
+    <>
+      {warnings.length > 0 && (
+        <a
+          href="#cautions"
+          className="inline-flex items-center gap-1 rounded-md border border-red-300 px-1.5 py-0.5 font-bold text-red-700 hover:bg-red-50 dark:border-red-500/50 dark:text-red-300 dark:hover:bg-red-500/10"
+        >
+          <WarningIcon size={14} />
+          경고 {warnings.length}건
+        </a>
+      )}
+      {cautions.length > 0 && (
+        <a
+          href="#cautions"
+          className="inline-flex items-center gap-1 rounded-md border border-orange-300 px-1.5 py-0.5 font-medium text-orange-700 hover:bg-orange-50 dark:border-orange-500/50 dark:text-orange-400 dark:hover:bg-orange-500/10"
+        >
+          <CautionIcon size={14} />
+          주의 {cautions.length}건
+        </a>
+      )}
+    </>
+  )
+}
+
 function CautionSection({ item: i }: { item: OnbidItemDetail }) {
   const has = i.cautions.length > 0
+  const { warnings, cautions } = splitLevels(i.cautions)
   return (
     <Section
       id="cautions"
       title="입찰 전에 확인할 것"
-      tone={has ? 'danger' : undefined}
+      tone={warnings.length > 0 ? 'danger' : undefined}
       aside={
         i.cautionCheckedAt ? (
           <span className="text-xs text-neutral-400">{formatDateTime(i.cautionCheckedAt)} 확인</span>
@@ -369,16 +389,42 @@ function CautionSection({ item: i }: { item: OnbidItemDetail }) {
     >
       {has ? (
         <>
-          <ul className="space-y-2 text-sm">
-            {i.cautions.map((c) => (
-              <li key={c.code + c.message} className="flex gap-2">
-                <span className="mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-red-600 text-[10px] leading-none font-bold text-white dark:bg-red-500" aria-hidden>
-                  !
-                </span>
-                <span className="text-neutral-800 dark:text-neutral-100">{c.message}</span>
-              </li>
-            ))}
-          </ul>
+          <div className="space-y-4 text-sm">
+            {warnings.length > 0 && (
+              <div>
+                <p className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-red-700 dark:text-red-300">
+                  경고 — 인수·추가 부담 위험 <LevelHint level="WARNING" />
+                </p>
+                <ul className="space-y-2">
+                  {warnings.map((c) => (
+                    <li key={c.code + c.message} className="flex gap-2">
+                      <span className="mt-0.5">
+                        <WarningIcon size={16} />
+                      </span>
+                      <span className="font-medium text-neutral-900 dark:text-neutral-50">{c.message}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {cautions.length > 0 && (
+              <div>
+                <p className="mb-1.5 flex items-center gap-1.5 text-xs font-semibold text-orange-700 dark:text-orange-400">
+                  주의 — 확인 필요 <LevelHint level="CAUTION" />
+                </p>
+                <ul className="space-y-2">
+                  {cautions.map((c) => (
+                    <li key={c.code + c.message} className="flex gap-2">
+                      <span className="mt-0.5">
+                        <CautionIcon size={16} />
+                      </span>
+                      <span className="text-neutral-800 dark:text-neutral-100">{c.message}</span>
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
           {!i.cautionChecked && (
             <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">
               물건명·지분만 본 결과예요. 임대차·점유 정보는 아직 확인하지 않았어요.

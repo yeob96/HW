@@ -37,20 +37,30 @@ import jakarta.persistence.criteria.Predicate;
  * @param orgNm      처분기관. 쉼표로 여러 개 (예: 한국자산관리공사)
  * @param areas      지역 여러 곳 (OR). 쉼표로 나눈 "시도", "시도>시군구", "시도>시군구>읍면동"
  *                   — 시군구 이름은 시도마다 겹치므로(중구·동구) 경로로 받는다
- * @param excludeCaution 주의 물건(대항력 임차인·선순위 임차권·지분 등, {@link CautionRules}) 빼기.
- *                   압류재산 중 물건상세를 아직 못 본 것은 주의가 없는 것으로 보고 남는다
+ * @param excludeCaution 주의(확인 필요 — 지분·명도 책임·임차인 확인 필요 등) 물건 빼기
+ * @param excludeWarning 경고(인수 위험 — 대항력 있는 임차인·선순위 임차권·유치권 등) 물건 빼기 ({@link CautionRules.Level}).
+ *                   압류재산 중 물건상세를 아직 못 본 것은 경고·주의가 없는 것으로 보고 남는다
  */
 public record AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, String prptDivCd, String dspsMthodCd,
 		String q, Long minPrice, Long maxPrice, Double minRatio, Double maxRatio, Integer minUsbdNft,
 		Integer maxUsbdNft, LocalDate endFrom, LocalDate endTo, boolean onlyOpen, String emdNm, String usgSclsNm,
-		String pbctStatCd, String orgNm, String areas, boolean excludeCaution) {
+		String pbctStatCd, String orgNm, String areas, boolean excludeCaution, boolean excludeWarning) {
+
+	/** 경고 제외 없이 */
+	public AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, String prptDivCd, String dspsMthodCd,
+			String q, Long minPrice, Long maxPrice, Double minRatio, Double maxRatio, Integer minUsbdNft,
+			Integer maxUsbdNft, LocalDate endFrom, LocalDate endTo, boolean onlyOpen, String emdNm, String usgSclsNm,
+			String pbctStatCd, String orgNm, String areas, boolean excludeCaution) {
+		this(sdNm, sggNm, usgMclsId, prptDivCd, dspsMthodCd, q, minPrice, maxPrice, minRatio, maxRatio, minUsbdNft,
+				maxUsbdNft, endFrom, endTo, onlyOpen, emdNm, usgSclsNm, pbctStatCd, orgNm, areas, excludeCaution, false);
+	}
 
 	/** 읍면동·용도 소분류·상태·처분기관 없이 */
 	public AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, String prptDivCd, String dspsMthodCd,
 			String q, Long minPrice, Long maxPrice, Double minRatio, Double maxRatio, Integer minUsbdNft,
 			Integer maxUsbdNft, LocalDate endFrom, LocalDate endTo, boolean onlyOpen) {
 		this(sdNm, sggNm, usgMclsId, prptDivCd, dspsMthodCd, q, minPrice, maxPrice, minRatio, maxRatio, minUsbdNft,
-				maxUsbdNft, endFrom, endTo, onlyOpen, null, null, null, null, null, false);
+				maxUsbdNft, endFrom, endTo, onlyOpen, null, null, null, null, null, false, false);
 	}
 
 	private static final DateTimeFormatter YMD = DateTimeFormatter.BASIC_ISO_DATE;
@@ -101,8 +111,10 @@ public record AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, Str
 			if (notBlank(pbctStatCd)) where.add(cb.equal(root.get("pbctStatCd"), pbctStatCd.trim()));
 			if (notBlank(orgNm)) where.add(root.get("orgNm").in(split(orgNm)));
 			if (excludeCaution) {
-				where.add(cb.isNull(root.get("nameCautions")));
-				where.add(cb.isNull(root.get("dtlCautions")));
+				where.add(cb.or(cb.isNull(root.get("hasCaution")), cb.isFalse(root.get("hasCaution"))));
+			}
+			if (excludeWarning) {
+				where.add(cb.or(cb.isNull(root.get("hasWarning")), cb.isFalse(root.get("hasWarning"))));
 			}
 			if (notBlank(areas)) {
 				List<Predicate> any = new ArrayList<>();

@@ -1,8 +1,7 @@
-import { type SyntheticEvent, useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   type AlertSubscription,
-  type OnbidCaution,
   type OnbidItem,
   type SubscriptionInput,
   fetchSubscriptions,
@@ -18,6 +17,7 @@ import {
   fetchOnbidSummary,
 } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
+import { CautionBadges, LevelHint } from '../components/CautionBadges'
 import { OnbidMap } from '../components/OnbidMap'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
@@ -84,6 +84,7 @@ interface Filters {
   prptDivCd: string
   onlyOpen: boolean
   excludeCaution: boolean
+  excludeWarning: boolean
 }
 
 const EMPTY: Filters = {
@@ -101,6 +102,7 @@ const EMPTY: Filters = {
   prptDivCd: '',
   onlyOpen: true,
   excludeCaution: false,
+  excludeWarning: false,
 }
 
 /** 상세검색에 값이 몇 개 들어 있는지 — 접혀 있어도 알 수 있게 */
@@ -117,6 +119,7 @@ function detailCount(f: Filters): number {
     f.prptDivCd,
     !f.onlyOpen,
     f.excludeCaution,
+    f.excludeWarning,
   ].filter(Boolean).length
 }
 
@@ -138,6 +141,7 @@ function toSearch(f: Filters, sort: OnbidSort, page: number): OnbidSearch {
     prptDivCd: f.prptDivCd || undefined,
     onlyOpen: f.onlyOpen,
     excludeCaution: f.excludeCaution || undefined,
+    excludeWarning: f.excludeWarning || undefined,
     sort,
     page,
     size: PAGE_SIZE,
@@ -654,18 +658,31 @@ function DetailFilters({
           />
           입찰 가능한 것만
         </label>
-        <label
-          className="flex cursor-pointer items-center gap-1.5 text-neutral-600 dark:text-neutral-300"
-          title="대항력 있는 임차인·선순위 임차권·말소되지 않는 권리·지분·명도 책임 매수자·대지권 미등기 등 빨간 ! 가 붙은 물건을 뺍니다"
-        >
-          <input
-            type="checkbox"
-            checked={filters.excludeCaution}
-            onChange={(e) => update({ excludeCaution: e.target.checked })}
-            className="h-4 w-4 accent-orange-600"
-          />
-          주의 물건 제외
-        </label>
+        {/* 경고·주의를 따로 뺀다 — 회색 ? 에 마우스를 올리면 어떤 물건이 해당하는지 보여 준다 */}
+        <span className="flex items-center gap-1.5">
+          <label className="flex cursor-pointer items-center gap-1.5 text-neutral-600 dark:text-neutral-300">
+            <input
+              type="checkbox"
+              checked={filters.excludeWarning}
+              onChange={(e) => update({ excludeWarning: e.target.checked })}
+              className="h-4 w-4 accent-orange-600"
+            />
+            경고 물건 제외
+          </label>
+          <LevelHint level="WARNING" />
+        </span>
+        <span className="flex items-center gap-1.5">
+          <label className="flex cursor-pointer items-center gap-1.5 text-neutral-600 dark:text-neutral-300">
+            <input
+              type="checkbox"
+              checked={filters.excludeCaution}
+              onChange={(e) => update({ excludeCaution: e.target.checked })}
+              className="h-4 w-4 accent-orange-600"
+            />
+            주의 물건 제외
+          </label>
+          <LevelHint level="CAUTION" />
+        </span>
       </div>
     </div>
   )
@@ -722,7 +739,7 @@ function ItemCard({ item: i, liked, onLike }: { item: OnbidItem; liked: boolean;
           {i.usgSclsNm ?? i.usgMclsNm ?? '용도 미상'}
         </span>
         <UsbdBadge count={i.usbdNft} />
-        <CautionBadge cautions={i.cautions} />
+        <CautionBadges cautions={i.cautions} />
         <span className="ml-auto text-neutral-500 dark:text-neutral-400">{dday}</span>
       </div>
 
@@ -813,7 +830,7 @@ function ItemTable({ items, likedIds, onLike }: { items: OnbidItem[]; likedIds: 
                   <p className="mb-1.5 whitespace-nowrap">{i.usgSclsNm ?? i.usgMclsNm}</p>
                   <span className="inline-flex items-center gap-1.5">
                     <UsbdBadge count={i.usbdNft} />
-                    <CautionBadge cautions={i.cautions} />
+                    <CautionBadges cautions={i.cautions} />
                   </span>
                 </td>
                 <td className="max-w-md px-3 py-3 align-top">
@@ -875,61 +892,6 @@ function UsbdBadge({ count }: { count: number | null }) {
     <span className="inline-block rounded-md border border-orange-300 px-1.5 py-0.5 text-xs font-medium text-orange-700 dark:border-orange-500/50 dark:text-orange-300">
       유찰 {count}회
     </span>
-  )
-}
-
-/**
- * 입찰 전에 확인할 것이 있는 물건 — 빨간 원 안의 "!". 마우스를 올리거나 포커스하면 내용을 보여 준다.
- * 목록 표가 가로 스크롤 상자 안에 있어도 잘리지 않게 화면 기준(fixed)으로 띄운다.
- */
-function CautionBadge({ cautions }: { cautions: OnbidCaution[] | undefined }) {
-  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; width: number } | null>(null)
-  if (!cautions || cautions.length === 0) return null
-  const show = (e: SyntheticEvent<HTMLElement>) => {
-    const r = e.currentTarget.getBoundingClientRect()
-    const width = Math.min(320, window.innerWidth - 24)
-    const left = Math.max(12, Math.min(r.left, window.innerWidth - width - 12))
-    // 화면 아래쪽이면 위로 띄운다
-    setPos(
-      r.top > window.innerHeight / 2
-        ? { left, bottom: window.innerHeight - r.top + 6, width }
-        : { left, top: r.bottom + 6, width },
-    )
-  }
-  const hide = () => setPos(null)
-  return (
-    <>
-      <span
-        tabIndex={0}
-        role="img"
-        aria-label={`주의 ${cautions.length}건: ${cautions.map((c) => c.message).join(' / ')}`}
-        onMouseEnter={show}
-        onMouseLeave={hide}
-        onFocus={show}
-        onBlur={hide}
-        className="inline-flex size-5 shrink-0 cursor-help items-center justify-center rounded-full bg-red-600 text-xs leading-none font-bold text-white outline-offset-2 dark:bg-red-500"
-      >
-        !
-      </span>
-      {pos && (
-        <div
-          role="tooltip"
-          style={{ left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width }}
-          className="pointer-events-none fixed z-50 rounded-lg border border-neutral-200 bg-white p-3 text-xs leading-relaxed text-neutral-700 shadow-lg dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
-        >
-          <p className="mb-1.5 font-semibold text-red-600 dark:text-red-400">입찰 전에 확인하세요</p>
-          <ul className="space-y-1">
-            {cautions.map((c) => (
-              <li key={c.code + c.message} className="flex gap-1.5">
-                <span className="text-red-500">•</span>
-                <span>{c.message}</span>
-              </li>
-            ))}
-          </ul>
-          <p className="mt-2 text-neutral-400">온비드 공개 자료로 본 1차 신호예요. 매각물건명세서·등기부로 꼭 확인하세요.</p>
-        </div>
-      )}
-    </>
   )
 }
 

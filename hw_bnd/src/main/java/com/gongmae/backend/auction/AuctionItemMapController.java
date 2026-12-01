@@ -103,13 +103,14 @@ public class AuctionItemMapController {
 			@RequestParam(required = false) String orgNm,
 			@RequestParam(required = false) String areas,
 			@RequestParam(defaultValue = "false") boolean excludeCaution,
+			@RequestParam(defaultValue = "false") boolean excludeWarning,
 			@RequestParam(defaultValue = "endAsc") String sort,
 			@RequestParam(defaultValue = "" + MAX_MARKERS) int limit) {
 		AuctionMapBounds bounds = new AuctionMapBounds(swLat, swLng, neLat, neLng);
 		bounds.validate();
 		AuctionItemSearch search = new AuctionItemSearch(sdNm, sggNm, usgMclsId, prptDivCd, dspsMthodCd, q, minPrice,
 				maxPrice, minRatio, maxRatio, minUsbdNft, maxUsbdNft, endFrom, endTo, onlyOpen, emdNm, usgSclsNm,
-				pbctStatCd, orgNm, areas, excludeCaution);
+				pbctStatCd, orgNm, areas, excludeCaution, excludeWarning);
 		search.validate();
 		AuctionItemSearch.SortOrder order = AuctionItemSearch.SortOrder.parse(sort);
 		if (limit < 1 || limit > MAX_MARKERS) {

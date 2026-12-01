@@ -729,8 +729,10 @@ export interface OnbidSearch {
   endFrom?: string
   endTo?: string
   onlyOpen?: boolean
-  /** 주의 물건(대항력 임차인·선순위 임차권·지분 등) 빼기 */
+  /** 주의(확인 필요 — 지분·명도 책임 등) 물건 빼기 */
   excludeCaution?: boolean
+  /** 경고(인수 위험 — 대항력 있는 임차인·선순위 임차권 등) 물건 빼기 */
+  excludeWarning?: boolean
   sort?: OnbidSort
   page?: number
   size?: number
@@ -739,6 +741,8 @@ export interface OnbidSearch {
 export interface OnbidCaution {
   code: string
   message: string
+  /** WARNING 경고(인수·추가 부담 위험) · CAUTION 주의(확인 필요) */
+  level: 'WARNING' | 'CAUTION'
 }
 
 export interface OnbidPage {

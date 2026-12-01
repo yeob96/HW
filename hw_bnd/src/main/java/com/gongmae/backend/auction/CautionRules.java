@@ -14,7 +14,11 @@ import java.util.regex.Pattern;
 import tools.jackson.databind.JsonNode;
 
 /**
- * 입찰 전에 따로 확인해야 하는 물건 — 목록의 빨간 "!" 와 "주의 물건 제외" 검색에 쓴다.
+ * 입찰 전에 따로 확인해야 하는 물건 — 목록의 경고(빨간 삼각형 !)·주의(주황 동그라미 !) 표시와 "경고/주의 물건 제외" 검색에 쓴다.
+ *
+ * <p><b>두 단계.</b> 경고({@link Level#WARNING})는 낙찰자가 돈을 더 내거나 권리를 떠안을 수 있는 것 — 대항력 있는 임차인,
+ * 선순위 임차권, 말소되지 않는 권리, 유치권, 법정지상권, 대지권 미등기, 건물만·토지만 매각, 분묘. 주의({@link Level#CAUTION})는
+ * 확인하면 되는 것 — 지분, 명도 책임, 임차인 확인 필요, 토지별도등기, 제시외, 위반건축물, 맹지, 매수인 자격, 유의사항.
  *
  * <p>두 곳에서 본다.
  * <ul>
@@ -29,8 +33,31 @@ import tools.jackson.databind.JsonNode;
  */
 public final class CautionRules {
 
-	/** 주의 한 건. code 는 검색·아이콘용, message 는 마우스를 올리면 보이는 문장 */
+	/** 경고(인수·추가 부담 위험) / 주의(확인 필요) */
+	public enum Level {
+		WARNING, CAUTION
+	}
+
+	/** 경고로 보는 코드 — 나머지는 모두 주의 */
+	private static final Set<String> WARNING_CODES = Set.of("TENANT_OPPOSABLE", "SENIOR_LEASE", "SURVIVING_RIGHT", "LIEN",
+			"SUPERFICIES", "LAND_RIGHT", "BUILDING_ONLY", "LAND_ONLY", "GRAVE");
+
+	public static Level levelOf(String code) {
+		return WARNING_CODES.contains(code) ? Level.WARNING : Level.CAUTION;
+	}
+
+	/** 주의 한 건. code 는 검색·아이콘용, message 는 마우스를 올리면 보이는 문장. level 은 code 로 정해진다 */
 	public record Caution(String code, String message) {
+
+		@com.fasterxml.jackson.annotation.JsonProperty("level")
+		public Level level() {
+			return levelOf(code);
+		}
+	}
+
+	/** 이 목록에 그 단계가 하나라도 있는지 */
+	public static boolean has(List<Caution> cautions, Level level) {
+		return cautions.stream().anyMatch(c -> c.level() == level);
 	}
 
 	private CautionRules() {

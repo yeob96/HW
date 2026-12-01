@@ -86,7 +86,12 @@ export function AuctionFavoriteList({ ids, onRemove }: { ids: string[]; onRemove
                     {item.lowstRatio != null && ` (감정가 ${Math.round(item.lowstRatio)}%)`}
                   </span>
                   {(item.usbdNft ?? 0) > 0 && <span>유찰 {item.usbdNft}회</span>}
-                  {item.cautions.length > 0 && <span className="text-red-600">주의 {item.cautions.length}</span>}
+                  {item.cautions.some((c) => c.level === 'WARNING') && (
+                    <span className="font-bold text-red-600">경고 {item.cautions.filter((c) => c.level === 'WARNING').length}</span>
+                  )}
+                  {item.cautions.some((c) => c.level !== 'WARNING') && (
+                    <span className="text-orange-600">주의 {item.cautions.filter((c) => c.level !== 'WARNING').length}</span>
+                  )}
                   <span>{endLabel(item.bidEndDt)}</span>
                 </p>
               </Link>

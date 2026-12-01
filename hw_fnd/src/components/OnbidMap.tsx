@@ -5,6 +5,7 @@ import { Link } from 'react-router-dom'
 import { type OnbidBounds, type OnbidMapMarker, type OnbidMapResult, type OnbidSearch, fetchOnbidMap } from '../api/client'
 import { formatWon } from '../utils/format'
 import { ApiProblem } from './ApiProblem'
+import { CautionBadges } from './CautionBadges'
 
 /** 아파트 지도(ComplexMap)와 같은 무료 OpenFreeMap 타일 — 키가 필요 없다 */
 const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty'
@@ -382,7 +383,7 @@ function ListRow({ item: i, active, onClick }: { item: OnbidMapMarker; active: b
         ].join(' ')}
       >
         <span className="flex items-center gap-1.5">
-          {i.caution && <CautionDot count={i.cautions.length} />}
+          {i.caution && <CautionBadges cautions={i.cautions} size={16} />}
           <span className={`min-w-0 flex-1 truncate text-sm font-medium ${active ? 'text-orange-700 dark:text-orange-400' : ''}`}>
             {i.cltrNm ?? '물건'}
           </span>
@@ -464,19 +465,23 @@ function SelectedCard({ item: i, onClose }: { item: OnbidMapMarker; onClose: () 
           </span>
         )}
         {i.caution && (
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-red-600 dark:text-red-400">
-            <CautionDot count={i.cautions.length} /> 입찰 전에 확인하세요
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-neutral-600 dark:text-neutral-300">
+            <CautionBadges cautions={i.cautions} size={16} /> 입찰 전에 확인하세요
           </span>
         )}
       </div>
       {i.caution && (
         <ul className="mt-1.5 space-y-0.5 text-xs text-neutral-600 dark:text-neutral-300">
-          {i.cautions.slice(0, 3).map((c) => (
-            <li key={c.code + c.message} className="flex gap-1.5">
-              <span className="text-red-500">•</span>
-              <span>{c.message}</span>
-            </li>
-          ))}
+          {/* 경고 먼저 */}
+          {[...i.cautions]
+            .sort((a, b) => (a.level === b.level ? 0 : a.level === 'WARNING' ? -1 : 1))
+            .slice(0, 3)
+            .map((c) => (
+              <li key={c.code + c.message} className="flex gap-1.5">
+                <span className={c.level === 'WARNING' ? 'font-bold text-red-500' : 'text-orange-500'}>•</span>
+                <span className={c.level === 'WARNING' ? 'font-medium text-neutral-800 dark:text-neutral-100' : ''}>{c.message}</span>
+              </li>
+            ))}
         </ul>
       )}
 
@@ -484,19 +489,6 @@ function SelectedCard({ item: i, onClose }: { item: OnbidMapMarker; onClose: () 
         상세 보기
       </Link>
     </div>
-  )
-}
-
-function CautionDot({ count }: { count: number }) {
-  return (
-    <span
-      role="img"
-      aria-label={`주의 ${count}건`}
-      title="입찰 전에 확인할 것이 있어요"
-      className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-red-600 text-[10px] leading-none font-bold text-white dark:bg-red-500"
-    >
-      !
-    </span>
   )
 }
 
@@ -520,10 +512,8 @@ function createPoint(onClick: () => void): HTMLElement {
   button.type = 'button'
   const label = document.createElement('span')
   const dot = document.createElement('span')
-  dot.textContent = '!'
   dot.setAttribute('aria-hidden', 'true')
-  dot.className =
-    'absolute -top-1.5 -right-1.5 inline-flex size-3.5 items-center justify-center rounded-full bg-red-600 text-[9px] leading-none font-bold text-white ring-1 ring-white dark:bg-red-500 dark:ring-neutral-900'
+  dot.className = 'absolute -top-2 -right-2 inline-flex'
   button.append(label, dot)
   button.addEventListener('click', (e) => {
     e.stopPropagation()
@@ -551,10 +541,17 @@ function renderPoint(wrap: HTMLElement, item: OnbidMapMarker, selected: boolean)
           : 'bg-white text-neutral-800 ring-1 ring-neutral-300 hover:bg-orange-50 dark:bg-neutral-800 dark:text-neutral-100 dark:ring-neutral-600 dark:hover:bg-neutral-700',
   ].join(' ')
   label.textContent = shortWon(item.lowstBidPrc)
+  // 경고가 있으면 빨간 삼각형, 주의만 있으면 주황 동그라미
+  const warning = item.cautions.some((c) => c.level === 'WARNING')
   dot.hidden = !item.caution
+  dot.innerHTML = !item.caution
+    ? ''
+    : warning
+      ? '<svg width="15" height="15" viewBox="0 0 24 24"><path d="M12 2.5 23 21.5H1Z" fill="#dc2626" stroke="white" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 9v5.5" stroke="white" stroke-width="3" stroke-linecap="round"/><circle cx="12" cy="18" r="1.6" fill="white"/></svg>'
+      : '<svg width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#f97316" stroke="white" stroke-width="1.5"/><path d="M12 6.5v6.5" stroke="white" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="17" r="1.5" fill="white"/></svg>'
   const where = approx ? '\n대략적 위치 — 지번을 못 찾아 읍면동 중심에 표시했어요' : ''
   const ratio = item.lowstRatio != null ? ` (감정가 대비 ${item.lowstRatio}%)` : ''
-  button.title = `${item.cltrNm ?? '물건'}\n최저가 ${formatWon(item.lowstBidPrc)}${ratio}${item.caution ? '\n주의 물건' : ''}${where}`
+  button.title = `${item.cltrNm ?? '물건'}\n최저가 ${formatWon(item.lowstBidPrc)}${ratio}${warning ? '\n경고 물건' : item.caution ? '\n주의 물건' : ''}${where}`
   button.setAttribute('aria-label', `${item.cltrNm ?? '물건'} 최저가 ${formatWon(item.lowstBidPrc)}${approx ? ', 대략적 위치' : ''}`)
   button.setAttribute('aria-pressed', String(selected))
 }

@@ -62,11 +62,17 @@ class CautionUpdaterTest {
 		assertThat(items.findById(CLEAN).orElseThrow().cautions()).isEmpty();
 		assertThat(items.findById(CLEAN).orElseThrow().getDtlCheckedAt()).isNotNull();
 
-		// "주의 물건 제외" 검색에서 빠진다
-		AuctionItemSearch exclude = new AuctionItemSearch(null, null, null, null, null, "조원동 1 아파트", null, null, null,
-				null, null, null, null, null, false, null, null, null, null, null, true);
-		assertThat(items.findAll(exclude.toSpecification("202601010000"))).extracting(AuctionItem::getOnbidCltrno)
+		// 대항력 있는 임차인은 경고 — "경고 물건 제외" 에서 빠지고, "주의 물건 제외" 에는 남는다
+		assertThat(items.findById(TENANT).orElseThrow().cautions().getFirst().level())
+				.isEqualTo(CautionRules.Level.WARNING);
+		AuctionItemSearch noWarning = new AuctionItemSearch(null, null, null, null, null, "조원동 1 아파트", null, null,
+				null, null, null, null, null, null, false, null, null, null, null, null, false, true);
+		assertThat(items.findAll(noWarning.toSpecification("202601010000"))).extracting(AuctionItem::getOnbidCltrno)
 				.contains(CLEAN, TRUST).doesNotContain(TENANT);
+		AuctionItemSearch noCaution = new AuctionItemSearch(null, null, null, null, null, "조원동 1 아파트", null, null,
+				null, null, null, null, null, null, false, null, null, null, null, null, true, false);
+		assertThat(items.findAll(noCaution.toSpecification("202601010000"))).extracting(AuctionItem::getOnbidCltrno)
+				.contains(TENANT, CLEAN);
 
 		asked.clear();
 		updater.update();

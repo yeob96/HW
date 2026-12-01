@@ -118,6 +118,7 @@ class AuctionItemMapTest {
 				.andExpect(jsonPath("$.items[0].usbdNft").value(1))
 				.andExpect(jsonPath("$.items[0].caution").value(true))
 				.andExpect(jsonPath("$.items[0].cautions[0].code").value("LIEN"))
+				.andExpect(jsonPath("$.items[0].cautions[0].level").value("WARNING"))
 				.andExpect(jsonPath("$.items[1].onbidCltrno").value(B))
 				.andExpect(jsonPath("$.items[1].geoStatus").value("APPROX"))
 				.andExpect(jsonPath("$.items[1].caution").value(false));
@@ -130,7 +131,9 @@ class AuctionItemMapTest {
 		map("usgMclsId", "10200", "onlyOpen", "false").andExpect(ids(A, C));
 		map("minPrice", "60000000").andExpect(ids(B));
 		map("q", "토지").andExpect(ids(B));
-		map("excludeCaution", "true").andExpect(ids(B));
+		// A 는 유치권 — 경고라서 "경고 물건 제외" 에서만 빠진다
+		map("excludeWarning", "true").andExpect(ids(B));
+		map("excludeCaution", "true").andExpect(ids(A, B));
 		map("sggNm", "다른시").andExpect(jsonPath("$.items").isEmpty()).andExpect(jsonPath("$.total").value(0));
 	}
 

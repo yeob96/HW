@@ -30,6 +30,7 @@ import jakarta.persistence.Table;
 		@Index(name = "idx_item_usage", columnList = "usg_mcls_id"),
 		@Index(name = "idx_item_geo_status", columnList = "geo_status"),
 		@Index(name = "idx_item_lat_lng", columnList = "lat, lng"),
+		@Index(name = "idx_item_levels", columnList = "has_warning, has_caution"),
 })
 public class AuctionItem extends AssignedIdEntity<Long> {
 
@@ -134,6 +135,13 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 
 	@Column(name = "dtl_cdtn_no", length = 40)
 	private String dtlCdtnNo;
+
+	/** 두 칸의 주의 가운데 경고(인수 위험)·주의(확인 필요)가 있는지 — "경고/주의 물건 제외" 검색용. 주의가 바뀔 때 다시 계산한다 */
+	@Column(name = "has_warning")
+	private Boolean hasWarning;
+
+	@Column(name = "has_caution")
+	private Boolean hasCaution;
 
 	/** 건물 사용승인일 yyyyMMdd (연식) — 건축물대장 표제부 ({@link BuildingAgeUpdater}). 토지·대장 없음이면 null */
 	@Column(name = "use_apr_day", length = 8)
@@ -258,6 +266,7 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 		this.landSqms = source.landSqms();
 		this.bldSqms = source.bldSqms();
 		this.nameCautions = CautionRules.encode(CautionRules.fromListing(source.cltrNm(), source.share(), source.evcRsby()));
+		refreshLevels();
 		this.lastSeenAt = Instant.now();
 	}
 
@@ -421,6 +430,13 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 		this.dtlCautions = CautionRules.encode(cautions);
 		this.dtlCdtnNo = pbctCdtnNo;
 		this.dtlCheckedAt = Instant.now();
+		refreshLevels();
+	}
+
+	private void refreshLevels() {
+		List<CautionRules.Caution> all = cautions();
+		this.hasWarning = CautionRules.has(all, CautionRules.Level.WARNING);
+		this.hasCaution = CautionRules.has(all, CautionRules.Level.CAUTION);
 	}
 
 	/** 목록·상세에서 본 주의 전부 (같은 문장은 한 번) */

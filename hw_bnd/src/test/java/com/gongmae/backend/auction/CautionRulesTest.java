@@ -37,6 +37,21 @@ class CautionRulesTest {
 	}
 
 	@Test
+	@DisplayName("경고는 인수·추가 부담 위험, 나머지는 주의")
+	void levels() {
+		assertThat(CautionRules.levelOf("TENANT_OPPOSABLE")).isEqualTo(CautionRules.Level.WARNING);
+		assertThat(CautionRules.levelOf("SENIOR_LEASE")).isEqualTo(CautionRules.Level.WARNING);
+		assertThat(CautionRules.levelOf("LAND_RIGHT")).isEqualTo(CautionRules.Level.WARNING);
+		assertThat(CautionRules.levelOf("SHARE")).isEqualTo(CautionRules.Level.CAUTION);
+		assertThat(CautionRules.levelOf("EVICTION_BUYER")).isEqualTo(CautionRules.Level.CAUTION);
+		assertThat(CautionRules.levelOf("TENANT_CHECK")).isEqualTo(CautionRules.Level.CAUTION);
+		List<Caution> mixed = CautionRules.fromListing("서울 강서구 화곡동 1 101호 (대지권미등기) 지분", false, "매수자");
+		assertThat(CautionRules.has(mixed, CautionRules.Level.WARNING)).isTrue();
+		assertThat(CautionRules.has(mixed, CautionRules.Level.CAUTION)).isTrue();
+		assertThat(CautionRules.has(CautionRules.fromListing("지분", false), CautionRules.Level.WARNING)).isFalse();
+	}
+
+	@Test
 	@DisplayName("명도 책임이 매수자면 주의, 매도자·빈 값이면 아니다")
 	void evictionBuyer() {
 		String name = "경기도 평택시 장당동 483-6 201호 근린생활시설";
