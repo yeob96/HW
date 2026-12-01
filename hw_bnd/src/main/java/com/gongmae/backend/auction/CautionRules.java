@@ -55,10 +55,21 @@ public final class CautionRules {
 
 	/** 물건목록 한 건에서 보이는 주의 */
 	public static List<Caution> fromListing(String cltrNm, boolean share) {
+		return fromListing(cltrNm, share, null);
+	}
+
+	/**
+	 * @param evcRsby 물건목록의 명도 책임(evcRsbyTrgtCont). "매수자" 면 점유자를 내보내는 일(인도·명도 소송)을 낙찰자가 맡는다.
+	 *                온비드 공매는 법원 경매와 달리 인도명령 제도가 없어, 점유자가 버티면 명도 소송까지 갈 수 있다
+	 */
+	public static List<Caution> fromListing(String cltrNm, boolean share, String evcRsby) {
 		Set<Caution> out = new LinkedHashSet<>();
 		String name = cltrNm == null ? "" : cltrNm;
 		if (share || name.contains("지분")) {
 			out.add(new Caution("SHARE", "지분 물건 — 공유자 우선매수·사용 제한"));
+		}
+		if (evcRsby != null && evcRsby.contains("매수")) {
+			out.add(new Caution("EVICTION_BUYER", "명도 책임 매수자 — 점유자 내보내기(명도)를 낙찰자가 직접 해야 함"));
 		}
 		for (NameRule rule : NAME_RULES) {
 			if (rule.pattern().matcher(name).find()) {

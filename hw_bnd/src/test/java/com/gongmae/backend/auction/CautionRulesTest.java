@@ -37,6 +37,28 @@ class CautionRulesTest {
 	}
 
 	@Test
+	@DisplayName("명도 책임이 매수자면 주의, 매도자·빈 값이면 아니다")
+	void evictionBuyer() {
+		String name = "경기도 평택시 장당동 483-6 201호 근린생활시설";
+		assertThat(codes(CautionRules.fromListing(name, false, "매수자"))).containsExactly("EVICTION_BUYER");
+		assertThat(codes(CautionRules.fromListing(name, true, "매수인"))).containsExactly("SHARE", "EVICTION_BUYER");
+		assertThat(CautionRules.fromListing(name, false, "매도자")).isEmpty();
+		assertThat(CautionRules.fromListing(name, false, null)).isEmpty();
+		assertThat(CautionRules.fromListing(name, false, "-")).isEmpty();
+	}
+
+	@Test
+	@DisplayName("물건목록 응답의 명도 책임(evcRsbyTrgtCont)을 읽어 주의로 저장한다")
+	void evictionFromListResponse() {
+		OnbidListItem item = OnbidSamples.page(OnbidSamples.ITEM_LIST).items().stream().map(OnbidListItem::from).findFirst()
+				.orElseThrow();
+		assertThat(item.evcRsby()).isEqualTo("매수자");
+		AuctionItem entity = new AuctionItem(item.onbidCltrno());
+		entity.apply(item);
+		assertThat(codes(entity.cautions())).contains("EVICTION_BUYER");
+	}
+
+	@Test
 	@DisplayName("전입이 말소기준(가장 이른 근저당·압류)보다 빠르면 대항력 가능성, 같은 날이면 아니다")
 	void opposableTenant() {
 		JsonNode item = json("""

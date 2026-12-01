@@ -257,7 +257,7 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 		this.thumbnailUrl = source.thumbnailUrl();
 		this.landSqms = source.landSqms();
 		this.bldSqms = source.bldSqms();
-		this.nameCautions = CautionRules.encode(CautionRules.fromListing(source.cltrNm(), source.share()));
+		this.nameCautions = CautionRules.encode(CautionRules.fromListing(source.cltrNm(), source.share(), source.evcRsby()));
 		this.lastSeenAt = Instant.now();
 	}
 

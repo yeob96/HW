@@ -35,7 +35,20 @@ public record OnbidListItem(
 		String thumbnailUrl,
 		Double landSqms,
 		Double bldSqms,
-		boolean share) {
+		boolean share,
+		/** 명도 책임 (evcRsbyTrgtCont) — "매수자" 면 점유자 내보내기를 낙찰자가 한다 */
+		String evcRsby) {
+
+	/** 명도 책임 없이 — 테스트에서 쓴다 */
+	public OnbidListItem(Long onbidCltrno, String cltrMngNo, String pbctCdtnNo, String cltrNm, String prptDivCd,
+			String prptDivNm, String dspsMthodCd, String dspsMthodNm, String usgMclsId, String usgMclsNm,
+			String usgSclsNm, String sdNm, String sggNm, String emdNm, String ltnoPnu, Long apslEvlAmt,
+			Long lowstBidPrc, Integer usbdNft, String pbctStatCd, String pbctStatNm, String bidBgngDt, String bidEndDt,
+			String mdfcnDt, String orgNm, String thumbnailUrl, Double landSqms, Double bldSqms, boolean share) {
+		this(onbidCltrno, cltrMngNo, pbctCdtnNo, cltrNm, prptDivCd, prptDivNm, dspsMthodCd, dspsMthodNm, usgMclsId,
+				usgMclsNm, usgSclsNm, sdNm, sggNm, emdNm, ltnoPnu, apslEvlAmt, lowstBidPrc, usbdNft, pbctStatCd,
+				pbctStatNm, bidBgngDt, bidEndDt, mdfcnDt, orgNm, thumbnailUrl, landSqms, bldSqms, share, null);
+	}
 
 	/** 처분기관·사진 없이 — 테스트에서 쓴다 */
 	public OnbidListItem(Long onbidCltrno, String cltrMngNo, String pbctCdtnNo, String cltrNm, String prptDivCd,
@@ -45,7 +58,7 @@ public record OnbidListItem(
 			String mdfcnDt) {
 		this(onbidCltrno, cltrMngNo, pbctCdtnNo, cltrNm, prptDivCd, prptDivNm, dspsMthodCd, dspsMthodNm, usgMclsId,
 				usgMclsNm, usgSclsNm, sdNm, sggNm, emdNm, ltnoPnu, apslEvlAmt, lowstBidPrc, usbdNft, pbctStatCd,
-				pbctStatNm, bidBgngDt, bidEndDt, mdfcnDt, null, null, null, null, false);
+				pbctStatNm, bidBgngDt, bidEndDt, mdfcnDt, null, null, null, null, false, null);
 	}
 
 	public static OnbidListItem from(JsonNode node) {
@@ -81,6 +94,7 @@ public record OnbidListItem(
 				OnbidJson.text(node, "thnlImgUrlAdr"),
 				OnbidJson.asDouble(node, "landSqms"),
 				OnbidJson.asDouble(node, "bldSqms"),
-				"Y".equalsIgnoreCase(OnbidJson.text(node, "alcYn")));
+				"Y".equalsIgnoreCase(OnbidJson.text(node, "alcYn")),
+				OnbidJson.text(node, "evcRsbyTrgtCont"));
 	}
 }

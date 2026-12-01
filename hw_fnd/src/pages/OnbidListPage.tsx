@@ -656,7 +656,7 @@ function DetailFilters({
         </label>
         <label
           className="flex cursor-pointer items-center gap-1.5 text-neutral-600 dark:text-neutral-300"
-          title="대항력 있는 임차인·선순위 임차권·말소되지 않는 권리·지분·대지권 미등기 등 빨간 ! 가 붙은 물건을 뺍니다"
+          title="대항력 있는 임차인·선순위 임차권·말소되지 않는 권리·지분·명도 책임 매수자·대지권 미등기 등 빨간 ! 가 붙은 물건을 뺍니다"
         >
           <input
             type="checkbox"
