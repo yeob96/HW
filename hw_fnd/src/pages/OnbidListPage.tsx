@@ -1,7 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
+  type AlertSubscription,
   type OnbidItem,
+  type SubscriptionInput,
+  fetchSubscriptions,
+  saveSubscription,
+  setSubscriptionEnabled,
   type OnbidOrg,
   type OnbidSearch,
   type OnbidSort,
@@ -136,6 +141,7 @@ function toSearch(f: Filters, sort: OnbidSort, page: number): OnbidSearch {
 export function OnbidListPage() {
   const [params, setParams] = useSearchParams()
   const kind = params.get('kind') === 'court' ? 'court' : 'onbid'
+  const [filters, setFilters] = useState<Filters>(EMPTY)
 
   return (
     <div className="min-h-[calc(100vh-57px)] bg-white text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100">
@@ -164,17 +170,126 @@ export function OnbidListPage() {
               </button>
             ))}
           </div>
-          {kind === 'onbid' && (
-            <Link to="/alerts" className="text-sm font-medium text-orange-600 hover:underline dark:text-orange-400">
-              새 물건 알림 받기
-            </Link>
-          )}
+          {kind === 'onbid' && <AlertBell filters={filters} />}
         </div>
 
-        {kind === 'onbid' ? <OnbidList /> : <CourtNotice />}
+        {kind === 'onbid' ? <OnbidList filters={filters} setFilters={setFilters} /> : <CourtNotice />}
       </div>
     </div>
   )
+}
+
+/**
+ * 새 물건 알림 — 켜진 관심조건이 있으면 꽉 찬 종(누르면 모두 끔), 없으면 빈 종(누르면 켬).
+ * 켤 때 꺼 둔 조건이 있으면 다시 켜고, 하나도 없으면 지금 검색 조건으로 하나 만든다. 조건 수정은 알림 화면에서.
+ */
+function AlertBell({ filters }: { filters: Filters }) {
+  const user = useCurrentUser()
+  const openAuthModal = useUiStore((s) => s.openAuthModal)
+  const [subs, setSubs] = useState<AlertSubscription[] | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<string | null>(null)
+
+  useEffect(() => {
+    if (!user) return
+    let alive = true
+    fetchSubscriptions()
+      .then((list) => alive && setSubs(list))
+      .catch(() => alive && setSubs([]))
+    return () => {
+      alive = false
+    }
+  }, [user])
+
+  useEffect(() => {
+    if (!message) return
+    const t = setTimeout(() => setMessage(null), 4000)
+    return () => clearTimeout(t)
+  }, [message])
+
+  const on = !!user && (subs ?? []).some((s) => s.enabled)
+  const label = on ? '알림 끄기' : '새 물건 알림 받기'
+
+  const click = async () => {
+    if (!user) {
+      openAuthModal(AUTH_REQUIRED_MESSAGE)
+      return
+    }
+    if (busy || subs === null) return
+    setBusy(true)
+    try {
+      if (on) {
+        await Promise.all(subs.filter((s) => s.enabled).map((s) => setSubscriptionEnabled(s.id, false)))
+        setMessage('새 물건 알림을 껐어요')
+      } else if (subs.length > 0) {
+        await Promise.all(subs.map((s) => setSubscriptionEnabled(s.id, true)))
+        setMessage(`관심조건 ${subs.length}개로 새 물건 알림을 다시 받아요`)
+      } else {
+        await saveSubscription(subscriptionFrom(filters))
+        setMessage('지금 검색 조건으로 새 물건 알림을 받아요')
+      }
+      setSubs(await fetchSubscriptions())
+    } catch (e) {
+      setMessage(e instanceof Error ? e.message : '알림 설정을 바꾸지 못했어요')
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <div className="flex items-center gap-2">
+      {message && (
+        <p role="status" className="text-xs text-neutral-500 dark:text-neutral-400">
+          {message}{' '}
+          <Link to="/alerts" className="font-medium text-orange-600 hover:underline dark:text-orange-400">
+            조건 보기
+          </Link>
+        </p>
+      )}
+      <button
+        type="button"
+        onClick={click}
+        disabled={busy}
+        aria-label={label}
+        aria-pressed={on}
+        className={[
+          'group relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-lg transition-colors disabled:opacity-50',
+          on
+            ? 'text-orange-600 hover:bg-orange-50 dark:text-orange-400 dark:hover:bg-orange-500/10'
+            : 'text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100',
+        ].join(' ')}
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill={on ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+          <path d="M10.3 21a1.9 1.9 0 0 0 3.4 0" fill="none" />
+        </svg>
+        <span
+          role="tooltip"
+          className="pointer-events-none absolute top-full right-0 z-50 mt-1.5 rounded-md bg-neutral-900 px-2 py-1 text-xs font-medium whitespace-nowrap text-white opacity-0 shadow transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 dark:bg-neutral-100 dark:text-neutral-900"
+        >
+          {label}
+        </span>
+      </button>
+    </div>
+  )
+}
+
+/** 목록의 검색 조건 → 관심조건. 관심조건은 시도·시군구를 하나만 받으므로 지역이 한 곳일 때만 넣는다 */
+function subscriptionFrom(f: Filters): SubscriptionInput {
+  const single = f.areas.length === 1 ? f.areas[0].split('>') : []
+  const where = single.length > 0 ? single.join(' ') : '전국'
+  const price = f.maxPrice ? `${Number(f.maxPrice) / 100_000_000}억 이하` : ''
+  return {
+    name: `공매 목록 — ${[where, price].filter(Boolean).join(', ')}`,
+    sdNm: single[0] ?? null,
+    sggNm: single[1] ?? null,
+    usgMclsIds: null,
+    prptDivCds: f.prptDivCd || null,
+    minPrice: f.minPrice ? Number(f.minPrice) : null,
+    maxPrice: f.maxPrice ? Number(f.maxPrice) : null,
+    maxLowstRatio: f.maxRatio ? Number(f.maxRatio) : null,
+    minUsbdNft: f.usbd === '1' ? 1 : f.usbd === '3' ? 3 : null,
+  }
 }
 
 function CourtNotice() {
@@ -188,7 +303,13 @@ function CourtNotice() {
   )
 }
 
-function OnbidList() {
+function OnbidList({
+  filters,
+  setFilters,
+}: {
+  filters: Filters
+  setFilters: React.Dispatch<React.SetStateAction<Filters>>
+}) {
   const user = useCurrentUser()
   const toggleLikeAuction = useAuthStore((s) => s.toggleLikeAuction)
   const openAuthModal = useUiStore((s) => s.openAuthModal)
@@ -197,7 +318,6 @@ function OnbidList() {
   const [orgs, setOrgs] = useState<OnbidOrg[]>([])
   const [summary, setSummary] = useState<OnbidSummary | null>(null)
 
-  const [filters, setFilters] = useState<Filters>(EMPTY)
   const [showDetail, setShowDetail] = useState(false)
   const [sort, setSort] = useState<OnbidSort>('endAsc')
   const [page, setPage] = useState(0)
@@ -631,31 +751,31 @@ function ItemTable({ items, likedIds, onLike }: { items: OnbidItem[]; likedIds: 
             const id = String(i.onbidCltrno)
             return (
               <tr key={id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40">
-                <td className="px-3 py-2.5 align-top">
-                  <p className="whitespace-nowrap">{i.usgSclsNm ?? i.usgMclsNm}</p>
+                <td className="px-3 py-3 align-top">
+                  <p className="mb-1.5 whitespace-nowrap">{i.usgSclsNm ?? i.usgMclsNm}</p>
                   <UsbdBadge count={i.usbdNft} />
                 </td>
-                <td className="max-w-md px-3 py-2.5 align-top">
+                <td className="max-w-md px-3 py-3 align-top">
                   <Link to={`/auction/${id}`} className="font-medium hover:underline">
                     {i.cltrNm}
                   </Link>
-                  <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+                  <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
                     {i.cltrMngNo} · {i.orgNm ?? '처분기관 미상'}
                   </p>
                 </td>
-                <td className="px-3 py-2.5 align-top whitespace-nowrap text-neutral-600 dark:text-neutral-300">{formatAge(i)}</td>
-                <td className="px-3 py-2.5 text-right align-top whitespace-nowrap text-neutral-400 line-through">
+                <td className="px-3 py-3 align-top whitespace-nowrap text-neutral-600 dark:text-neutral-300">{formatAge(i)}</td>
+                <td className="px-3 py-3 text-right align-top whitespace-nowrap text-neutral-400 line-through">
                   {formatWon(i.apslEvlAmt)}
                 </td>
-                <td className="px-3 py-2.5 text-right align-top whitespace-nowrap">
+                <td className="px-3 py-3 text-right align-top whitespace-nowrap">
                   <p className="font-semibold">{i.lowstBidPrc == null ? '비공개' : formatWon(i.lowstBidPrc)}</p>
                   {i.lowstRatio != null && <p className={`text-xs ${ratioTone(i.lowstRatio)}`}>{i.lowstRatio}%</p>}
                 </td>
-                <td className="px-3 py-2.5 align-top whitespace-nowrap text-neutral-600 dark:text-neutral-300">
+                <td className="px-3 py-3 align-top whitespace-nowrap text-neutral-600 dark:text-neutral-300">
                   <p>{formatShort(i.bidEndDt)}</p>
                   <p className="text-xs text-neutral-400">{dDay(i.bidEndDt)}</p>
                 </td>
-                <td className="px-3 py-2.5 align-top">
+                <td className="px-3 py-3 align-top">
                   <LikeButton liked={likedIds.includes(id)} onClick={() => onLike(id)} small />
                 </td>
               </tr>
@@ -684,17 +804,19 @@ function UsbdBadge({ count }: { count: number | null }) {
 
 function RatioBadge({ ratio }: { ratio: number | null }) {
   if (ratio == null) return null
+  // 최저입찰가 ÷ 감정가. 70% 이하면 강조, 100% 넘으면 감정가보다 비싸게 시작하는 물건
   return (
     <span
       className={[
-        'rounded-md px-2 py-1 text-sm font-bold',
+        'flex flex-col items-end rounded-md px-2 py-1 leading-tight',
         ratio <= 70
           ? 'bg-orange-600 text-white dark:bg-orange-500'
           : 'bg-neutral-100 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200',
       ].join(' ')}
-      title="감정가 대비 최저가"
+      title="최저입찰가 ÷ 감정가"
     >
-      {ratio}%
+      <span className="text-[10px] font-medium opacity-80">감정가 대비</span>
+      <span className="text-sm font-bold">{ratio}%</span>
     </span>
   )
 }

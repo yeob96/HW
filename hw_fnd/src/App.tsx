@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AuthModal } from './components/AuthModal'
 import { NavIcon, type NavIconName } from './components/NavIcon'
+import { ThemeMenu } from './components/ThemeMenu'
 import { AuctionDetailPage } from './pages/AuctionDetailPage'
 import { AuctionListPage } from './pages/AuctionListPage'
 import { AlertsPage } from './pages/AlertsPage'
@@ -20,16 +21,16 @@ import { RegionDetailPage } from './pages/RegionDetailPage'
 import { ResultsPage } from './pages/ResultsPage'
 import { TestPage } from './pages/TestPage'
 import { useAuthStore, useCurrentUser } from './store/authStore'
-import { isDarkReady, useThemeStore } from './store/themeStore'
 import { useUiStore } from './store/uiStore'
 
-/** 상단 메뉴 — 아이콘만 보이고 마우스를 올리면 이름이 뜬다 */
+/**
+ * 상단 메뉴 — 아이콘만 보이고 마우스를 올리면 이름이 뜬다.
+ * JEV 검색·AI 등기분석은 나중에 부동산 매물 검색·공매/경매 탭 안으로 들어갈 예정이라 메뉴에서 뺐다 (주소는 그대로 열린다)
+ */
 const NAV_MENUS: Array<{ to: string; label: string; icon: NavIconName }> = [
   { to: '/', label: '아파트 시세', icon: 'apt' },
-  { to: '/jev', label: 'JEV 검색', icon: 'jev' },
   { to: '/presale', label: '분양', icon: 'presale' },
   { to: '/auction', label: '공매·경매', icon: 'auction' },
-  { to: '/analysis', label: 'AI 등기분석', icon: 'analysis' },
   { to: '/alerts', label: '알림', icon: 'alerts' },
 ]
 
@@ -97,43 +98,6 @@ function AuthArea() {
 }
 
 /**
- * 다크 모드 — 다크 스타일을 갖춘 화면에서만 <html class="dark"> 를 붙이고 전환 버튼을 보여준다.
- * 다른 화면은 다크 스타일이 없어 늘 라이트로 둔다.
- */
-function ThemeToggle() {
-  const { pathname } = useLocation()
-  const theme = useThemeStore((s) => s.theme)
-  const toggle = useThemeStore((s) => s.toggle)
-  const ready = isDarkReady(pathname)
-
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', ready && theme === 'dark')
-  }, [ready, theme])
-
-  if (!ready) return null
-  const dark = theme === 'dark'
-  return (
-    <button
-      onClick={toggle}
-      aria-label={dark ? '라이트 모드로' : '다크 모드로'}
-      title={dark ? '라이트 모드로' : '다크 모드로'}
-      className="cursor-pointer rounded-lg p-2 text-slate-500 hover:bg-slate-50 hover:text-slate-800 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
-    >
-      {dark ? (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-          <circle cx="12" cy="12" r="4" />
-          <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-        </svg>
-      ) : (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-        </svg>
-      )}
-    </button>
-  )
-}
-
-/**
  * 라우트가 바뀌면 맨 위부터 보여준다.
  * 목록 아래쪽 카드를 눌러 상세로 들어가면 스크롤 위치가 그대로 남아
  * 상세 페이지가 중간부터 보이는 문제를 막는다.
@@ -194,7 +158,7 @@ function App() {
           </nav>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <ThemeToggle />
+          <ThemeMenu />
           <AuthArea />
         </div>
       </div>

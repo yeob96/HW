@@ -1,6 +1,9 @@
 @import 'tailwindcss';
+/* 다크 모드 색상표 (자동 생성 — scripts/build-dark-palette.mjs) */
+@import './dark-palette.css';
 
-/* 다크 모드는 <html class="dark"> 로 켠다 (store/themeStore.ts). 아직 일부 화면만 다크 스타일이 있다 */
+/* 다크 모드는 <html class="dark"> 로 켠다 (components/ThemeMenu.tsx).
+   화면 대부분은 dark-palette.css 가 색 변수를 바꿔 끼워 칠하고, 공매 목록처럼 dark: 변형을 직접 단 화면은 그걸 쓴다 */
 @custom-variant dark (&:where(.dark, .dark *));
 
 :root {

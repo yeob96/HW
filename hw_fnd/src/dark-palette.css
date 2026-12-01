@@ -1,0 +1,1169 @@
+/* 자동 생성 — scripts/build-dark-palette.mjs. 직접 고치지 말 것 */
+html.dark {
+  --color-slate-50: #1f1f1f;
+  --color-slate-100: #262626;
+  --color-slate-200: #333333;
+  --color-slate-300: #474747;
+  --color-slate-400: #8a8a8a;
+  --color-slate-500: #a3a3a3;
+  --color-slate-600: #bdbdbd;
+  --color-slate-700: #d4d4d4;
+  --color-slate-800: #e5e5e5;
+  --color-slate-900: #f5f5f5;
+  --color-slate-950: #fafafa;
+  --color-gray-50: #1f1f1f;
+  --color-gray-100: #262626;
+  --color-gray-200: #333333;
+  --color-gray-300: #474747;
+  --color-gray-400: #8a8a8a;
+  --color-gray-500: #a3a3a3;
+  --color-gray-600: #bdbdbd;
+  --color-gray-700: #d4d4d4;
+  --color-gray-800: #e5e5e5;
+  --color-gray-900: #f5f5f5;
+  --color-gray-950: #fafafa;
+  --color-zinc-50: #1f1f1f;
+  --color-zinc-100: #262626;
+  --color-zinc-200: #333333;
+  --color-zinc-300: #474747;
+  --color-zinc-400: #8a8a8a;
+  --color-zinc-500: #a3a3a3;
+  --color-zinc-600: #bdbdbd;
+  --color-zinc-700: #d4d4d4;
+  --color-zinc-800: #e5e5e5;
+  --color-zinc-900: #f5f5f5;
+  --color-zinc-950: #fafafa;
+  --color-stone-50: #1f1f1f;
+  --color-stone-100: #262626;
+  --color-stone-200: #333333;
+  --color-stone-300: #474747;
+  --color-stone-400: #8a8a8a;
+  --color-stone-500: #a3a3a3;
+  --color-stone-600: #bdbdbd;
+  --color-stone-700: #d4d4d4;
+  --color-stone-800: #e5e5e5;
+  --color-stone-900: #f5f5f5;
+  --color-stone-950: #fafafa;
+  --color-red-50: color-mix(in oklab, oklch(63.7% 0.237 25.331) 12%, #171717);
+  --color-red-100: color-mix(in oklab, oklch(63.7% 0.237 25.331) 18%, #171717);
+  --color-red-200: color-mix(in oklab, oklch(63.7% 0.237 25.331) 30%, #171717);
+  --color-red-300: color-mix(in oklab, oklch(63.7% 0.237 25.331) 45%, #171717);
+  --color-red-700: oklch(80.8% 0.114 19.571);
+  --color-red-800: oklch(88.5% 0.062 18.334);
+  --color-red-900: oklch(93.6% 0.032 17.717);
+  --color-red-950: oklch(97.1% 0.013 17.38);
+  --color-orange-50: color-mix(in oklab, oklch(70.5% 0.213 47.604) 12%, #171717);
+  --color-orange-100: color-mix(in oklab, oklch(70.5% 0.213 47.604) 18%, #171717);
+  --color-orange-200: color-mix(in oklab, oklch(70.5% 0.213 47.604) 30%, #171717);
+  --color-orange-300: color-mix(in oklab, oklch(70.5% 0.213 47.604) 45%, #171717);
+  --color-orange-700: oklch(83.7% 0.128 66.29);
+  --color-orange-800: oklch(90.1% 0.076 70.697);
+  --color-orange-900: oklch(95.4% 0.038 75.164);
+  --color-orange-950: oklch(98% 0.016 73.684);
+  --color-amber-50: color-mix(in oklab, oklch(76.9% 0.188 70.08) 12%, #171717);
+  --color-amber-100: color-mix(in oklab, oklch(76.9% 0.188 70.08) 18%, #171717);
+  --color-amber-200: color-mix(in oklab, oklch(76.9% 0.188 70.08) 30%, #171717);
+  --color-amber-300: color-mix(in oklab, oklch(76.9% 0.188 70.08) 45%, #171717);
+  --color-amber-700: oklch(87.9% 0.169 91.605);
+  --color-amber-800: oklch(92.4% 0.12 95.746);
+  --color-amber-900: oklch(96.2% 0.059 95.617);
+  --color-amber-950: oklch(98.7% 0.022 95.277);
+  --color-yellow-50: color-mix(in oklab, oklch(79.5% 0.184 86.047) 12%, #171717);
+  --color-yellow-100: color-mix(in oklab, oklch(79.5% 0.184 86.047) 18%, #171717);
+  --color-yellow-200: color-mix(in oklab, oklch(79.5% 0.184 86.047) 30%, #171717);
+  --color-yellow-300: color-mix(in oklab, oklch(79.5% 0.184 86.047) 45%, #171717);
+  --color-yellow-700: oklch(90.5% 0.182 98.111);
+  --color-yellow-800: oklch(94.5% 0.129 101.54);
+  --color-yellow-900: oklch(97.3% 0.071 103.193);
+  --color-yellow-950: oklch(98.7% 0.026 102.212);
+  --color-lime-50: color-mix(in oklab, oklch(76.8% 0.233 130.85) 12%, #171717);
+  --color-lime-100: color-mix(in oklab, oklch(76.8% 0.233 130.85) 18%, #171717);
+  --color-lime-200: color-mix(in oklab, oklch(76.8% 0.233 130.85) 30%, #171717);
+  --color-lime-300: color-mix(in oklab, oklch(76.8% 0.233 130.85) 45%, #171717);
+  --color-lime-700: oklch(89.7% 0.196 126.665);
+  --color-lime-800: oklch(93.8% 0.127 124.321);
+  --color-lime-900: oklch(96.7% 0.067 122.328);
+  --color-lime-950: oklch(98.6% 0.031 120.757);
+  --color-green-50: color-mix(in oklab, oklch(72.3% 0.219 149.579) 12%, #171717);
+  --color-green-100: color-mix(in oklab, oklch(72.3% 0.219 149.579) 18%, #171717);
+  --color-green-200: color-mix(in oklab, oklch(72.3% 0.219 149.579) 30%, #171717);
+  --color-green-300: color-mix(in oklab, oklch(72.3% 0.219 149.579) 45%, #171717);
+  --color-green-700: oklch(87.1% 0.15 154.449);
+  --color-green-800: oklch(92.5% 0.084 155.995);
+  --color-green-900: oklch(96.2% 0.044 156.743);
+  --color-green-950: oklch(98.2% 0.018 155.826);
+  --color-emerald-50: color-mix(in oklab, oklch(69.6% 0.17 162.48) 12%, #171717);
+  --color-emerald-100: color-mix(in oklab, oklch(69.6% 0.17 162.48) 18%, #171717);
+  --color-emerald-200: color-mix(in oklab, oklch(69.6% 0.17 162.48) 30%, #171717);
+  --color-emerald-300: color-mix(in oklab, oklch(69.6% 0.17 162.48) 45%, #171717);
+  --color-emerald-700: oklch(84.5% 0.143 164.978);
+  --color-emerald-800: oklch(90.5% 0.093 164.15);
+  --color-emerald-900: oklch(95% 0.052 163.051);
+  --color-emerald-950: oklch(97.9% 0.021 166.113);
+  --color-teal-50: color-mix(in oklab, oklch(70.4% 0.14 182.503) 12%, #171717);
+  --color-teal-100: color-mix(in oklab, oklch(70.4% 0.14 182.503) 18%, #171717);
+  --color-teal-200: color-mix(in oklab, oklch(70.4% 0.14 182.503) 30%, #171717);
+  --color-teal-300: color-mix(in oklab, oklch(70.4% 0.14 182.503) 45%, #171717);
+  --color-teal-700: oklch(85.5% 0.138 181.071);
+  --color-teal-800: oklch(91% 0.096 180.426);
+  --color-teal-900: oklch(95.3% 0.051 180.801);
+  --color-teal-950: oklch(98.4% 0.014 180.72);
+  --color-cyan-50: color-mix(in oklab, oklch(71.5% 0.143 215.221) 12%, #171717);
+  --color-cyan-100: color-mix(in oklab, oklch(71.5% 0.143 215.221) 18%, #171717);
+  --color-cyan-200: color-mix(in oklab, oklch(71.5% 0.143 215.221) 30%, #171717);
+  --color-cyan-300: color-mix(in oklab, oklch(71.5% 0.143 215.221) 45%, #171717);
+  --color-cyan-700: oklch(86.5% 0.127 207.078);
+  --color-cyan-800: oklch(91.7% 0.08 205.041);
+  --color-cyan-900: oklch(95.6% 0.045 203.388);
+  --color-cyan-950: oklch(98.4% 0.019 200.873);
+  --color-sky-50: color-mix(in oklab, oklch(68.5% 0.169 237.323) 12%, #171717);
+  --color-sky-100: color-mix(in oklab, oklch(68.5% 0.169 237.323) 18%, #171717);
+  --color-sky-200: color-mix(in oklab, oklch(68.5% 0.169 237.323) 30%, #171717);
+  --color-sky-300: color-mix(in oklab, oklch(68.5% 0.169 237.323) 45%, #171717);
+  --color-sky-700: oklch(82.8% 0.111 230.318);
+  --color-sky-800: oklch(90.1% 0.058 230.902);
+  --color-sky-900: oklch(95.1% 0.026 236.824);
+  --color-sky-950: oklch(97.7% 0.013 236.62);
+  --color-blue-50: color-mix(in oklab, oklch(62.3% 0.214 259.815) 12%, #171717);
+  --color-blue-100: color-mix(in oklab, oklch(62.3% 0.214 259.815) 18%, #171717);
+  --color-blue-200: color-mix(in oklab, oklch(62.3% 0.214 259.815) 30%, #171717);
+  --color-blue-300: color-mix(in oklab, oklch(62.3% 0.214 259.815) 45%, #171717);
+  --color-blue-700: oklch(80.9% 0.105 251.813);
+  --color-blue-800: oklch(88.2% 0.059 254.128);
+  --color-blue-900: oklch(93.2% 0.032 255.585);
+  --color-blue-950: oklch(97% 0.014 254.604);
+  --color-indigo-50: color-mix(in oklab, oklch(58.5% 0.233 277.117) 12%, #171717);
+  --color-indigo-100: color-mix(in oklab, oklch(58.5% 0.233 277.117) 18%, #171717);
+  --color-indigo-200: color-mix(in oklab, oklch(58.5% 0.233 277.117) 30%, #171717);
+  --color-indigo-300: color-mix(in oklab, oklch(58.5% 0.233 277.117) 45%, #171717);
+  --color-indigo-700: oklch(78.5% 0.115 274.713);
+  --color-indigo-800: oklch(87% 0.065 274.039);
+  --color-indigo-900: oklch(93% 0.034 272.788);
+  --color-indigo-950: oklch(96.2% 0.018 272.314);
+  --color-violet-50: color-mix(in oklab, oklch(60.6% 0.25 292.717) 12%, #171717);
+  --color-violet-100: color-mix(in oklab, oklch(60.6% 0.25 292.717) 18%, #171717);
+  --color-violet-200: color-mix(in oklab, oklch(60.6% 0.25 292.717) 30%, #171717);
+  --color-violet-300: color-mix(in oklab, oklch(60.6% 0.25 292.717) 45%, #171717);
+  --color-violet-700: oklch(81.1% 0.111 293.571);
+  --color-violet-800: oklch(89.4% 0.057 293.283);
+  --color-violet-900: oklch(94.3% 0.029 294.588);
+  --color-violet-950: oklch(96.9% 0.016 293.756);
+  --color-purple-50: color-mix(in oklab, oklch(62.7% 0.265 303.9) 12%, #171717);
+  --color-purple-100: color-mix(in oklab, oklch(62.7% 0.265 303.9) 18%, #171717);
+  --color-purple-200: color-mix(in oklab, oklch(62.7% 0.265 303.9) 30%, #171717);
+  --color-purple-300: color-mix(in oklab, oklch(62.7% 0.265 303.9) 45%, #171717);
+  --color-purple-700: oklch(82.7% 0.119 306.383);
+  --color-purple-800: oklch(90.2% 0.063 306.703);
+  --color-purple-900: oklch(94.6% 0.033 307.174);
+  --color-purple-950: oklch(97.7% 0.014 308.299);
+  --color-fuchsia-50: color-mix(in oklab, oklch(66.7% 0.295 322.15) 12%, #171717);
+  --color-fuchsia-100: color-mix(in oklab, oklch(66.7% 0.295 322.15) 18%, #171717);
+  --color-fuchsia-200: color-mix(in oklab, oklch(66.7% 0.295 322.15) 30%, #171717);
+  --color-fuchsia-300: color-mix(in oklab, oklch(66.7% 0.295 322.15) 45%, #171717);
+  --color-fuchsia-700: oklch(83.3% 0.145 321.434);
+  --color-fuchsia-800: oklch(90.3% 0.076 319.62);
+  --color-fuchsia-900: oklch(95.2% 0.037 318.852);
+  --color-fuchsia-950: oklch(97.7% 0.017 320.058);
+  --color-pink-50: color-mix(in oklab, oklch(65.6% 0.241 354.308) 12%, #171717);
+  --color-pink-100: color-mix(in oklab, oklch(65.6% 0.241 354.308) 18%, #171717);
+  --color-pink-200: color-mix(in oklab, oklch(65.6% 0.241 354.308) 30%, #171717);
+  --color-pink-300: color-mix(in oklab, oklch(65.6% 0.241 354.308) 45%, #171717);
+  --color-pink-700: oklch(82.3% 0.12 346.018);
+  --color-pink-800: oklch(89.9% 0.061 343.231);
+  --color-pink-900: oklch(94.8% 0.028 342.258);
+  --color-pink-950: oklch(97.1% 0.014 343.198);
+  --color-rose-50: color-mix(in oklab, oklch(64.5% 0.246 16.439) 12%, #171717);
+  --color-rose-100: color-mix(in oklab, oklch(64.5% 0.246 16.439) 18%, #171717);
+  --color-rose-200: color-mix(in oklab, oklch(64.5% 0.246 16.439) 30%, #171717);
+  --color-rose-300: color-mix(in oklab, oklch(64.5% 0.246 16.439) 45%, #171717);
+  --color-rose-700: oklch(81% 0.117 11.638);
+  --color-rose-800: oklch(89.2% 0.058 10.001);
+  --color-rose-900: oklch(94.1% 0.03 12.58);
+  --color-rose-950: oklch(96.9% 0.015 12.422);
+  --color-mauve-50: color-mix(in oklab, oklch(54.2% 0.034 322.5) 12%, #171717);
+  --color-mauve-100: color-mix(in oklab, oklch(54.2% 0.034 322.5) 18%, #171717);
+  --color-mauve-200: color-mix(in oklab, oklch(54.2% 0.034 322.5) 30%, #171717);
+  --color-mauve-300: color-mix(in oklab, oklch(54.2% 0.034 322.5) 45%, #171717);
+  --color-mauve-700: oklch(86.5% 0.012 325.68);
+  --color-mauve-800: oklch(92.2% 0.005 325.62);
+  --color-mauve-900: oklch(96% 0.003 325.6);
+  --color-mauve-950: oklch(98.5% 0 none);
+  --color-olive-50: color-mix(in oklab, oklch(58% 0.031 107.3) 12%, #171717);
+  --color-olive-100: color-mix(in oklab, oklch(58% 0.031 107.3) 18%, #171717);
+  --color-olive-200: color-mix(in oklab, oklch(58% 0.031 107.3) 30%, #171717);
+  --color-olive-300: color-mix(in oklab, oklch(58% 0.031 107.3) 45%, #171717);
+  --color-olive-700: oklch(88% 0.011 106.6);
+  --color-olive-800: oklch(93% 0.007 106.5);
+  --color-olive-900: oklch(96.6% 0.005 106.5);
+  --color-olive-950: oklch(98.8% 0.003 106.5);
+  --color-mist-50: color-mix(in oklab, oklch(56% 0.021 213.5) 12%, #171717);
+  --color-mist-100: color-mix(in oklab, oklch(56% 0.021 213.5) 18%, #171717);
+  --color-mist-200: color-mix(in oklab, oklch(56% 0.021 213.5) 30%, #171717);
+  --color-mist-300: color-mix(in oklab, oklch(56% 0.021 213.5) 45%, #171717);
+  --color-mist-700: oklch(87.2% 0.007 219.6);
+  --color-mist-800: oklch(92.5% 0.005 214.3);
+  --color-mist-900: oklch(96.3% 0.002 197.1);
+  --color-mist-950: oklch(98.7% 0.002 197.1);
+  --color-taupe-50: color-mix(in oklab, oklch(54.7% 0.021 43.1) 12%, #171717);
+  --color-taupe-100: color-mix(in oklab, oklch(54.7% 0.021 43.1) 18%, #171717);
+  --color-taupe-200: color-mix(in oklab, oklch(54.7% 0.021 43.1) 30%, #171717);
+  --color-taupe-300: color-mix(in oklab, oklch(54.7% 0.021 43.1) 45%, #171717);
+  --color-taupe-700: oklch(86.8% 0.007 39.5);
+  --color-taupe-800: oklch(92.2% 0.005 34.3);
+  --color-taupe-900: oklch(96% 0.002 17.2);
+  --color-taupe-950: oklch(98.6% 0.002 67.8);
+}
+
+html.dark .bg-white:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-white:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-white:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #1c1c1c;
+}
+
+html.dark .bg-white\/10:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-white\/10:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-white\/10:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(28 28 28 / 10%);
+}
+
+html.dark .bg-white\/20:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-white\/20:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-white\/20:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(28 28 28 / 20%);
+}
+
+html.dark .bg-white\/30:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-white\/30:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-white\/30:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(28 28 28 / 30%);
+}
+
+html.dark .bg-white\/40:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-white\/40:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-white\/40:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(28 28 28 / 40%);
+}
+
+html.dark .bg-white\/50:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-white\/50:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-white\/50:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(28 28 28 / 50%);
+}
+
+html.dark .bg-white\/60:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-white\/60:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-white\/60:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(28 28 28 / 60%);
+}
+
+html.dark .bg-white\/70:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-white\/70:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-white\/70:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(28 28 28 / 70%);
+}
+
+html.dark .bg-white\/80:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-white\/80:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-white\/80:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(28 28 28 / 80%);
+}
+
+html.dark .bg-white\/90:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-white\/90:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-white\/90:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(28 28 28 / 90%);
+}
+
+html.dark .bg-white\/95:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-white\/95:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-white\/95:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(28 28 28 / 95%);
+}
+
+html.dark .bg-slate-600:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-slate-600:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-slate-600:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #5c5c5c;
+}
+
+html.dark .bg-slate-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-slate-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-slate-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #525252;
+}
+
+html.dark .bg-slate-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-slate-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-slate-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #474747;
+}
+
+html.dark .bg-slate-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-slate-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-slate-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #3a3a3a;
+}
+
+html.dark .bg-slate-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-slate-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-slate-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #2e2e2e;
+}
+
+html.dark .bg-slate-900\/0:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-slate-900\/0:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-slate-900\/0:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: transparent;
+}
+
+html.dark .bg-slate-900\/5:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-slate-900\/5:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-slate-900\/5:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 5%);
+}
+
+html.dark .bg-slate-900\/10:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-slate-900\/10:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-slate-900\/10:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 10%);
+}
+
+html.dark .bg-slate-900\/20:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-slate-900\/20:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-slate-900\/20:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 20%);
+}
+
+html.dark .bg-slate-900\/30:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-slate-900\/30:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-slate-900\/30:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 30%);
+}
+
+html.dark .bg-slate-900\/40:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-slate-900\/40:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-slate-900\/40:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 40%);
+}
+
+html.dark .bg-slate-900\/50:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-slate-900\/50:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-slate-900\/50:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 50%);
+}
+
+html.dark .bg-slate-900\/60:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-slate-900\/60:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-slate-900\/60:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 60%);
+}
+
+html.dark .bg-slate-900\/70:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-slate-900\/70:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-slate-900\/70:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 70%);
+}
+
+html.dark .bg-slate-900\/80:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-slate-900\/80:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-slate-900\/80:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 80%);
+}
+
+html.dark .bg-slate-900\/90:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-slate-900\/90:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-slate-900\/90:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 90%);
+}
+
+html.dark .bg-gray-600:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-gray-600:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-gray-600:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #5c5c5c;
+}
+
+html.dark .bg-gray-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-gray-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-gray-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #525252;
+}
+
+html.dark .bg-gray-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-gray-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-gray-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #474747;
+}
+
+html.dark .bg-gray-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-gray-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-gray-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #3a3a3a;
+}
+
+html.dark .bg-gray-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-gray-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-gray-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #2e2e2e;
+}
+
+html.dark .bg-gray-900\/0:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-gray-900\/0:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-gray-900\/0:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: transparent;
+}
+
+html.dark .bg-gray-900\/5:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-gray-900\/5:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-gray-900\/5:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 5%);
+}
+
+html.dark .bg-gray-900\/10:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-gray-900\/10:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-gray-900\/10:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 10%);
+}
+
+html.dark .bg-gray-900\/20:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-gray-900\/20:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-gray-900\/20:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 20%);
+}
+
+html.dark .bg-gray-900\/30:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-gray-900\/30:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-gray-900\/30:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 30%);
+}
+
+html.dark .bg-gray-900\/40:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-gray-900\/40:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-gray-900\/40:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 40%);
+}
+
+html.dark .bg-gray-900\/50:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-gray-900\/50:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-gray-900\/50:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 50%);
+}
+
+html.dark .bg-gray-900\/60:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-gray-900\/60:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-gray-900\/60:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 60%);
+}
+
+html.dark .bg-gray-900\/70:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-gray-900\/70:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-gray-900\/70:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 70%);
+}
+
+html.dark .bg-gray-900\/80:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-gray-900\/80:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-gray-900\/80:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 80%);
+}
+
+html.dark .bg-gray-900\/90:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-gray-900\/90:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-gray-900\/90:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 90%);
+}
+
+html.dark .bg-zinc-600:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-zinc-600:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-zinc-600:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #5c5c5c;
+}
+
+html.dark .bg-zinc-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-zinc-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-zinc-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #525252;
+}
+
+html.dark .bg-zinc-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-zinc-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-zinc-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #474747;
+}
+
+html.dark .bg-zinc-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-zinc-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-zinc-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #3a3a3a;
+}
+
+html.dark .bg-zinc-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-zinc-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-zinc-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #2e2e2e;
+}
+
+html.dark .bg-zinc-900\/0:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-zinc-900\/0:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-zinc-900\/0:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: transparent;
+}
+
+html.dark .bg-zinc-900\/5:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-zinc-900\/5:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-zinc-900\/5:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 5%);
+}
+
+html.dark .bg-zinc-900\/10:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-zinc-900\/10:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-zinc-900\/10:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 10%);
+}
+
+html.dark .bg-zinc-900\/20:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-zinc-900\/20:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-zinc-900\/20:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 20%);
+}
+
+html.dark .bg-zinc-900\/30:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-zinc-900\/30:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-zinc-900\/30:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 30%);
+}
+
+html.dark .bg-zinc-900\/40:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-zinc-900\/40:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-zinc-900\/40:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 40%);
+}
+
+html.dark .bg-zinc-900\/50:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-zinc-900\/50:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-zinc-900\/50:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 50%);
+}
+
+html.dark .bg-zinc-900\/60:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-zinc-900\/60:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-zinc-900\/60:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 60%);
+}
+
+html.dark .bg-zinc-900\/70:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-zinc-900\/70:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-zinc-900\/70:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 70%);
+}
+
+html.dark .bg-zinc-900\/80:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-zinc-900\/80:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-zinc-900\/80:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 80%);
+}
+
+html.dark .bg-zinc-900\/90:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-zinc-900\/90:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-zinc-900\/90:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 90%);
+}
+
+html.dark .bg-stone-600:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-stone-600:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-stone-600:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #5c5c5c;
+}
+
+html.dark .bg-stone-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-stone-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-stone-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #525252;
+}
+
+html.dark .bg-stone-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-stone-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-stone-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #474747;
+}
+
+html.dark .bg-stone-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-stone-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-stone-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #3a3a3a;
+}
+
+html.dark .bg-stone-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-stone-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-stone-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: #2e2e2e;
+}
+
+html.dark .bg-stone-900\/0:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-stone-900\/0:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-stone-900\/0:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: transparent;
+}
+
+html.dark .bg-stone-900\/5:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-stone-900\/5:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-stone-900\/5:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 5%);
+}
+
+html.dark .bg-stone-900\/10:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-stone-900\/10:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-stone-900\/10:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 10%);
+}
+
+html.dark .bg-stone-900\/20:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-stone-900\/20:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-stone-900\/20:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 20%);
+}
+
+html.dark .bg-stone-900\/30:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-stone-900\/30:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-stone-900\/30:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 30%);
+}
+
+html.dark .bg-stone-900\/40:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-stone-900\/40:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-stone-900\/40:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 40%);
+}
+
+html.dark .bg-stone-900\/50:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-stone-900\/50:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-stone-900\/50:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 50%);
+}
+
+html.dark .bg-stone-900\/60:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-stone-900\/60:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-stone-900\/60:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 60%);
+}
+
+html.dark .bg-stone-900\/70:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-stone-900\/70:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-stone-900\/70:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 70%);
+}
+
+html.dark .bg-stone-900\/80:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-stone-900\/80:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-stone-900\/80:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 80%);
+}
+
+html.dark .bg-stone-900\/90:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-stone-900\/90:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-stone-900\/90:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: rgb(0 0 0 / 90%);
+}
+
+html.dark .bg-red-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-red-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-red-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(50.5% 0.213 27.518);
+}
+
+html.dark .bg-red-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-red-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-red-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(44.4% 0.177 26.899);
+}
+
+html.dark .bg-red-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-red-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-red-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(39.6% 0.141 25.723);
+}
+
+html.dark .bg-red-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-red-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-red-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(25.8% 0.092 26.042);
+}
+
+html.dark .bg-orange-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-orange-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-orange-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(55.3% 0.195 38.402);
+}
+
+html.dark .bg-orange-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-orange-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-orange-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(47% 0.157 37.304);
+}
+
+html.dark .bg-orange-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-orange-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-orange-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(40.8% 0.123 38.172);
+}
+
+html.dark .bg-orange-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-orange-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-orange-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(26.6% 0.079 36.259);
+}
+
+html.dark .bg-amber-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-amber-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-amber-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(55.5% 0.163 48.998);
+}
+
+html.dark .bg-amber-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-amber-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-amber-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(47.3% 0.137 46.201);
+}
+
+html.dark .bg-amber-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-amber-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-amber-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(41.4% 0.112 45.904);
+}
+
+html.dark .bg-amber-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-amber-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-amber-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(27.9% 0.077 45.635);
+}
+
+html.dark .bg-yellow-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-yellow-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-yellow-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(55.4% 0.135 66.442);
+}
+
+html.dark .bg-yellow-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-yellow-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-yellow-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(47.6% 0.114 61.907);
+}
+
+html.dark .bg-yellow-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-yellow-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-yellow-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(42.1% 0.095 57.708);
+}
+
+html.dark .bg-yellow-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-yellow-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-yellow-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(28.6% 0.066 53.813);
+}
+
+html.dark .bg-lime-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-lime-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-lime-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(53.2% 0.157 131.589);
+}
+
+html.dark .bg-lime-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-lime-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-lime-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(45.3% 0.124 130.933);
+}
+
+html.dark .bg-lime-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-lime-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-lime-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(40.5% 0.101 131.063);
+}
+
+html.dark .bg-lime-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-lime-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-lime-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(27.4% 0.072 132.109);
+}
+
+html.dark .bg-green-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-green-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-green-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(52.7% 0.154 150.069);
+}
+
+html.dark .bg-green-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-green-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-green-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(44.8% 0.119 151.328);
+}
+
+html.dark .bg-green-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-green-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-green-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(39.3% 0.095 152.535);
+}
+
+html.dark .bg-green-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-green-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-green-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(26.6% 0.065 152.934);
+}
+
+html.dark .bg-emerald-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-emerald-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-emerald-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(50.8% 0.118 165.612);
+}
+
+html.dark .bg-emerald-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-emerald-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-emerald-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(43.2% 0.095 166.913);
+}
+
+html.dark .bg-emerald-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-emerald-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-emerald-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(37.8% 0.077 168.94);
+}
+
+html.dark .bg-emerald-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-emerald-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-emerald-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(26.2% 0.051 172.552);
+}
+
+html.dark .bg-teal-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-teal-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-teal-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(51.1% 0.096 186.391);
+}
+
+html.dark .bg-teal-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-teal-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-teal-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(43.7% 0.078 188.216);
+}
+
+html.dark .bg-teal-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-teal-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-teal-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(38.6% 0.063 188.416);
+}
+
+html.dark .bg-teal-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-teal-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-teal-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(27.7% 0.046 192.524);
+}
+
+html.dark .bg-cyan-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-cyan-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-cyan-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(52% 0.105 223.128);
+}
+
+html.dark .bg-cyan-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-cyan-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-cyan-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(45% 0.085 224.283);
+}
+
+html.dark .bg-cyan-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-cyan-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-cyan-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(39.8% 0.07 227.392);
+}
+
+html.dark .bg-cyan-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-cyan-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-cyan-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(30.2% 0.056 229.695);
+}
+
+html.dark .bg-sky-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-sky-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-sky-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(50% 0.134 242.749);
+}
+
+html.dark .bg-sky-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-sky-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-sky-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(44.3% 0.11 240.79);
+}
+
+html.dark .bg-sky-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-sky-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-sky-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(39.1% 0.09 240.876);
+}
+
+html.dark .bg-sky-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-sky-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-sky-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(29.3% 0.066 243.157);
+}
+
+html.dark .bg-blue-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-blue-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-blue-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(48.8% 0.243 264.376);
+}
+
+html.dark .bg-blue-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-blue-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-blue-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(42.4% 0.199 265.638);
+}
+
+html.dark .bg-blue-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-blue-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-blue-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(37.9% 0.146 265.522);
+}
+
+html.dark .bg-blue-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-blue-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-blue-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(28.2% 0.091 267.935);
+}
+
+html.dark .bg-indigo-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-indigo-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-indigo-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(45.7% 0.24 277.023);
+}
+
+html.dark .bg-indigo-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-indigo-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-indigo-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(39.8% 0.195 277.366);
+}
+
+html.dark .bg-indigo-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-indigo-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-indigo-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(35.9% 0.144 278.697);
+}
+
+html.dark .bg-indigo-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-indigo-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-indigo-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(25.7% 0.09 281.288);
+}
+
+html.dark .bg-violet-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-violet-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-violet-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(49.1% 0.27 292.581);
+}
+
+html.dark .bg-violet-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-violet-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-violet-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(43.2% 0.232 292.759);
+}
+
+html.dark .bg-violet-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-violet-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-violet-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(38% 0.189 293.745);
+}
+
+html.dark .bg-violet-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-violet-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-violet-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(28.3% 0.141 291.089);
+}
+
+html.dark .bg-purple-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-purple-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-purple-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(49.6% 0.265 301.924);
+}
+
+html.dark .bg-purple-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-purple-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-purple-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(43.8% 0.218 303.724);
+}
+
+html.dark .bg-purple-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-purple-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-purple-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(38.1% 0.176 304.987);
+}
+
+html.dark .bg-purple-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-purple-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-purple-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(29.1% 0.149 302.717);
+}
+
+html.dark .bg-fuchsia-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-fuchsia-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-fuchsia-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(51.8% 0.253 323.949);
+}
+
+html.dark .bg-fuchsia-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-fuchsia-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-fuchsia-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(45.2% 0.211 324.591);
+}
+
+html.dark .bg-fuchsia-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-fuchsia-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-fuchsia-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(40.1% 0.17 325.612);
+}
+
+html.dark .bg-fuchsia-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-fuchsia-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-fuchsia-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(29.3% 0.136 325.661);
+}
+
+html.dark .bg-pink-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-pink-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-pink-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(52.5% 0.223 3.958);
+}
+
+html.dark .bg-pink-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-pink-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-pink-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(45.9% 0.187 3.815);
+}
+
+html.dark .bg-pink-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-pink-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-pink-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(40.8% 0.153 2.432);
+}
+
+html.dark .bg-pink-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-pink-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-pink-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(28.4% 0.109 3.907);
+}
+
+html.dark .bg-rose-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-rose-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-rose-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(51.4% 0.222 16.935);
+}
+
+html.dark .bg-rose-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-rose-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-rose-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(45.5% 0.188 13.697);
+}
+
+html.dark .bg-rose-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-rose-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-rose-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(41% 0.159 10.272);
+}
+
+html.dark .bg-rose-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-rose-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-rose-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(27.1% 0.105 12.094);
+}
+
+html.dark .bg-mauve-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-mauve-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-mauve-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(36.4% 0.029 323.89);
+}
+
+html.dark .bg-mauve-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-mauve-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-mauve-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(26.3% 0.024 320.12);
+}
+
+html.dark .bg-mauve-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-mauve-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-mauve-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(21.2% 0.019 322.12);
+}
+
+html.dark .bg-mauve-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-mauve-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-mauve-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(14.5% 0.008 326);
+}
+
+html.dark .bg-olive-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-olive-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-olive-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(39.4% 0.023 107.4);
+}
+
+html.dark .bg-olive-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-olive-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-olive-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(28.6% 0.016 107.4);
+}
+
+html.dark .bg-olive-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-olive-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-olive-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(22.8% 0.013 107.4);
+}
+
+html.dark .bg-olive-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-olive-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-olive-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(15.3% 0.006 107.1);
+}
+
+html.dark .bg-mist-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-mist-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-mist-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(37.8% 0.015 216);
+}
+
+html.dark .bg-mist-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-mist-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-mist-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(27.5% 0.011 216.9);
+}
+
+html.dark .bg-mist-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-mist-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-mist-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(21.8% 0.008 223.9);
+}
+
+html.dark .bg-mist-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-mist-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-mist-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(14.8% 0.004 228.8);
+}
+
+html.dark .bg-taupe-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-taupe-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-taupe-700:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(36.7% 0.016 35.7);
+}
+
+html.dark .bg-taupe-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-taupe-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-taupe-800:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(26.8% 0.011 36.5);
+}
+
+html.dark .bg-taupe-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-taupe-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-taupe-900:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(21.4% 0.009 43.1);
+}
+
+html.dark .bg-taupe-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]),
+html.dark .hover\:bg-taupe-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]):hover,
+html.dark .group:hover .group-hover\:bg-taupe-950:not([class*="dark:bg"]):not([class*="dark:hover:bg"]) {
+  background-color: oklch(14.7% 0.004 49.3);
+}
