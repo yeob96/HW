@@ -7,6 +7,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 public interface AuctionItemRepository extends JpaRepository<AuctionItem, Long>, JpaSpecificationExecutor<AuctionItem> {
 
@@ -47,6 +48,30 @@ public interface AuctionItemRepository extends JpaRepository<AuctionItem, Long>,
 	long countGeoPending();
 
 	long countByGeoStatus(AuctionItem.GeoStatus geoStatus);
+
+	/** 검색 필터용 읍면동 목록 */
+	@Query("""
+			select distinct i.emdNm from AuctionItem i
+			where i.sdNm = :sdNm and i.sggNm = :sggNm and i.emdNm is not null order by i.emdNm
+			""")
+	List<String> findEmds(@Param("sdNm") String sdNm, @Param("sggNm") String sggNm);
+
+	/** 검색 필터용 처분기관 — 입찰 중인 물건이 많은 순 */
+	@Query("""
+			select i.orgNm, count(i) from AuctionItem i
+			where i.orgNm is not null and i.bidEndDt >= :now group by i.orgNm order by count(i) desc, i.orgNm
+			""")
+	List<Object[]> findOpenOrgs(@Param("now") String now);
+
+	long countByBidEndDtGreaterThanEqual(String now);
+
+	/** 그날 마감하는 물건 수 — {@code prefix} 는 yyyyMMdd */
+	long countByBidEndDtStartingWith(String prefix);
+
+	@Query("select count(distinct i.orgNm) from AuctionItem i where i.bidEndDt like concat(:prefix, '%')")
+	long countOrgsClosingOn(@Param("prefix") String prefix);
+
+	long countByFirstSeenAtAfter(java.time.Instant after);
 
 	/** 검색 필터용 시도·시군구 목록 */
 	@Query("select distinct i.sdNm, i.sggNm from AuctionItem i where i.sdNm is not null order by i.sdNm, i.sggNm")

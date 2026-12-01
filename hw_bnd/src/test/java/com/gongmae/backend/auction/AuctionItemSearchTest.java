@@ -38,6 +38,8 @@ class AuctionItemSearchTest {
 	private static final int B = 991_000_002;
 	private static final int C = 991_000_003;
 	private static final int D = 991_000_004;
+	/** 읍면동·소분류·상태·처분기관·사진까지 채운 물건 */
+	private static final int E = 991_000_005;
 	private static final String REGION = "테스트도";
 
 	@Autowired
@@ -54,7 +56,7 @@ class AuctionItemSearchTest {
 	@BeforeEach
 	void seed() {
 		mvc = MockMvcBuilders.webAppContextSetup(context).build();
-		List.of(A, B, C, D).forEach(id -> items.deleteById((long) id));
+		List.of(A, B, C, D, E).forEach(id -> items.deleteById((long) id));
 		writer.upsert(List.of(
 				item(A, "가시 아파트 50%할인", "가시", "10200", "0007", "0001", 50_000_000L, 3, "209901101700"),
 				item(B, "나시 토지 50퍼센트", "나시", "10100", "0010", "0001", 90_000_000L, 0, "209901201700"),
@@ -133,6 +135,36 @@ class AuctionItemSearchTest {
 		search("size", "2").andExpect(ids(A, B)).andExpect(jsonPath("$.totalPages").value(2))
 				.andExpect(jsonPath("$.hasNext").value(true));
 		search("size", "2", "page", "1").andExpect(ids(C)).andExpect(jsonPath("$.hasNext").value(false));
+	}
+
+	@Test
+	@DisplayName("읍면동·용도 소분류(쉼표)·공매 상태·처분기관, 처분기관과 사진은 결과에도 나온다")
+	void detailFilters() throws Exception {
+		writer.upsert(List.of(new OnbidListItem((long) E, "TEST-" + E, "1", "가시 새동 아파트", "0007", "압류재산",
+				"0001", "매각", "10200", "주거용건물", "아파트", REGION, "가시", "새동", "1100000000100010000",
+				100_000_000L, 60_000_000L, 2, "0002", "입찰진행중", "201901011000", "209903011700", "20190101000000",
+				"테스트기관", "https://example.test/thumb.jpg")));
+
+		search("emdNm", "새동").andExpect(ids(E));
+		search("usgSclsNm", "아파트,오피스텔").andExpect(ids(E));
+		search("pbctStatCd", "0002").andExpect(ids(E));
+		search("orgNm", "테스트기관").andExpect(ids(E))
+				.andExpect(jsonPath("$.items[0].orgNm").value("테스트기관"))
+				.andExpect(jsonPath("$.items[0].thumbnailUrl").value("https://example.test/thumb.jpg"));
+
+		mvc.perform(get("/api/auction-items/regions/emd").param("sdNm", REGION).param("sggNm", "가시"))
+				.andExpect(status().isOk()).andExpect(jsonPath("$").value(contains("동", "새동")));
+		mvc.perform(get("/api/auction-items/orgs")).andExpect(status().isOk())
+				.andExpect(jsonPath("$[?(@.orgNm == '테스트기관')].count").value(contains(1)));
+	}
+
+	@Test
+	@DisplayName("목록 요약 — 입찰 중 물건 수와 오늘 날짜")
+	void summary() throws Exception {
+		mvc.perform(get("/api/auction-items/summary")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.today").value(Matchers.matchesPattern("[0-9]{8}")))
+				.andExpect(jsonPath("$.openCount").value(Matchers.greaterThanOrEqualTo(3)))
+				.andExpect(jsonPath("$.newThisWeek").value(Matchers.greaterThanOrEqualTo(4)));
 	}
 
 	@Test

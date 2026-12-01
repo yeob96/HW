@@ -106,6 +106,14 @@ public class CollectorService {
 	}
 
 	public CollectResult collect() {
+		return collect(false);
+	}
+
+	/**
+	 * @param refreshAll 증분 대신 전체 물건을 다시 받아 덮어쓴다 (기준선이 아니므로 신규 물건 알림은 그대로 나간다).
+	 *                   새로 저장하기 시작한 항목(처분기관·사진 등)을 이미 받은 물건에도 채울 때 쓴다
+	 */
+	public CollectResult collect(boolean refreshAll) {
 		if (!lock.tryLock()) {
 			log.info("이미 수집이 돌고 있어 이번 요청은 건너뜁니다.");
 			return lastResult.get();
@@ -114,7 +122,7 @@ public class CollectorService {
 		Instant startedInstant = Instant.now();
 		Run run = new Run();
 		try {
-			doCollect(run);
+			doCollect(run, refreshAll);
 		} catch (OnbidClient.OnbidQuotaException e) {
 			run.budgetExhausted = true;
 			run.error = e.getMessage();
@@ -141,12 +149,12 @@ public class CollectorService {
 		return result;
 	}
 
-	private void doCollect(Run run) {
+	private void doCollect(Run run, boolean refreshAll) {
 		run.baseline = !fullSyncDone();
 
 		// 증분 수집 — 지금까지 본 것 중 가장 최근 수정일 하루 전부터 다시 훑어 경계 누락을 막는다
 		String modifiedFrom = null;
-		if (!run.baseline) {
+		if (!run.baseline && !refreshAll) {
 			String maxMdfcn = items.findMaxMdfcnDt();
 			if (maxMdfcn != null && maxMdfcn.length() >= 8) {
 				modifiedFrom = LocalDate.parse(maxMdfcn.substring(0, 8), YMD).minusDays(1).format(YMD);

@@ -111,10 +111,11 @@ public class CollectorController {
 						items.countByAlertedFalse(), null, null, null, null, null, null, null, null));
 	}
 
-	@Operation(summary = "물건목록 수집 즉시 실행")
+	@Operation(summary = "물건목록 수집 즉시 실행",
+			description = "full=true 면 증분 대신 전체를 다시 받아 덮어쓴다 (새로 저장하는 항목을 채울 때, 호출 약 12회)")
 	@PostMapping("/run")
-	public ResponseEntity<StatusView> run() {
-		collector.collect();
+	public ResponseEntity<StatusView> run(@RequestParam(defaultValue = "false") boolean full) {
+		collector.collect(full);
 		return ResponseEntity.ok(status());
 	}
 

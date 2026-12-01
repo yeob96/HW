@@ -30,7 +30,20 @@ public record OnbidListItem(
 		String pbctStatNm,
 		String bidBgngDt,
 		String bidEndDt,
-		String mdfcnDt) {
+		String mdfcnDt,
+		String orgNm,
+		String thumbnailUrl) {
+
+	/** 처분기관·사진 없이 — 테스트에서 쓴다 */
+	public OnbidListItem(Long onbidCltrno, String cltrMngNo, String pbctCdtnNo, String cltrNm, String prptDivCd,
+			String prptDivNm, String dspsMthodCd, String dspsMthodNm, String usgMclsId, String usgMclsNm,
+			String usgSclsNm, String sdNm, String sggNm, String emdNm, String ltnoPnu, Long apslEvlAmt,
+			Long lowstBidPrc, Integer usbdNft, String pbctStatCd, String pbctStatNm, String bidBgngDt, String bidEndDt,
+			String mdfcnDt) {
+		this(onbidCltrno, cltrMngNo, pbctCdtnNo, cltrNm, prptDivCd, prptDivNm, dspsMthodCd, dspsMthodNm, usgMclsId,
+				usgMclsNm, usgSclsNm, sdNm, sggNm, emdNm, ltnoPnu, apslEvlAmt, lowstBidPrc, usbdNft, pbctStatCd,
+				pbctStatNm, bidBgngDt, bidEndDt, mdfcnDt, null, null);
+	}
 
 	public static OnbidListItem from(JsonNode node) {
 		Long id = OnbidJson.asLong(node, "onbidCltrno");
@@ -60,6 +73,8 @@ public record OnbidListItem(
 				OnbidJson.text(node, "pbctStatNm"),
 				OnbidJson.text(node, "cltrBidBgngDt"),
 				OnbidJson.text(node, "cltrBidEndDt"),
-				OnbidJson.text(node, "mdfcnDt"));
+				OnbidJson.text(node, "mdfcnDt"),
+				OnbidJson.text(node, "orgNm"),
+				OnbidJson.text(node, "thnlImgUrlAdr"));
 	}
 }

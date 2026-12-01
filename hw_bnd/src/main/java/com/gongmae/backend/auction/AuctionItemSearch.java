@@ -31,10 +31,23 @@ import jakarta.persistence.criteria.Predicate;
  * @param endFrom    입찰 마감일 이후 (그날 포함)
  * @param endTo      입찰 마감일 이전 (그날 포함)
  * @param onlyOpen   입찰 마감이 아직 안 지난 것만
+ * @param emdNm      읍면동 이름
+ * @param usgSclsNm  용도 소분류 이름. 쉼표로 여러 개 (예: 아파트,다세대주택)
+ * @param pbctStatCd 공매 상태 (0001 입찰준비중 · 0002 입찰진행중)
+ * @param orgNm      처분기관 (예: 한국자산관리공사)
  */
 public record AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, String prptDivCd, String dspsMthodCd,
 		String q, Long minPrice, Long maxPrice, Double minRatio, Double maxRatio, Integer minUsbdNft,
-		Integer maxUsbdNft, LocalDate endFrom, LocalDate endTo, boolean onlyOpen) {
+		Integer maxUsbdNft, LocalDate endFrom, LocalDate endTo, boolean onlyOpen, String emdNm, String usgSclsNm,
+		String pbctStatCd, String orgNm) {
+
+	/** 읍면동·용도 소분류·상태·처분기관 없이 */
+	public AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, String prptDivCd, String dspsMthodCd,
+			String q, Long minPrice, Long maxPrice, Double minRatio, Double maxRatio, Integer minUsbdNft,
+			Integer maxUsbdNft, LocalDate endFrom, LocalDate endTo, boolean onlyOpen) {
+		this(sdNm, sggNm, usgMclsId, prptDivCd, dspsMthodCd, q, minPrice, maxPrice, minRatio, maxRatio, minUsbdNft,
+				maxUsbdNft, endFrom, endTo, onlyOpen, null, null, null, null);
+	}
 
 	private static final DateTimeFormatter YMD = DateTimeFormatter.BASIC_ISO_DATE;
 
@@ -69,6 +82,10 @@ public record AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, Str
 			if (endFrom != null) where.add(cb.greaterThanOrEqualTo(root.get("bidEndDt"), endFrom.format(YMD) + "0000"));
 			if (endTo != null) where.add(cb.lessThanOrEqualTo(root.get("bidEndDt"), endTo.format(YMD) + "2359"));
 			if (onlyOpen) where.add(cb.greaterThanOrEqualTo(root.get("bidEndDt"), now));
+			if (notBlank(emdNm)) where.add(cb.equal(root.get("emdNm"), emdNm.trim()));
+			if (notBlank(usgSclsNm)) where.add(root.get("usgSclsNm").in(split(usgSclsNm)));
+			if (notBlank(pbctStatCd)) where.add(cb.equal(root.get("pbctStatCd"), pbctStatCd.trim()));
+			if (notBlank(orgNm)) where.add(cb.equal(root.get("orgNm"), orgNm.trim()));
 			return cb.and(where.toArray(Predicate[]::new));
 		};
 	}

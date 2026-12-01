@@ -102,6 +102,14 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 	@Column(name = "geo_status", length = 10)
 	private GeoStatus geoStatus;
 
+	/** 처분기관 — 한국자산관리공사·신탁회사·은행 등. 법원경매의 "법원"에 해당한다 */
+	@Column(name = "org_nm", length = 100)
+	private String orgNm;
+
+	/** 온비드 대표 사진(썸네일) 주소 */
+	@Column(name = "thumbnail_url", length = 500)
+	private String thumbnailUrl;
+
 	/** 감정평가금액(원) */
 	@Column(name = "apsl_evl_amt")
 	private Long apslEvlAmt;
@@ -207,6 +215,8 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 		this.bidBgngDt = source.bidBgngDt();
 		this.bidEndDt = source.bidEndDt();
 		this.mdfcnDt = source.mdfcnDt();
+		this.orgNm = source.orgNm();
+		this.thumbnailUrl = source.thumbnailUrl();
 		this.lastSeenAt = Instant.now();
 	}
 
@@ -342,6 +352,14 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 
 	public String getLtnoPnu() {
 		return ltnoPnu;
+	}
+
+	public String getOrgNm() {
+		return orgNm;
+	}
+
+	public String getThumbnailUrl() {
+		return thumbnailUrl;
 	}
 
 	public Long getApslEvlAmt() {

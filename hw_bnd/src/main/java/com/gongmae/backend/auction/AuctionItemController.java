@@ -35,6 +35,7 @@ public class AuctionItemController {
 
 	private static final DateTimeFormatter BID_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmm");
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
+	private static final DateTimeFormatter YMD = DateTimeFormatter.BASIC_ISO_DATE;
 	private static final int MAX_PAGE_SIZE = 100;
 
 	private final AuctionItemRepository items;
@@ -78,7 +79,8 @@ public class AuctionItemController {
 			String dspsMthodNm, String usgMclsId, String usgMclsNm, String usgSclsNm, String sdNm, String sggNm,
 			String emdNm, String ltnoPnu, Long apslEvlAmt, Long lowstBidPrc, Double lowstRatio, Integer usbdNft,
 			String pbctStatNm, String bidBgngDt, String bidEndDt, Instant firstSeenAt, Instant lastSeenAt,
-			String bjdCd, String address, Double lat, Double lng, String geoStatus) {
+			String bjdCd, String address, Double lat, Double lng, String geoStatus, String orgNm,
+			String thumbnailUrl) {
 
 		static ItemView of(AuctionItem i) {
 			return new ItemView(i.getOnbidCltrno(), i.getCltrMngNo(), i.getPbctCdtnNo(), i.getCltrNm(),
@@ -86,7 +88,7 @@ public class AuctionItemController {
 					i.getSdNm(), i.getSggNm(), i.getEmdNm(), i.getLtnoPnu(), i.getApslEvlAmt(), i.getLowstBidPrc(),
 					i.getLowstRatio(), i.getUsbdNft(), i.getPbctStatNm(), i.getBidBgngDt(), i.getBidEndDt(),
 					i.getFirstSeenAt(), i.getLastSeenAt(), i.getBjdCd(), i.jibunAddress(), i.getLat(), i.getLng(),
-					i.getGeoStatus() == null ? null : i.getGeoStatus().name());
+					i.getGeoStatus() == null ? null : i.getGeoStatus().name(), i.getOrgNm(), i.getThumbnailUrl());
 		}
 	}
 
@@ -109,7 +111,7 @@ public class AuctionItemController {
 	 * @param page 0부터
 	 * @param size 1–100 (기본 30)
 	 */
-	@Operation(summary = "물건 검색", description = "조건은 모두 AND, 쉼표로 여러 값을 준 조건(sggNm·usgMclsId·prptDivCd)은 OR. 범위가 뒤집혔거나 모르는 정렬이면 400.")
+	@Operation(summary = "물건 검색", description = "조건은 모두 AND, 쉼표로 여러 값을 준 조건(sggNm·usgMclsId·prptDivCd·usgSclsNm)은 OR. 범위가 뒤집혔거나 모르는 정렬이면 400.")
 	@GetMapping
 	public PageView search(@RequestParam(required = false) String sdNm,
 			@RequestParam(required = false) String sggNm,
@@ -126,11 +128,16 @@ public class AuctionItemController {
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endFrom,
 			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endTo,
 			@RequestParam(defaultValue = "true") boolean onlyOpen,
+			@RequestParam(required = false) String emdNm,
+			@RequestParam(required = false) String usgSclsNm,
+			@RequestParam(required = false) String pbctStatCd,
+			@RequestParam(required = false) String orgNm,
 			@RequestParam(defaultValue = "endAsc") String sort,
 			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "30") int size) {
 		AuctionItemSearch search = new AuctionItemSearch(sdNm, sggNm, usgMclsId, prptDivCd, dspsMthodCd, q, minPrice,
-				maxPrice, minRatio, maxRatio, minUsbdNft, maxUsbdNft, endFrom, endTo, onlyOpen);
+				maxPrice, minRatio, maxRatio, minUsbdNft, maxUsbdNft, endFrom, endTo, onlyOpen, emdNm, usgSclsNm,
+				pbctStatCd, orgNm);
 		search.validate();
 		AuctionItemSearch.SortOrder order = AuctionItemSearch.SortOrder.parse(sort);
 		if (page < 0) {
@@ -144,6 +151,67 @@ public class AuctionItemController {
 		Page<AuctionItem> result = items.findAll(search.toSpecification(now), PageRequest.of(page, size, order.toSort()));
 		return new PageView(result.map(ItemView::of).getContent(), result.getTotalElements(), result.getNumber(),
 				result.getSize(), result.getTotalPages(), result.hasNext(), order.name(), collector.isConfigured());
+	}
+
+	/**
+	 * 목록 위 요약.
+	 *
+	 * @param openCount        입찰 마감이 안 지난 물건 수
+	 * @param closingToday     오늘 마감하는 물건 수
+	 * @param orgsClosingToday 오늘 마감하는 물건의 처분기관 수
+	 * @param newThisWeek      최근 7일 동안 새로 들어온 물건 수
+	 * @param latestSoldDate   낙찰이 있었던 가장 최근 개찰일 (yyyyMMdd). 입찰결과 수집 전이면 null
+	 * @param soldOnLatest     그날 낙찰 건수
+	 * @param avgRatioOnLatest 그날 평균 낙찰가율 (감정가 대비 %)
+	 * @param avgRatio30d      그날까지 30일 평균 낙찰가율 — "평소보다" 비교용
+	 */
+	public record SummaryView(String today, long openCount, long closingToday, long orgsClosingToday,
+			long newThisWeek, String latestSoldDate, long soldOnLatest, Double avgRatioOnLatest, Double avgRatio30d) {
+	}
+
+	@Operation(summary = "목록 요약", description = "오늘 마감 건수·처분기관 수, 최근 낙찰일의 낙찰 건수와 평균 낙찰가율")
+	@GetMapping("/summary")
+	public SummaryView summary() {
+		LocalDateTime now = LocalDateTime.now(KST);
+		String today = now.format(YMD);
+		String latest = bidResults.findLatestSoldDate();
+		long sold = 0;
+		Double avgLatest = null;
+		Double avg30 = null;
+		if (latest != null) {
+			Object[] day = bidResults.soldStats(latest, latest).getFirst();
+			sold = ((Number) day[0]).longValue();
+			avgLatest = round1((Number) day[1]);
+			String from = LocalDate.parse(latest, YMD).minusDays(30).format(YMD);
+			avg30 = round1((Number) bidResults.soldStats(from, latest).getFirst()[1]);
+		}
+		return new SummaryView(today, items.countByBidEndDtGreaterThanEqual(now.format(BID_TIME)),
+				items.countByBidEndDtStartingWith(today), items.countOrgsClosingOn(today),
+				items.countByFirstSeenAtAfter(Instant.now().minus(java.time.Duration.ofDays(7))), latest, sold,
+				avgLatest, avg30);
+	}
+
+	private static Double round1(Number value) {
+		return value == null ? null : Math.round(value.doubleValue() * 10) / 10.0;
+	}
+
+	/** 필터용: 시군구 → 읍면동 목록 */
+	@Operation(summary = "필터용 읍면동 목록")
+	@GetMapping("/regions/emd")
+	public List<String> emds(@RequestParam String sdNm, @RequestParam String sggNm) {
+		return items.findEmds(sdNm, sggNm);
+	}
+
+	/** 필터용: 입찰 중인 물건의 처분기관과 건수 (많은 순) */
+	public record OrgView(String orgNm, long count) {
+	}
+
+	@Operation(summary = "필터용 처분기관 목록", description = "입찰 중인 물건이 많은 순")
+	@GetMapping("/orgs")
+	public List<OrgView> orgs() {
+		String now = LocalDateTime.now(KST).format(BID_TIME);
+		return items.findOpenOrgs(now).stream()
+				.map(row -> new OrgView((String) row[0], ((Number) row[1]).longValue())).toList();
 	}
 
 	@Operation(summary = "물건 상세")
