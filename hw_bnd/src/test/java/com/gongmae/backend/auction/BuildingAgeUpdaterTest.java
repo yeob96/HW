@@ -112,6 +112,42 @@ class BuildingAgeUpdaterTest {
 	}
 
 	@Test
+	@DisplayName("한 물건이 시간 초과로 실패해도 건너뛰고 다음 물건을 본다 — 실패한 물건은 다음에 다시")
+	void skipsFailingItem() {
+		String resolved = "4111710100100130000";
+		BuildingAgeUpdater.Register register = new BuildingAgeUpdater.Register() {
+
+			@Override
+			public boolean isConfigured() {
+				return true;
+			}
+
+			@Override
+			public List<Title> titles(String pnu) {
+				if (APT_PNU.equals(pnu)) {
+					throw new PublicApiException(PublicApiException.Code.UPSTREAM_ERROR, "건축물대장", "오류 05: SERVICETIMEOUT");
+				}
+				return List.of(new Title(null, null, "근린생활시설", "20050301"));
+			}
+
+			@Override
+			public boolean canResolvePnu() {
+				return true;
+			}
+
+			@Override
+			public java.util.Optional<String> pnuOf(String address) {
+				return java.util.Optional.of(resolved);
+			}
+		};
+		BuildingAgeUpdater.Result result = new BuildingAgeUpdater(items, register, tx, 200).update();
+
+		assertThat(result.error()).contains("SERVICETIMEOUT");
+		assertThat(items.findById(APT).orElseThrow().getBldCheckedAt()).isNull();
+		assertThat(items.findById(NO_PNU).orElseThrow().getUseAprDay()).isEqualTo("20050301");
+	}
+
+	@Test
 	@DisplayName("활용신청 전이면 멈추고 이유를 남긴다 — 물건은 다음에 다시 본다")
 	void notRegistered() {
 		BuildingAgeUpdater.Register failing = new BuildingAgeUpdater.Register() {

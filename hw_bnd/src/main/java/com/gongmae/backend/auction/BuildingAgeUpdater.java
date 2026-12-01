@@ -62,6 +62,9 @@ public class BuildingAgeUpdater {
 	private final TransactionTemplate tx;
 	private final int batchSize;
 
+	/** 연달아 이만큼 실패하면 물건 문제가 아니라 서비스 장애로 보고 이번 배치를 멈춘다 */
+	static final int MAX_FAILED_IN_ROW = 5;
+
 	private final ReentrantLock lock = new ReentrantLock();
 	private final AtomicReference<Result> lastResult = new AtomicReference<>();
 
@@ -120,10 +123,22 @@ public class BuildingAgeUpdater {
 		int checked = 0;
 		int found = 0;
 		String error = null;
+		int failedInRow = 0;
 		try {
 			for (AuctionItem item : items.findBuildingPending(register.canResolvePnu(), PageRequest.of(0, batchSize))) {
-				String pnu = pnuOf(item);
-				String day = pnu == null ? null : pick(item.getCltrNm(), register.titles(pnu)).orElse(null);
+				String day;
+				try {
+					String pnu = pnuOf(item);
+					day = pnu == null ? null : pick(item.getCltrNm(), register.titles(pnu)).orElse(null);
+				} catch (PublicApiException e) {
+					if (e.code() != PublicApiException.Code.UPSTREAM_ERROR || ++failedInRow >= MAX_FAILED_IN_ROW) {
+						throw e;
+					}
+					// 이 물건만 시간 초과 등으로 실패 — 건너뛰고 다음 물건을 본다 (한 물건이 줄 전체를 막지 않게)
+					error = e.getMessage();
+					continue;
+				}
+				failedInRow = 0;
 				item.buildingChecked(day);
 				tx.executeWithoutResult(s -> items.save(item));
 				checked++;
