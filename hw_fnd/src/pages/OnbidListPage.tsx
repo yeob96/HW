@@ -19,6 +19,7 @@ import {
 import { ApiProblem } from '../components/ApiProblem'
 import { CautionBadges, LevelHint } from '../components/CautionBadges'
 import { OnbidMap } from '../components/OnbidMap'
+import { PriceRangePicker, priceLabel } from '../components/PriceRangePicker'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
@@ -27,16 +28,6 @@ import { formatWon } from '../utils/format'
 const PAGE_SIZE = 24
 
 /** 최대 가격 (원) */
-const MAX_PRICES = [
-  { value: '', label: '가격 제한 없음' },
-  { value: '100000000', label: '1억 이하' },
-  { value: '200000000', label: '2억 이하' },
-  { value: '300000000', label: '3억 이하' },
-  { value: '500000000', label: '5억 이하' },
-  { value: '1000000000', label: '10억 이하' },
-  { value: '2000000000', label: '20억 이하' },
-]
-
 /** 상세검색 — 용도 소분류 (입찰 중인 물건이 많은 것 위주) */
 const USAGES = [
   '아파트',
@@ -113,7 +104,6 @@ function detailCount(f: Filters): number {
   return [
     f.usages.length > 0,
     f.orgNm,
-    f.minPrice,
     f.maxRatio,
     f.usbd,
     f.endWithin,
@@ -296,7 +286,7 @@ function AlertBell({ filters }: { filters: Filters }) {
 function subscriptionFrom(f: Filters): SubscriptionInput {
   const single = f.areas.length === 1 ? f.areas[0].split('>') : []
   const where = single.length > 0 ? single.join(' ') : '전국'
-  const price = f.maxPrice ? `${Number(f.maxPrice) / 100_000_000}억 이하` : ''
+  const price = f.minPrice || f.maxPrice ? `가격 ${priceLabel(f.minPrice, f.maxPrice)}` : ''
   return {
     name: `공매 목록 — ${[where, price].filter(Boolean).join(', ')}`,
     sdNm: single[0] ?? null,
@@ -418,13 +408,7 @@ function OnbidList({
         {/* 처분기관은 상세검색으로 — 빠진 폭만큼 검색어 칸을 넓힌다 */}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,2.8fr)_auto]">
           <RegionMultiPicker regions={regions} value={filters.areas} onChange={(areas) => update({ areas })} />
-          <select className={`${fieldClass} w-full min-w-0`} value={filters.maxPrice} onChange={(e) => update({ maxPrice: e.target.value })} aria-label="최대 가격">
-            {MAX_PRICES.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </select>
+          <PriceRangePicker min={filters.minPrice} max={filters.maxPrice} onChange={(range) => update(range)} />
           <div className="relative">
             <input
               className={`${fieldClass} w-full pl-9`}
@@ -607,14 +591,6 @@ function DetailFilters({
             ))}
           </LabeledSelect>
         </div>
-        <LabeledSelect label="최소 가격" value={filters.minPrice} onChange={(v) => update({ minPrice: v })}>
-          <option value="">제한 없음</option>
-          <option value="10000000">1천만 이상</option>
-          <option value="50000000">5천만 이상</option>
-          <option value="100000000">1억 이상</option>
-          <option value="300000000">3억 이상</option>
-          <option value="500000000">5억 이상</option>
-        </LabeledSelect>
         <LabeledSelect label="감정가 대비" value={filters.maxRatio} onChange={(v) => update({ maxRatio: v })}>
           <option value="">전체</option>
           <option value="90">90% 이하</option>

@@ -8,6 +8,11 @@ interface RangeSliderProps {
   onChangeMax: (v: number) => void
   /** 눈금 위 숫자 표시 형식 (미지정 시 반올림한 값 그대로 표시) */
   formatTick?: (v: number) => string
+  /** 주황 강조색 + 다크 모드 (공매 화면). 기본은 예전 화면의 검정 */
+  accent?: boolean
+  /** 손잡이 이름 (스크린 리더) */
+  labelMin?: string
+  labelMax?: string
 }
 
 const THUMB_CLASS = [
@@ -19,6 +24,12 @@ const THUMB_CLASS = [
   '[&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:border-2 [&::-moz-range-thumb]:border-white',
   '[&::-moz-range-thumb]:bg-slate-900 [&::-moz-range-thumb]:shadow [&::-moz-range-thumb]:cursor-pointer',
 ].join(' ')
+
+/** 공매 화면용 — 주황 손잡이, 어두운 화면에서는 테두리를 어둡게 */
+const ACCENT_THUMB_CLASS = THUMB_CLASS.replaceAll('bg-slate-900', 'bg-orange-500').replaceAll(
+  'border-white',
+  'border-white dark:[&::-webkit-slider-thumb]:border-neutral-900 dark:[&::-moz-range-thumb]:border-neutral-900',
+)
 
 const TICK_COUNT = 5
 
@@ -32,7 +43,11 @@ export function RangeSlider({
   onChangeMin,
   onChangeMax,
   formatTick,
+  accent = false,
+  labelMin,
+  labelMax,
 }: RangeSliderProps) {
+  const thumb = accent ? ACCENT_THUMB_CLASS : THUMB_CLASS
   const percent = (v: number) => (max === min ? 0 : ((v - min) / (max - min)) * 100)
   const nearTop = valueMin > min + (max - min) * 0.9
   const format = formatTick ?? ((v: number) => `${Math.round(v)}`)
@@ -77,7 +92,7 @@ export function RangeSlider({
 
   return (
     <div>
-      <div className="relative h-8 w-full text-[10px] text-slate-400">
+      <div className={`relative h-8 w-full text-[10px] ${accent ? 'text-neutral-400 dark:text-neutral-500' : 'text-slate-400'}`}>
         {ticks.map((t, i) => (
           <span
             key={i}
@@ -93,7 +108,7 @@ export function RangeSlider({
         {ticks.map((t, i) => (
           <span
             key={i}
-            className="absolute bottom-0 w-px bg-slate-300"
+            className={`absolute bottom-0 w-px ${accent ? 'bg-neutral-300 dark:bg-neutral-600' : 'bg-slate-300'}`}
             style={{ left: `${t.pos}%`, height: i === 0 || i === ticks.length - 1 ? '6px' : '4px' }}
           />
         ))}
@@ -102,9 +117,9 @@ export function RangeSlider({
         className="relative mt-1 flex h-4 w-full touch-none cursor-pointer items-center"
         onPointerDown={handleTrackPointerDown}
       >
-        <div className="pointer-events-none absolute h-1.5 w-full rounded-full bg-slate-200" />
+        <div className={`pointer-events-none absolute h-1.5 w-full rounded-full ${accent ? 'bg-neutral-200 dark:bg-neutral-700' : 'bg-slate-200'}`} />
         <div
-          className="pointer-events-none absolute h-1.5 rounded-full bg-slate-900"
+          className={`pointer-events-none absolute h-1.5 rounded-full ${accent ? 'bg-orange-500' : 'bg-slate-900'}`}
           style={{ left: `${percent(valueMin)}%`, right: `${100 - percent(valueMax)}%` }}
         />
         <input
@@ -113,8 +128,9 @@ export function RangeSlider({
           max={max}
           step={step}
           value={valueMin}
+          aria-label={labelMin}
           onChange={(e) => onChangeMin(Math.min(Number(e.target.value), valueMax))}
-          className={`pointer-events-none absolute h-4 w-full cursor-pointer appearance-none bg-transparent ${THUMB_CLASS}`}
+          className={`pointer-events-none absolute h-4 w-full cursor-pointer appearance-none bg-transparent ${thumb}`}
           style={{ zIndex: nearTop ? 5 : 3 }}
         />
         <input
@@ -123,8 +139,9 @@ export function RangeSlider({
           max={max}
           step={step}
           value={valueMax}
+          aria-label={labelMax}
           onChange={(e) => onChangeMax(Math.max(Number(e.target.value), valueMin))}
-          className={`pointer-events-none absolute h-4 w-full cursor-pointer appearance-none bg-transparent ${THUMB_CLASS}`}
+          className={`pointer-events-none absolute h-4 w-full cursor-pointer appearance-none bg-transparent ${thumb}`}
           style={{ zIndex: 4 }}
         />
       </div>
