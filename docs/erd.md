@@ -60,6 +60,10 @@ erDiagram
         double bld_sqms "건물 면적 ㎡"
         varchar use_apr_day "건물 사용승인일 yyyyMMdd = 연식"
         timestamp bld_checked_at "건축물대장 확인 시각, null = 아직"
+        varchar name_cautions "목록에서 본 주의 (지분·물건명 낱말)"
+        varchar dtl_cautions "물건상세에서 본 주의 (임차인·권리)"
+        timestamp dtl_checked_at "물건상세 확인 시각"
+        varchar dtl_cdtn_no "확인한 회차의 공매조건번호"
     }
     auction_bid_result {
         bigint pbct_cdtn_no PK "회차와 같은 공매조건번호"
@@ -802,6 +806,7 @@ erDiagram
         varchar org_nm "처분기관"
         double bld_sqms "건물 면적 ㎡"
         varchar use_apr_day "건물 연식 (건축물대장)"
+        varchar dtl_cautions "주의 (대항력 임차인 등)"
     }
     auction_notice {
         bigint onbid_pbanc_no PK
@@ -855,6 +860,12 @@ erDiagram
   연식(`use_apr_day`)은 국토부 건축물대장 표제부의 사용승인일 — 지번 PNU 가 있고 토지가 아닌 물건만, 10분마다 200건씩
   (`BuildingAgeUpdater`). 한 지번에 동이 여럿이면 물건명의 "131동" 과 같은 동. `bld_checked_at` 이 null 이면 아직 안 봤다.
   면적(`land_sqms`·`bld_sqms`)은 물건목록의 `landSqms`·`bldSqms` 를 그대로 저장한다 (집합건물이면 그 호실 면적).
+- **주의 표시 (2026-12-01)**: 목록의 빨간 "!" 와 "주의 물건 제외" 검색. 두 칸에 "코드|문장" 을 한 줄에 하나씩 담고, 둘 다 null 이면 주의 없음.
+  `name_cautions` 는 물건목록을 받을 때마다 다시 계산한다 — 지분(`alcYn`)과 물건명의 대지권 미등기·토지별도등기·유치권·법정지상권·
+  건물만/토지만·제시외·위반건축물·분묘·맹지. `dtl_cautions` 는 온비드 **부동산 물건상세**(`OnbidRlstDtlSrvc2`, 별도 활용신청)에서
+  압류재산만 본다(임대차·등기·점유 정보는 압류재산에만 온다) — 대항력 있는 임차인(전입일 < 말소기준: 가장 이른 (근)저당·(가)압류·
+  담보가등기), 선순위 임차권·전세권, 말소되지 않는 권리, 법정지상권, 매수인 자격, 위험 낱말이 든 유의사항. 회차(`pbct_cdtn_no`)가
+  바뀌면 다시 본다(`dtl_cdtn_no`). 한도는 목록과 따로 하루 900회 (`CautionUpdater`).
 - **수집 기록(`collect_run`)**: 실행마다 한 줄. 물건목록은 전량 수집을 끝까지 마친(`full_sync` + `SUCCESS`) 기록이 있어야 증분으로 넘어간다.
   재시작하면 오늘 쓴 온비드 호출 수를 여기서 읽어 일일 한도를 이어 센다.
 - **증분·중복**: 세 테이블 모두 API 의 자연키를 PK 로 쓰고, 한 페이지를 한 번의 IN 조회로 읽어 upsert 한다.

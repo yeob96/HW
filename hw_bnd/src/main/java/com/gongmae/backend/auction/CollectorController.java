@@ -28,11 +28,14 @@ public class CollectorController {
 	private final ItemGeocoder geocoder;
 	private final AuctionItemRepository items;
 	private final BuildingAgeUpdater buildingAge;
+	private final CautionUpdater cautions;
 
 	public CollectorController(CollectorService collector, NoticeCollector noticeCollector,
 			BidResultCollector bidResultCollector, OnbidQuota quota, CollectRunLog runLog, DataQualityService quality,
-			ItemGeocoder geocoder, AuctionItemRepository items, BuildingAgeUpdater buildingAge) {
+			ItemGeocoder geocoder, AuctionItemRepository items, BuildingAgeUpdater buildingAge,
+			CautionUpdater cautions) {
 		this.buildingAge = buildingAge;
+		this.cautions = cautions;
 		this.geocoder = geocoder;
 		this.collector = collector;
 		this.noticeCollector = noticeCollector;
@@ -175,6 +178,19 @@ public class CollectorController {
 	public BuildingAgeUpdater.Summary runBuilding() {
 		buildingAge.update();
 		return buildingAge.summary();
+	}
+
+	@Operation(summary = "주의사항 채우기 상태", description = "압류재산 물건상세의 임대차·등기·점유 정보. 활용신청 전이면 lastRun.error 에 이유")
+	@GetMapping("/caution/status")
+	public CautionUpdater.Summary cautionStatus() {
+		return cautions.summary();
+	}
+
+	@Operation(summary = "주의사항 채우기 즉시 실행", description = "입찰 중인 압류재산을 마감 임박한 것부터 한 번에 60건")
+	@PostMapping("/caution/run")
+	public CautionUpdater.Summary runCaution() {
+		cautions.update();
+		return cautions.summary();
 	}
 
 	@Operation(summary = "온비드 일일 호출 한도", description = "세 수집기가 함께 쓴다. 한국 시간 자정에 초기화")

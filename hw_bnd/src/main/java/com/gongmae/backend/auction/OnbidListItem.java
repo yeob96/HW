@@ -34,7 +34,8 @@ public record OnbidListItem(
 		String orgNm,
 		String thumbnailUrl,
 		Double landSqms,
-		Double bldSqms) {
+		Double bldSqms,
+		boolean share) {
 
 	/** 처분기관·사진 없이 — 테스트에서 쓴다 */
 	public OnbidListItem(Long onbidCltrno, String cltrMngNo, String pbctCdtnNo, String cltrNm, String prptDivCd,
@@ -44,7 +45,7 @@ public record OnbidListItem(
 			String mdfcnDt) {
 		this(onbidCltrno, cltrMngNo, pbctCdtnNo, cltrNm, prptDivCd, prptDivNm, dspsMthodCd, dspsMthodNm, usgMclsId,
 				usgMclsNm, usgSclsNm, sdNm, sggNm, emdNm, ltnoPnu, apslEvlAmt, lowstBidPrc, usbdNft, pbctStatCd,
-				pbctStatNm, bidBgngDt, bidEndDt, mdfcnDt, null, null, null, null);
+				pbctStatNm, bidBgngDt, bidEndDt, mdfcnDt, null, null, null, null, false);
 	}
 
 	public static OnbidListItem from(JsonNode node) {
@@ -79,6 +80,7 @@ public record OnbidListItem(
 				OnbidJson.text(node, "orgNm"),
 				OnbidJson.text(node, "thnlImgUrlAdr"),
 				OnbidJson.asDouble(node, "landSqms"),
-				OnbidJson.asDouble(node, "bldSqms"));
+				OnbidJson.asDouble(node, "bldSqms"),
+				"Y".equalsIgnoreCase(OnbidJson.text(node, "alcYn")));
 	}
 }

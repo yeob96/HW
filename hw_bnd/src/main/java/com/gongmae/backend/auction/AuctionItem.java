@@ -1,6 +1,8 @@
 package com.gongmae.backend.auction;
 
 import java.time.Instant;
+import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
@@ -117,6 +119,21 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 	/** 건물 면적 ㎡ (온비드 bldSqms). 집합건물이면 그 호실 면적 */
 	@Column(name = "bld_sqms")
 	private Double bldSqms;
+
+	/** 물건목록에서 본 주의 (지분·물건명의 위험 낱말). {@link CautionRules#encode} 꼴, 없으면 null */
+	@Column(name = "name_cautions", length = 1000)
+	private String nameCautions;
+
+	/** 물건상세(압류재산)에서 본 주의 (대항력 임차인·선순위 임차권 등). 없으면 null */
+	@Column(name = "dtl_cautions", length = 2000)
+	private String dtlCautions;
+
+	/** 물건상세를 확인한 시각과 그때의 공매조건번호 — 회차가 바뀌면 다시 본다 */
+	@Column(name = "dtl_checked_at")
+	private Instant dtlCheckedAt;
+
+	@Column(name = "dtl_cdtn_no", length = 40)
+	private String dtlCdtnNo;
 
 	/** 건물 사용승인일 yyyyMMdd (연식) — 건축물대장 표제부 ({@link BuildingAgeUpdater}). 토지·대장 없음이면 null */
 	@Column(name = "use_apr_day", length = 8)
@@ -240,6 +257,7 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 		this.thumbnailUrl = source.thumbnailUrl();
 		this.landSqms = source.landSqms();
 		this.bldSqms = source.bldSqms();
+		this.nameCautions = CautionRules.encode(CautionRules.fromListing(source.cltrNm(), source.share()));
 		this.lastSeenAt = Instant.now();
 	}
 
@@ -396,6 +414,24 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 
 	public String getThumbnailUrl() {
 		return thumbnailUrl;
+	}
+
+	/** 물건상세를 본 결과를 남긴다 */
+	void detailChecked(String pbctCdtnNo, List<CautionRules.Caution> cautions) {
+		this.dtlCautions = CautionRules.encode(cautions);
+		this.dtlCdtnNo = pbctCdtnNo;
+		this.dtlCheckedAt = Instant.now();
+	}
+
+	/** 목록·상세에서 본 주의 전부 (같은 문장은 한 번) */
+	public List<CautionRules.Caution> cautions() {
+		LinkedHashSet<CautionRules.Caution> all = new LinkedHashSet<>(CautionRules.decode(dtlCautions));
+		all.addAll(CautionRules.decode(nameCautions));
+		return List.copyOf(all);
+	}
+
+	public Instant getDtlCheckedAt() {
+		return dtlCheckedAt;
 	}
 
 	public Double getLandSqms() {

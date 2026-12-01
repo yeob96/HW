@@ -143,7 +143,7 @@ class AuctionItemSearchTest {
 		writer.upsert(List.of(new OnbidListItem((long) E, "TEST-" + E, "1", "가시 새동 아파트", "0007", "압류재산",
 				"0001", "매각", "10200", "주거용건물", "아파트", REGION, "가시", "새동", "1100000000100010000",
 				100_000_000L, 60_000_000L, 2, "0002", "입찰진행중", "201901011000", "209903011700", "20190101000000",
-				"테스트기관", "https://example.test/thumb.jpg", 30.5, 84.97)));
+				"테스트기관", "https://example.test/thumb.jpg", 30.5, 84.97, false)));
 
 		search("emdNm", "새동").andExpect(ids(E));
 		// 지역 경로 여러 곳 (OR) — 시군구만, 시군구>읍면동

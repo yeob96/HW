@@ -67,6 +67,31 @@ public interface AuctionItemRepository extends JpaRepository<AuctionItem, Long>,
 
 	long countByUseAprDayIsNotNull();
 
+	/**
+	 * 물건상세(임대차·등기·점유)를 볼 물건 — 입찰이 안 끝난 압류재산 중 아직 안 봤거나 회차가 바뀐 것. 마감 임박한 것부터.
+	 * 온비드는 압류재산에만 임대차·권리 정보를 준다.
+	 */
+	@Query("""
+			select i from AuctionItem i
+			where i.prptDivCd = '0007' and i.bidEndDt >= :now
+			  and i.cltrMngNo is not null and i.pbctCdtnNo is not null
+			  and (i.dtlCheckedAt is null or i.dtlCdtnNo is null or i.dtlCdtnNo <> i.pbctCdtnNo)
+			order by i.bidEndDt asc, i.onbidCltrno asc
+			""")
+	List<AuctionItem> findDetailPending(@Param("now") String now, Pageable pageable);
+
+	@Query("""
+			select count(i) from AuctionItem i
+			where i.prptDivCd = '0007' and i.bidEndDt >= :now
+			  and i.cltrMngNo is not null and i.pbctCdtnNo is not null
+			  and (i.dtlCheckedAt is null or i.dtlCdtnNo is null or i.dtlCdtnNo <> i.pbctCdtnNo)
+			""")
+	long countDetailPending(@Param("now") String now);
+
+	long countByDtlCheckedAtIsNotNull();
+
+	long countByDtlCautionsIsNotNull();
+
 	/** 검색 필터용 읍면동 목록 */
 	@Query("""
 			select distinct i.emdNm from AuctionItem i

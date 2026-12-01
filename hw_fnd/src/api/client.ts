@@ -690,6 +690,10 @@ export interface OnbidItem {
   /** 토지·건물 면적 ㎡ (온비드). 집합건물이면 그 호실 면적 */
   landSqms: number | null
   bldSqms: number | null
+  /** 입찰 전에 확인할 것 — 대항력 있는 임차인·선순위 임차권·지분 등. 없으면 빈 배열 */
+  cautions: OnbidCaution[]
+  /** 물건상세(압류재산의 임대차·등기·점유)를 봤는지. false 면 cautions 는 물건명·지분만 본 것 */
+  cautionChecked: boolean
 }
 
 export type OnbidSort = 'endAsc' | 'endDesc' | 'ratioAsc' | 'priceAsc' | 'priceDesc' | 'usbdDesc' | 'newest'
@@ -725,9 +729,16 @@ export interface OnbidSearch {
   endFrom?: string
   endTo?: string
   onlyOpen?: boolean
+  /** 주의 물건(대항력 임차인·선순위 임차권·지분 등) 빼기 */
+  excludeCaution?: boolean
   sort?: OnbidSort
   page?: number
   size?: number
+}
+
+export interface OnbidCaution {
+  code: string
+  message: string
 }
 
 export interface OnbidPage {

@@ -1,7 +1,8 @@
-import { useEffect, useMemo, useState } from 'react'
+import { type SyntheticEvent, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import {
   type AlertSubscription,
+  type OnbidCaution,
   type OnbidItem,
   type SubscriptionInput,
   fetchSubscriptions,
@@ -81,6 +82,7 @@ interface Filters {
   pbctStatCd: string
   prptDivCd: string
   onlyOpen: boolean
+  excludeCaution: boolean
 }
 
 const EMPTY: Filters = {
@@ -97,6 +99,7 @@ const EMPTY: Filters = {
   pbctStatCd: '',
   prptDivCd: '',
   onlyOpen: true,
+  excludeCaution: false,
 }
 
 /** 상세검색에 값이 몇 개 들어 있는지 — 접혀 있어도 알 수 있게 */
@@ -111,6 +114,7 @@ function detailCount(f: Filters): number {
     f.pbctStatCd,
     f.prptDivCd,
     !f.onlyOpen,
+    f.excludeCaution,
   ].filter(Boolean).length
 }
 
@@ -131,6 +135,7 @@ function toSearch(f: Filters, sort: OnbidSort, page: number): OnbidSearch {
     pbctStatCd: f.pbctStatCd || undefined,
     prptDivCd: f.prptDivCd || undefined,
     onlyOpen: f.onlyOpen,
+    excludeCaution: f.excludeCaution || undefined,
     sort,
     page,
     size: PAGE_SIZE,
@@ -629,6 +634,18 @@ function DetailFilters({ filters, update }: { filters: Filters; update: (patch: 
           />
           입찰 가능한 것만
         </label>
+        <label
+          className="flex cursor-pointer items-center gap-1.5 text-neutral-600 dark:text-neutral-300"
+          title="대항력 있는 임차인·선순위 임차권·말소되지 않는 권리·지분·대지권 미등기 등 빨간 ! 가 붙은 물건을 뺍니다"
+        >
+          <input
+            type="checkbox"
+            checked={filters.excludeCaution}
+            onChange={(e) => update({ excludeCaution: e.target.checked })}
+            className="h-4 w-4 accent-orange-600"
+          />
+          주의 물건 제외
+        </label>
       </div>
     </div>
   )
@@ -664,10 +681,10 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
       onClick={onClick}
       aria-pressed={active}
       className={[
-        'cursor-pointer rounded-full border px-3 py-1 text-xs transition-colors',
+        'cursor-pointer rounded-full border px-3 py-1 text-xs',
         active
-          ? 'border-orange-600 bg-orange-600 font-semibold text-white dark:border-orange-500 dark:bg-orange-500'
-          : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:border-neutral-500',
+          ? 'btn-accent border-transparent font-semibold'
+          : 'border-neutral-200 bg-white text-neutral-600 transition-colors hover:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:border-neutral-500',
       ].join(' ')}
     >
       {children}
@@ -685,6 +702,7 @@ function ItemCard({ item: i, liked, onLike }: { item: OnbidItem; liked: boolean;
           {i.usgSclsNm ?? i.usgMclsNm ?? '용도 미상'}
         </span>
         <UsbdBadge count={i.usbdNft} />
+        <CautionBadge cautions={i.cautions} />
         <span className="ml-auto text-neutral-500 dark:text-neutral-400">{dday}</span>
       </div>
 
@@ -697,8 +715,9 @@ function ItemCard({ item: i, liked, onLike }: { item: OnbidItem; liked: boolean;
       </Link>
       <p className="mt-1 line-clamp-2 min-h-10 text-sm text-neutral-600 dark:text-neutral-300">{i.cltrNm}</p>
 
-      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-        {isBuilding(i) && (
+      {/* 세 줄 높이로 고정 — 토지(두 줄)와 건물(세 줄) 카드의 아래 구분선이 같은 높이에 온다 */}
+      <dl className="mt-3 grid min-h-14 grid-cols-[auto_1fr] content-start gap-x-3 gap-y-1 text-xs">
+        {isBuilding(i) ? (
           <>
             <dt className="text-neutral-400">연식</dt>
             <dd className={i.useAprDay ? 'text-neutral-700 dark:text-neutral-200' : 'text-neutral-400'} title={ageTitle(i)}>
@@ -706,11 +725,18 @@ function ItemCard({ item: i, liked, onLike }: { item: OnbidItem; liked: boolean;
             </dd>
             {i.bldSqms != null && (
               <>
-                <dt className="text-neutral-400">면적</dt>
+                <dt className="text-neutral-400">건물면적</dt>
                 <dd className="text-neutral-700 dark:text-neutral-200">{formatArea(i.bldSqms)}</dd>
               </>
             )}
           </>
+        ) : (
+          i.landSqms != null && (
+            <>
+              <dt className="text-neutral-400">토지면적</dt>
+              <dd className="text-neutral-700 dark:text-neutral-200">{formatArea(i.landSqms)}</dd>
+            </>
+          )
         )}
         <dt className="text-neutral-400">입찰</dt>
         <dd className="text-neutral-700 dark:text-neutral-200">
@@ -734,7 +760,7 @@ function ItemCard({ item: i, liked, onLike }: { item: OnbidItem; liked: boolean;
         <LikeButton liked={liked} onClick={() => onLike(id)} />
         <Link
           to={`/auction/${id}`}
-          className="flex h-10 flex-1 items-center justify-center rounded-lg bg-orange-600 text-sm font-semibold text-white hover:bg-orange-700 dark:bg-orange-500 dark:hover:bg-orange-600"
+          className="btn-accent flex h-10 flex-1 items-center justify-center rounded-lg text-sm font-semibold"
         >
           상세 보기
         </Link>
@@ -765,7 +791,10 @@ function ItemTable({ items, likedIds, onLike }: { items: OnbidItem[]; likedIds: 
               <tr key={id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40">
                 <td className="px-3 py-3 align-top">
                   <p className="mb-1.5 whitespace-nowrap">{i.usgSclsNm ?? i.usgMclsNm}</p>
-                  <UsbdBadge count={i.usbdNft} />
+                  <span className="inline-flex items-center gap-1.5">
+                    <UsbdBadge count={i.usbdNft} />
+                    <CautionBadge cautions={i.cautions} />
+                  </span>
                 </td>
                 <td className="max-w-md px-3 py-3 align-top">
                   <Link to={`/auction/${id}`} className="font-medium hover:underline">
@@ -776,15 +805,19 @@ function ItemTable({ items, likedIds, onLike }: { items: OnbidItem[]; likedIds: 
                   </p>
                 </td>
                 <td className="px-3 py-3 align-top whitespace-nowrap text-neutral-600 dark:text-neutral-300">
-                  {isBuilding(i) && (
+                  {isBuilding(i) ? (
                     <>
                       <p className={i.useAprDay ? undefined : 'text-neutral-400'} title={ageTitle(i)}>
                         {formatAge(i)}
                       </p>
                       {i.bldSqms != null && (
-                        <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{formatArea(i.bldSqms)}</p>
+                        <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">건물 {formatArea(i.bldSqms)}</p>
                       )}
                     </>
+                  ) : (
+                    i.landSqms != null && (
+                      <p className="text-xs text-neutral-500 dark:text-neutral-400">토지 {formatArea(i.landSqms)}</p>
+                    )
                   )}
                 </td>
                 <td className="px-3 py-3 text-right align-top whitespace-nowrap text-neutral-400 line-through">
@@ -822,6 +855,61 @@ function UsbdBadge({ count }: { count: number | null }) {
     <span className="inline-block rounded-md border border-orange-300 px-1.5 py-0.5 text-xs font-medium text-orange-700 dark:border-orange-500/50 dark:text-orange-300">
       유찰 {count}회
     </span>
+  )
+}
+
+/**
+ * 입찰 전에 확인할 것이 있는 물건 — 빨간 원 안의 "!". 마우스를 올리거나 포커스하면 내용을 보여 준다.
+ * 목록 표가 가로 스크롤 상자 안에 있어도 잘리지 않게 화면 기준(fixed)으로 띄운다.
+ */
+function CautionBadge({ cautions }: { cautions: OnbidCaution[] | undefined }) {
+  const [pos, setPos] = useState<{ left: number; top?: number; bottom?: number; width: number } | null>(null)
+  if (!cautions || cautions.length === 0) return null
+  const show = (e: SyntheticEvent<HTMLElement>) => {
+    const r = e.currentTarget.getBoundingClientRect()
+    const width = Math.min(320, window.innerWidth - 24)
+    const left = Math.max(12, Math.min(r.left, window.innerWidth - width - 12))
+    // 화면 아래쪽이면 위로 띄운다
+    setPos(
+      r.top > window.innerHeight / 2
+        ? { left, bottom: window.innerHeight - r.top + 6, width }
+        : { left, top: r.bottom + 6, width },
+    )
+  }
+  const hide = () => setPos(null)
+  return (
+    <>
+      <span
+        tabIndex={0}
+        role="img"
+        aria-label={`주의 ${cautions.length}건: ${cautions.map((c) => c.message).join(' / ')}`}
+        onMouseEnter={show}
+        onMouseLeave={hide}
+        onFocus={show}
+        onBlur={hide}
+        className="inline-flex size-5 shrink-0 cursor-help items-center justify-center rounded-full bg-red-600 text-xs leading-none font-bold text-white outline-offset-2 dark:bg-red-500"
+      >
+        !
+      </span>
+      {pos && (
+        <div
+          role="tooltip"
+          style={{ left: pos.left, top: pos.top, bottom: pos.bottom, width: pos.width }}
+          className="pointer-events-none fixed z-50 rounded-lg border border-neutral-200 bg-white p-3 text-xs leading-relaxed text-neutral-700 shadow-lg dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-200"
+        >
+          <p className="mb-1.5 font-semibold text-red-600 dark:text-red-400">입찰 전에 확인하세요</p>
+          <ul className="space-y-1">
+            {cautions.map((c) => (
+              <li key={c.code + c.message} className="flex gap-1.5">
+                <span className="text-red-500">•</span>
+                <span>{c.message}</span>
+              </li>
+            ))}
+          </ul>
+          <p className="mt-2 text-neutral-400">온비드 공개 자료로 본 1차 신호예요. 매각물건명세서·등기부로 꼭 확인하세요.</p>
+        </div>
+      )}
+    </>
   )
 }
 
@@ -912,7 +1000,7 @@ function Pagination({ page, totalPages, onChange }: { page: number; totalPages: 
             className={[
               btn,
               p === page
-                ? 'bg-orange-600 font-semibold text-white dark:bg-orange-500'
+                ? 'btn-accent font-semibold'
                 : 'text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800',
             ].join(' ')}
             aria-current={p === page ? 'page' : undefined}

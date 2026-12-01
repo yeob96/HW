@@ -80,7 +80,8 @@ public class AuctionItemController {
 			String emdNm, String ltnoPnu, Long apslEvlAmt, Long lowstBidPrc, Double lowstRatio, Integer usbdNft,
 			String pbctStatNm, String bidBgngDt, String bidEndDt, Instant firstSeenAt, Instant lastSeenAt,
 			String bjdCd, String address, Double lat, Double lng, String geoStatus, String orgNm,
-			String thumbnailUrl, String useAprDay, Double landSqms, Double bldSqms) {
+			String thumbnailUrl, String useAprDay, Double landSqms, Double bldSqms, List<CautionRules.Caution> cautions,
+			boolean cautionChecked) {
 
 		static ItemView of(AuctionItem i) {
 			return new ItemView(i.getOnbidCltrno(), i.getCltrMngNo(), i.getPbctCdtnNo(), i.getCltrNm(),
@@ -89,7 +90,7 @@ public class AuctionItemController {
 					i.getLowstRatio(), i.getUsbdNft(), i.getPbctStatNm(), i.getBidBgngDt(), i.getBidEndDt(),
 					i.getFirstSeenAt(), i.getLastSeenAt(), i.getBjdCd(), i.jibunAddress(), i.getLat(), i.getLng(),
 					i.getGeoStatus() == null ? null : i.getGeoStatus().name(), i.getOrgNm(), i.getThumbnailUrl(),
-					i.getUseAprDay(), i.getLandSqms(), i.getBldSqms());
+					i.getUseAprDay(), i.getLandSqms(), i.getBldSqms(), i.cautions(), i.getDtlCheckedAt() != null);
 		}
 	}
 
@@ -134,12 +135,13 @@ public class AuctionItemController {
 			@RequestParam(required = false) String pbctStatCd,
 			@RequestParam(required = false) String orgNm,
 			@RequestParam(required = false) String areas,
+			@RequestParam(defaultValue = "false") boolean excludeCaution,
 			@RequestParam(defaultValue = "endAsc") String sort,
 			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "30") int size) {
 		AuctionItemSearch search = new AuctionItemSearch(sdNm, sggNm, usgMclsId, prptDivCd, dspsMthodCd, q, minPrice,
 				maxPrice, minRatio, maxRatio, minUsbdNft, maxUsbdNft, endFrom, endTo, onlyOpen, emdNm, usgSclsNm,
-				pbctStatCd, orgNm, areas);
+				pbctStatCd, orgNm, areas, excludeCaution);
 		search.validate();
 		AuctionItemSearch.SortOrder order = AuctionItemSearch.SortOrder.parse(sort);
 		if (page < 0) {

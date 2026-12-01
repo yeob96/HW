@@ -1,0 +1,77 @@
+package com.gongmae.backend.auction;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import java.util.List;
+
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.Test;
+
+import com.gongmae.backend.auction.CautionRules.Caution;
+
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
+
+/** 주의 판정 — 물건목록(물건명·지분)과 물건상세(임대차·등기·점유·명세서) */
+class CautionRulesTest {
+
+	private static final JsonMapper MAPPER = JsonMapper.builder().build();
+
+	private static JsonNode json(String text) {
+		return MAPPER.readTree(text.replace('\'', '"'));
+	}
+
+	private static List<String> codes(List<Caution> cautions) {
+		return cautions.stream().map(Caution::code).toList();
+	}
+
+	@Test
+	@DisplayName("물건명의 위험 낱말과 지분 표시")
+	void listing() {
+		assertThat(codes(CautionRules.fromListing("서울 강서구 화곡동 1 101호 (대지권미등기)", false)))
+				.containsExactly("LAND_RIGHT");
+		assertThat(codes(CautionRules.fromListing("경기도 파주시 문산읍 1 잡종지 지분 1/3", false))).containsExactly("SHARE");
+		assertThat(codes(CautionRules.fromListing("전남 순천시 1 임야 (분묘 소재, 맹지)", true)))
+				.containsExactly("SHARE", "GRAVE", "NO_ROAD");
+		assertThat(CautionRules.fromListing("경기도 수원시 장안구 조원동 881 한일타운 131동 1506호", false)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("전입이 말소기준(가장 이른 근저당·압류)보다 빠르면 대항력 가능성, 같은 날이면 아니다")
+	void opposableTenant() {
+		JsonNode item = json("""
+				{'rgstPrmrInfList':[{'irstDivNm':'근저당권','rgstYmd':'20200102'},{'irstDivNm':'압류','rgstYmd':'20230301'}],
+				 'ocpyRelList':[{'ocpyRelCdNm':'임차인','mvinYmd':'20190502','acpmGrteeAmt':'50000000','rntAmt':'0'},
+				                {'ocpyRelCdNm':'임차인','mvinYmd':'20200102','acpmGrteeAmt':'10000000'},
+				                {'ocpyRelCdNm':'소유자','mvinYmd':'20100101'}],
+				 'pytnMtrsCont':'없음','dsplVldCont':'해당사항 없음'}
+				""");
+		List<Caution> cautions = CautionRules.fromDetail(item);
+		assertThat(codes(cautions)).containsExactly("TENANT_OPPOSABLE");
+		assertThat(cautions.getFirst().message()).contains("2019.05.02", "2020.01.02 근저당권", "보증금 5,000만원");
+	}
+
+	@Test
+	@DisplayName("말소기준을 모르면 확인 필요, 선순위 전세권·말소 불가 권리·명세서 서술·유의사항 낱말")
+	void otherRights() {
+		JsonNode item = json("""
+				{'leasInfList':{'leasInf':[{'irstDivNm':'임차인','mvinYmd':'2018-03-01','bidGrteeAmt':'120,000,000'}]},
+				 'dtbtRqrMtrsList':[{'rgtRelCdNm':'전세권','stngYmd':'20170101','ersrPsblYn':'N'}],
+				 'papsInf':{'sttyEbrVldCont':'건물 소유를 위한 법정지상권 성립 여지 있음','ersrExclRgtCont':' - '},
+				 'pytnMtrsCont':'유치권 신고 있음(공사대금)','purrQlfcCont':'농지취득자격증명 필요','alcYn':'Y'}
+				""");
+		assertThat(codes(CautionRules.fromDetail(item))).containsExactlyInAnyOrder("SURVIVING_RIGHT", "SENIOR_LEASE",
+				"TENANT_CHECK", "SUPERFICIES", "QUALIFICATION", "NOTE", "SHARE");
+	}
+
+	@Test
+	@DisplayName("정보가 없거나 빈 값뿐이면 주의 없음, 저장 형식은 그대로 되돌아온다")
+	void emptyAndRoundTrip() {
+		assertThat(CautionRules.fromDetail(json("{'pytnMtrsCont':'해당없음','ocpyRelList':[]}"))).isEmpty();
+		assertThat(CautionRules.fromDetail(null)).isEmpty();
+		assertThat(CautionRules.encode(List.of())).isNull();
+
+		List<Caution> cautions = List.of(new Caution("SHARE", "지분 물건"), new Caution("NOTE", "유의사항 — a|b"));
+		assertThat(CautionRules.decode(CautionRules.encode(cautions))).isEqualTo(cautions);
+	}
+}

@@ -123,6 +123,14 @@ app:
       lookback: P45D
       # 결과가 아직 없던 물건은 하루 뒤 다시 묻는다
       recheck-after: PT24H
+    # 물건상세(임대차·등기·점유·유의사항) → 목록의 주의 "!" (압류재산만). 별도 활용신청
+    # (한국자산관리공사_차세대 온비드 부동산 물건상세 조회서비스). 서비스마다 하루 1,000회라 한도를 따로 센다.
+    # 수동 실행: POST /api/collector/caution/run
+    detail:
+      daily-limit: 900
+      batch-size: 60
+      interval: PT10M
+      initial-delay: PT4M
   # 국토교통부 실거래가 API (공공데이터포털)
   # 건축물대장 표제부 — 공매 물건의 건물 연식(사용승인일). 같은 공공데이터포털 키, 별도 활용신청
   # (국토교통부_건축HUB_건축물대장정보 서비스). 수동 실행: POST /api/collector/building/run

@@ -167,7 +167,7 @@ export function RegionMultiPicker({
               <button
                 type="button"
                 onClick={() => setOpen(false)}
-                className="cursor-pointer rounded-md bg-orange-600 px-3 py-1 text-xs font-semibold text-white hover:bg-orange-700"
+                className="btn-accent cursor-pointer rounded-md px-3 py-1 text-xs font-semibold"
               >
                 확인
               </button>
