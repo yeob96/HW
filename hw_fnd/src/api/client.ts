@@ -681,14 +681,29 @@ export interface OnbidItem {
   lng: number | null
   /** OK 지번 · APPROX 읍면동 중심 · FAILED · PENDING 아직 */
   geoStatus: 'PENDING' | 'OK' | 'APPROX' | 'FAILED' | null
+  /** 처분기관 — 한국자산관리공사·신탁회사 등 (법원경매의 "법원") */
+  orgNm: string | null
+  /** 온비드 대표 사진 */
+  thumbnailUrl: string | null
+  /** 건물 사용승인일 yyyyMMdd (연식). 토지거나 건축물대장을 아직 못 봤으면 null */
+  useAprDay: string | null
 }
 
 export type OnbidSort = 'endAsc' | 'endDesc' | 'ratioAsc' | 'priceAsc' | 'priceDesc' | 'usbdDesc' | 'newest'
 
-/** GET /api/auction-items 조건. 쉼표로 여러 값을 줄 수 있는 것: sggNm · usgMclsId · prptDivCd */
+/** GET /api/auction-items 조건. 쉼표로 여러 값을 줄 수 있는 것: sdNm · sggNm · emdNm · areas · usgMclsId · usgSclsNm · prptDivCd · orgNm */
 export interface OnbidSearch {
   sdNm?: string
   sggNm?: string
+  emdNm?: string
+  /** 지역 경로 여러 곳 (OR) — "시도", "시도>시군구", "시도>시군구>읍면동" 을 쉼표로 */
+  areas?: string
+  /** 용도 소분류 이름 (아파트, 다세대주택 …) */
+  usgSclsNm?: string
+  /** 0001 입찰준비중 · 0002 입찰진행중 */
+  pbctStatCd?: string
+  /** 처분기관 */
+  orgNm?: string
   usgMclsId?: string
   /** 재산유형 (/api/codes/prpt-div) */
   prptDivCd?: string
@@ -738,6 +753,41 @@ export function fetchOnbidItem(id: string | number, signal?: AbortSignal): Promi
 
 export function fetchOnbidRegions(): Promise<Record<string, string[]>> {
   return apiGet<Record<string, string[]>>('/api/auction-items/regions')
+}
+
+export function fetchOnbidEmds(sdNm: string, sggNm: string): Promise<string[]> {
+  const params = new URLSearchParams({ sdNm, sggNm })
+  return apiGet<string[]>(`/api/auction-items/regions/emd?${params}`)
+}
+
+export interface OnbidOrg {
+  orgNm: string
+  /** 입찰 중인 물건 수 */
+  count: number
+}
+
+export function fetchOnbidOrgs(): Promise<OnbidOrg[]> {
+  return apiGet<OnbidOrg[]>('/api/auction-items/orgs')
+}
+
+/** 목록 위 요약 */
+export interface OnbidSummary {
+  /** yyyyMMdd */
+  today: string
+  openCount: number
+  closingToday: number
+  orgsClosingToday: number
+  newThisWeek: number
+  /** 낙찰이 있었던 가장 최근 개찰일 yyyyMMdd */
+  latestSoldDate: string | null
+  soldOnLatest: number
+  /** 감정가 대비 % */
+  avgRatioOnLatest: number | null
+  avgRatio30d: number | null
+}
+
+export function fetchOnbidSummary(): Promise<OnbidSummary> {
+  return apiGet<OnbidSummary>('/api/auction-items/summary')
 }
 
 // ───────────────────────── JEV 등기 설명 ─────────────────────────

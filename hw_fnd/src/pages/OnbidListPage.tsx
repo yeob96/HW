@@ -1,67 +1,240 @@
-import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
-import { type OnbidItem, type OnbidSort, fetchOnbidItems, fetchOnbidRegions } from '../api/client'
+import { useEffect, useMemo, useState } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import {
+  type OnbidItem,
+  type OnbidOrg,
+  type OnbidSearch,
+  type OnbidSort,
+  type OnbidSummary,
+  fetchOnbidItems,
+  fetchOnbidOrgs,
+  fetchOnbidRegions,
+  fetchOnbidSummary,
+} from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
+import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
-import { formatBidTime, formatWon } from '../utils/format'
+import { formatWon } from '../utils/format'
 
-/** 온비드 용도 중분류 (docs/onbid-codes.md 중 자주 쓰는 것) */
-const USAGES = [
-  { id: '', label: '전체 용도' },
-  { id: '10200', label: '주거용건물' },
-  { id: '10300', label: '상업용건물' },
-  { id: '10100', label: '토지' },
+const PAGE_SIZE = 24
+
+/** 최대 가격 (원) */
+const MAX_PRICES = [
+  { value: '', label: '가격 제한 없음' },
+  { value: '100000000', label: '1억 이하' },
+  { value: '200000000', label: '2억 이하' },
+  { value: '300000000', label: '3억 이하' },
+  { value: '500000000', label: '5억 이하' },
+  { value: '1000000000', label: '10억 이하' },
+  { value: '2000000000', label: '20억 이하' },
 ]
 
-/** 공매 물건 목록 — 온비드에서 수집해 DB 에 쌓인 실제 물건 */
+/** 상세검색 — 용도 소분류 (입찰 중인 물건이 많은 것 위주) */
+const USAGES = [
+  '아파트',
+  '다세대주택',
+  '연립주택',
+  '단독주택',
+  '다가구주택',
+  '도시형생활주택',
+  '오피스텔',
+  '근린생활시설',
+  '업무시설',
+  '판매시설',
+  '숙박시설',
+  '공장시설',
+  '창고시설',
+  '대지',
+  '전',
+  '답',
+  '임야',
+  '잡종지',
+]
+
+const SORTS: Array<{ value: OnbidSort; label: string }> = [
+  { value: 'endAsc', label: '마감 임박순' },
+  { value: 'ratioAsc', label: '감정가 대비 싼 순' },
+  { value: 'priceAsc', label: '최저가 낮은 순' },
+  { value: 'priceDesc', label: '최저가 높은 순' },
+  { value: 'usbdDesc', label: '유찰 많은 순' },
+  { value: 'newest', label: '새로 들어온 순' },
+]
+
+interface Filters {
+  areas: string[]
+  orgNm: string
+  maxPrice: string
+  q: string
+  // 상세검색
+  usages: string[]
+  minPrice: string
+  maxRatio: string
+  usbd: '' | 'new' | '1' | '3'
+  endWithin: string
+  dspsMthodCd: string
+  pbctStatCd: string
+  prptDivCd: string
+  onlyOpen: boolean
+}
+
+const EMPTY: Filters = {
+  areas: [],
+  orgNm: '',
+  maxPrice: '',
+  q: '',
+  usages: [],
+  minPrice: '',
+  maxRatio: '',
+  usbd: '',
+  endWithin: '',
+  dspsMthodCd: '',
+  pbctStatCd: '',
+  prptDivCd: '',
+  onlyOpen: true,
+}
+
+/** 상세검색에 값이 몇 개 들어 있는지 — 접혀 있어도 알 수 있게 */
+function detailCount(f: Filters): number {
+  return [
+    f.usages.length > 0,
+    f.minPrice,
+    f.maxRatio,
+    f.usbd,
+    f.endWithin,
+    f.dspsMthodCd,
+    f.pbctStatCd,
+    f.prptDivCd,
+    !f.onlyOpen,
+  ].filter(Boolean).length
+}
+
+function toSearch(f: Filters, sort: OnbidSort, page: number): OnbidSearch {
+  const endTo = f.endWithin ? isoDate(addDays(new Date(), Number(f.endWithin))) : undefined
+  return {
+    areas: f.areas.join(',') || undefined,
+    orgNm: f.orgNm || undefined,
+    maxPrice: f.maxPrice ? Number(f.maxPrice) : undefined,
+    minPrice: f.minPrice ? Number(f.minPrice) : undefined,
+    q: f.q.trim() || undefined,
+    usgSclsNm: f.usages.join(',') || undefined,
+    maxRatio: f.maxRatio ? Number(f.maxRatio) : undefined,
+    minUsbdNft: f.usbd === '1' ? 1 : f.usbd === '3' ? 3 : undefined,
+    maxUsbdNft: f.usbd === 'new' ? 0 : undefined,
+    endTo,
+    dspsMthodCd: f.dspsMthodCd || undefined,
+    pbctStatCd: f.pbctStatCd || undefined,
+    prptDivCd: f.prptDivCd || undefined,
+    onlyOpen: f.onlyOpen,
+    sort,
+    page,
+    size: PAGE_SIZE,
+  }
+}
+
+/** 공매·경매 목록. 공매는 온비드에서 수집한 실제 물건, 경매(법원)는 공개 API 가 없어 아직 없다 */
 export function OnbidListPage() {
+  const [params, setParams] = useSearchParams()
+  const kind = params.get('kind') === 'court' ? 'court' : 'onbid'
+
+  return (
+    <div className="min-h-[calc(100vh-57px)] bg-white text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100">
+      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
+        <div className="flex flex-wrap items-end justify-between gap-3">
+          <div role="tablist" aria-label="물건 종류" className="flex gap-6 border-b border-neutral-200 dark:border-neutral-800">
+            {(
+              [
+                ['onbid', '공매'],
+                ['court', '경매'],
+              ] as const
+            ).map(([value, label]) => (
+              <button
+                key={value}
+                role="tab"
+                aria-selected={kind === value}
+                onClick={() => setParams(value === 'onbid' ? {} : { kind: value })}
+                className={[
+                  '-mb-px cursor-pointer border-b-2 px-1 pb-2 text-lg font-bold transition-colors',
+                  kind === value
+                    ? 'border-orange-600 text-neutral-900 dark:border-orange-400 dark:text-neutral-50'
+                    : 'border-transparent text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200',
+                ].join(' ')}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+          {kind === 'onbid' && (
+            <Link to="/alerts" className="text-sm font-medium text-orange-600 hover:underline dark:text-orange-400">
+              새 물건 알림 받기
+            </Link>
+          )}
+        </div>
+
+        {kind === 'onbid' ? <OnbidList /> : <CourtNotice />}
+      </div>
+    </div>
+  )
+}
+
+function CourtNotice() {
+  return (
+    <div className="mt-8 rounded-xl border border-neutral-200 bg-neutral-50 px-6 py-10 text-center dark:border-neutral-800 dark:bg-neutral-800/40">
+      <p className="text-base font-semibold">법원 경매 물건은 아직 준비 중이에요</p>
+      <p className="mt-2 text-sm text-neutral-500 dark:text-neutral-400">
+        법원 경매 물건은 공식 공개 API 가 없어 바로 연결할 수 없어요. 지금은 온비드 공매 물건을 볼 수 있어요.
+      </p>
+    </div>
+  )
+}
+
+function OnbidList() {
   const user = useCurrentUser()
   const toggleLikeAuction = useAuthStore((s) => s.toggleLikeAuction)
   const openAuthModal = useUiStore((s) => s.openAuthModal)
 
   const [regions, setRegions] = useState<Record<string, string[]>>({})
-  const [sdNm, setSdNm] = useState('')
-  const [sggNm, setSggNm] = useState('')
-  const [usage, setUsage] = useState('10200')
-  const [q, setQ] = useState('')
-  const [maxRatio, setMaxRatio] = useState('')
-  const [onlyOpen, setOnlyOpen] = useState(true)
+  const [orgs, setOrgs] = useState<OnbidOrg[]>([])
+  const [summary, setSummary] = useState<OnbidSummary | null>(null)
+
+  const [filters, setFilters] = useState<Filters>(EMPTY)
+  const [showDetail, setShowDetail] = useState(false)
   const [sort, setSort] = useState<OnbidSort>('endAsc')
   const [page, setPage] = useState(0)
+  const [view, setView] = useState<'card' | 'list'>(() => {
+    try {
+      return localStorage.getItem('hw-auction-view') === 'list' ? 'list' : 'card'
+    } catch {
+      return 'card'
+    }
+  })
 
   const [items, setItems] = useState<OnbidItem[]>([])
   const [total, setTotal] = useState(0)
+  const [totalPages, setTotalPages] = useState(0)
   const [configured, setConfigured] = useState(true)
   const [error, setError] = useState<unknown>(null)
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
     fetchOnbidRegions().then(setRegions).catch(() => setRegions({}))
+    fetchOnbidOrgs().then(setOrgs).catch(() => setOrgs([]))
+    fetchOnbidSummary().then(setSummary).catch(() => setSummary(null))
   }, [])
+
+  const search = useMemo(() => toSearch(filters, sort, page), [filters, sort, page])
 
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
     setError(null)
+    // 검색어를 칠 때마다 부르지 않도록 잠깐 기다린다
     const timer = setTimeout(() => {
-      fetchOnbidItems(
-        {
-          sdNm: sdNm || undefined,
-          sggNm: sggNm || undefined,
-          usgMclsId: usage || undefined,
-          q: q.trim() || undefined,
-          maxRatio: maxRatio ? Number(maxRatio) : undefined,
-          onlyOpen,
-          sort,
-          page,
-          size: 30,
-        },
-        controller.signal,
-      )
+      fetchOnbidItems(search, controller.signal)
         .then((res) => {
           setItems(res.items)
           setTotal(res.total)
+          setTotalPages(res.totalPages)
           setConfigured(res.collectorConfigured)
         })
         .catch((err) => !controller.signal.aborted && setError(err))
@@ -71,123 +244,585 @@ export function OnbidListPage() {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [sdNm, sggNm, usage, q, maxRatio, onlyOpen, sort, page])
+  }, [search])
 
+  const update = (patch: Partial<Filters>) => {
+    setFilters((f) => ({ ...f, ...patch }))
+    setPage(0)
+  }
+  const changeView = (v: 'card' | 'list') => {
+    setView(v)
+    try {
+      localStorage.setItem('hw-auction-view', v)
+    } catch {
+      // 저장이 막혀 있어도 화면은 그대로 바뀐다
+    }
+  }
   const like = (id: string) => (user ? toggleLikeAuction(id) : openAuthModal(AUTH_REQUIRED_MESSAGE))
+  const detailOn = detailCount(filters)
 
   return (
-    <div className="mx-auto max-w-5xl px-6 py-8">
-      <div className="flex items-end justify-between">
-        <div>
-          <h1 className="text-xl font-bold text-slate-900">공매 물건 (온비드)</h1>
-          <p className="mt-1 text-sm text-slate-500">
-            한국자산관리공사 온비드에서 주기적으로 수집한 물건 · {total.toLocaleString()}건
-          </p>
-        </div>
-        <Link to="/alerts" className="text-sm font-medium text-emerald-700 hover:underline">
-          🔔 새 물건 알림 받기
-        </Link>
-      </div>
+    <>
+      {summary && <SummaryBar summary={summary} />}
 
       {!configured && (
-        <p className="mt-3 rounded-lg bg-amber-50 px-3 py-2 text-xs text-amber-700">
+        <p className="mt-3 rounded-lg border border-neutral-200 px-3 py-2 text-xs text-neutral-500 dark:border-neutral-700">
           DATA_GO_KR_SERVICE_KEY 가 없어 새 물건을 수집하지 않고 있어요. 지금 보이는 건 이전에 모은 것입니다.
         </p>
       )}
 
-      <div className="mt-4 flex flex-wrap gap-2 text-sm">
-        <select className={field} value={sdNm} onChange={(e) => (setSdNm(e.target.value), setSggNm(''), setPage(0))}>
-          <option value="">전국</option>
-          {Object.keys(regions).map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-        <select className={field} value={sggNm} disabled={!sdNm} onChange={(e) => (setSggNm(e.target.value), setPage(0))}>
-          <option value="">전체 시군구</option>
-          {(regions[sdNm] ?? []).map((s) => (
-            <option key={s}>{s}</option>
-          ))}
-        </select>
-        <select className={field} value={usage} onChange={(e) => (setUsage(e.target.value), setPage(0))}>
-          {USAGES.map((u) => (
-            <option key={u.id} value={u.id}>
-              {u.label}
-            </option>
-          ))}
-        </select>
-        <input className={field} placeholder="물건명·주소" value={q} onChange={(e) => (setQ(e.target.value), setPage(0))} />
-        <input
-          className={`${field} w-36`}
-          placeholder="최저가율 ≤ %"
-          inputMode="numeric"
-          value={maxRatio}
-          onChange={(e) => (setMaxRatio(e.target.value), setPage(0))}
-        />
-        <select className={field} value={sort} onChange={(e) => setSort(e.target.value as OnbidSort)}>
-          <option value="endAsc">입찰 마감 임박순</option>
-          <option value="ratioAsc">감정가 대비 싼 순</option>
-          <option value="priceAsc">최저가 낮은 순</option>
-          <option value="priceDesc">최저가 높은 순</option>
-          <option value="newest">새로 들어온 순</option>
-        </select>
-        <label className="flex items-center gap-1 text-slate-600">
-          <input type="checkbox" checked={onlyOpen} onChange={(e) => (setOnlyOpen(e.target.checked), setPage(0))} />
-          입찰 가능한 것만
-        </label>
+      {/* 검색 — 꼭 필요한 것만, 나머지는 상세검색 */}
+      <section aria-label="물건 검색" className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-800/40">
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.6fr)_auto]">
+          <RegionMultiPicker regions={regions} value={filters.areas} onChange={(areas) => update({ areas })} />
+          <select
+            className={`${fieldClass} w-full min-w-0`}
+            value={filters.orgNm}
+            onChange={(e) => update({ orgNm: e.target.value })}
+            aria-label="처분기관"
+            title="처분기관 — 법원 경매의 법원에 해당해요"
+          >
+            <option value="">전체 처분기관</option>
+            {orgs.map((o) => (
+              <option key={o.orgNm} value={o.orgNm}>
+                {o.orgNm} ({o.count.toLocaleString()})
+              </option>
+            ))}
+          </select>
+          <select className={`${fieldClass} w-full min-w-0`} value={filters.maxPrice} onChange={(e) => update({ maxPrice: e.target.value })} aria-label="최대 가격">
+            {MAX_PRICES.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
+              </option>
+            ))}
+          </select>
+          <div className="relative">
+            <input
+              className={`${fieldClass} w-full pl-9`}
+              placeholder="주소·물건관리번호"
+              value={filters.q}
+              onChange={(e) => update({ q: e.target.value })}
+              aria-label="검색어"
+            />
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="absolute top-1/2 left-3 -translate-y-1/2 text-neutral-400" aria-hidden>
+              <circle cx="11" cy="11" r="7" />
+              <path d="m20 20-3.5-3.5" />
+            </svg>
+          </div>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => setShowDetail((v) => !v)}
+              aria-expanded={showDetail}
+              className={[
+                fieldClass,
+                'flex cursor-pointer items-center gap-1.5 whitespace-nowrap',
+                showDetail || detailOn > 0 ? 'border-orange-500 text-orange-700 dark:border-orange-400 dark:text-orange-300' : '',
+              ].join(' ')}
+            >
+              상세검색{detailOn > 0 && <span className="rounded-full bg-orange-600 px-1.5 text-xs leading-5 text-white">{detailOn}</span>}
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={showDetail ? 'rotate-180' : ''} aria-hidden>
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+            <button
+              type="button"
+              onClick={() => (setFilters(EMPTY), setPage(0))}
+              className={`${fieldClass} cursor-pointer whitespace-nowrap text-neutral-500 dark:text-neutral-400`}
+            >
+              초기화
+            </button>
+          </div>
+        </div>
+
+        {showDetail && <DetailFilters filters={filters} update={update} />}
+      </section>
+
+      {/* 결과 머리 */}
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-neutral-500 dark:text-neutral-400">
+          총 <span className="font-semibold text-neutral-900 dark:text-neutral-100">{total.toLocaleString()}</span>건
+          {totalPages > 0 && (
+            <span className="ml-2">
+              {page + 1} / {totalPages.toLocaleString()} 페이지
+            </span>
+          )}
+        </p>
+        <div className="flex items-center gap-2">
+          <select className={`${fieldClass} h-9`} value={sort} onChange={(e) => (setSort(e.target.value as OnbidSort), setPage(0))} aria-label="정렬">
+            {SORTS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+          <div className="flex rounded-lg border border-neutral-200 p-0.5 dark:border-neutral-700" role="group" aria-label="보기 방식">
+            <ViewButton active={view === 'card'} label="카드로 보기" onClick={() => changeView('card')}>
+              <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />
+            </ViewButton>
+            <ViewButton active={view === 'list'} label="목록으로 보기" onClick={() => changeView('list')}>
+              <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />
+            </ViewButton>
+          </div>
+        </div>
       </div>
 
-      <div className="mt-4">
+      <div className="mt-3">
         {error != null && <ApiProblem error={error} />}
-        {loading && <p className="py-4 text-sm text-slate-400">불러오는 중…</p>}
-        <ul className="divide-y divide-slate-100">
-          {items.map((i) => {
-            const id = String(i.onbidCltrno)
-            const liked = user?.likedAuctionIds.includes(id)
-            return (
-              <li key={id} className="flex items-start gap-3 py-3">
-                <div className="min-w-0 flex-1">
-                  <Link to={`/auction/${id}`} className="font-medium text-slate-900 hover:underline">
-                    {i.cltrNm}
-                  </Link>
-                  <p className="text-xs text-slate-500">
-                    {i.usgMclsNm} {i.usgSclsNm && `· ${i.usgSclsNm}`} · {i.prptDivNm} · {i.pbctStatNm} · 유찰 {i.usbdNft ?? 0}회
-                  </p>
-                  <p className="text-xs text-slate-400">입찰 {formatBidTime(i.bidBgngDt)} ~ {formatBidTime(i.bidEndDt)}</p>
-                </div>
-                <div className="shrink-0 text-right">
-                  <p className="text-sm font-semibold text-slate-900">{formatWon(i.lowstBidPrc)}</p>
-                  <p className="text-xs text-slate-400">감정 {formatWon(i.apslEvlAmt)}</p>
-                  {i.lowstRatio != null && (
-                    <p className={i.lowstRatio <= 70 ? 'text-xs font-semibold text-rose-600' : 'text-xs text-slate-500'}>
-                      {i.lowstRatio}%
-                    </p>
-                  )}
-                </div>
-                <button onClick={() => like(id)} className="cursor-pointer text-lg" aria-label="관심 물건">
-                  {liked ? '★' : '☆'}
-                </button>
-              </li>
-            )
-          })}
-        </ul>
+        {loading && items.length === 0 && <p className="py-10 text-center text-sm text-neutral-400">불러오는 중…</p>}
+        <div className={loading && items.length > 0 ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
+          {view === 'card' ? (
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {items.map((i) => (
+                <ItemCard key={i.onbidCltrno} item={i} liked={!!user?.likedAuctionIds.includes(String(i.onbidCltrno))} onLike={like} />
+              ))}
+            </ul>
+          ) : (
+            <ItemTable items={items} likedIds={user?.likedAuctionIds ?? []} onLike={like} />
+          )}
+        </div>
         {!loading && !error && items.length === 0 && (
-          <p className="py-10 text-center text-sm text-slate-400">조건에 맞는 물건이 없어요.</p>
+          <p className="py-14 text-center text-sm text-neutral-400">조건에 맞는 물건이 없어요.</p>
         )}
       </div>
 
-      <div className="mt-4 flex items-center justify-center gap-3 text-sm">
-        <button className={field} disabled={page === 0} onClick={() => setPage((p) => p - 1)}>
-          이전
-        </button>
-        <span className="text-slate-500">
-          {page + 1} / {Math.max(1, Math.ceil(total / 30))}
+      {totalPages > 1 && <Pagination page={page} totalPages={totalPages} onChange={(p) => (setPage(p), window.scrollTo(0, 0))} />}
+    </>
+  )
+}
+
+function SummaryBar({ summary }: { summary: OnbidSummary }) {
+  const diff =
+    summary.avgRatioOnLatest != null && summary.avgRatio30d != null
+      ? Math.round((summary.avgRatioOnLatest - summary.avgRatio30d) * 10) / 10
+      : null
+  return (
+    <div className="mt-4 grid gap-px overflow-hidden rounded-xl border border-neutral-200 bg-neutral-200 text-sm sm:grid-cols-2 dark:border-neutral-800 dark:bg-neutral-800">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 bg-white px-4 py-3 dark:bg-neutral-900">
+        <span className="rounded-full bg-orange-600 px-2 py-0.5 text-xs font-semibold text-white">오늘</span>
+        <span className="text-neutral-500 dark:text-neutral-400">{formatYmd(summary.today)} 마감</span>
+        <span className="text-lg font-bold">{summary.closingToday.toLocaleString()}건</span>
+        <span className="text-neutral-500 dark:text-neutral-400">처분기관 {summary.orgsClosingToday.toLocaleString()}곳</span>
+        <span className="ml-auto text-neutral-500 dark:text-neutral-400">입찰 중 {summary.openCount.toLocaleString()}건</span>
+      </div>
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 bg-white px-4 py-3 dark:bg-neutral-900">
+        <span className="rounded-full border border-neutral-300 px-2 py-0.5 text-xs font-semibold text-neutral-600 dark:border-neutral-600 dark:text-neutral-300">
+          최근 낙찰
         </span>
-        <button className={field} disabled={(page + 1) * 30 >= total} onClick={() => setPage((p) => p + 1)}>
-          다음
-        </button>
+        {summary.latestSoldDate ? (
+          <>
+            <span className="text-neutral-500 dark:text-neutral-400">{formatYmd(summary.latestSoldDate)}</span>
+            <span className="text-lg font-bold">{summary.soldOnLatest.toLocaleString()}건</span>
+            {summary.avgRatioOnLatest != null && (
+              <span className="text-neutral-500 dark:text-neutral-400">
+                평균 낙찰가율 <span className="font-semibold text-orange-600 dark:text-orange-400">{summary.avgRatioOnLatest}%</span>
+                {diff != null && diff !== 0 && (
+                  <span className="ml-1 text-xs">
+                    (30일 평균보다 {diff > 0 ? '+' : ''}
+                    {diff}%p)
+                  </span>
+                )}
+              </span>
+            )}
+          </>
+        ) : (
+          <span className="text-neutral-400">아직 수집한 낙찰 결과가 없어요</span>
+        )}
       </div>
     </div>
   )
 }
 
-const field = 'rounded-lg border border-slate-200 px-2 py-1.5 disabled:opacity-40'
+function DetailFilters({ filters, update }: { filters: Filters; update: (patch: Partial<Filters>) => void }) {
+  const toggleUsage = (u: string) =>
+    update({ usages: filters.usages.includes(u) ? filters.usages.filter((x) => x !== u) : [...filters.usages, u] })
+  return (
+    <div className="mt-3 border-t border-neutral-200 pt-3 dark:border-neutral-700">
+      <p className="mb-2 text-xs font-semibold text-neutral-500 dark:text-neutral-400">용도</p>
+      <div className="flex flex-wrap gap-1.5">
+        <Chip active={filters.usages.length === 0} onClick={() => update({ usages: [] })}>
+          전체
+        </Chip>
+        {USAGES.map((u) => (
+          <Chip key={u} active={filters.usages.includes(u)} onClick={() => toggleUsage(u)}>
+            {u}
+          </Chip>
+        ))}
+      </div>
+
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+        <LabeledSelect label="최소 가격" value={filters.minPrice} onChange={(v) => update({ minPrice: v })}>
+          <option value="">제한 없음</option>
+          <option value="10000000">1천만 이상</option>
+          <option value="50000000">5천만 이상</option>
+          <option value="100000000">1억 이상</option>
+          <option value="300000000">3억 이상</option>
+          <option value="500000000">5억 이상</option>
+        </LabeledSelect>
+        <LabeledSelect label="감정가 대비" value={filters.maxRatio} onChange={(v) => update({ maxRatio: v })}>
+          <option value="">전체</option>
+          <option value="90">90% 이하</option>
+          <option value="70">70% 이하</option>
+          <option value="50">50% 이하</option>
+          <option value="30">30% 이하</option>
+        </LabeledSelect>
+        <LabeledSelect label="유찰" value={filters.usbd} onChange={(v) => update({ usbd: v as Filters['usbd'] })}>
+          <option value="">전체</option>
+          <option value="new">신건 (유찰 없음)</option>
+          <option value="1">1회 이상</option>
+          <option value="3">3회 이상</option>
+        </LabeledSelect>
+        <LabeledSelect label="입찰 마감" value={filters.endWithin} onChange={(v) => update({ endWithin: v })}>
+          <option value="">전체</option>
+          <option value="0">오늘</option>
+          <option value="3">3일 이내</option>
+          <option value="7">7일 이내</option>
+          <option value="14">14일 이내</option>
+          <option value="30">30일 이내</option>
+        </LabeledSelect>
+        <LabeledSelect label="재산 종류" value={filters.prptDivCd} onChange={(v) => update({ prptDivCd: v })}>
+          <option value="">전체</option>
+          <option value="0007">압류재산</option>
+          <option value="0010">국유재산</option>
+          <option value="0002">공유재산</option>
+          <option value="0005">기타일반재산 (신탁 등)</option>
+        </LabeledSelect>
+        <LabeledSelect label="처분 방식" value={filters.dspsMthodCd} onChange={(v) => update({ dspsMthodCd: v })}>
+          <option value="">전체</option>
+          <option value="0001">매각</option>
+          <option value="0002">임대</option>
+        </LabeledSelect>
+      </div>
+
+      <div className="mt-3 flex flex-wrap items-center gap-x-5 gap-y-2 text-sm">
+        <LabeledSelect label="진행 상태" value={filters.pbctStatCd} onChange={(v) => update({ pbctStatCd: v })} inline>
+          <option value="">전체</option>
+          <option value="0002">입찰진행중</option>
+          <option value="0001">입찰준비중</option>
+        </LabeledSelect>
+        <label className="flex cursor-pointer items-center gap-1.5 text-neutral-600 dark:text-neutral-300">
+          <input
+            type="checkbox"
+            checked={filters.onlyOpen}
+            onChange={(e) => update({ onlyOpen: e.target.checked })}
+            className="h-4 w-4 accent-orange-600"
+          />
+          입찰 가능한 것만
+        </label>
+      </div>
+    </div>
+  )
+}
+
+function LabeledSelect({
+  label,
+  value,
+  onChange,
+  inline,
+  children,
+}: {
+  label: string
+  value: string
+  onChange: (v: string) => void
+  inline?: boolean
+  children: React.ReactNode
+}) {
+  return (
+    <label className={inline ? 'flex items-center gap-2' : 'flex min-w-0 flex-col gap-1'}>
+      <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">{label}</span>
+      <select className={`${fieldClass} h-9 min-w-0 ${inline ? '' : 'w-full'}`} value={value} onChange={(e) => onChange(e.target.value)}>
+        {children}
+      </select>
+    </label>
+  )
+}
+
+function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={[
+        'cursor-pointer rounded-full border px-3 py-1 text-xs transition-colors',
+        active
+          ? 'border-orange-600 bg-orange-600 font-semibold text-white dark:border-orange-500 dark:bg-orange-500'
+          : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:border-neutral-500',
+      ].join(' ')}
+    >
+      {children}
+    </button>
+  )
+}
+
+function ItemCard({ item: i, liked, onLike }: { item: OnbidItem; liked: boolean; onLike: (id: string) => void }) {
+  const id = String(i.onbidCltrno)
+  const dday = dDay(i.bidEndDt)
+  return (
+    <li className="flex flex-col rounded-xl border border-neutral-200 bg-white p-4 transition-colors hover:border-neutral-400 dark:border-neutral-800 dark:bg-neutral-800/40 dark:hover:border-neutral-600">
+      <div className="flex items-center gap-1.5 text-xs">
+        <span className="rounded-md bg-neutral-100 px-2 py-0.5 font-medium text-neutral-700 dark:bg-neutral-700/60 dark:text-neutral-200">
+          {i.usgSclsNm ?? i.usgMclsNm ?? '용도 미상'}
+        </span>
+        <UsbdBadge count={i.usbdNft} />
+        <span className="ml-auto text-neutral-500 dark:text-neutral-400">{dday}</span>
+      </div>
+
+      <p className="mt-3 truncate text-xs text-neutral-500 dark:text-neutral-400" title={i.orgNm ?? undefined}>
+        {i.orgNm ?? '처분기관 미상'} · {i.prptDivNm}
+        {i.dspsMthodNm === '임대' && ' · 임대'}
+      </p>
+      <Link to={`/auction/${id}`} className="mt-0.5 text-sm font-semibold text-neutral-900 hover:underline dark:text-neutral-50">
+        {i.cltrMngNo ?? id}
+      </Link>
+      <p className="mt-1 line-clamp-2 min-h-10 text-sm text-neutral-600 dark:text-neutral-300">{i.cltrNm}</p>
+
+      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+        <dt className="text-neutral-400">연식</dt>
+        <dd className="text-neutral-700 dark:text-neutral-200">{formatAge(i)}</dd>
+        <dt className="text-neutral-400">입찰</dt>
+        <dd className="text-neutral-700 dark:text-neutral-200">
+          {formatShort(i.bidBgngDt)} ~ {formatShort(i.bidEndDt)}
+        </dd>
+      </dl>
+
+      <div className="mt-3 flex items-end justify-between border-t border-neutral-100 pt-3 dark:border-neutral-700/60">
+        <div>
+          <p className="text-xs text-neutral-400">
+            감정가 <span className="line-through">{formatWon(i.apslEvlAmt)}</span>
+          </p>
+          <p className="mt-0.5 text-lg font-bold">
+            {i.lowstBidPrc == null ? '비공개' : formatWon(i.lowstBidPrc)}
+          </p>
+        </div>
+        <RatioBadge ratio={i.lowstRatio} />
+      </div>
+
+      <div className="mt-3 flex gap-2">
+        <LikeButton liked={liked} onClick={() => onLike(id)} />
+        <Link
+          to={`/auction/${id}`}
+          className="flex h-10 flex-1 items-center justify-center rounded-lg bg-orange-600 text-sm font-semibold text-white hover:bg-orange-700 dark:bg-orange-500 dark:hover:bg-orange-600"
+        >
+          상세 보기
+        </Link>
+      </div>
+    </li>
+  )
+}
+
+function ItemTable({ items, likedIds, onLike }: { items: OnbidItem[]; likedIds: string[]; onLike: (id: string) => void }) {
+  return (
+    <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
+      <table className="w-full min-w-[760px] text-sm">
+        <thead className="bg-neutral-50 text-xs text-neutral-500 dark:bg-neutral-800/60 dark:text-neutral-400">
+          <tr>
+            <th className="px-3 py-2 text-left font-semibold">용도</th>
+            <th className="px-3 py-2 text-left font-semibold">물건</th>
+            <th className="px-3 py-2 text-left font-semibold">연식</th>
+            <th className="px-3 py-2 text-right font-semibold">감정가</th>
+            <th className="px-3 py-2 text-right font-semibold">최저가</th>
+            <th className="px-3 py-2 text-left font-semibold">마감</th>
+            <th className="px-3 py-2" />
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
+          {items.map((i) => {
+            const id = String(i.onbidCltrno)
+            return (
+              <tr key={id} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40">
+                <td className="px-3 py-2.5 align-top">
+                  <p className="whitespace-nowrap">{i.usgSclsNm ?? i.usgMclsNm}</p>
+                  <UsbdBadge count={i.usbdNft} />
+                </td>
+                <td className="max-w-md px-3 py-2.5 align-top">
+                  <Link to={`/auction/${id}`} className="font-medium hover:underline">
+                    {i.cltrNm}
+                  </Link>
+                  <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+                    {i.cltrMngNo} · {i.orgNm ?? '처분기관 미상'}
+                  </p>
+                </td>
+                <td className="px-3 py-2.5 align-top whitespace-nowrap text-neutral-600 dark:text-neutral-300">{formatAge(i)}</td>
+                <td className="px-3 py-2.5 text-right align-top whitespace-nowrap text-neutral-400 line-through">
+                  {formatWon(i.apslEvlAmt)}
+                </td>
+                <td className="px-3 py-2.5 text-right align-top whitespace-nowrap">
+                  <p className="font-semibold">{i.lowstBidPrc == null ? '비공개' : formatWon(i.lowstBidPrc)}</p>
+                  {i.lowstRatio != null && <p className={`text-xs ${ratioTone(i.lowstRatio)}`}>{i.lowstRatio}%</p>}
+                </td>
+                <td className="px-3 py-2.5 align-top whitespace-nowrap text-neutral-600 dark:text-neutral-300">
+                  <p>{formatShort(i.bidEndDt)}</p>
+                  <p className="text-xs text-neutral-400">{dDay(i.bidEndDt)}</p>
+                </td>
+                <td className="px-3 py-2.5 align-top">
+                  <LikeButton liked={likedIds.includes(id)} onClick={() => onLike(id)} small />
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+function UsbdBadge({ count }: { count: number | null }) {
+  if (!count) {
+    return (
+      <span className="inline-block rounded-md border border-neutral-200 px-1.5 py-0.5 text-xs text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
+        신건
+      </span>
+    )
+  }
+  return (
+    <span className="inline-block rounded-md border border-orange-300 px-1.5 py-0.5 text-xs font-medium text-orange-700 dark:border-orange-500/50 dark:text-orange-300">
+      유찰 {count}회
+    </span>
+  )
+}
+
+function RatioBadge({ ratio }: { ratio: number | null }) {
+  if (ratio == null) return null
+  return (
+    <span
+      className={[
+        'rounded-md px-2 py-1 text-sm font-bold',
+        ratio <= 70
+          ? 'bg-orange-600 text-white dark:bg-orange-500'
+          : 'bg-neutral-100 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200',
+      ].join(' ')}
+      title="감정가 대비 최저가"
+    >
+      {ratio}%
+    </span>
+  )
+}
+
+function ratioTone(ratio: number) {
+  return ratio <= 70 ? 'font-semibold text-orange-600 dark:text-orange-400' : 'text-neutral-500 dark:text-neutral-400'
+}
+
+function LikeButton({ liked, onClick, small }: { liked: boolean; onClick: () => void; small?: boolean }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={liked ? '관심 물건에서 빼기' : '관심 물건에 담기'}
+      aria-pressed={liked}
+      className={[
+        'flex shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors',
+        small ? 'h-8 w-8' : 'h-10 w-10',
+        liked
+          ? 'border-orange-500 text-orange-600 dark:border-orange-400 dark:text-orange-400'
+          : 'border-neutral-200 text-neutral-400 hover:border-neutral-400 hover:text-neutral-600 dark:border-neutral-700 dark:hover:border-neutral-500 dark:hover:text-neutral-200',
+      ].join(' ')}
+    >
+      <svg width="18" height="18" viewBox="0 0 24 24" fill={liked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
+        <path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5c-2.2 4.6-9.2 9-9.2 9z" />
+      </svg>
+    </button>
+  )
+}
+
+function ViewButton({ active, label, onClick, children }: { active: boolean; label: string; onClick: () => void; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-label={label}
+      aria-pressed={active}
+      title={label}
+      className={[
+        'cursor-pointer rounded-md p-1.5',
+        active
+          ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
+          : 'text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200',
+      ].join(' ')}
+    >
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+        {children}
+      </svg>
+    </button>
+  )
+}
+
+function Pagination({ page, totalPages, onChange }: { page: number; totalPages: number; onChange: (p: number) => void }) {
+  // 지금 페이지 주변 5개 + 처음·끝
+  const pages = new Set<number>([0, totalPages - 1])
+  for (let p = Math.max(0, page - 2); p <= Math.min(totalPages - 1, page + 2); p++) pages.add(p)
+  const sorted = [...pages].sort((a, b) => a - b)
+  const btn =
+    'h-9 min-w-9 cursor-pointer rounded-lg px-2 text-sm disabled:cursor-default disabled:opacity-30'
+  return (
+    <nav aria-label="페이지" className="mt-6 flex flex-wrap items-center justify-center gap-1">
+      <button className={`${btn} text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800`} disabled={page === 0} onClick={() => onChange(page - 1)}>
+        이전
+      </button>
+      {sorted.map((p, idx) => (
+        <span key={p} className="flex items-center gap-1">
+          {idx > 0 && p - sorted[idx - 1] > 1 && <span className="px-1 text-neutral-400">…</span>}
+          <button
+            className={[
+              btn,
+              p === page
+                ? 'bg-orange-600 font-semibold text-white dark:bg-orange-500'
+                : 'text-neutral-600 hover:bg-neutral-100 dark:text-neutral-300 dark:hover:bg-neutral-800',
+            ].join(' ')}
+            aria-current={p === page ? 'page' : undefined}
+            onClick={() => onChange(p)}
+          >
+            {p + 1}
+          </button>
+        </span>
+      ))}
+      <button className={`${btn} text-neutral-500 hover:bg-neutral-100 dark:hover:bg-neutral-800`} disabled={page >= totalPages - 1} onClick={() => onChange(page + 1)}>
+        다음
+      </button>
+    </nav>
+  )
+}
+
+/** 건물 연식 — 사용승인일로 "1998년 (28년차)". 토지는 "토지" */
+function formatAge(i: OnbidItem): string {
+  if (i.useAprDay && /^\d{8}$/.test(i.useAprDay)) {
+    const year = Number(i.useAprDay.slice(0, 4))
+    const age = new Date().getFullYear() - year + 1
+    return `${year}년 (${age}년차)`
+  }
+  if (i.usgMclsNm === '토지') return '토지'
+  return '확인 전'
+}
+
+/** yyyyMMddHHmm → "12.01 10:00" */
+function formatShort(v: string | null): string {
+  if (!v || v.length < 12) return v ?? '-'
+  return `${v.slice(4, 6)}.${v.slice(6, 8)} ${v.slice(8, 10)}:${v.slice(10, 12)}`
+}
+
+function formatYmd(v: string): string {
+  return `${Number(v.slice(4, 6))}월 ${Number(v.slice(6, 8))}일`
+}
+
+/** 입찰 마감까지 — "오늘 마감", "D-3", "마감" */
+function dDay(end: string | null): string {
+  if (!end || end.length < 8) return ''
+  const endDate = new Date(Number(end.slice(0, 4)), Number(end.slice(4, 6)) - 1, Number(end.slice(6, 8)))
+  const today = new Date()
+  today.setHours(0, 0, 0, 0)
+  const days = Math.round((endDate.getTime() - today.getTime()) / 86_400_000)
+  if (days < 0) return '마감'
+  if (days === 0) return '오늘 마감'
+  return `D-${days}`
+}
+
+function addDays(d: Date, days: number): Date {
+  const r = new Date(d)
+  r.setDate(r.getDate() + days)
+  return r
+}
+
+function isoDate(d: Date): string {
+  const p = (n: number) => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`
+}

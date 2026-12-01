@@ -21,7 +21,7 @@ import jakarta.persistence.criteria.Predicate;
  * @param usgMclsId  용도 중분류 코드. 쉼표로 여러 개 (/api/codes/usg-mcls)
  * @param prptDivCd  재산유형 코드. 쉼표로 여러 개 (/api/codes/prpt-div, 예: 0007 압류재산)
  * @param dspsMthodCd 처분방식 (0001 매각 · 0002 임대)
- * @param q          물건명 부분 일치 (주소가 물건명에 들어 있다)
+ * @param q          물건명·물건관리번호 부분 일치 (주소가 물건명에 들어 있다)
  * @param minPrice   최저입찰가 하한(원)
  * @param maxPrice   최저입찰가 상한(원)
  * @param minRatio   감정가 대비 최저가율 하한(%)
@@ -73,7 +73,11 @@ public record AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, Str
 			if (notBlank(usgMclsId)) where.add(root.get("usgMclsId").in(split(usgMclsId)));
 			if (notBlank(prptDivCd)) where.add(root.get("prptDivCd").in(split(prptDivCd)));
 			if (notBlank(dspsMthodCd)) where.add(cb.equal(root.get("dspsMthodCd"), dspsMthodCd.trim()));
-			if (notBlank(q)) where.add(cb.like(root.get("cltrNm"), "%" + escapeLike(q.trim()) + "%", '\\'));
+			if (notBlank(q)) {
+				String pattern = "%" + escapeLike(q.trim()) + "%";
+				where.add(cb.or(cb.like(root.get("cltrNm"), pattern, '\\'),
+						cb.like(root.get("cltrMngNo"), pattern, '\\')));
+			}
 			if (minPrice != null) where.add(cb.ge(root.get("lowstBidPrc"), minPrice));
 			if (maxPrice != null) where.add(cb.le(root.get("lowstBidPrc"), maxPrice));
 			if (minRatio != null) where.add(cb.ge(root.get("lowstRatio"), minRatio));

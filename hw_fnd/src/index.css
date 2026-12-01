@@ -1,5 +1,8 @@
 @import 'tailwindcss';
 
+/* 다크 모드는 <html class="dark"> 로 켠다 (store/themeStore.ts). 아직 일부 화면만 다크 스타일이 있다 */
+@custom-variant dark (&:where(.dark, .dark *));
+
 :root {
   color-scheme: light;
 }
@@ -9,6 +12,15 @@ body {
   font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
   background: #ffffff;
   color: #0f172a;
+}
+
+html.dark {
+  color-scheme: dark;
+}
+
+html.dark body {
+  background: #171717;
+  color: #f5f5f5;
 }
 
 /* 아이폰 홈 화면 앱 삭제 모드처럼 카드가 흔들리는 효과 (카드마다 위상을 다르게 해서 어긋나 보이게) */
