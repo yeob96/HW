@@ -1,8 +1,10 @@
 # ERD
 
-2026-11-23, `feat/jev-realdata-auth` 의 JPA 엔티티 기준 (4장 1순위 적용 후). 2026-11-27 공매 공고·회차·입찰결과·공통코드·수집 기록·물건 좌표 추가 (6장). 테이블은 `ddl-auto: update` 로 엔티티에서 만들어진다.
+2026-11-23, `feat/jev-realdata-auth` 의 JPA 엔티티 기준 (4장 1순위 적용 후). 2026-11-27 공매 공고·회차·입찰결과·공통코드·수집 기록·물건 좌표 추가 (6장).
+2026-12-01 공매 물건에 처분기관·사진·건물 연식 컬럼 추가, 4장 2·3순위 테이블 10개 생성 (4.6). 테이블은 `ddl-auto: update` 로 엔티티에서 만들어진다.
 
-- **현재**: 2026-11-23 관계 정리(3장)를 적용해 외래키 15개, 2026-11-27 공고·회차를 더해 **외래키 16개**가 걸려 있다. 아래 그림의 실선이 외래키다.
+- **현재**: **테이블 32개, 외래키 30개** (Oracle ADB 에서 확인, 2026-12-01). 2026-11-23 관계 정리(3장)로 15개, 2026-11-27 공고·회차로 1개,
+  2026-12-01 분석 상세·근거 문서·열람 이력으로 14개. 아래 그림의 실선이 외래키다.
 - **정리안 (to-be)**: Oracle 에 데이터가 쌓이기 전에 고칠 것. 3장.
 - **등기분석 파이프라인 추가안**: 처리 상태·단계 이력·수집 출처·근거 추적·재현성. 4장.
 - **공매 도메인 (물건·공고·회차·입찰결과·공통코드)**: 온비드 5종 API 와 테이블 대응. 6장.
@@ -52,6 +54,10 @@ erDiagram
         double lat "카카오 지번 주소 검색"
         double lng
         varchar geo_status "PENDING OK APPROX FAILED"
+        varchar org_nm "처분기관, 법원경매의 법원"
+        varchar thumbnail_url "온비드 대표 사진"
+        varchar use_apr_day "건물 사용승인일 yyyyMMdd = 연식"
+        timestamp bld_checked_at "건축물대장 확인 시각, null = 아직"
     }
     auction_bid_result {
         bigint pbct_cdtn_no PK "회차와 같은 공매조건번호"
@@ -312,7 +318,25 @@ erDiagram
     analysis_request ||--o{ analysis_step : "CASCADE"
     apt_complex ||--o{ apt_trade : "complex_id"
     apt_complex ||--o{ apt_rent : "complex_id"
+
+    %% ───── 분석 상세 · 근거 문서 · 열람 이력 (2026-12-01, 컬럼은 4.2) ─────
+    analysis_request ||--o{ analysis_source : "CASCADE"
+    analysis_request ||--o{ analysis_tenant : "CASCADE"
+    analysis_request ||--o{ analysis_finding : "CASCADE"
+    analysis_request ||--o{ analysis_comparable : "CASCADE"
+    registry_document |o--o{ analysis_source : "SET NULL"
+    analysis_source |o--o{ analysis_tenant : "SET NULL"
+    registry_right |o--o{ analysis_finding : "SET NULL"
+    analysis_tenant |o--o{ analysis_finding : "SET NULL"
+    analysis_finding ||--o{ finding_evidence : "CASCADE"
+    registry_right |o--o{ finding_evidence : "SET NULL"
+    analysis_source |o--o{ finding_evidence : "SET NULL"
+    knowledge_chunk |o--o{ finding_evidence : "SET NULL"
+    knowledge_document ||--o{ knowledge_chunk : "CASCADE"
+    app_member |o--o{ document_access_log : "SET NULL"
 ```
+
+`outbox_event`, `processed_message` 는 다른 테이블과 FK 가 없다 (4.6).
 
 ### 도메인별로 보면
 
@@ -321,6 +345,9 @@ erDiagram
 | 회원 | `app_member`, `social_account`, `favorite` | 로그인, 회원정보·계정 연동, 관심 단지·물건 |
 | 공매·알림 | `auction_item`, `auction_notice`, `auction_round`, `onbid_code`, `alert_subscription`, `alert_notification` | `/auction`, `/alerts` |
 | 등기 분석 | `registry_document`, `registry_right`, `analysis_request`, `analysis_step`, `analysis_result` | `/analysis` |
+| 등기 분석 상세 (테이블만) | `analysis_source`, `analysis_tenant`, `analysis_finding`, `finding_evidence`, `analysis_comparable` | 아직 쓰는 곳 없음 — 4.6 |
+| 근거 문서 (테이블만) | `knowledge_document`, `knowledge_chunk` | 아직 쓰는 곳 없음 (법령 RAG) |
+| 메시지·감사 (테이블만) | `outbox_event`, `processed_message`, `document_access_log` | 아직 쓰는 곳 없음 (MQ 도입, 열람 기록) |
 | 실거래가 | `apt_complex`, `apt_trade`, `apt_rent` | `/`, `/apt/:id`, `/jev` |
 | 공매 수집 결과 | `auction_bid_result`, `collect_run` | 물건 상세(입찰 결과), `/api/collector/*` |
 | 캐시 | `rtms_sync_log`, `geo_cache`, `commute_cache` | (내부) 외부 API 호출 절약. `geo_cache` 는 공매 물건 좌표도 같이 쓴다 |
@@ -526,11 +553,12 @@ erDiagram
         date dividend_deadline "배당요구 종기"
         bigint deposit "보증금(원)"
         bigint monthly_rent
-        varchar opposing_power "있음 없음 판단보류"
-        varchar priority_repayment "있음 없음 판단보류"
+        varchar opposing_power "YES NO UNDECIDED"
+        varchar priority_repayment "YES NO UNDECIDED"
         bigint assumed_amount "인수 예상액, 모르면 null"
         double confidence
         varchar reason
+        timestamp created_at
     }
     analysis_finding {
         uuid id PK
@@ -538,12 +566,13 @@ erDiagram
         varchar finding_type "BASE_RIGHT RIGHT_VERDICT TENANCY RISK OPEN_QUESTION"
         uuid right_id FK "권리 판정일 때"
         uuid tenant_id FK "임차인 판정일 때"
-        varchar verdict "소멸 인수 판단보류 해당없음"
+        varchar verdict "EXTINGUISHED ASSUMED UNDECIDED NOT_APPLICABLE"
         varchar rule_id "적용 규칙"
         varchar reason
         varchar llm_opinion "LLM 의견, 판정을 바꾸지 않음"
         boolean llm_conflict "규칙과 LLM 이 다름"
-        boolean needs_review "자동 확정 안 함"
+        boolean needs_review "자동 확정 안 함, 판단보류·충돌이면 true"
+        timestamp created_at
     }
     finding_evidence {
         uuid id PK
@@ -558,6 +587,7 @@ erDiagram
         uuid id PK
         uuid analysis_id FK
         varchar complex_id "apt_complex, 값 참고용"
+        varchar complex_name "사본"
         date deal_date "사본"
         double area "사본"
         int floor_no "사본"
@@ -570,18 +600,23 @@ erDiagram
     knowledge_document {
         uuid id PK
         varchar title
-        varchar source "법령 판례 매뉴얼 내부기준"
+        varchar source "LAW PRECEDENT MANUAL INTERNAL"
+        varchar source_url "원문 주소"
         date effective_from "시행일"
-        date effective_to
+        date effective_to "null = 시행 중"
         varchar doc_version
         varchar scope "적용 범위"
+        timestamp created_at
     }
     knowledge_chunk {
         uuid id PK
         uuid document_id FK
+        int chunk_no "문서 안 순서, (document_id, chunk_no) 유니크"
         varchar locator "조 항 쪽"
         clob body
-        vector embedding "Oracle 23ai VECTOR / pgvector"
+        clob embedding "float32 바이트의 Base64 (4.6) — 나중에 VECTOR"
+        varchar embedding_model
+        int embedding_dim
     }
     outbox_event {
         uuid id PK
@@ -591,6 +626,7 @@ erDiagram
         timestamp created_at
         timestamp published_at "null 이면 미발행"
         int attempts
+        varchar last_error
     }
     processed_message {
         varchar message_id PK
@@ -636,13 +672,13 @@ erDiagram
 | 1 | `analysis_step` | §4.4, §11 | 노드마다 성공·실패·재시도를 남기고, **수집 실패와 판단 불확실을 구분**한다. SSE 진행 이벤트의 원천 | ✅ 적용 |
 | 1 | `analysis_result` 버전·기준일·`completeness` | §11, §12 | 같은 결과를 다시 만들 수 있게(재현성), 부분 분석임을 명시 | ✅ 적용 |
 | 1 | `registry_document.issued_at`, `registry_right` 위치·추출 방식 | §6.1, §6.2 | 등기 데이터 기준일은 발급 일시다. OCR 값은 원문 대조 전 확정하지 않는다 | ✅ 적용 |
-| 2 | `analysis_source` | §5, §9.2 | 수집한 자료마다 출처·기준일·성공 여부. `registry_document` 는 그중 한 종류 | 대기 |
-| 2 | `analysis_finding` + `finding_evidence` | §6.5, §9 | 판정이 JSON 안에만 있어 조회·검증이 안 된다. 규칙·LLM 충돌을 `needs_review` 로 남긴다 | 대기 |
-| 2 | `analysis_tenant` | §6.4 | 임차인별 대항력·우선변제·인수액. **온비드 API 5종에는 임차인 정보가 없다** — 확보 경로(매각물건명세서 업로드 등)부터 정해야 한다 | 대기 |
-| 2 | `analysis_comparable`, 결과의 시세 범위 | §8 | 비교에 쓴 거래를 남긴다. `apt_trade` 는 월 단위로 지우고 다시 넣어 id 가 바뀌므로 **FK 대신 값 사본** | 대기 |
-| 3 | `knowledge_document`, `knowledge_chunk` | §7 | 시행일·버전으로 개정 전후 법령이 섞이지 않게. Oracle 23ai 의 `VECTOR` 타입을 쓰면 벡터 DB 를 따로 두지 않아도 된다 | 대기 |
-| 3 | `outbox_event`, `processed_message` | §4.3 | MQ 를 정하면. 상태 저장과 메시지 발행을 한 트랜잭션에 묶고, 중복 수신을 걸러낸다 | 대기 |
-| 3 | `document_access_log` | §12 | 원문 등기부·분석 결과 열람 이력 | 대기 |
+| 2 | `analysis_source` | §5, §9.2 | 수집한 자료마다 출처·기준일·성공 여부. `registry_document` 는 그중 한 종류 | ✅ 테이블 (4.6) |
+| 2 | `analysis_finding` + `finding_evidence` | §6.5, §9 | 판정이 JSON 안에만 있어 조회·검증이 안 된다. 규칙·LLM 충돌을 `needs_review` 로 남긴다 | ✅ 테이블 (4.6) |
+| 2 | `analysis_tenant` | §6.4 | 임차인별 대항력·우선변제·인수액. **온비드 API 5종에는 임차인 정보가 없다** — 확보 경로(매각물건명세서 업로드 등)부터 정해야 한다 | ✅ 테이블 (4.6) |
+| 2 | `analysis_comparable`, 결과의 시세 범위 | §8 | 비교에 쓴 거래를 남긴다. `apt_trade` 는 월 단위로 지우고 다시 넣어 id 가 바뀌므로 **FK 대신 값 사본** | ✅ 테이블 (4.6) |
+| 3 | `knowledge_document`, `knowledge_chunk` | §7 | 시행일·버전으로 개정 전후 법령이 섞이지 않게. Oracle 23ai 의 `VECTOR` 타입을 쓰면 벡터 DB 를 따로 두지 않아도 된다 | ✅ 테이블 (4.6) |
+| 3 | `outbox_event`, `processed_message` | §4.3 | MQ 를 정하면. 상태 저장과 메시지 발행을 한 트랜잭션에 묶고, 중복 수신을 걸러낸다 | ✅ 테이블 (4.6) |
+| 3 | `document_access_log` | §12 | 원문 등기부·분석 결과 열람 이력 | ✅ 테이블 (4.6) |
 
 ### 4.4 1순위 적용 내역 (2026-11-23)
 
@@ -676,20 +712,54 @@ ALTER TABLE ANALYSIS_REQUEST ALTER COLUMN STATUS
   암호화 컬럼 + 화면 마스킹을 검토한다 (§12).
 - **판정 JSON 과 `analysis_finding` 의 관계.** 2순위를 적용하면 `payload_json` 은 화면용 스냅샷, 판정의 원본은 `analysis_finding` 이 된다.
 
+### 4.6 2·3순위 적용 내역 (2026-12-01)
+
+10개 테이블을 엔티티로 만들었다. **테이블과 저장소만** 있고, 아직 분석 워크플로가 여기에 쓰지 않는다
+(판정은 여전히 `analysis_result.payload_json`). 워크플로를 바꿀 때 채운다.
+
+| 패키지 | 엔티티 | 테이블 |
+|---|---|---|
+| `analysis` | `AnalysisSource` · `AnalysisTenant` · `AnalysisFinding` · `FindingEvidence` · `AnalysisComparable` | 분석 상세 5개 |
+| `knowledge` | `KnowledgeDocument` · `KnowledgeChunk` | 근거 문서 2개 |
+| `messaging` | `OutboxEvent` · `ProcessedMessage` | 아웃박스·중복 수신 방지 |
+| `audit` | `DocumentAccessLog` | 열람 이력 |
+
+원안(4.2)에서 바꾼 것:
+
+- **임베딩 저장.** 원안은 `VECTOR` 타입이지만 테스트용 H2 에 없다. BLOB 도 H2 의 PostgreSQL 모드가 받지 않고,
+  Oracle `RAW` 는 2000바이트가 한계라 1536차원(6KB)이 안 들어간다. 그래서 float32 리틀엔디언 바이트를 Base64 로 바꿔 `CLOB` 에 두고
+  `embedding_model`·`embedding_dim` 을 함께 적는다. 벡터 검색을 붙일 때 Oracle 에서 `VECTOR(dim, FLOAT32)` 로 옮긴다 (Flyway).
+- **값은 영어 enum.** 판정 `EXTINGUISHED`(소멸)·`ASSUMED`(인수)·`UNDECIDED`(판단보류)·`NOT_APPLICABLE`(해당없음),
+  임차인 대항력·우선변제 `YES`·`NO`·`UNDECIDED`. Oracle 에서는 enum 컬럼에 CHECK 제약이 생기므로 값을 늘리면 손으로 고친다 (4.4 주의).
+- **보탠 컬럼.** `knowledge_chunk.chunk_no`(문서 안 순서, 유니크), `knowledge_document.source_url`·`created_at`,
+  `analysis_finding.created_at`, `analysis_tenant.created_at`, `analysis_comparable.complex_name`(사본), `outbox_event.last_error`.
+- **판정 자동 표시.** 판단보류(`UNDECIDED`)이거나 LLM 의견이 규칙과 다르면(`llm_conflict`) `needs_review = true`.
+- **외래키 14개와 삭제 규칙.** 분석 요청을 지우면 상세 5개가 함께 지워진다(CASCADE). 근거 쪽(등기 항목·자료·법령 조각·임차인)이 지워지면
+  가리키던 id 만 null(SET NULL) — `finding_evidence.locator` 사본으로 어디였는지는 남는다. 법령 문서를 지우면 조각도 지운다.
+  열람자가 탈퇴하면 `document_access_log.member_id` 만 null.
+- **FK 를 걸지 않은 것.** `analysis_comparable.complex_id`(실거래는 월마다 다시 넣어 id 가 바뀐다), `outbox_event.aggregate_id`
+  (이벤트는 원본보다 오래 남는다), `document_access_log.target_id`(대상이 두 종류).
+- `processed_message` 는 `(message_id, consumer)` 복합 키 — 같은 소비자가 같은 메시지를 두 번 처리하면 키가 막는다.
+
+검증: `AnalysisDetailSchemaTest` (H2 — 저장, 임베딩 왕복, SQL 삭제로 CASCADE·SET NULL, 복합 키 중복 거절),
+Oracle ADB 에서 테이블 10개·외래키 14개의 삭제 규칙 확인.
+
 ## 5. Oracle 에서의 타입
 
-Hibernate 7 + Oracle 23ai 기본 매핑 (실제 ADB 에서는 아직 확인 전):
+Hibernate 7 + Oracle 23ai 매핑 (Oracle ADB 23.26 에서 확인, 2026-12-01):
 
 | JPA | H2 | Oracle |
 |---|---|---|
 | `UUID` | `uuid` | `RAW(16)` |
 | `String length=n` | `varchar(n)` | `VARCHAR2(n CHAR)` |
 | `@Lob String` | `clob` | `CLOB` |
-| `Instant` | `timestamp(6) with time zone` | `TIMESTAMP(6) WITH TIME ZONE` |
+| `Instant` | `timestamp(6) with time zone` | `TIMESTAMP(9) WITH TIME ZONE` |
 | `LocalDate` | `date` | `DATE` |
-| `boolean` | `boolean` | `BOOLEAN`(23ai) / `NUMBER(1)` |
+| `boolean` | `boolean` | `BOOLEAN` |
 | `long` / `Long` | `bigint` | `NUMBER(19)` |
-| `double` | `double precision` | `BINARY_DOUBLE` 또는 `FLOAT` |
+| `double` | `double precision` | `BINARY_DOUBLE` |
+| `@Enumerated(STRING)` | `enum(...)` | `VARCHAR2` + CHECK 제약 (값을 늘리면 손으로 고친다) |
+| `@Lob byte[]` | H2 PostgreSQL 모드에서 실패 | `BLOB` — 그래서 쓰지 않는다 (4.6) |
 
 이름 충돌을 피하려고 이미 바꾼 것: `member` → `app_member`, `floor` → `floor_no`.
 
@@ -727,6 +797,8 @@ erDiagram
         bigint lowst_bid_prc "지금 회차 최저가"
         int usbd_nft
         varchar bid_end_dt
+        varchar org_nm "처분기관"
+        varchar use_apr_day "건물 연식 (건축물대장)"
     }
     auction_notice {
         bigint onbid_pbanc_no PK
@@ -774,8 +846,11 @@ erDiagram
   돌려주므로 회차 행이 없는 결과도 받는다. 낙찰가율 통계(노션 12/19)의 원천.
 - **결과를 물을 물건 고르기**: 입찰 마감 20시간 뒤(개찰 후)·45일 안의 회차 중 결과가 없는 것을 물건관리번호로 묶어 최근 끝난 물건부터.
   결과가 아직 없었으면 `auction_round.result_checked_at` 으로 하루 동안 다시 묻지 않는다.
-- **물건 좌표**: 법정동코드는 PNU 앞 10자리를 그대로(`bjd_cd`). 좌표는 PNU 로 만든 지번 주소를 카카오로 찾고, 못 찾으면 읍면동 중심(`APPROX`).
-  PNU 가 바뀌면 다시 `PENDING`.
+- **물건 좌표**: 법정동코드는 PNU 앞 10자리를 그대로(`bjd_cd`). 좌표는 PNU 로 만든 지번 주소를 카카오로 찾고, PNU 가 없으면
+  물건명 앞의 주소로, 그래도 못 찾으면 읍면동 중심(`APPROX`). PNU 가 바뀌면 다시 `PENDING`.
+- **처분기관·사진·연식 (2026-12-01)**: 물건목록의 `orgNm`(한국자산관리공사·신탁회사 등)과 `thnlImgUrlAdr` 를 그대로 저장한다.
+  연식(`use_apr_day`)은 국토부 건축물대장 표제부의 사용승인일 — 지번 PNU 가 있고 토지가 아닌 물건만, 10분마다 200건씩
+  (`BuildingAgeUpdater`). 한 지번에 동이 여럿이면 물건명의 "131동" 과 같은 동. `bld_checked_at` 이 null 이면 아직 안 봤다.
 - **수집 기록(`collect_run`)**: 실행마다 한 줄. 물건목록은 전량 수집을 끝까지 마친(`full_sync` + `SUCCESS`) 기록이 있어야 증분으로 넘어간다.
   재시작하면 오늘 쓴 온비드 호출 수를 여기서 읽어 일일 한도를 이어 센다.
 - **증분·중복**: 세 테이블 모두 API 의 자연키를 PK 로 쓰고, 한 페이지를 한 번의 IN 조회로 읽어 upsert 한다.
