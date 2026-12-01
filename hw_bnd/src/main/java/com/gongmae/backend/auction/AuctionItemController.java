@@ -137,12 +137,14 @@ public class AuctionItemController {
 			@RequestParam(required = false) String areas,
 			@RequestParam(defaultValue = "false") boolean excludeCaution,
 			@RequestParam(defaultValue = "false") boolean excludeWarning,
+			@RequestParam(required = false) Integer minAge,
+			@RequestParam(required = false) Integer maxAge,
 			@RequestParam(defaultValue = "endAsc") String sort,
 			@RequestParam(defaultValue = "0") int page,
 			@RequestParam(defaultValue = "30") int size) {
 		AuctionItemSearch search = new AuctionItemSearch(sdNm, sggNm, usgMclsId, prptDivCd, dspsMthodCd, q, minPrice,
 				maxPrice, minRatio, maxRatio, minUsbdNft, maxUsbdNft, endFrom, endTo, onlyOpen, emdNm, usgSclsNm,
-				pbctStatCd, orgNm, areas, excludeCaution, excludeWarning);
+				pbctStatCd, orgNm, areas, excludeCaution, excludeWarning, minAge, maxAge);
 		search.validate();
 		AuctionItemSearch.SortOrder order = AuctionItemSearch.SortOrder.parse(sort);
 		if (page < 0) {

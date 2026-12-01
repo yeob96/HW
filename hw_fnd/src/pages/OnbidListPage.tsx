@@ -85,6 +85,8 @@ interface Filters {
   onlyOpen: boolean
   excludeCaution: boolean
   excludeWarning: boolean
+  /** 건물 연식 — '' 전체, '5'·'10'·'20'·'30' 은 N년 이내, '30+' 는 30년 넘음 */
+  age: string
 }
 
 const EMPTY: Filters = {
@@ -103,6 +105,7 @@ const EMPTY: Filters = {
   onlyOpen: true,
   excludeCaution: false,
   excludeWarning: false,
+  age: '',
 }
 
 /** 상세검색에 값이 몇 개 들어 있는지 — 접혀 있어도 알 수 있게 */
@@ -120,6 +123,7 @@ function detailCount(f: Filters): number {
     !f.onlyOpen,
     f.excludeCaution,
     f.excludeWarning,
+    f.age,
   ].filter(Boolean).length
 }
 
@@ -142,6 +146,9 @@ function toSearch(f: Filters, sort: OnbidSort, page: number): OnbidSearch {
     onlyOpen: f.onlyOpen,
     excludeCaution: f.excludeCaution || undefined,
     excludeWarning: f.excludeWarning || undefined,
+    // 연식을 고르면 서버가 연식을 아는 건물만 준다 — 용도를 따로 고르지 않아도 토지는 빠진다
+    minAge: f.age === '30+' ? 30 : undefined,
+    maxAge: f.age && f.age !== '30+' ? Number(f.age) : undefined,
     sort,
     page,
     size: PAGE_SIZE,
@@ -589,7 +596,7 @@ function DetailFilters({
         ))}
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         <div className="col-span-2 sm:col-span-3 lg:col-span-2">
           <LabeledSelect label="처분기관" value={filters.orgNm} onChange={(v) => update({ orgNm: v })}>
             <option value="">전체 (법원 경매의 법원에 해당)</option>
@@ -614,6 +621,14 @@ function DetailFilters({
           <option value="70">70% 이하</option>
           <option value="50">50% 이하</option>
           <option value="30">30% 이하</option>
+        </LabeledSelect>
+        <LabeledSelect label="건물 연식" value={filters.age} onChange={(v) => update({ age: v })}>
+          <option value="">전체</option>
+          <option value="5">5년 이내 (신축)</option>
+          <option value="10">10년 이내</option>
+          <option value="20">20년 이내</option>
+          <option value="30">30년 이내</option>
+          <option value="30+">30년 넘음</option>
         </LabeledSelect>
         <LabeledSelect label="유찰" value={filters.usbd} onChange={(v) => update({ usbd: v as Filters['usbd'] })}>
           <option value="">전체</option>

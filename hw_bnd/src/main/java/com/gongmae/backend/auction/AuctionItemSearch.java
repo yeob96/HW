@@ -40,11 +40,24 @@ import jakarta.persistence.criteria.Predicate;
  * @param excludeCaution 주의(확인 필요 — 지분·명도 책임·임차인 확인 필요 등) 물건 빼기
  * @param excludeWarning 경고(인수 위험 — 대항력 있는 임차인·선순위 임차권·유치권 등) 물건 빼기 ({@link CautionRules.Level}).
  *                   압류재산 중 물건상세를 아직 못 본 것은 경고·주의가 없는 것으로 보고 남는다
+ * @param minAge     건물 연식(년, 사용승인일 기준) 이상
+ * @param maxAge     건물 연식(년) 이하. 둘 중 하나라도 있으면 연식을 아는 건물만 — 토지·연식 모르는 건물은 빠진다
  */
 public record AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, String prptDivCd, String dspsMthodCd,
 		String q, Long minPrice, Long maxPrice, Double minRatio, Double maxRatio, Integer minUsbdNft,
 		Integer maxUsbdNft, LocalDate endFrom, LocalDate endTo, boolean onlyOpen, String emdNm, String usgSclsNm,
-		String pbctStatCd, String orgNm, String areas, boolean excludeCaution, boolean excludeWarning) {
+		String pbctStatCd, String orgNm, String areas, boolean excludeCaution, boolean excludeWarning,
+		Integer minAge, Integer maxAge) {
+
+	/** 연식 없이 */
+	public AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, String prptDivCd, String dspsMthodCd,
+			String q, Long minPrice, Long maxPrice, Double minRatio, Double maxRatio, Integer minUsbdNft,
+			Integer maxUsbdNft, LocalDate endFrom, LocalDate endTo, boolean onlyOpen, String emdNm, String usgSclsNm,
+			String pbctStatCd, String orgNm, String areas, boolean excludeCaution, boolean excludeWarning) {
+		this(sdNm, sggNm, usgMclsId, prptDivCd, dspsMthodCd, q, minPrice, maxPrice, minRatio, maxRatio, minUsbdNft,
+				maxUsbdNft, endFrom, endTo, onlyOpen, emdNm, usgSclsNm, pbctStatCd, orgNm, areas, excludeCaution,
+				excludeWarning, null, null);
+	}
 
 	/** 경고 제외 없이 */
 	public AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, String prptDivCd, String dspsMthodCd,
@@ -71,6 +84,10 @@ public record AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, Str
 		requireOrdered("minRatio", minRatio, "maxRatio", maxRatio);
 		requireOrdered("minUsbdNft", minUsbdNft, "maxUsbdNft", maxUsbdNft);
 		requireOrdered("endFrom", endFrom, "endTo", endTo);
+		requireOrdered("minAge", minAge, "maxAge", maxAge);
+		if (minAge != null && minAge < 0 || maxAge != null && maxAge < 0) {
+			throw ApiException.badRequest("연식은 0 이상이어야 합니다.");
+		}
 		if (minPrice != null && minPrice < 0 || maxPrice != null && maxPrice < 0) {
 			throw ApiException.badRequest("가격은 0 이상이어야 합니다.");
 		}
@@ -112,6 +129,18 @@ public record AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, Str
 			if (notBlank(orgNm)) where.add(root.get("orgNm").in(split(orgNm)));
 			if (excludeCaution) {
 				where.add(cb.or(cb.isNull(root.get("hasCaution")), cb.isFalse(root.get("hasCaution"))));
+			}
+			if (minAge != null || maxAge != null) {
+				// 사용승인일 yyyyMMdd 를 문자열로 견준다. 연식을 아는 건물만 (토지·대장 없음은 useAprDay 가 null)
+				LocalDate today = LocalDate.parse(now.substring(0, 8), YMD);
+				where.add(cb.isNotNull(root.get("useAprDay")));
+				where.add(cb.or(cb.isNull(root.get("usgMclsNm")), cb.notEqual(root.get("usgMclsNm"), "토지")));
+				if (maxAge != null) {
+					where.add(cb.greaterThanOrEqualTo(root.get("useAprDay"), today.minusYears(maxAge).format(YMD)));
+				}
+				if (minAge != null) {
+					where.add(cb.lessThanOrEqualTo(root.get("useAprDay"), today.minusYears(minAge).format(YMD)));
+				}
 			}
 			if (excludeWarning) {
 				where.add(cb.or(cb.isNull(root.get("hasWarning")), cb.isFalse(root.get("hasWarning"))));

@@ -733,6 +733,9 @@ export interface OnbidSearch {
   excludeCaution?: boolean
   /** 경고(인수 위험 — 대항력 있는 임차인·선순위 임차권 등) 물건 빼기 */
   excludeWarning?: boolean
+  /** 건물 연식(년) 범위 — 하나라도 주면 연식을 아는 건물만 나온다 */
+  minAge?: number
+  maxAge?: number
   sort?: OnbidSort
   page?: number
   size?: number

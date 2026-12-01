@@ -114,6 +114,24 @@ class AuctionItemSearchTest {
 	}
 
 	@Test
+	@DisplayName("건물 연식 — 사용승인일로 거르고, 연식을 고르면 연식 모르는 물건(토지 등)은 빠진다")
+	void buildingAge() throws Exception {
+		AuctionItem a = items.findById((long) A).orElseThrow();
+		a.buildingChecked("20200101");
+		items.save(a);
+		AuctionItem c = items.findById((long) C).orElseThrow();
+		c.buildingChecked("19900101");
+		items.save(c);
+
+		search("maxAge", "10").andExpect(ids(A));
+		search("minAge", "30").andExpect(ids(C));
+		search("minAge", "5", "maxAge", "10").andExpect(ids(A));
+		search("minAge", "40").andExpect(jsonPath("$.items").isEmpty());
+		mvc.perform(get("/api/auction-items").param("minAge", "10").param("maxAge", "5"))
+				.andExpect(status().isBadRequest());
+	}
+
+	@Test
 	@DisplayName("검색어의 % 는 와일드카드가 아니라 글자")
 	void likeEscape() throws Exception {
 		search("q", "50%").andExpect(ids(A));
