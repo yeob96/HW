@@ -18,6 +18,7 @@ import {
   fetchOnbidSummary,
 } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
+import { OnbidMap } from '../components/OnbidMap'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
@@ -309,6 +310,9 @@ function CourtNotice() {
   )
 }
 
+/** 카드 · 목록 · 지도 보기 */
+type View = 'card' | 'list' | 'map'
+
 function OnbidList({
   filters,
   setFilters,
@@ -327,9 +331,10 @@ function OnbidList({
   const [showDetail, setShowDetail] = useState(false)
   const [sort, setSort] = useState<OnbidSort>('endAsc')
   const [page, setPage] = useState(0)
-  const [view, setView] = useState<'card' | 'list'>(() => {
+  const [view, setView] = useState<View>(() => {
     try {
-      return localStorage.getItem('hw-auction-view') === 'list' ? 'list' : 'card'
+      const saved = localStorage.getItem('hw-auction-view')
+      return saved === 'list' || saved === 'map' ? saved : 'card'
     } catch {
       return 'card'
     }
@@ -376,7 +381,7 @@ function OnbidList({
     setFilters((f) => ({ ...f, ...patch }))
     setPage(0)
   }
-  const changeView = (v: 'card' | 'list') => {
+  const changeView = (v: View) => {
     setView(v)
     try {
       localStorage.setItem('hw-auction-view', v)
@@ -455,7 +460,7 @@ function OnbidList({
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-neutral-500 dark:text-neutral-400">
           총 <span className="font-semibold text-neutral-900 dark:text-neutral-100">{total.toLocaleString()}</span>건
-          {totalPages > 0 && (
+          {totalPages > 0 && view !== 'map' && (
             <span className="ml-2">
               {page + 1} / {totalPages.toLocaleString()} 페이지
             </span>
@@ -476,30 +481,39 @@ function OnbidList({
             <ViewButton active={view === 'list'} label="목록으로 보기" onClick={() => changeView('list')}>
               <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />
             </ViewButton>
+            <ViewButton active={view === 'map'} label="지도로 보기" onClick={() => changeView('map')}>
+              <path d="M9 4 3 6v14l6-2 6 2 6-2V4l-6 2-6-2zM9 4v14M15 6v14" />
+            </ViewButton>
           </div>
         </div>
       </div>
 
-      <div className="mt-3">
-        {error != null && <ApiProblem error={error} />}
-        {loading && items.length === 0 && <p className="py-10 text-center text-sm text-neutral-400">불러오는 중…</p>}
-        <div className={loading && items.length > 0 ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
-          {view === 'card' ? (
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {items.map((i) => (
-                <ItemCard key={i.onbidCltrno} item={i} liked={!!user?.likedAuctionIds.includes(String(i.onbidCltrno))} onLike={like} />
-              ))}
-            </ul>
-          ) : (
-            <ItemTable items={items} likedIds={user?.likedAuctionIds ?? []} onLike={like} />
+      {view === 'map' ? (
+        <div className="mt-3">
+          <OnbidMap search={search} />
+        </div>
+      ) : (
+        <div className="mt-3">
+          {error != null && <ApiProblem error={error} />}
+          {loading && items.length === 0 && <p className="py-10 text-center text-sm text-neutral-400">불러오는 중…</p>}
+          <div className={loading && items.length > 0 ? 'opacity-60 transition-opacity' : 'transition-opacity'}>
+            {view === 'card' ? (
+              <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                {items.map((i) => (
+                  <ItemCard key={i.onbidCltrno} item={i} liked={!!user?.likedAuctionIds.includes(String(i.onbidCltrno))} onLike={like} />
+                ))}
+              </ul>
+            ) : (
+              <ItemTable items={items} likedIds={user?.likedAuctionIds ?? []} onLike={like} />
+            )}
+          </div>
+          {!loading && !error && items.length === 0 && (
+            <p className="py-14 text-center text-sm text-neutral-400">조건에 맞는 물건이 없어요.</p>
           )}
         </div>
-        {!loading && !error && items.length === 0 && (
-          <p className="py-14 text-center text-sm text-neutral-400">조건에 맞는 물건이 없어요.</p>
-        )}
-      </div>
+      )}
 
-      {totalPages > 1 && <Pagination page={page} totalPages={totalPages} onChange={(p) => (setPage(p), window.scrollTo(0, 0))} />}
+      {totalPages > 1 && view !== 'map' && <Pagination page={page} totalPages={totalPages} onChange={(p) => (setPage(p), window.scrollTo(0, 0))} />}
     </>
   )
 }
