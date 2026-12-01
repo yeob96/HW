@@ -121,6 +121,14 @@ class AuctionItemSearchTest {
 	}
 
 	@Test
+	@DisplayName("검색어는 띄어 쓴 낱말마다 물건명·시도·시군구·읍면동 어디에든 있으면 된다")
+	void keywordWords() throws Exception {
+		search("q", "테스트도 아파트").andExpect(ids(A)); // D 는 마감
+		search("q", "  가시   아파트 ").andExpect(ids(A));
+		search("q", "테스트도 동 상가").andExpect(ids(C));
+	}
+
+	@Test
 	@DisplayName("정렬")
 	void sorting() throws Exception {
 		search("sort", "ratioAsc").andExpect(ids(C, A, B));

@@ -76,9 +76,15 @@ public record AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, Str
 			if (notBlank(prptDivCd)) where.add(root.get("prptDivCd").in(split(prptDivCd)));
 			if (notBlank(dspsMthodCd)) where.add(cb.equal(root.get("dspsMthodCd"), dspsMthodCd.trim()));
 			if (notBlank(q)) {
-				String pattern = "%" + escapeLike(q.trim()) + "%";
-				where.add(cb.or(cb.like(root.get("cltrNm"), pattern, '\\'),
-						cb.like(root.get("cltrMngNo"), pattern, '\\')));
+				// 띄어 쓴 낱말마다 물건명·물건관리번호·시도·시군구·읍면동 중 어디에든 있으면 된다 ("경기 부천 오정동")
+				for (String word : q.trim().split("\\s+")) {
+					String pattern = "%" + escapeLike(word) + "%";
+					where.add(cb.or(cb.like(root.get("cltrNm"), pattern, '\\'),
+							cb.like(root.get("cltrMngNo"), pattern, '\\'),
+							cb.like(root.get("sdNm"), pattern, '\\'),
+							cb.like(root.get("sggNm"), pattern, '\\'),
+							cb.like(root.get("emdNm"), pattern, '\\')));
+				}
 			}
 			if (minPrice != null) where.add(cb.ge(root.get("lowstBidPrc"), minPrice));
 			if (maxPrice != null) where.add(cb.le(root.get("lowstBidPrc"), maxPrice));
