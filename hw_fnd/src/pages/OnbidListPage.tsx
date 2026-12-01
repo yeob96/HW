@@ -106,6 +106,7 @@ const EMPTY: Filters = {
 function detailCount(f: Filters): number {
   return [
     f.usages.length > 0,
+    f.orgNm,
     f.minPrice,
     f.maxRatio,
     f.usbd,
@@ -398,22 +399,9 @@ function OnbidList({
 
       {/* 검색 — 꼭 필요한 것만, 나머지는 상세검색 */}
       <section aria-label="물건 검색" className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-800/40">
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,1.6fr)_auto]">
+        {/* 처분기관은 상세검색으로 — 빠진 폭만큼 검색어 칸을 넓힌다 */}
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,2.8fr)_auto]">
           <RegionMultiPicker regions={regions} value={filters.areas} onChange={(areas) => update({ areas })} />
-          <select
-            className={`${fieldClass} w-full min-w-0`}
-            value={filters.orgNm}
-            onChange={(e) => update({ orgNm: e.target.value })}
-            aria-label="처분기관"
-            title="처분기관 — 법원 경매의 법원에 해당해요"
-          >
-            <option value="">전체 처분기관</option>
-            {orgs.map((o) => (
-              <option key={o.orgNm} value={o.orgNm}>
-                {o.orgNm} ({o.count.toLocaleString()})
-              </option>
-            ))}
-          </select>
           <select className={`${fieldClass} w-full min-w-0`} value={filters.maxPrice} onChange={(e) => update({ maxPrice: e.target.value })} aria-label="최대 가격">
             {MAX_PRICES.map((p) => (
               <option key={p.value} value={p.value}>
@@ -460,7 +448,7 @@ function OnbidList({
           </div>
         </div>
 
-        {showDetail && <DetailFilters filters={filters} update={update} />}
+        {showDetail && <DetailFilters filters={filters} update={update} orgs={orgs} />}
       </section>
 
       {/* 결과 머리 */}
@@ -558,7 +546,15 @@ function SummaryBar({ summary }: { summary: OnbidSummary }) {
   )
 }
 
-function DetailFilters({ filters, update }: { filters: Filters; update: (patch: Partial<Filters>) => void }) {
+function DetailFilters({
+  filters,
+  update,
+  orgs,
+}: {
+  filters: Filters
+  update: (patch: Partial<Filters>) => void
+  orgs: OnbidOrg[]
+}) {
   const toggleUsage = (u: string) =>
     update({ usages: filters.usages.includes(u) ? filters.usages.filter((x) => x !== u) : [...filters.usages, u] })
   return (
@@ -575,7 +571,17 @@ function DetailFilters({ filters, update }: { filters: Filters; update: (patch: 
         ))}
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-6">
+      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+        <div className="col-span-2 sm:col-span-3 lg:col-span-2">
+          <LabeledSelect label="처분기관" value={filters.orgNm} onChange={(v) => update({ orgNm: v })}>
+            <option value="">전체 (법원 경매의 법원에 해당)</option>
+            {orgs.map((o) => (
+              <option key={o.orgNm} value={o.orgNm}>
+                {o.orgNm} ({o.count.toLocaleString()})
+              </option>
+            ))}
+          </LabeledSelect>
+        </div>
         <LabeledSelect label="최소 가격" value={filters.minPrice} onChange={(v) => update({ minPrice: v })}>
           <option value="">제한 없음</option>
           <option value="10000000">1천만 이상</option>
