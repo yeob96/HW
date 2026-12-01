@@ -166,7 +166,7 @@ public record AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, Str
 
 	private static <T extends Comparable<T>> void requireOrdered(String lowName, T low, String highName, T high) {
 		if (low != null && high != null && low.compareTo(high) > 0) {
-			throw ApiException.badRequest(lowName + " 이 " + highName + " 보다 큽니다: " + low + " > " + high);
+			throw ApiException.badRequest(lowName + " 는 " + highName + " 보다 클 수 없습니다: " + low + " > " + high);
 		}
 	}
 }
