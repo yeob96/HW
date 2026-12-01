@@ -59,6 +59,27 @@ public class KakaoLocalClient {
 		return Optional.empty();
 	}
 
+	/**
+	 * 주소 → 지번 PNU 19자리 (법정동코드 10 + 산 구분 1(일반)/2(산) + 본번 4 + 부번 4).
+	 * 온비드가 PNU 를 비워 보내는 물건(기타일반재산 등)의 건축물대장을 찾을 때 쓴다. 지번까지 맞지 않으면(동까지만 맞으면) empty
+	 */
+	public Optional<String> pnu(String address) {
+		JsonNode docs = get("/search/address.json?size=1&query=" + enc(address)).path("documents");
+		if (!docs.isArray() || docs.isEmpty()) {
+			return Optional.empty();
+		}
+		JsonNode jibun = docs.get(0).path("address");
+		String bCode = jibun.path("b_code").asString("");
+		String main = jibun.path("main_address_no").asString("");
+		String sub = jibun.path("sub_address_no").asString("");
+		if (!bCode.matches("\\d{10}") || !main.matches("\\d{1,4}") || !(sub.isEmpty() || sub.matches("\\d{1,4}"))) {
+			return Optional.empty();
+		}
+		String mountain = "Y".equalsIgnoreCase(jibun.path("mountain_yn").asString("N")) ? "2" : "1";
+		return Optional.of(bCode + mountain + String.format("%04d%04d", Integer.parseInt(main),
+				sub.isEmpty() ? 0 : Integer.parseInt(sub)));
+	}
+
 	/** 키워드(장소명)로 좌표 */
 	public Optional<LatLng> keyword(String query) {
 		JsonNode docs = get("/search/keyword.json?size=1&query=" + enc(query)).path("documents");

@@ -52,18 +52,18 @@ public interface AuctionItemRepository extends JpaRepository<AuctionItem, Long>,
 	/** 건축물대장을 볼 물건 — 지번 PNU 가 있고 토지가 아닌 것 중 아직 안 본 것. 입찰 중인 것(마감 늦은 순)부터 */
 	@Query("""
 			select i from AuctionItem i
-			where i.bldCheckedAt is null and length(i.ltnoPnu) = 19
+			where i.bldCheckedAt is null and (length(i.ltnoPnu) = 19 or (:resolvePnu = true and i.ltnoPnu is null))
 			  and (i.usgMclsNm is null or i.usgMclsNm <> '토지')
 			order by i.bidEndDt desc, i.onbidCltrno asc
 			""")
-	List<AuctionItem> findBuildingPending(Pageable pageable);
+	List<AuctionItem> findBuildingPending(@Param("resolvePnu") boolean resolvePnu, Pageable pageable);
 
 	@Query("""
 			select count(i) from AuctionItem i
-			where i.bldCheckedAt is null and length(i.ltnoPnu) = 19
+			where i.bldCheckedAt is null and (length(i.ltnoPnu) = 19 or (:resolvePnu = true and i.ltnoPnu is null))
 			  and (i.usgMclsNm is null or i.usgMclsNm <> '토지')
 			""")
-	long countBuildingPending();
+	long countBuildingPending(@Param("resolvePnu") boolean resolvePnu);
 
 	long countByUseAprDayIsNotNull();
 

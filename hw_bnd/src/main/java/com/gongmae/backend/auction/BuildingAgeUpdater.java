@@ -18,12 +18,13 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import com.gongmae.backend.realestate.KakaoLocalClient;
 import com.gongmae.backend.realestate.PublicApiException;
 
 /**
  * 공매 물건의 건물 연식(사용승인일)을 건축물대장에서 채운다. 목록 화면의 "연식"에 쓴다.
  *
- * <p>지번 PNU 가 있고 토지가 아닌 물건을, 입찰 중인 것부터 {@code batchSize} 건씩. 한 지번에 동이 여럿이면
+ * <p>지번 PNU 가 있고(없으면 물건명 주소로 카카오에서 찾아) 토지가 아닌 물건을, 입찰 중인 것부터 {@code batchSize} 건씩. 한 지번에 동이 여럿이면
  * 물건명에 들어 있는 동 이름("131동")과 맞는 동을 쓰고, 없으면 가장 흔한 사용승인일을 쓴다.
  * 활용신청이 안 됐거나 한도를 넘으면 그 배치를 멈추고 이유를 남긴다 (다음 주기에 다시 시도).
  */
@@ -44,6 +45,16 @@ public class BuildingAgeUpdater {
 		boolean isConfigured();
 
 		List<BuildingRegisterClient.Title> titles(String pnu);
+
+		/** PNU 가 없는 물건의 물건명 주소로 PNU 를 찾을 수 있는지 (카카오 키) */
+		default boolean canResolvePnu() {
+			return false;
+		}
+
+		/** 주소 → PNU. 지번까지 못 찾으면 empty */
+		default Optional<String> pnuOf(String address) {
+			return Optional.empty();
+		}
 	}
 
 	private final AuctionItemRepository items;
@@ -55,8 +66,8 @@ public class BuildingAgeUpdater {
 	private final AtomicReference<Result> lastResult = new AtomicReference<>();
 
 	@Autowired
-	public BuildingAgeUpdater(AuctionItemRepository items, BuildingRegisterClient client, TransactionTemplate tx,
-			@Value("${app.building.batch-size:200}") int batchSize) {
+	public BuildingAgeUpdater(AuctionItemRepository items, BuildingRegisterClient client, KakaoLocalClient kakao,
+			TransactionTemplate tx, @Value("${app.building.batch-size:200}") int batchSize) {
 		this(items, new Register() {
 
 			@Override
@@ -67,6 +78,16 @@ public class BuildingAgeUpdater {
 			@Override
 			public List<BuildingRegisterClient.Title> titles(String pnu) {
 				return client.titles(pnu);
+			}
+
+			@Override
+			public boolean canResolvePnu() {
+				return kakao.isConfigured();
+			}
+
+			@Override
+			public Optional<String> pnuOf(String address) {
+				return kakao.pnu(address);
 			}
 		}, tx, batchSize);
 	}
@@ -79,7 +100,7 @@ public class BuildingAgeUpdater {
 	}
 
 	public Summary summary() {
-		return new Summary(register.isConfigured(), items.countBuildingPending(), items.countByUseAprDayIsNotNull(),
+		return new Summary(register.isConfigured(), items.countBuildingPending(register.canResolvePnu()), items.countByUseAprDayIsNotNull(),
 				lastResult.get());
 	}
 
@@ -100,8 +121,9 @@ public class BuildingAgeUpdater {
 		int found = 0;
 		String error = null;
 		try {
-			for (AuctionItem item : items.findBuildingPending(PageRequest.of(0, batchSize))) {
-				String day = pick(item.getCltrNm(), register.titles(item.getLtnoPnu())).orElse(null);
+			for (AuctionItem item : items.findBuildingPending(register.canResolvePnu(), PageRequest.of(0, batchSize))) {
+				String pnu = pnuOf(item);
+				String day = pnu == null ? null : pick(item.getCltrNm(), register.titles(pnu)).orElse(null);
 				item.buildingChecked(day);
 				tx.executeWithoutResult(s -> items.save(item));
 				checked++;
@@ -119,13 +141,26 @@ public class BuildingAgeUpdater {
 		} finally {
 			lock.unlock();
 		}
-		Result result = new Result(Instant.now(), checked, found, items.countBuildingPending(),
+		Result result = new Result(Instant.now(), checked, found, items.countBuildingPending(register.canResolvePnu()),
 				System.currentTimeMillis() - startedAt, error);
 		lastResult.set(result);
 		if (checked > 0) {
 			log.info("건물 연식 — {}건 중 {}건 찾음, 남은 {}건", checked, found, result.pending());
 		}
 		return result;
+	}
+
+	/**
+	 * 건축물대장을 찾을 지번 PNU. 온비드가 준 PNU 가 있으면 그것, 없으면(기타일반재산 등 절반 가까이) 물건명 앞의 주소를
+	 * 카카오로 찾아 만든다. 물건명에 지번 주소가 없으면 null — 대장을 볼 수 없다고 기록한다
+	 */
+	private String pnuOf(AuctionItem item) {
+		String pnu = item.getLtnoPnu();
+		if (pnu != null && pnu.length() == 19) {
+			return pnu;
+		}
+		String address = item.nameAddress();
+		return address == null ? null : register.pnuOf(address).orElse(null);
 	}
 
 	/**

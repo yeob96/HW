@@ -74,6 +74,44 @@ class BuildingAgeUpdaterTest {
 	}
 
 	@Test
+	@DisplayName("PNU 가 없으면 물건명 주소로 PNU 를 찾아 대장을 본다 — 카카오 키가 없으면 손대지 않는다")
+	void resolvesMissingPnu() {
+		String resolved = "4111710100100130000";
+		List<String> asked = new ArrayList<>();
+		List<String> addresses = new ArrayList<>();
+		BuildingAgeUpdater.Register register = new BuildingAgeUpdater.Register() {
+
+			@Override
+			public boolean isConfigured() {
+				return true;
+			}
+
+			@Override
+			public List<Title> titles(String pnu) {
+				asked.add(pnu);
+				return resolved.equals(pnu) ? List.of(new Title(null, null, "근린생활시설", "20050301")) : List.of();
+			}
+
+			@Override
+			public boolean canResolvePnu() {
+				return true;
+			}
+
+			@Override
+			public java.util.Optional<String> pnuOf(String address) {
+				addresses.add(address);
+				return address.endsWith("조원동 13") ? java.util.Optional.of(resolved) : java.util.Optional.empty();
+			}
+		};
+		new BuildingAgeUpdater(items, register, tx, 200).update();
+
+		assertThat(addresses).contains("경기도 수원시 장안구 조원동 13");
+		assertThat(asked).contains(resolved);
+		assertThat(items.findById(NO_PNU).orElseThrow().getUseAprDay()).isEqualTo("20050301");
+		assertThat(items.findById(LAND).orElseThrow().getBldCheckedAt()).isNull();
+	}
+
+	@Test
 	@DisplayName("활용신청 전이면 멈추고 이유를 남긴다 — 물건은 다음에 다시 본다")
 	void notRegistered() {
 		BuildingAgeUpdater.Register failing = new BuildingAgeUpdater.Register() {
