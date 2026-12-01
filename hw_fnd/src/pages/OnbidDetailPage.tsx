@@ -10,6 +10,8 @@ import {
   fetchOnbidRounds,
 } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
+import { BidRateStatsChart } from '../components/BidRateStatsChart'
+import { MarketComparePanel } from '../components/MarketComparePanel'
 import { OnbidLocationMap } from '../components/OnbidLocationMap'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
@@ -125,10 +127,13 @@ function Detail({ item: i, rounds, results }: { item: OnbidItemDetail; rounds: L
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
         <div className="min-w-0 space-y-4">
           <PriceCard item={i} feeRate={currentRound?.feeRate ?? null} />
+          <MarketComparePanel onbidCltrno={i.onbidCltrno} />
           <Facts item={i} />
           <CautionSection item={i} />
           <RoundsSection item={i} rounds={rounds} results={results} />
           <BidResultSection results={results} />
+          {/* 같은 시도 안 시군구별 낙찰가율 — 이 물건이 얼마에 팔릴지 가늠해 본다 */}
+          <BidRateStatsChart sdNm={i.sdNm ?? undefined} />
         </div>
         <aside className="min-w-0 space-y-4">
           <LocationCard item={i} />
