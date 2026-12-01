@@ -35,7 +35,7 @@
 | 메서드 | 경로 | 설명 |
 |---|---|---|
 | GET | `/api/auction-items` | 물건 검색 (아래 파라미터). 응답 `{items, total, page, size, totalPages, hasNext, sort, collectorConfigured}` |
-| GET | `/api/auction-items/{onbidCltrno}` | 물건 상세. 없으면 404 |
+| GET | `/api/auction-items/{onbidCltrno}` | 물건 상세 — 목록 항목 필드 + `displayAddress`(화면용 주소)·`buildingChecked`(건축물대장 확인 여부)·`cautionCheckedAt`. 없으면 404 |
 | GET | `/api/auction-items/{onbidCltrno}/rounds` | **회차 이력** — 공고상세 수집분. 입찰 시작 순. 수집 전이면 `[]` |
 | GET | `/api/auction-items/{onbidCltrno}/bid-results` | **입찰 결과** — 낙찰가·낙찰가율·유효 입찰자 수, 유찰 사유. 개찰 순 |
 | GET | `/api/auction-items/regions` | 필터용 `{시도: [시군구…]}` (수집된 물건 기준) |
