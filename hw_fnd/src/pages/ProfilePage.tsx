@@ -4,6 +4,7 @@ import { ALL_PROPERTY_TYPES, PROPERTY_TYPE_STYLES } from '../data/dealTypeRanges
 import { findTransactionById } from '../data/mockTransactions'
 import { REGIONS } from '../data/regions'
 import { login as verifyPassword } from '../api/client'
+import { AuctionFavoriteList } from '../components/AuctionFavoriteList'
 import { SocialLinkSection } from '../components/SocialLinkSection'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 import type { PropertyType, Transaction } from '../types'
@@ -169,10 +170,11 @@ function LikeDislikeSection({
   )
 }
 
-type Tab = 'profile' | 'liked' | 'disliked'
+type Tab = 'profile' | 'auctions' | 'liked' | 'disliked'
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'profile', label: '회원정보 수정' },
+  { key: 'auctions', label: '관심 공매 물건' },
   { key: 'liked', label: '좋아요한 지역' },
   { key: 'disliked', label: '싫어요한 지역' },
 ]
@@ -187,6 +189,7 @@ export function ProfilePage() {
   const toggleDislike = useAuthStore((s) => s.toggleDislike)
   const toggleLikeTransaction = useAuthStore((s) => s.toggleLikeTransaction)
   const toggleDislikeTransaction = useAuthStore((s) => s.toggleDislikeTransaction)
+  const toggleLikeAuction = useAuthStore((s) => s.toggleLikeAuction)
 
   const [activeTab, setActiveTab] = useState<Tab>('profile')
   const [unlocked, setUnlocked] = useState(false)
@@ -369,6 +372,8 @@ export function ProfilePage() {
               {deleteError && <p className="mt-2 text-right text-xs text-red-500">{deleteError}</p>}
             </>
           )}
+
+          {activeTab === 'auctions' && <AuctionFavoriteList ids={user.likedAuctionIds} onRemove={toggleLikeAuction} />}
 
           {activeTab === 'liked' && (
             <LikeDislikeSection
