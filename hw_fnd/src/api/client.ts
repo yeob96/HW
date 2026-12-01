@@ -851,3 +851,113 @@ export function importFavorites(complexIds: string[], auctionIds: string[]): Pro
     FavoriteView[]
   >
 }
+
+// ───────────────────────── 공매 시세 비교·낙찰가율 통계 ─────────────────────────
+
+/** 시세 비교를 못 하는 사유 */
+export type MarketReasonCode =
+  | 'NOT_APPLICABLE'
+  | 'NO_AREA'
+  | 'NO_REGION'
+  | 'INSUFFICIENT'
+  | 'NOT_CONFIGURED'
+  | 'NOT_REGISTERED'
+  | 'QUOTA_EXCEEDED'
+  | 'UPSTREAM_ERROR'
+
+/** 비교에 쓴 실거래. 금액은 원 */
+export interface MarketComparable {
+  /** yyyy-MM-dd */
+  dealDate: string
+  name: string | null
+  umdNm: string | null
+  area: number
+  floor: number | null
+  price: number
+}
+
+/** 유사 면적 실거래가 대비 최저가·감정가. 금액은 모두 원 */
+export interface MarketCompare {
+  onbidCltrno: number
+  available: boolean
+  reasonCode: MarketReasonCode | null
+  reason: string | null
+  propertyType: 'APT' | 'OFFI' | 'RH' | null
+  propertyTypeLabel: string | null
+  lawdCd: string | null
+  /** COMPLEX(같은 단지·건물) · DONG(같은 법정동) · SIGUNGU(같은 시군구) */
+  scope: 'COMPLEX' | 'DONG' | 'SIGUNGU' | null
+  scopeLabel: string | null
+  targetArea: number | null
+  areaMin: number | null
+  areaMax: number | null
+  periodMonths: number | null
+  /** yyyy-MM-dd */
+  periodFrom: string | null
+  periodTo: string | null
+  sampleCount: number
+  /** 유사 면적 실거래가 중앙값 = 시세 */
+  medianPrice: number | null
+  medianPricePerM2: number | null
+  lowestBidPrice: number | null
+  appraisalPrice: number | null
+  /** 최저입찰가 ÷ 시세 (%) */
+  lowestToMarketPct: number | null
+  /** 감정가 ÷ 시세 (%) */
+  appraisalToMarketPct: number | null
+  comparables: MarketComparable[]
+  notes: string[]
+  source: string | null
+}
+
+/** 시세 비교. 그 시군구를 처음 부르면 실거래가를 받아 오느라 몇 초 걸릴 수 있다 */
+export function fetchMarketCompare(onbidCltrno: string | number, signal?: AbortSignal): Promise<MarketCompare> {
+  return apiGet<MarketCompare>(`/api/auction-items/${encodeURIComponent(String(onbidCltrno))}/market`, { signal })
+}
+
+export type BidRateGroupBy = 'region' | 'usage'
+
+export interface BidRateGroup {
+  /** 시도·시군구 또는 용도 소분류 */
+  key: string
+  soldCount: number
+  resultCount: number
+  /** 낙찰률 (%) */
+  sellRatePct: number | null
+  /** 평균 낙찰가율 (감정가 대비 %) */
+  avgRatePct: number | null
+  medianRatePct: number | null
+  /** 낙찰까지 평균 유찰 횟수 */
+  avgFailedCount: number | null
+}
+
+export interface BidRateStats {
+  groupBy: BidRateGroupBy
+  sdNm: string | null
+  months: number
+  from: string
+  to: string
+  basis: string
+  overall: BidRateGroup
+  groups: BidRateGroup[]
+}
+
+export interface BidRateQuery {
+  groupBy?: BidRateGroupBy
+  /** 시도를 주면 그 시도의 시군구별 */
+  sdNm?: string
+  /** 개찰일 기준 최근 N개월 (기본 6) */
+  months?: number
+  limit?: number
+}
+
+/** 지역·용도별 낙찰가율 */
+export function fetchBidRateStats(query: BidRateQuery = {}, signal?: AbortSignal): Promise<BidRateStats> {
+  const params = new URLSearchParams()
+  if (query.groupBy) params.set('groupBy', query.groupBy)
+  if (query.sdNm) params.set('sdNm', query.sdNm)
+  if (query.months) params.set('months', String(query.months))
+  if (query.limit) params.set('limit', String(query.limit))
+  const qs = params.toString()
+  return apiGet<BidRateStats>(`/api/auction-items/stats/bid-rate${qs ? `?${qs}` : ''}`, { signal })
+}

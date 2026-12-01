@@ -165,3 +165,38 @@
 
 - 12/5 상세 API 보강 · 지도 범위(좌표) 조회 — 좌표는 11/28 에 저장하기 시작했다 (카카오 키가 있어야 채워진다)
 - 수집 수동 실행(`POST /api/collector/**/run`)을 배포 전에 관리자 전용으로
+
+## 8. 공매 시세 비교 · 낙찰가율 통계 (WEEK 6)
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| GET | `/api/auction-items/{onbidCltrno}/market` | **시세 비교** — 유사 면적(±15%) 매매 실거래 중앙값 대비 최저입찰가·감정가 %. 아파트·오피스텔·연립·다세대만. 비교할 수 없으면 200 에 `available:false` + `reasonCode`·`reason`. 없는 물건은 404 |
+| GET | `/api/auction-items/stats/bid-rate` | **낙찰가율 통계** — `groupBy=region\|usage`(기본 region), `sdNm`(주면 그 시도의 시군구별), `months`(기본 6, 1~60), `limit`(기본 20) |
+
+`/market` 응답 (금액은 모두 원):
+
+```json
+{ "onbidCltrno": 123, "available": true, "reasonCode": null, "reason": null,
+  "propertyType": "APT", "propertyTypeLabel": "아파트", "lawdCd": "11680",
+  "scope": "COMPLEX", "scopeLabel": "같은 단지·건물",
+  "targetArea": 84.9, "areaMin": 72.2, "areaMax": 97.6,
+  "periodMonths": 12, "periodFrom": "2025-12-01", "periodTo": "2026-12-01", "sampleCount": 3,
+  "medianPrice": 1100000000, "medianPricePerM2": 12955000,
+  "lowestBidPrice": 800000000, "appraisalPrice": 1000000000,
+  "lowestToMarketPct": 72.7, "appraisalToMarketPct": 90.9,
+  "comparables": [{ "dealDate": "2026-11-28", "name": "…", "umdNm": "대치동", "area": 84.5, "floor": 7, "price": 1000000000 }],
+  "notes": ["…"], "source": "국토교통부 아파트 매매 실거래가" }
+```
+
+`reasonCode`: `NOT_APPLICABLE`(토지·임대·그 밖의 용도) · `NO_AREA` · `NO_REGION` · `INSUFFICIENT`(표본 3건 미만, `sampleCount` 에 찾은 수)
+· `NOT_CONFIGURED` · `NOT_REGISTERED`(활용신청 필요) · `QUOTA_EXCEEDED` · `UPSTREAM_ERROR`.
+
+`/stats/bid-rate` 응답:
+
+```json
+{ "groupBy": "region", "sdNm": null, "months": 6, "from": "2026-06-01", "to": "2026-12-01",
+  "basis": "감정가 대비 낙찰가율 · 개찰일 기준 · 임대(대부) 물건 제외",
+  "overall": { "key": "전체", "soldCount": 1200, "resultCount": 5300, "sellRatePct": 22.6,
+               "avgRatePct": 78.4, "medianRatePct": 75.0, "avgFailedCount": 2.1 },
+  "groups": [ { "key": "서울특별시", "soldCount": 210, "…": "…" } ] }
+```

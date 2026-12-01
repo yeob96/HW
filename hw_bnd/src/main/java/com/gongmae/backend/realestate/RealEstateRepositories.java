@@ -44,7 +44,22 @@ interface AptRentRepository extends JpaRepository<AptRent, java.util.UUID> {
 	List<AptRent> findByComplexIdOrderByDealDateDesc(String complexId);
 }
 
+interface HouseTradeRepository extends JpaRepository<HouseTrade, java.util.UUID> {
+
+	@Modifying
+	@Query("delete from HouseTrade t where t.kind = :kind and t.lawdCd = :lawdCd and t.dealYm = :ym")
+	int deleteMonth(@Param("kind") String kind, @Param("lawdCd") String lawdCd, @Param("ym") String ym);
+
+	@Query("select t from HouseTrade t where t.kind = :kind and t.lawdCd = :lawdCd and t.dealDate >= :from and t.cancelled = false")
+	List<HouseTrade> findActive(@Param("kind") String kind, @Param("lawdCd") String lawdCd,
+			@Param("from") LocalDate from);
+}
+
 interface RtmsSyncLogRepository extends JpaRepository<RtmsSyncLog, String> {
+
+	/** 오늘 받은 (종류, 시군구, 월) 수 — 재시작 뒤 호출 한도를 이어 세는 데 쓴다. {@code prefix} 는 "TRADE|" 꼴 */
+	@Query("select count(l) from RtmsSyncLog l where l.id like concat(:prefix, '%') and l.syncedAt >= :since")
+	long countSyncedSince(@Param("prefix") String prefix, @Param("since") java.time.Instant since);
 }
 
 interface GeoCacheRepository extends JpaRepository<GeoCache, String> {
