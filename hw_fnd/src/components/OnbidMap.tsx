@@ -1,0 +1,647 @@
+import { LngLatBounds, Map as MapLibreMap, Marker, MercatorCoordinate, NavigationControl } from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { type OnbidBounds, type OnbidMapMarker, type OnbidMapResult, type OnbidSearch, fetchOnbidMap } from '../api/client'
+import { formatWon } from '../utils/format'
+import { ApiProblem } from './ApiProblem'
+
+/** 아파트 지도(ComplexMap)와 같은 무료 OpenFreeMap 타일 — 키가 필요 없다 */
+const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty'
+/** 마지막으로 본 지도 위치 — 다시 지도 보기로 오면 그 자리에서 연다 */
+const VIEW_KEY = 'hw-auction-map-view'
+const DEFAULT_VIEW = { lng: 126.978, lat: 37.5665, zoom: 11 } // 서울시청
+/** 이 줌 아래에서는 가까운 마커를 묶는다. 이 줌부터는 하나하나 가격으로 보인다 */
+const CLUSTER_MAX_ZOOM = 14
+/** 묶음 격자 한 칸 (화면 px) */
+const CLUSTER_CELL_PX = 64
+/** 그보다 확대해서도 라벨이 겹칠 만큼 붙어 있는 물건(한 건물의 여러 호실 등)을 한데 모으는 칸 (화면 px) */
+const SPOT_CELL_PX = 28
+/** 목록에서 고르면 적어도 이만큼 확대해 묶음이 풀리게 한다 */
+const FOCUS_ZOOM = 15
+/** 지도를 움직이다 멈추고 이만큼 지나야 다시 불러온다 */
+const REFETCH_DELAY_MS = 300
+/** 한국에서 너무 멀리 벗어나지 않게 */
+const MAX_BOUNDS: [[number, number], [number, number]] = [
+  [118, 29],
+  [138, 43],
+]
+
+interface Props {
+  /** 목록과 같은 검색 조건 (page·size 는 쓰지 않는다) */
+  search: OnbidSearch
+}
+
+/**
+ * 공매 지도 — 지금 보이는 범위 안에서 검색 조건에 맞는 물건을 마커로 보여 준다 (노션 12/12–12/13).
+ * 지도를 움직이면 그 범위로 다시 찾고(범위 검색), 마커를 누르면 요약 카드, 옆(모바일은 아래) 목록을 누르면 그 마커로 간다.
+ * 가까운 마커는 숫자 묶음으로, 확대하면 최저가 라벨로 보인다. 지번을 못 찾아 읍면동 중심에 둔 물건은 점선(대략적 위치).
+ */
+export function OnbidMap({ search }: Props) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const listRef = useRef<HTMLUListElement>(null)
+  const mapRef = useRef<MapLibreMap | null>(null)
+  const itemsRef = useRef(new Map<number, OnbidMapMarker>())
+  const pointsRef = useRef(new Map<number, { marker: Marker; item: OnbidMapMarker }>())
+  const clustersRef = useRef(new Map<string, { marker: Marker; members: OnbidMapMarker[] }>())
+  const syncRef = useRef<() => void>(() => {})
+  const selectedRef = useRef<number | null>(null)
+
+  const [mapReady, setMapReady] = useState(false)
+  const [mapFailed, setMapFailed] = useState(false)
+  const [bounds, setBounds] = useState<OnbidBounds | null>(null)
+  const [result, setResult] = useState<OnbidMapResult | null>(null)
+  const [loading, setLoading] = useState(false)
+  const [error, setError] = useState<unknown>(null)
+  const [selectedId, setSelectedId] = useState<number | null>(null)
+  /** 이곳(한 건물의 여러 호실 등) 묶음을 눌렀을 때 — 목록을 그 물건들로 좁힌다 */
+  const [spotIds, setSpotIds] = useState<number[] | null>(null)
+
+  // 지도는 한 번만 만든다
+  useEffect(() => {
+    const container = containerRef.current
+    if (!container) return
+    const view = loadView()
+    let map: MapLibreMap
+    try {
+      map = new MapLibreMap({
+        container,
+        style: MAP_STYLE_URL,
+        center: [view.lng, view.lat],
+        zoom: view.zoom,
+        minZoom: 6,
+        maxBounds: MAX_BOUNDS,
+        attributionControl: { compact: true },
+      })
+    } catch {
+      // WebGL 을 못 쓰는 브라우저 등
+      setMapFailed(true)
+      return
+    }
+    map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
+    mapRef.current = map
+    const points = pointsRef.current
+    const clusters = clustersRef.current
+
+    /**
+     * 받은 물건을 DOM 마커로 맞춘다 — 묶을 줌이면 화면에서 가까운 것끼리 격자로 묶고, 아니면 하나하나 가격 라벨.
+     * 격자는 그 줌의 세계 좌표 기준이라 지도를 옮겨도 묶음이 흔들리지 않는다. 확대해도 라벨이 겹치는 물건
+     * (한 건물의 여러 호실, 읍면동 중심에 둔 대략적 위치)은 "이곳" 묶음(s…)으로 모은다.
+     * 지도 라이브러리의 GeoJSON 묶음 기능(웹 워커)에 기대지 않아 바탕 타일이 늦거나 실패해도 마커는 바로 보인다.
+     */
+    const sync = () => {
+      const zoom = Math.floor(map.getZoom())
+      const groups = new Map<string, OnbidMapMarker[]>()
+      for (const item of itemsRef.current.values()) {
+        const world = MercatorCoordinate.fromLngLat([item.lng, item.lat])
+        const scale = 512 * 2 ** zoom
+        const cell = zoom < CLUSTER_MAX_ZOOM ? CLUSTER_CELL_PX : SPOT_CELL_PX
+        const key = `${zoom < CLUSTER_MAX_ZOOM ? 'c' : 's'}${zoom}:${Math.floor((world.x * scale) / cell)}:${Math.floor((world.y * scale) / cell)}`
+        const group = groups.get(key)
+        if (group) group.push(item)
+        else groups.set(key, [item])
+      }
+
+      const seenPoints = new Set<number>()
+      const seenClusters = new Set<string>()
+      for (const [key, members] of groups) {
+        if (members.length === 1) {
+          const item = members[0]
+          const id = item.onbidCltrno
+          seenPoints.add(id)
+          const entry = points.get(id)
+          if (!entry) {
+            const el = createPoint(() => setSelectedId(id))
+            renderPoint(el, item, selectedRef.current === id)
+            points.set(id, { marker: new Marker({ element: el }).setLngLat([item.lng, item.lat]).addTo(map), item })
+          } else if (entry.item !== item) {
+            entry.item = item
+            entry.marker.setLngLat([item.lng, item.lat])
+            renderPoint(entry.marker.getElement(), item, selectedRef.current === id)
+          }
+          continue
+        }
+        seenClusters.add(key)
+        const lng = members.reduce((s, i) => s + i.lng, 0) / members.length
+        const lat = members.reduce((s, i) => s + i.lat, 0) / members.length
+        let entry = clusters.get(key)
+        if (!entry) {
+          const el = createCluster(() => {
+            const current = clusters.get(key)?.members ?? members
+            if (key.startsWith('s')) {
+              // 라벨이 겹칠 만큼 붙어 있는 이곳 묶음 — 목록을 그 물건들로 좁힌다
+              setSpotIds(current.map((i) => i.onbidCltrno))
+              setSelectedId(null)
+            } else {
+              zoomTo(current)
+            }
+          })
+          entry = { marker: new Marker({ element: el }).setLngLat([lng, lat]).addTo(map), members }
+          clusters.set(key, entry)
+        }
+        entry.members = members
+        entry.marker.setLngLat([lng, lat])
+        renderCluster(entry.marker.getElement(), members, key.startsWith('s'), selectedRef.current)
+      }
+      for (const [id, entry] of points) {
+        if (!seenPoints.has(id)) {
+          entry.marker.remove()
+          points.delete(id)
+        }
+      }
+      for (const [key, entry] of clusters) {
+        if (!seenClusters.has(key)) {
+          entry.marker.remove()
+          clusters.delete(key)
+        }
+      }
+    }
+    syncRef.current = sync
+
+    /** 묶음을 누르면 그 물건들이 다 보이게 확대한다 */
+    const zoomTo = (members: OnbidMapMarker[]) => {
+      const box = new LngLatBounds()
+      for (const i of members) box.extend([i.lng, i.lat])
+      map.fitBounds(box, { padding: 80, maxZoom: FOCUS_ZOOM, duration: 500 })
+    }
+
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const readBounds = () => {
+      const b = map.getBounds()
+      setBounds({
+        swLat: clamp(b.getSouth(), -90, 90),
+        swLng: clamp(b.getWest(), -180, 180),
+        neLat: clamp(b.getNorth(), -90, 90),
+        neLng: clamp(b.getEast(), -180, 180),
+      })
+      const c = map.getCenter()
+      try {
+        localStorage.setItem(VIEW_KEY, JSON.stringify({ lng: c.lng, lat: c.lat, zoom: map.getZoom() }))
+      } catch {
+        // 저장이 막혀 있으면 다음에 기본 위치에서 연다
+      }
+    }
+
+    let styleLoaded = false
+    // 스타일(지도 바탕)부터 못 받으면 지도를 못 그린다. 타일 몇 장 실패는 지나간다
+    map.on('error', () => !styleLoaded && setMapFailed(true))
+    map.once('style.load', () => {
+      styleLoaded = true
+      setMapReady(true)
+    })
+    map.on('moveend', () => {
+      sync()
+      clearTimeout(timer)
+      timer = setTimeout(readBounds, REFETCH_DELAY_MS)
+    })
+    map.on('click', (e) => {
+      // 빈 곳을 누르면 선택을 푼다 (마커를 누른 건 마커가 처리)
+      if (!(e.originalEvent.target as HTMLElement | null)?.closest('.maplibregl-marker')) {
+        setSelectedId(null)
+        setSpotIds(null)
+      }
+    })
+    // 범위는 바탕 타일을 기다리지 않고 바로 읽어 첫 검색을 시작한다
+    readBounds()
+
+    return () => {
+      clearTimeout(timer)
+      map.remove()
+      mapRef.current = null
+      syncRef.current = () => {}
+      points.clear()
+      clusters.clear()
+      setMapReady(false)
+    }
+  }, [])
+
+  // 검색 조건이 바뀌거나 지도를 옮기면 다시 찾는다. 검색어를 칠 때마다 부르지 않게 잠깐 기다린다
+  const queryKey = useMemo(() => JSON.stringify({ ...search, page: undefined, size: undefined }), [search])
+  useEffect(() => {
+    if (!bounds) return
+    const controller = new AbortController()
+    setLoading(true)
+    setError(null)
+    const timer = setTimeout(() => {
+      fetchOnbidMap(JSON.parse(queryKey) as OnbidSearch, bounds, controller.signal)
+        .then(setResult)
+        .catch((err) => !controller.signal.aborted && setError(err))
+        .finally(() => !controller.signal.aborted && setLoading(false))
+    }, 250)
+    return () => {
+      clearTimeout(timer)
+      controller.abort()
+    }
+  }, [bounds, queryKey])
+
+  // 받은 물건을 지도 데이터로
+  const items = useMemo(() => result?.items ?? [], [result])
+  useEffect(() => {
+    itemsRef.current = new Map(items.map((i) => [i.onbidCltrno, i]))
+    syncRef.current()
+  }, [items])
+
+  // 선택한 마커 강조 + 목록에서 그 줄이 보이게
+  useEffect(() => {
+    selectedRef.current = selectedId
+    for (const [id, { marker, item }] of pointsRef.current) renderPoint(marker.getElement(), item, id === selectedId)
+    for (const [key, { marker, members }] of clustersRef.current) {
+      renderCluster(marker.getElement(), members, key.startsWith('s'), selectedId)
+    }
+    const list = listRef.current
+    const row = selectedId == null ? null : list?.querySelector<HTMLElement>(`[data-id="${selectedId}"]`)
+    if (list && row && (row.offsetTop < list.scrollTop || row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight)) {
+      list.scrollTo({ top: row.offsetTop - list.clientHeight / 3, behavior: 'smooth' })
+    }
+  }, [selectedId, items])
+
+  const selected = selectedId == null ? null : (items.find((i) => i.onbidCltrno === selectedId) ?? null)
+  // 이곳 묶음을 골랐으면 목록을 그 물건들로 (다시 불러와 하나도 안 남으면 전체)
+  const spotItems = spotIds == null ? [] : items.filter((i) => spotIds.includes(i.onbidCltrno))
+  const listItems = spotItems.length > 0 ? spotItems : items
+
+  /** 목록에서 고르면 그 마커로 가서 강조한다 */
+  const focus = (item: OnbidMapMarker) => {
+    setSelectedId(item.onbidCltrno)
+    const map = mapRef.current
+    if (!map) return
+    // 아래쪽 요약 카드에 가리지 않게 화면 위쪽에 둔다
+    map.easeTo({
+      center: [item.lng, item.lat],
+      zoom: Math.max(map.getZoom(), FOCUS_ZOOM),
+      offset: [0, -map.getContainer().clientHeight / 5],
+      duration: 500,
+    })
+  }
+
+  const empty = !loading && error == null && result != null && items.length === 0
+
+  return (
+    <div>
+      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400" aria-live="polite">
+        {result && (
+          <span>
+            지도 범위 안 <span className="font-semibold text-neutral-900 dark:text-neutral-100">{result.total.toLocaleString()}</span>건
+          </span>
+        )}
+        {result?.truncated && (
+          <span className="rounded-md bg-orange-50 px-2 py-0.5 font-medium text-orange-700 dark:bg-orange-500/10 dark:text-orange-400">
+            많아서 {result.limit.toLocaleString()}건만 보여요 · 확대하면 더 보여요
+          </span>
+        )}
+        {loading && <span>불러오는 중…</span>}
+        <span className="ml-auto">
+          좌표를 찾은 물건만 나와요 ·{' '}
+          <span className="rounded border border-dashed border-neutral-400 px-1 dark:border-neutral-500">점선</span> 은 대략적 위치
+        </span>
+      </div>
+
+      {error != null && (
+        <div className="mb-2">
+          <ApiProblem error={error} />
+        </div>
+      )}
+
+      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
+        <div className="relative h-[58vh] min-h-[320px] overflow-hidden rounded-xl border border-neutral-200 bg-neutral-100 lg:h-[640px] dark:border-neutral-800 dark:bg-neutral-800">
+          {/* maplibre 가 컨테이너에 position: relative 를 걸므로 한 겹 감싼다. 확대 버튼·출처는 마커보다 위로 */}
+          <div className="absolute inset-0 [&_.maplibregl-ctrl-bottom-right]:z-40! [&_.maplibregl-ctrl-top-right]:z-40!">
+            <div ref={containerRef} className="h-full w-full" />
+          </div>
+
+          {mapFailed && (
+            <div className="absolute inset-0 flex flex-col items-center justify-center gap-1 bg-neutral-50 p-6 text-center dark:bg-neutral-900">
+              <p className="text-sm font-semibold text-neutral-700 dark:text-neutral-200">지도를 불러오지 못했어요</p>
+              <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                인터넷 연결이나 브라우저의 WebGL 설정을 확인해 주세요. 카드·목록 보기는 그대로 쓸 수 있어요.
+              </p>
+            </div>
+          )}
+
+          {!mapFailed && !mapReady && (
+            <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-neutral-400">지도를 여는 중…</p>
+          )}
+
+          {empty && !mapFailed && (
+            <p className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-white/95 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-neutral-600 shadow dark:bg-neutral-800/95 dark:text-neutral-300">
+              이 범위에 물건이 없어요
+            </p>
+          )}
+
+          {selected && <SelectedCard item={selected} onClose={() => setSelectedId(null)} />}
+        </div>
+
+        <aside
+          aria-label="지도 범위 안 물건"
+          className="flex max-h-[45vh] min-h-0 flex-col overflow-hidden rounded-xl border border-neutral-200 lg:h-[640px] lg:max-h-none dark:border-neutral-800"
+        >
+          {spotItems.length > 0 ? (
+            <p className="flex items-center justify-between gap-2 border-b border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-600 dark:border-neutral-800 dark:text-neutral-300">
+              이곳 물건 {spotItems.length.toLocaleString()}건
+              <button
+                type="button"
+                onClick={() => setSpotIds(null)}
+                className="cursor-pointer font-medium text-orange-600 hover:underline dark:text-orange-400"
+              >
+                범위 전체 보기
+              </button>
+            </p>
+          ) : (
+            <p className="border-b border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-600 dark:border-neutral-800 dark:text-neutral-300">
+              이 범위 물건 {items.length.toLocaleString()}
+              {result?.truncated && ` / ${result.total.toLocaleString()}`}건
+            </p>
+          )}
+          {items.length === 0 ? (
+            <p className="px-3 py-10 text-center text-sm text-neutral-400">
+              {loading || !result ? '불러오는 중…' : '이 범위에 물건이 없어요'}
+            </p>
+          ) : (
+            <ul ref={listRef} className="relative min-h-0 flex-1 divide-y divide-neutral-100 overflow-y-auto dark:divide-neutral-800">
+              {listItems.map((i) => (
+                <ListRow key={i.onbidCltrno} item={i} active={i.onbidCltrno === selectedId} onClick={() => focus(i)} />
+              ))}
+            </ul>
+          )}
+        </aside>
+      </div>
+    </div>
+  )
+}
+
+function ListRow({ item: i, active, onClick }: { item: OnbidMapMarker; active: boolean; onClick: () => void }) {
+  return (
+    <li data-id={i.onbidCltrno}>
+      <button
+        type="button"
+        onClick={onClick}
+        aria-pressed={active}
+        className={[
+          'block w-full cursor-pointer px-3 py-2.5 text-left transition-colors',
+          active ? 'bg-orange-50 dark:bg-orange-500/10' : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/60',
+        ].join(' ')}
+      >
+        <span className="flex items-center gap-1.5">
+          {i.caution && <CautionDot count={i.cautions.length} />}
+          <span className={`min-w-0 flex-1 truncate text-sm font-medium ${active ? 'text-orange-700 dark:text-orange-400' : ''}`}>
+            {i.cltrNm ?? '물건'}
+          </span>
+        </span>
+        <span className="mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400">
+          <span className="font-semibold text-neutral-900 dark:text-neutral-100">{formatWon(i.lowstBidPrc)}</span>
+          {i.lowstRatio != null && <span className={ratioTone(i.lowstRatio)}>{i.lowstRatio}%</span>}
+          <span>{i.usbdNft ? `유찰 ${i.usbdNft}회` : '신건'}</span>
+          {i.usgSclsNm && <span>{i.usgSclsNm}</span>}
+          {i.geoStatus === 'APPROX' && <ApproxTag />}
+        </span>
+      </button>
+    </li>
+  )
+}
+
+/** 마커를 누르면 뜨는 요약 카드 */
+function SelectedCard({ item: i, onClose }: { item: OnbidMapMarker; onClose: () => void }) {
+  return (
+    <div
+      role="dialog"
+      aria-label="선택한 물건"
+      className="absolute right-2 bottom-2 left-2 z-50 rounded-xl border border-neutral-200 bg-white p-3 shadow-lg sm:right-auto sm:bottom-3 sm:left-3 sm:w-80 dark:border-neutral-700 dark:bg-neutral-900"
+    >
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
+          <p className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+            {i.usgSclsNm ?? i.usgMclsNm}
+            {i.bidEndDt && <span>· {formatEnd(i.bidEndDt)} 마감</span>}
+            {i.geoStatus === 'APPROX' && <ApproxTag />}
+          </p>
+          <Link to={`/auction/${i.onbidCltrno}`} className="mt-0.5 line-clamp-2 text-sm font-semibold text-neutral-900 hover:underline dark:text-neutral-50">
+            {i.cltrNm ?? '물건'}
+          </Link>
+        </div>
+        <button
+          type="button"
+          onClick={onClose}
+          aria-label="닫기"
+          className="-mt-1 -mr-1 cursor-pointer rounded-md p-1 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
+        >
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+            <path d="M6 6l12 12M18 6 6 18" />
+          </svg>
+        </button>
+      </div>
+
+      <div className="mt-2 flex items-end justify-between gap-2">
+        <div>
+          <p className="text-xs text-neutral-400">최저입찰가</p>
+          <p className="text-lg leading-tight font-bold">{formatWon(i.lowstBidPrc)}</p>
+          {i.apslEvlAmt != null && <p className="text-xs text-neutral-500 dark:text-neutral-400">감정가 {formatWon(i.apslEvlAmt)}</p>}
+        </div>
+        {i.lowstRatio != null && (
+          <span className="flex flex-col items-end gap-1" title="최저입찰가 ÷ 감정가">
+            <span className="text-xs text-neutral-400">감정가 대비</span>
+            <span
+              className={[
+                'rounded-md px-2 py-1 text-sm leading-none font-bold',
+                i.lowstRatio <= 70
+                  ? 'bg-orange-600 text-white dark:bg-orange-500'
+                  : 'bg-neutral-100 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200',
+              ].join(' ')}
+            >
+              {i.lowstRatio}%
+            </span>
+          </span>
+        )}
+      </div>
+
+      <div className="mt-2 flex flex-wrap items-center gap-1.5">
+        {i.usbdNft ? (
+          <span className="inline-block rounded-md border border-orange-300 px-1.5 py-0.5 text-xs font-medium text-orange-700 dark:border-orange-500/50 dark:text-orange-400">
+            유찰 {i.usbdNft}회
+          </span>
+        ) : (
+          <span className="inline-block rounded-md border border-neutral-200 px-1.5 py-0.5 text-xs text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
+            신건
+          </span>
+        )}
+        {i.caution && (
+          <span className="inline-flex items-center gap-1 text-xs font-medium text-red-600 dark:text-red-400">
+            <CautionDot count={i.cautions.length} /> 입찰 전에 확인하세요
+          </span>
+        )}
+      </div>
+      {i.caution && (
+        <ul className="mt-1.5 space-y-0.5 text-xs text-neutral-600 dark:text-neutral-300">
+          {i.cautions.slice(0, 3).map((c) => (
+            <li key={c.code + c.message} className="flex gap-1.5">
+              <span className="text-red-500">•</span>
+              <span>{c.message}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+
+      <Link to={`/auction/${i.onbidCltrno}`} className="btn-accent mt-3 block rounded-lg px-3 py-2 text-center text-sm font-semibold">
+        상세 보기
+      </Link>
+    </div>
+  )
+}
+
+function CautionDot({ count }: { count: number }) {
+  return (
+    <span
+      role="img"
+      aria-label={`주의 ${count}건`}
+      title="입찰 전에 확인할 것이 있어요"
+      className="inline-flex size-4 shrink-0 items-center justify-center rounded-full bg-red-600 text-[10px] leading-none font-bold text-white dark:bg-red-500"
+    >
+      !
+    </span>
+  )
+}
+
+function ApproxTag() {
+  return (
+    <span
+      title="대략적 위치 — 지번을 못 찾아 읍면동 중심에 표시했어요"
+      className="rounded border border-dashed border-neutral-400 px-1 text-[11px] text-neutral-500 dark:border-neutral-500 dark:text-neutral-400"
+    >
+      대략적 위치
+    </span>
+  )
+}
+
+// ───────────────────────── 마커 (지도 라이브러리가 다루는 DOM) ─────────────────────────
+// 바깥 요소는 maplibre 가 클래스·위치를 붙이므로 건드리지 않고, 안쪽 버튼만 꾸민다
+
+function createPoint(onClick: () => void): HTMLElement {
+  const wrap = document.createElement('div')
+  const button = document.createElement('button')
+  button.type = 'button'
+  const label = document.createElement('span')
+  const dot = document.createElement('span')
+  dot.textContent = '!'
+  dot.setAttribute('aria-hidden', 'true')
+  dot.className =
+    'absolute -top-1.5 -right-1.5 inline-flex size-3.5 items-center justify-center rounded-full bg-red-600 text-[9px] leading-none font-bold text-white ring-1 ring-white dark:bg-red-500 dark:ring-neutral-900'
+  button.append(label, dot)
+  button.addEventListener('click', (e) => {
+    e.stopPropagation()
+    onClick()
+  })
+  wrap.append(button)
+  return wrap
+}
+
+function renderPoint(wrap: HTMLElement, item: OnbidMapMarker, selected: boolean) {
+  const button = wrap.firstElementChild as HTMLButtonElement | null
+  if (!button) return
+  const [label, dot] = button.children as unknown as [HTMLElement, HTMLElement]
+  const approx = item.geoStatus === 'APPROX'
+  const cheap = item.lowstRatio != null && item.lowstRatio <= 70
+  wrap.style.zIndex = selected ? '30' : approx ? '1' : '2'
+  button.className = [
+    'relative block cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-semibold whitespace-nowrap shadow-sm transition-transform',
+    selected
+      ? 'scale-115 bg-orange-600 text-white ring-2 ring-orange-700 dark:bg-orange-500 dark:ring-orange-400'
+      : approx
+        ? 'border border-dashed border-neutral-400 bg-white/80 text-neutral-500 hover:bg-white dark:border-neutral-500 dark:bg-neutral-800/80 dark:text-neutral-300'
+        : cheap
+          ? 'bg-white text-orange-700 ring-1 ring-orange-400 hover:bg-orange-50 dark:bg-neutral-800 dark:text-orange-400 dark:ring-orange-500/60 dark:hover:bg-neutral-700'
+          : 'bg-white text-neutral-800 ring-1 ring-neutral-300 hover:bg-orange-50 dark:bg-neutral-800 dark:text-neutral-100 dark:ring-neutral-600 dark:hover:bg-neutral-700',
+  ].join(' ')
+  label.textContent = shortWon(item.lowstBidPrc)
+  dot.hidden = !item.caution
+  const where = approx ? '\n대략적 위치 — 지번을 못 찾아 읍면동 중심에 표시했어요' : ''
+  const ratio = item.lowstRatio != null ? ` (감정가 대비 ${item.lowstRatio}%)` : ''
+  button.title = `${item.cltrNm ?? '물건'}\n최저가 ${formatWon(item.lowstBidPrc)}${ratio}${item.caution ? '\n주의 물건' : ''}${where}`
+  button.setAttribute('aria-label', `${item.cltrNm ?? '물건'} 최저가 ${formatWon(item.lowstBidPrc)}${approx ? ', 대략적 위치' : ''}`)
+  button.setAttribute('aria-pressed', String(selected))
+}
+
+function createCluster(onClick: () => void): HTMLElement {
+  const wrap = document.createElement('div')
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.addEventListener('click', (e) => {
+    e.stopPropagation()
+    onClick()
+  })
+  wrap.append(button)
+  return wrap
+}
+
+/**
+ * 묶음 — 가까운 물건(원, 누르면 확대)과 라벨이 겹칠 만큼 붙은 물건(이곳, 누르면 목록을 좁힌다).
+ * 선택한 물건이 들어 있으면 테두리로 알린다.
+ */
+function renderCluster(wrap: HTMLElement, members: OnbidMapMarker[], spot: boolean, selectedId: number | null) {
+  const button = wrap.firstElementChild as HTMLButtonElement | null
+  if (!button) return
+  const count = members.length
+  const selected = selectedId != null && members.some((i) => i.onbidCltrno === selectedId)
+  wrap.style.zIndex = selected ? '30' : '3'
+  if (spot) {
+    const approx = members.every((i) => i.geoStatus === 'APPROX')
+    const lowest = Math.min(...members.map((i) => i.lowstBidPrc ?? Infinity))
+    button.className = [
+      'cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-semibold whitespace-nowrap shadow-sm',
+      selected
+        ? 'bg-orange-600 text-white ring-2 ring-orange-700 dark:bg-orange-500 dark:ring-orange-400'
+        : approx
+          ? 'border border-dashed border-orange-400 bg-white/85 text-orange-700 hover:bg-white dark:bg-neutral-800/85 dark:text-orange-400'
+          : 'bg-white text-orange-700 ring-2 ring-orange-500 hover:bg-orange-50 dark:bg-neutral-800 dark:text-orange-400 dark:hover:bg-neutral-700',
+    ].join(' ')
+    button.textContent = `${count}건 · ${shortWon(Number.isFinite(lowest) ? lowest : null)}~`
+    const label = `이곳 물건 ${count}건${approx ? ' (대략적 위치)' : ''} — 눌러서 목록 보기`
+    button.setAttribute('aria-label', label)
+    button.title = approx ? `${label}\n대략적 위치 — 지번을 못 찾아 읍면동 중심에 표시했어요` : label
+    return
+  }
+  const size = count < 10 ? 'size-8' : count < 100 ? 'size-10' : 'size-12'
+  button.className = [
+    size,
+    'flex cursor-pointer items-center justify-center rounded-full text-xs font-bold text-white shadow-md hover:bg-orange-600',
+    selected ? 'bg-orange-600 ring-4 ring-neutral-900/60 dark:ring-white/70' : 'bg-orange-600/90 ring-4 ring-orange-500/30 dark:bg-orange-500/90',
+  ].join(' ')
+  button.textContent = count.toLocaleString()
+  button.setAttribute('aria-label', `물건 ${count}건 — 눌러서 확대`)
+  button.title = `물건 ${count}건 — 눌러서 확대`
+}
+
+// ───────────────────────── 도우미 ─────────────────────────
+
+function loadView(): { lng: number; lat: number; zoom: number } {
+  try {
+    const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? 'null') as { lng?: unknown; lat?: unknown; zoom?: unknown } | null
+    if (v && typeof v.lng === 'number' && typeof v.lat === 'number' && typeof v.zoom === 'number') {
+      return { lng: v.lng, lat: v.lat, zoom: v.zoom }
+    }
+  } catch {
+    // 저장된 게 없거나 읽을 수 없으면 기본 위치
+  }
+  return DEFAULT_VIEW
+}
+
+function clamp(v: number, min: number, max: number): number {
+  return Math.min(max, Math.max(min, v))
+}
+
+/** 마커 라벨용 짧은 금액 — 3.8억 · 4,500만 */
+function shortWon(won: number | null): string {
+  if (won == null) return '-'
+  if (won >= 100_000_000) {
+    const eok = won / 100_000_000
+    return `${eok >= 10 ? Math.round(eok) : Math.round(eok * 10) / 10}억`
+  }
+  return `${Math.max(1, Math.round(won / 10_000)).toLocaleString()}만`
+}
+
+function ratioTone(ratio: number) {
+  return ratio <= 70 ? 'font-semibold text-orange-600 dark:text-orange-400' : 'text-neutral-500 dark:text-neutral-400'
+}
+
+/** yyyyMMddHHmm → 12.05 */
+function formatEnd(v: string): string {
+  return v.length >= 8 ? `${v.slice(4, 6)}.${v.slice(6, 8)}` : v
+}

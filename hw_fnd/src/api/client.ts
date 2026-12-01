@@ -851,3 +851,55 @@ export function importFavorites(complexIds: string[], auctionIds: string[]): Pro
     FavoriteView[]
   >
 }
+
+// ───────────────────────── 공매 지도 ─────────────────────────
+
+/** 지도에 보이는 범위 — 남서(sw)·북동(ne) 꼭짓점 */
+export interface OnbidBounds {
+  swLat: number
+  swLng: number
+  neLat: number
+  neLng: number
+}
+
+/** 지도 마커 하나 (GET /api/auction-items/map) */
+export interface OnbidMapMarker {
+  onbidCltrno: number
+  cltrNm: string | null
+  lat: number
+  lng: number
+  /** OK 지번 주소로 찾음 · APPROX 읍면동 중심(대략적 위치) */
+  geoStatus: 'OK' | 'APPROX'
+  /** 감정가(원) */
+  apslEvlAmt: number | null
+  /** 최저입찰가(원) */
+  lowstBidPrc: number | null
+  /** 감정가 대비 최저가율(%) */
+  lowstRatio: number | null
+  usbdNft: number | null
+  usgMclsNm: string | null
+  usgSclsNm: string | null
+  bidEndDt: string | null
+  /** 주의 물건인지 */
+  caution: boolean
+  cautions: OnbidCaution[]
+}
+
+export interface OnbidMapResult {
+  items: OnbidMapMarker[]
+  /** 범위 안에서 조건에 맞는 (좌표 있는) 물건 수 */
+  total: number
+  limit: number
+  /** total 이 limit 보다 많아 정렬 순으로 앞의 일부만 왔는지 — 확대하면 더 보인다 */
+  truncated: boolean
+  sort: OnbidSort
+}
+
+/** 지도 범위 검색 — 목록과 같은 조건에 범위를 더한다 (page·size 는 쓰지 않는다) */
+export function fetchOnbidMap(search: OnbidSearch, bounds: OnbidBounds, signal?: AbortSignal): Promise<OnbidMapResult> {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries({ ...search, page: undefined, size: undefined, ...bounds })) {
+    if (v !== undefined && v !== null && v !== '') params.set(k, String(v))
+  }
+  return apiGet<OnbidMapResult>(`/api/auction-items/map?${params}`, { signal })
+}
