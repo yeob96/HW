@@ -806,17 +806,18 @@ function RatioBadge({ ratio }: { ratio: number | null }) {
   if (ratio == null) return null
   // 최저입찰가 ÷ 감정가. 70% 이하면 강조, 100% 넘으면 감정가보다 비싸게 시작하는 물건
   return (
-    <span
-      className={[
-        'flex flex-col items-end rounded-md px-2 py-1 leading-tight',
-        ratio <= 70
-          ? 'bg-orange-600 text-white dark:bg-orange-500'
-          : 'bg-neutral-100 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200',
-      ].join(' ')}
-      title="최저입찰가 ÷ 감정가"
-    >
-      <span className="text-[10px] font-medium opacity-80">감정가 대비</span>
-      <span className="text-sm font-bold">{ratio}%</span>
+    <span className="flex flex-col items-end gap-1" title="최저입찰가 ÷ 감정가">
+      <span className="text-xs text-neutral-400">감정가 대비</span>
+      <span
+        className={[
+          'rounded-md px-2 py-1 text-sm leading-none font-bold',
+          ratio <= 70
+            ? 'bg-orange-600 text-white dark:bg-orange-500'
+            : 'bg-neutral-100 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200',
+        ].join(' ')}
+      >
+        {ratio}%
+      </span>
     </span>
   )
 }
