@@ -218,10 +218,10 @@ public class AuctionItemController {
 				.map(row -> new OrgView((String) row[0], ((Number) row[1]).longValue())).toList();
 	}
 
-	@Operation(summary = "물건 상세")
+	@Operation(summary = "물건 상세", description = "목록 항목의 모든 필드에 화면용 주소·건축물대장 확인 여부·주의 확인 시각을 더한다. 없으면 404")
 	@GetMapping("/{onbidCltrno}")
-	public ItemView detail(@PathVariable Long onbidCltrno) {
-		return items.findById(onbidCltrno).map(ItemView::of)
+	public AuctionItemDetail detail(@PathVariable Long onbidCltrno) {
+		return items.findById(onbidCltrno).map(AuctionItemDetail::of)
 				.orElseThrow(() -> ApiException.notFound("물건을 찾을 수 없습니다: " + onbidCltrno));
 	}
 

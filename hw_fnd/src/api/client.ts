@@ -761,8 +761,66 @@ export function fetchOnbidItems(search: OnbidSearch, signal?: AbortSignal): Prom
   return apiGet<OnbidPage>(`/api/auction-items?${params}`, { signal })
 }
 
-export function fetchOnbidItem(id: string | number, signal?: AbortSignal): Promise<OnbidItem> {
-  return apiGet<OnbidItem>(`/api/auction-items/${id}`, { signal })
+/** 상세 — 목록 항목에 화면용 값을 더한 것 */
+export interface OnbidItemDetail extends OnbidItem {
+  /** 지번 주소, 없으면 물건명 앞의 주소, 그것도 없으면 읍면동까지 */
+  displayAddress: string | null
+  /** 건축물대장을 봤는지. true 인데 useAprDay 가 null 이면 대장에 사용승인일이 없는 것 */
+  buildingChecked: boolean
+  /** 물건상세(임대차·점유)를 본 시각 */
+  cautionCheckedAt: string | null
+}
+
+export function fetchOnbidItem(id: string | number, signal?: AbortSignal): Promise<OnbidItemDetail> {
+  return apiGet<OnbidItemDetail>(`/api/auction-items/${id}`, { signal })
+}
+
+/** 회차 한 줄 — 유찰될 때마다 최저가가 내려간 기록 */
+export interface OnbidRound {
+  pbctCdtnNo: number
+  pbancMngNo: string | null
+  /** 공매 회차 (예: 035) */
+  pbctNsq: string | null
+  /** 차수 */
+  pbctsn: string | null
+  usbdNft: number | null
+  bidBgngDt: string | null
+  bidEndDt: string | null
+  apslEvlAmt: number | null
+  lowstBidPrc: number | null
+  lowstRatio: number | null
+  feeRate: number | null
+  pbctStatNm: string | null
+}
+
+/** 회차의 입찰 결과 */
+export interface OnbidBidResult {
+  pbctCdtnNo: number
+  pbancMngNo: string | null
+  pbctNsq: string | null
+  /** 개찰 일시 yyyyMMddHHmm */
+  opbdDt: string | null
+  pbctStatNm: string | null
+  sold: boolean
+  apslEvlAmt: number | null
+  lowstBidPrc: number | null
+  /** 낙찰가 (원) */
+  scfbAmt: number | null
+  /** 감정가 대비 낙찰가율 % */
+  apslScfbRatio: number | null
+  lowstScfbRatio: number | null
+  /** 유효 입찰자 수 */
+  vldBddrNope: number | null
+  /** 유찰·취소 사유 */
+  rtrcnRsn: string | null
+}
+
+export function fetchOnbidRounds(id: string | number, signal?: AbortSignal): Promise<OnbidRound[]> {
+  return apiGet<OnbidRound[]>(`/api/auction-items/${id}/rounds`, { signal })
+}
+
+export function fetchOnbidBidResults(id: string | number, signal?: AbortSignal): Promise<OnbidBidResult[]> {
+  return apiGet<OnbidBidResult[]>(`/api/auction-items/${id}/bid-results`, { signal })
 }
 
 export function fetchOnbidRegions(): Promise<Record<string, string[]>> {
