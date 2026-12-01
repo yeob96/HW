@@ -162,6 +162,32 @@ class AuctionItemDetailTest {
 				.andExpect(jsonPath("$[1].vldBddrNope").value(3));
 	}
 
+	@Test
+	@DisplayName("목록 요약의 낙찰가율은 임대(대부) 결과를 빼고 매각만 본다")
+	void summaryExcludesLease() throws Exception {
+		long lease = 991_000_777L;
+		items.deleteById(lease);
+		itemWriter.upsert(List.of(new OnbidListItem(lease, "TEST-LEASE", "1", "서울특별시 중구 구내매점", "0010", "국유재산",
+				"0002", "임대", "10300", "상가용및업무용건물", "근린생활시설", "서울특별시", "중구", "명동", null, 100_000_000L,
+				5_000_000L, 0, "0002", "입찰진행중", "202610201000", "209910211700", "20261001000000")));
+		JsonNode template = OnbidSamples.page(OnbidSamples.ITEM_BID_RESULT).items().getFirst();
+		ObjectNode sale = result(template, 6025518L, "036", "202610151100");
+		sale.put("scfbAmt", 95_000_000L);
+		sale.put("apslPrcCtrsScfbPrcRto", 81.9);
+		ObjectNode rent = result(template, 7000001L, "001", "202610161100");
+		rent.put("onbidCltrno", lease);
+		rent.put("cltrMngNo", "TEST-LEASE");
+		rent.put("scfbAmt", 5_000_000L);
+		rent.put("apslPrcCtrsScfbPrcRto", 5.0);
+		noticeWriter.upsertBidResults(List.of(sale, rent));
+
+		mvc.perform(get("/api/auction-items/summary")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.latestSoldDate").value("20261015"))
+				.andExpect(jsonPath("$.soldOnLatest").value(1))
+				.andExpect(jsonPath("$.avgRatioOnLatest").value(81.9));
+		items.deleteById(lease);
+	}
+
 	private static ObjectNode result(JsonNode template, long pbctCdtnNo, String nsq, String opbd) {
 		ObjectNode row = (ObjectNode) template.deepCopy();
 		row.put("pbctCdtnNo", pbctCdtnNo);

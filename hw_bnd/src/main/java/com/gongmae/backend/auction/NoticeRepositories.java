@@ -75,14 +75,23 @@ interface AuctionBidResultRepository extends JpaRepository<AuctionBidResult, Lon
 	/** 물건의 입찰 결과 — 개찰 순 */
 	List<AuctionBidResult> findByOnbidCltrnoOrderByOpbdDtAscPbctCdtnNoAsc(Long onbidCltrno);
 
-	/** 낙찰이 있었던 가장 최근 개찰일 (yyyyMMdd) */
-	@Query("select max(substring(b.opbdDt, 1, 8)) from AuctionBidResult b where b.scfbAmt > 0")
+	/**
+	 * 낙찰이 있었던 가장 최근 개찰일 (yyyyMMdd). 임대(대부, 처분방식 0002)는 낙찰가가 임대료라 감정가와 견줄 수 없어 뺀다
+	 * — 넣으면 평균 낙찰가율이 5% 처럼 터무니없이 낮게 나온다
+	 */
+	@Query("""
+			select max(substring(b.opbdDt, 1, 8)) from AuctionBidResult b
+			where b.scfbAmt > 0 and not exists (
+			    select 1 from AuctionItem i where i.onbidCltrno = b.onbidCltrno and i.dspsMthodCd = '0002')
+			""")
 	String findLatestSoldDate();
 
-	/** 개찰일(yyyyMMdd) 범위의 낙찰 건수와 평균 낙찰가율(감정가 대비 %) — [건수, 평균] */
+	/** 개찰일(yyyyMMdd) 범위의 낙찰 건수와 평균 낙찰가율(감정가 대비 %) — [건수, 평균]. 임대 물건은 뺀다 */
 	@Query("""
 			select count(b), avg(b.apslScfbRatio) from AuctionBidResult b
 			where b.scfbAmt > 0 and substring(b.opbdDt, 1, 8) between :from and :to
+			  and not exists (
+			    select 1 from AuctionItem i where i.onbidCltrno = b.onbidCltrno and i.dspsMthodCd = '0002')
 			""")
 	List<Object[]> soldStats(@Param("from") String from, @Param("to") String to);
 }
