@@ -56,6 +56,8 @@ erDiagram
         varchar geo_status "PENDING OK APPROX FAILED"
         varchar org_nm "처분기관, 법원경매의 법원"
         varchar thumbnail_url "온비드 대표 사진"
+        double land_sqms "토지 면적 ㎡"
+        double bld_sqms "건물 면적 ㎡"
         varchar use_apr_day "건물 사용승인일 yyyyMMdd = 연식"
         timestamp bld_checked_at "건축물대장 확인 시각, null = 아직"
     }
@@ -798,6 +800,7 @@ erDiagram
         int usbd_nft
         varchar bid_end_dt
         varchar org_nm "처분기관"
+        double bld_sqms "건물 면적 ㎡"
         varchar use_apr_day "건물 연식 (건축물대장)"
     }
     auction_notice {
@@ -851,6 +854,7 @@ erDiagram
 - **처분기관·사진·연식 (2026-12-01)**: 물건목록의 `orgNm`(한국자산관리공사·신탁회사 등)과 `thnlImgUrlAdr` 를 그대로 저장한다.
   연식(`use_apr_day`)은 국토부 건축물대장 표제부의 사용승인일 — 지번 PNU 가 있고 토지가 아닌 물건만, 10분마다 200건씩
   (`BuildingAgeUpdater`). 한 지번에 동이 여럿이면 물건명의 "131동" 과 같은 동. `bld_checked_at` 이 null 이면 아직 안 봤다.
+  면적(`land_sqms`·`bld_sqms`)은 물건목록의 `landSqms`·`bldSqms` 를 그대로 저장한다 (집합건물이면 그 호실 면적).
 - **수집 기록(`collect_run`)**: 실행마다 한 줄. 물건목록은 전량 수집을 끝까지 마친(`full_sync` + `SUCCESS`) 기록이 있어야 증분으로 넘어간다.
   재시작하면 오늘 쓴 온비드 호출 수를 여기서 읽어 일일 한도를 이어 센다.
 - **증분·중복**: 세 테이블 모두 API 의 자연키를 PK 로 쓰고, 한 페이지를 한 번의 IN 조회로 읽어 upsert 한다.

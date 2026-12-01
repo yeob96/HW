@@ -80,7 +80,7 @@ public class AuctionItemController {
 			String emdNm, String ltnoPnu, Long apslEvlAmt, Long lowstBidPrc, Double lowstRatio, Integer usbdNft,
 			String pbctStatNm, String bidBgngDt, String bidEndDt, Instant firstSeenAt, Instant lastSeenAt,
 			String bjdCd, String address, Double lat, Double lng, String geoStatus, String orgNm,
-			String thumbnailUrl, String useAprDay) {
+			String thumbnailUrl, String useAprDay, Double landSqms, Double bldSqms) {
 
 		static ItemView of(AuctionItem i) {
 			return new ItemView(i.getOnbidCltrno(), i.getCltrMngNo(), i.getPbctCdtnNo(), i.getCltrNm(),
@@ -89,7 +89,7 @@ public class AuctionItemController {
 					i.getLowstRatio(), i.getUsbdNft(), i.getPbctStatNm(), i.getBidBgngDt(), i.getBidEndDt(),
 					i.getFirstSeenAt(), i.getLastSeenAt(), i.getBjdCd(), i.jibunAddress(), i.getLat(), i.getLng(),
 					i.getGeoStatus() == null ? null : i.getGeoStatus().name(), i.getOrgNm(), i.getThumbnailUrl(),
-					i.getUseAprDay());
+					i.getUseAprDay(), i.getLandSqms(), i.getBldSqms());
 		}
 	}
 

@@ -687,6 +687,9 @@ export interface OnbidItem {
   thumbnailUrl: string | null
   /** 건물 사용승인일 yyyyMMdd (연식). 토지거나 건축물대장을 아직 못 봤으면 null */
   useAprDay: string | null
+  /** 토지·건물 면적 ㎡ (온비드). 집합건물이면 그 호실 면적 */
+  landSqms: number | null
+  bldSqms: number | null
 }
 
 export type OnbidSort = 'endAsc' | 'endDesc' | 'ratioAsc' | 'priceAsc' | 'priceDesc' | 'usbdDesc' | 'newest'

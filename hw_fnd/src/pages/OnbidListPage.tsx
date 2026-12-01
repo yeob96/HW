@@ -698,8 +698,20 @@ function ItemCard({ item: i, liked, onLike }: { item: OnbidItem; liked: boolean;
       <p className="mt-1 line-clamp-2 min-h-10 text-sm text-neutral-600 dark:text-neutral-300">{i.cltrNm}</p>
 
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-        <dt className="text-neutral-400">연식</dt>
-        <dd className="text-neutral-700 dark:text-neutral-200">{formatAge(i)}</dd>
+        {isBuilding(i) && (
+          <>
+            <dt className="text-neutral-400">연식</dt>
+            <dd className={i.useAprDay ? 'text-neutral-700 dark:text-neutral-200' : 'text-neutral-400'} title={ageTitle(i)}>
+              {formatAge(i)}
+            </dd>
+            {i.bldSqms != null && (
+              <>
+                <dt className="text-neutral-400">면적</dt>
+                <dd className="text-neutral-700 dark:text-neutral-200">{formatArea(i.bldSqms)}</dd>
+              </>
+            )}
+          </>
+        )}
         <dt className="text-neutral-400">입찰</dt>
         <dd className="text-neutral-700 dark:text-neutral-200">
           {formatShort(i.bidBgngDt)} ~ {formatShort(i.bidEndDt)}
@@ -739,7 +751,7 @@ function ItemTable({ items, likedIds, onLike }: { items: OnbidItem[]; likedIds: 
           <tr>
             <th className="px-3 py-2 text-left font-semibold">용도</th>
             <th className="px-3 py-2 text-left font-semibold">물건</th>
-            <th className="px-3 py-2 text-left font-semibold">연식</th>
+            <th className="px-3 py-2 text-left font-semibold">연식·면적</th>
             <th className="px-3 py-2 text-right font-semibold">감정가</th>
             <th className="px-3 py-2 text-right font-semibold">최저가</th>
             <th className="px-3 py-2 text-left font-semibold">마감</th>
@@ -763,7 +775,18 @@ function ItemTable({ items, likedIds, onLike }: { items: OnbidItem[]; likedIds: 
                     {i.cltrMngNo} · {i.orgNm ?? '처분기관 미상'}
                   </p>
                 </td>
-                <td className="px-3 py-3 align-top whitespace-nowrap text-neutral-600 dark:text-neutral-300">{formatAge(i)}</td>
+                <td className="px-3 py-3 align-top whitespace-nowrap text-neutral-600 dark:text-neutral-300">
+                  {isBuilding(i) && (
+                    <>
+                      <p className={i.useAprDay ? undefined : 'text-neutral-400'} title={ageTitle(i)}>
+                        {formatAge(i)}
+                      </p>
+                      {i.bldSqms != null && (
+                        <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{formatArea(i.bldSqms)}</p>
+                      )}
+                    </>
+                  )}
+                </td>
                 <td className="px-3 py-3 text-right align-top whitespace-nowrap text-neutral-400 line-through">
                   {formatWon(i.apslEvlAmt)}
                 </td>
@@ -906,15 +929,28 @@ function Pagination({ page, totalPages, onChange }: { page: number; totalPages: 
   )
 }
 
-/** 건물 연식 — 사용승인일로 "1998년 (28년차)". 토지는 "토지" */
+/** 아파트·주택·상가 등 건물인지 — 토지면 연식·면적을 보이지 않는다 */
+function isBuilding(i: OnbidItem): boolean {
+  return i.usgMclsNm != null && i.usgMclsNm !== '토지'
+}
+
+/** 건물 연식 — 사용승인일로 "1998년 (28년차)". 건축물대장을 아직 못 봤으면 "확인 전" */
 function formatAge(i: OnbidItem): string {
   if (i.useAprDay && /^\d{8}$/.test(i.useAprDay)) {
     const year = Number(i.useAprDay.slice(0, 4))
     const age = new Date().getFullYear() - year + 1
     return `${year}년 (${age}년차)`
   }
-  if (i.usgMclsNm === '토지') return '토지'
   return '확인 전'
+}
+
+function ageTitle(i: OnbidItem): string | undefined {
+  return i.useAprDay ? `사용승인일 ${i.useAprDay.slice(0, 4)}.${i.useAprDay.slice(4, 6)}.${i.useAprDay.slice(6, 8)}` : '건축물대장 조회 전'
+}
+
+/** ㎡ → "84.9㎡ (25.7평)" */
+function formatArea(sqms: number): string {
+  return `${sqms.toLocaleString('ko-KR', { maximumFractionDigits: 1 })}㎡ (${(sqms / 3.3058).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}평)`
 }
 
 /** yyyyMMddHHmm → "12.01 10:00" */

@@ -52,6 +52,9 @@ class AuctionItemWriterTest {
 		AuctionItem saved = items.findById(SAMPLE_ITEM).orElseThrow();
 		assertThat(saved.getPbctCdtnNo()).isEqualTo(page.getLast().pbctCdtnNo());
 		assertThat(saved.getSggNm()).isEqualTo("평택시");
+		// 면적은 온비드 목록에 실려 온다 (landSqms·bldSqms)
+		assertThat(saved.getLandSqms()).isEqualTo(page.getLast().landSqms()).isNotNull();
+		assertThat(saved.getBldSqms()).isEqualTo(page.getLast().bldSqms()).isNotNull();
 	}
 
 	@Test

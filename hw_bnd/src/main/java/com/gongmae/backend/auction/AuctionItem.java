@@ -110,6 +110,14 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 	@Column(name = "thumbnail_url", length = 500)
 	private String thumbnailUrl;
 
+	/** 토지 면적 ㎡ (온비드 landSqms). 지분이면 지분 면적 */
+	@Column(name = "land_sqms")
+	private Double landSqms;
+
+	/** 건물 면적 ㎡ (온비드 bldSqms). 집합건물이면 그 호실 면적 */
+	@Column(name = "bld_sqms")
+	private Double bldSqms;
+
 	/** 건물 사용승인일 yyyyMMdd (연식) — 건축물대장 표제부 ({@link BuildingAgeUpdater}). 토지·대장 없음이면 null */
 	@Column(name = "use_apr_day", length = 8)
 	private String useAprDay;
@@ -230,6 +238,8 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 		this.mdfcnDt = source.mdfcnDt();
 		this.orgNm = source.orgNm();
 		this.thumbnailUrl = source.thumbnailUrl();
+		this.landSqms = source.landSqms();
+		this.bldSqms = source.bldSqms();
 		this.lastSeenAt = Instant.now();
 	}
 
@@ -386,6 +396,14 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 
 	public String getThumbnailUrl() {
 		return thumbnailUrl;
+	}
+
+	public Double getLandSqms() {
+		return landSqms;
+	}
+
+	public Double getBldSqms() {
+		return bldSqms;
 	}
 
 	public Long getApslEvlAmt() {
