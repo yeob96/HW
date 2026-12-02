@@ -13,6 +13,8 @@ interface RangeSliderProps {
   /** 손잡이 이름 (스크린 리더) */
   labelMin?: string
   labelMax?: string
+  /** 눈금을 둘 값들 (기본은 고르게 5개) */
+  ticks?: number[]
 }
 
 const THUMB_CLASS = [
@@ -25,11 +27,15 @@ const THUMB_CLASS = [
   '[&::-moz-range-thumb]:bg-slate-900 [&::-moz-range-thumb]:shadow [&::-moz-range-thumb]:cursor-pointer',
 ].join(' ')
 
-/** 공매 화면용 — 주황 손잡이, 어두운 화면에서는 테두리를 어둡게 */
-const ACCENT_THUMB_CLASS = THUMB_CLASS.replaceAll('bg-slate-900', 'bg-orange-500').replaceAll(
-  'border-white',
-  'border-white dark:[&::-webkit-slider-thumb]:border-neutral-900 dark:[&::-moz-range-thumb]:border-neutral-900',
-)
+/** 공매 화면용 — 조금 작고 속이 꽉 찬 손잡이: 밝은 화면은 검정, 어두운 화면은 흰색 */
+const ACCENT_THUMB_CLASS = [
+  '[&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:size-3.5 [&::-webkit-slider-thumb]:appearance-none',
+  '[&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:border-0 [&::-webkit-slider-thumb]:bg-neutral-900',
+  '[&::-webkit-slider-thumb]:shadow [&::-webkit-slider-thumb]:cursor-pointer dark:[&::-webkit-slider-thumb]:bg-white',
+  '[&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:size-3.5 [&::-moz-range-thumb]:rounded-full',
+  '[&::-moz-range-thumb]:border-0 [&::-moz-range-thumb]:bg-neutral-900 [&::-moz-range-thumb]:shadow',
+  '[&::-moz-range-thumb]:cursor-pointer dark:[&::-moz-range-thumb]:bg-white',
+].join(' ')
 
 const TICK_COUNT = 5
 
@@ -46,6 +52,7 @@ export function RangeSlider({
   accent = false,
   labelMin,
   labelMax,
+  ticks: tickValues,
 }: RangeSliderProps) {
   const thumb = accent ? ACCENT_THUMB_CLASS : THUMB_CLASS
   const percent = (v: number) => (max === min ? 0 : ((v - min) / (max - min)) * 100)
@@ -85,10 +92,12 @@ export function RangeSlider({
     window.addEventListener('pointermove', handleMove)
     window.addEventListener('pointerup', handleUp)
   }
-  const ticks = Array.from({ length: TICK_COUNT }, (_, i) => {
-    const ratio = i / (TICK_COUNT - 1)
-    return { pos: ratio * 100, value: min + ratio * (max - min) }
-  })
+  const ticks = tickValues
+    ? tickValues.map((value) => ({ pos: percent(value), value }))
+    : Array.from({ length: TICK_COUNT }, (_, i) => {
+        const ratio = i / (TICK_COUNT - 1)
+        return { pos: ratio * 100, value: min + ratio * (max - min) }
+      })
 
   return (
     <div>

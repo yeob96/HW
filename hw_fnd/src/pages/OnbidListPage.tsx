@@ -19,7 +19,8 @@ import {
 import { ApiProblem } from '../components/ApiProblem'
 import { CautionBadges, LevelHint } from '../components/CautionBadges'
 import { OnbidMap } from '../components/OnbidMap'
-import { PriceRangePicker, priceLabel } from '../components/PriceRangePicker'
+import { PriceRangePicker } from '../components/PriceRangePicker'
+import { priceLabel } from '../utils/priceSteps'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
@@ -27,7 +28,6 @@ import { formatWon } from '../utils/format'
 
 const PAGE_SIZE = 24
 
-/** 최대 가격 (원) */
 /** 상세검색 — 용도 소분류 (입찰 중인 물건이 많은 것 위주) */
 const USAGES = [
   '아파트',
@@ -80,12 +80,17 @@ interface Filters {
   age: string
 }
 
+/** 처음 열었을 때·초기화했을 때 골라 두는 용도 — 사람이 사는 집 위주 */
+const DEFAULT_USAGES = ['아파트', '다세대주택', '연립주택', '단독주택', '다가구주택', '오피스텔']
+
+const sameSet = (a: string[], b: string[]) => a.length === b.length && a.every((v) => b.includes(v))
+
 const EMPTY: Filters = {
   areas: [],
   orgNm: '',
   maxPrice: '',
   q: '',
-  usages: [],
+  usages: DEFAULT_USAGES,
   minPrice: '',
   maxRatio: '',
   usbd: '',
@@ -102,7 +107,7 @@ const EMPTY: Filters = {
 /** 상세검색에 값이 몇 개 들어 있는지 — 접혀 있어도 알 수 있게 */
 function detailCount(f: Filters): number {
   return [
-    f.usages.length > 0,
+    !sameSet(f.usages, DEFAULT_USAGES),
     f.orgNm,
     f.maxRatio,
     f.usbd,
