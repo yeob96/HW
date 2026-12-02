@@ -2,18 +2,24 @@ import { LngLatBounds, Map as MapLibreMap, Marker, MercatorCoordinate, Navigatio
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { type OnbidBounds, type OnbidMapMarker, type OnbidMapResult, type OnbidSearch, fetchOnbidMap } from '../api/client'
+import {
+  type OnbidBounds,
+  type OnbidMapMarker,
+  type OnbidMapResult,
+  type OnbidSearch,
+  fetchOnbidMap,
+  fetchOnbidSidoCounts,
+} from '../api/client'
 import { formatWon } from '../utils/format'
 import { ApiProblem } from './ApiProblem'
 import { CautionBadges } from './CautionBadges'
 import { MapScaleBar } from './MapScaleBar'
-import { ISO_ATTRIBUTION, type IsoRegions, SLAB_PX, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
+import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
+import { PICK_METERS_PER_PX, zoomForMetersPerPx } from './mapScale'
 
 /** 마지막으로 본 지도 위치 — 다시 지도 보기로 오면 그 자리에서 연다 */
 const VIEW_KEY = 'hw-auction-map-view'
 const DEFAULT_VIEW = { lng: 126.978, lat: 37.5665, zoom: 10 } // 서울시청
-/** 이 줌보다 멀리서 구역을 누르면 그 구역으로 확대한다 */
-const REGION_ZOOM_BELOW = 11
 /** 이 줌 아래에서는 가까운 마커를 묶는다. 이 줌부터는 하나하나 가격으로 보인다 */
 const CLUSTER_MAX_ZOOM = 14
 /** 묶음 격자 한 칸 (화면 px) */
@@ -33,14 +39,19 @@ const MAX_BOUNDS: [[number, number], [number, number]] = [
 interface Props {
   /** 목록과 같은 검색 조건 (page·size 는 쓰지 않는다) */
   search: OnbidSearch
+  /** 넓게 본 지도에서 시도를 눌렀을 때 — 그 시도로 검색 조건(지역)을 바꾼다 */
+  onPickSido?: (sdNm: string) => void
 }
 
 /**
  * 공매 지도 — 지금 보이는 범위 안에서 검색 조건에 맞는 물건을 마커로 보여 준다 (노션 12/12–12/13).
  * 지도를 움직이면 그 범위로 다시 찾고(범위 검색), 마커를 누르면 요약 카드, 옆(모바일은 아래) 목록을 누르면 그 마커로 간다.
  * 가까운 마커는 숫자 묶음으로, 확대하면 최저가 라벨로 보인다. 지번을 못 찾아 읍면동 중심에 둔 물건은 점선(대략적 위치).
+ *
+ * 넓게 본 지도(축척 5km 이상)에서는 시도 단위로 고른다 — 마우스를 올리면 마커를 숨기고 시도가 통째로 떠오르며
+ * 그 시도의 물건 수를 보이고, 누르면 그 시도로 검색하고 시도 가운데로 확대(축척 2km)한다.
  */
-export function OnbidMap({ search }: Props) {
+export function OnbidMap({ search, onPickSido }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
@@ -62,8 +73,14 @@ export function OnbidMap({ search }: Props) {
   const [selectedId, setSelectedId] = useState<number | null>(null)
   /** 이곳(한 건물의 여러 호실 등) 묶음을 눌렀을 때 — 목록을 그 물건들로 좁힌다 */
   const [spotIds, setSpotIds] = useState<number[] | null>(null)
-  /** 마우스를 올린 구역 */
-  const [hoverRegion, setHoverRegion] = useState<{ code: string; name: string; sido: string } | null>(null)
+  /** 마우스를 올린 구역 (넓게 볼 때는 시도) */
+  const [hoverRegion, setHoverRegion] = useState<IsoPick | null>(null)
+  /** 시도별 물건 수 — 시도에 마우스를 올리면 보인다 */
+  const [sidoCounts, setSidoCounts] = useState<Record<string, number> | null>(null)
+  const onPickSidoRef = useRef(onPickSido)
+  useEffect(() => {
+    onPickSidoRef.current = onPickSido
+  }, [onPickSido])
 
   // 지도는 한 번만 만든다
   useEffect(() => {
@@ -99,12 +116,6 @@ export function OnbidMap({ search }: Props) {
     const points = pointsRef.current
     const clusters = clustersRef.current
 
-    /**
-     * 받은 물건을 DOM 마커로 맞춘다 — 묶을 줌이면 화면에서 가까운 것끼리 격자로 묶고, 아니면 하나하나 가격 라벨.
-     * 격자는 그 줌의 세계 좌표 기준이라 지도를 옮겨도 묶음이 흔들리지 않는다. 확대해도 라벨이 겹치는 물건
-     * (한 건물의 여러 호실, 읍면동 중심에 둔 대략적 위치)은 "이곳" 묶음(s…)으로 모은다.
-     * 지도 라이브러리의 GeoJSON 묶음 기능(웹 워커)에 기대지 않아 바탕 타일이 늦거나 실패해도 마커는 바로 보인다.
-     */
     /** 그 마커가 선 구역이 떠오른 만큼 마커도 올린다 */
     const regionOf = (id: number, lng: number, lat: number) => {
       const cache = regionOfRef.current
@@ -113,6 +124,12 @@ export function OnbidMap({ search }: Props) {
     }
     const offsetFor = (code: string | null): [number, number] => [0, -slabPx(isoRef.current?.liftOf(code) ?? 0)]
 
+    /**
+     * 받은 물건을 DOM 마커로 맞춘다 — 묶을 줌이면 화면에서 가까운 것끼리 격자로 묶고, 아니면 하나하나 가격 라벨.
+     * 격자는 그 줌의 세계 좌표 기준이라 지도를 옮겨도 묶음이 흔들리지 않는다. 확대해도 라벨이 겹치는 물건
+     * (한 건물의 여러 호실, 읍면동 중심에 둔 대략적 위치)은 "이곳" 묶음(s…)으로 모은다.
+     * 지도 라이브러리의 GeoJSON 묶음 기능(웹 워커)에 기대지 않아 바탕 타일이 늦거나 실패해도 마커는 바로 보인다.
+     */
     const sync = () => {
       const zoom = Math.floor(map.getZoom())
       const groups = new Map<string, OnbidMapMarker[]>()
@@ -248,12 +265,13 @@ export function OnbidMap({ search }: Props) {
       if (!(e.originalEvent.target as HTMLElement | null)?.closest('.maplibregl-marker')) {
         setSelectedId(null)
         setSpotIds(null)
-        // 멀리서 구역을 누르면 그 구역으로 (판 윗면은 판 두께만큼 떠 있어 그만큼 아래 바닥을 본다)
-        const iso = isoRef.current
-        if (iso && map.getZoom() < REGION_ZOOM_BELOW) {
-          const ground = map.unproject([e.point.x, e.point.y + SLAB_PX])
-          const box = iso.boundsOf(iso.regionAt(ground.lng, ground.lat) ?? '')
-          if (box) map.fitBounds(box, { padding: 60, maxZoom: 13, duration: 600, ...isoCamera() })
+        // 넓게 볼 때 시도를 누르면 — 그 시도로 검색하고, 시도 가운데를 화면 가운데에 두고 축척 2km 까지 확대
+        const pick = isoRef.current?.pickAt(e.point.x, e.point.y)
+        if (pick?.kind === 'sido' && pick.center) {
+          onPickSidoRef.current?.(pick.name)
+          const zoom = zoomForMetersPerPx(PICK_METERS_PER_PX, pick.center[1])
+          map.flyTo({ center: pick.center, zoom, duration: 900, ...isoCamera() })
+          setHoverRegion(null)
         }
       }
     })
@@ -296,6 +314,18 @@ export function OnbidMap({ search }: Props) {
       controller.abort()
     }
   }, [bounds, queryKey])
+
+  // 시도별 물건 수 — 조건이 바뀔 때만 (지도를 옮겨도 그대로다)
+  useEffect(() => {
+    const controller = new AbortController()
+    setSidoCounts(null)
+    fetchOnbidSidoCounts(JSON.parse(queryKey) as OnbidSearch, controller.signal)
+      .then(setSidoCounts)
+      .catch(() => {
+        // 못 받으면 건수 없이 시도 이름만
+      })
+    return () => controller.abort()
+  }, [queryKey])
 
   // 받은 물건을 지도 데이터로
   const items = useMemo(() => result?.items ?? [], [result])
@@ -375,7 +405,12 @@ export function OnbidMap({ search }: Props) {
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="relative h-[58vh] min-h-[320px] overflow-hidden rounded-xl border border-neutral-200 bg-[radial-gradient(ellipse_at_50%_40%,#e7e5e4_0%,#c9c6c3_70%,#b5b1ad_100%)] lg:h-[640px] dark:border-neutral-800 dark:bg-[radial-gradient(ellipse_at_50%_40%,#2a2826_0%,#1c1b1a_70%,#141312_100%)]">
           {/* maplibre 가 컨테이너에 position: relative 를 걸므로 한 겹 감싼다. 확대 버튼·출처는 마커보다 위로 */}
-          <div className="absolute inset-0 [&_.maplibregl-ctrl-bottom-right]:z-40! [&_.maplibregl-ctrl-top-right]:z-40!">
+          {/* 넓게 볼 때 시도에 마우스를 올리면 가격·묶음 마커를 숨긴다 */}
+          <div
+            className={`absolute inset-0 [&_.maplibregl-ctrl-bottom-right]:z-40! [&_.maplibregl-ctrl-top-right]:z-40! ${
+              hoverRegion?.kind === 'sido' ? '[&_.maplibregl-marker]:invisible' : ''
+            }`}
+          >
             <div ref={containerRef} className="h-full w-full" />
           </div>
 
@@ -398,7 +433,16 @@ export function OnbidMap({ search }: Props) {
             </p>
           )}
 
-          {hoverRegion && (
+          {hoverRegion?.kind === 'sido' && (
+            <p className="pointer-events-none absolute top-3 left-3 z-40 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs shadow dark:bg-neutral-900/95">
+              <span className="font-semibold text-neutral-900 dark:text-neutral-50">{hoverRegion.name}</span>
+              <span className="ml-1.5 font-semibold text-orange-600 dark:text-orange-400">
+                {sidoCounts ? `${(sidoCounts[hoverRegion.name] ?? 0).toLocaleString()}건` : '…'}
+              </span>
+              <span className="ml-1.5 text-neutral-400">· 눌러서 이 지역만 보기</span>
+            </p>
+          )}
+          {hoverRegion?.kind === 'city' && (
             <p className="pointer-events-none absolute top-3 left-3 z-40 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs shadow dark:bg-neutral-900/95">
               <span className="text-neutral-500 dark:text-neutral-400">{hoverRegion.sido} </span>
               <span className="font-semibold text-neutral-900 dark:text-neutral-50">{hoverRegion.name}</span>

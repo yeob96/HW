@@ -1,8 +1,6 @@
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import { useEffect, useState } from 'react'
-
-/** 막대가 차지할 수 있는 가장 긴 길이 (px) */
-const MAX_PX = 120
+import { metersPerPx, scaleMeters } from './mapScale'
 
 interface Scale {
   px: number
@@ -23,13 +21,9 @@ export function MapScaleBar({ map, className = '' }: { map: MapLibreMap | null; 
     let frame = 0
     const measure = () => {
       frame = 0
-      const { clientWidth: w, clientHeight: h } = map.getContainer()
-      if (w === 0) return
-      const a = map.unproject([w / 2 - 50, h / 2])
-      const b = map.unproject([w / 2 + 50, h / 2])
-      const perPx = a.distanceTo(b) / 100
-      if (!Number.isFinite(perPx) || perPx <= 0) return
-      const meters = niceDistance(perPx * MAX_PX)
+      const perPx = metersPerPx(map)
+      if (perPx == null) return
+      const meters = scaleMeters(perPx)
       setScale({ px: Math.round(meters / perPx), meters })
     }
     const schedule = () => {
@@ -67,13 +61,6 @@ export function MapScaleBar({ map, className = '' }: { map: MapLibreMap | null; 
       </div>
     </div>
   )
-}
-
-/** max 이하에서 가장 긴 1·2·5 × 10ⁿ m */
-function niceDistance(max: number): number {
-  const pow = 10 ** Math.floor(Math.log10(max))
-  const lead = max / pow
-  return (lead >= 5 ? 5 : lead >= 2 ? 2 : 1) * pow
 }
 
 /** 500m · 1km · 2.5km */

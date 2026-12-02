@@ -173,6 +173,21 @@ class AuctionItemMapTest {
 		}
 	}
 
+	@Test
+	@DisplayName("시도별 물건 수 — 목록 조건은 걸리고 지역 조건은 빠진다, 좌표 없는 물건도 센다")
+	void sidoCounts() throws Exception {
+		// 테스트 물건은 모두 "지도테스트도" — 열린 A·B·D·E (C 는 마감)
+		mvc.perform(get("/api/auction-items/map/sido-counts")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.지도테스트도").value(4));
+		mvc.perform(get("/api/auction-items/map/sido-counts").param("usgMclsId", "10100"))
+				.andExpect(jsonPath("$.지도테스트도").value(1));
+		// 지역 조건은 무시한다 — 다른 시도를 골라 둬도 이 시도 수를 알려 준다
+		mvc.perform(get("/api/auction-items/map/sido-counts").param("areas", "서울특별시").param("sdNm", "서울특별시"))
+				.andExpect(jsonPath("$.지도테스트도").value(4));
+		mvc.perform(get("/api/auction-items/map/sido-counts").param("onlyOpen", "false"))
+				.andExpect(jsonPath("$.지도테스트도").value(5));
+	}
+
 	private static OnbidListItem item(int id, String name, String usg, long lowest, String bidEnd) {
 		return new OnbidListItem((long) id, "TEST-" + id, "1", name, "0007", "압류재산", "0001", "매각", usg, "용도",
 				"소분류", "지도테스트도", "지도시", "동", "1100000000100010000", 100_000_000L, lowest, 1, "0003", "입찰진행중",

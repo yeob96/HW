@@ -4,7 +4,9 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -15,6 +17,13 @@ import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.gongmae.backend.common.ApiException;
+
+import jakarta.persistence.EntityManager;
+import jakarta.persistence.Tuple;
+import jakarta.persistence.criteria.CriteriaBuilder;
+import jakarta.persistence.criteria.CriteriaQuery;
+import jakarta.persistence.criteria.Expression;
+import jakarta.persistence.criteria.Root;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -35,9 +44,11 @@ public class AuctionItemMapController {
 	static final int MAX_MARKERS = 500;
 
 	private final AuctionItemRepository items;
+	private final EntityManager em;
 
-	public AuctionItemMapController(AuctionItemRepository items) {
+	public AuctionItemMapController(AuctionItemRepository items, EntityManager em) {
 		this.items = items;
+		this.em = em;
 	}
 
 	/**
@@ -124,5 +135,54 @@ public class AuctionItemMapController {
 				PageRequest.of(0, limit, order.toSort()));
 		return new MapView(result.map(MarkerView::of).getContent(), result.getTotalElements(), limit,
 				result.getTotalElements() > result.getNumberOfElements(), order.name());
+	}
+
+	/**
+	 * 시도별 물건 수 — 넓게 본 지도에서 시도에 마우스를 올리면 "경기도 N건" 으로 보인다 (누르면 그 시도로 검색).
+	 * 목록과 같은 조건이되 지역 조건(sdNm·sggNm·emdNm·areas)은 뺀다 — 지금 고른 지역 밖 시도도 몇 건인지 알려야
+	 * 눌러 옮겨 갈지 정할 수 있다. 좌표가 없는 물건도 센다 (목록 건수와 같다).
+	 */
+	@Operation(summary = "시도별 물건 수", description = "목록 검색과 같은 조건(지역 조건 제외)으로 시도마다 물건 수. {\"경기도\": 120, ...}")
+	@GetMapping("/map/sido-counts")
+	public Map<String, Long> sidoCounts(@RequestParam(required = false) String usgMclsId,
+			@RequestParam(required = false) String prptDivCd,
+			@RequestParam(required = false) String dspsMthodCd,
+			@RequestParam(required = false) String q,
+			@RequestParam(required = false) Long minPrice,
+			@RequestParam(required = false) Long maxPrice,
+			@RequestParam(required = false) Double minRatio,
+			@RequestParam(required = false) Double maxRatio,
+			@RequestParam(required = false) Integer minUsbdNft,
+			@RequestParam(required = false) Integer maxUsbdNft,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endFrom,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endTo,
+			@RequestParam(defaultValue = "true") boolean onlyOpen,
+			@RequestParam(required = false) String usgSclsNm,
+			@RequestParam(required = false) String pbctStatCd,
+			@RequestParam(required = false) String orgNm,
+			@RequestParam(defaultValue = "false") boolean excludeCaution,
+			@RequestParam(defaultValue = "false") boolean excludeWarning,
+			@RequestParam(required = false) Integer minAge,
+			@RequestParam(required = false) Integer maxAge) {
+		AuctionItemSearch search = new AuctionItemSearch(null, null, usgMclsId, prptDivCd, dspsMthodCd, q, minPrice,
+				maxPrice, minRatio, maxRatio, minUsbdNft, maxUsbdNft, endFrom, endTo, onlyOpen, null, usgSclsNm,
+				pbctStatCd, orgNm, null, excludeCaution, excludeWarning, minAge, maxAge);
+		search.validate();
+		String now = LocalDateTime.now(KST).format(BID_TIME);
+
+		CriteriaBuilder cb = em.getCriteriaBuilder();
+		CriteriaQuery<Tuple> query = cb.createTupleQuery();
+		Root<AuctionItem> root = query.from(AuctionItem.class);
+		Expression<String> sd = root.get("sdNm");
+		Expression<Long> count = cb.count(root);
+		query.select(cb.tuple(sd.alias("sd"), count.alias("n")))
+				.where(cb.and(search.toSpecification(now).toPredicate(root, query, cb), cb.isNotNull(sd)))
+				.groupBy(sd)
+				.orderBy(cb.desc(count));
+		Map<String, Long> counts = new LinkedHashMap<>();
+		for (Tuple t : em.createQuery(query).getResultList()) {
+			counts.put(t.get("sd", String.class), t.get("n", Long.class));
+		}
+		return counts;
 	}
 }

@@ -490,7 +490,8 @@ function OnbidList({
 
       {view === 'map' ? (
         <div className="mt-3">
-          <OnbidMap search={search} />
+          {/* 지도에서 시도를 누르면 그 시도만 — 지역 고르기(위 검색줄)도 같이 바뀐다 */}
+          <OnbidMap search={search} onPickSido={(sdNm) => update({ areas: [sdNm] })} />
         </div>
       ) : (
         <div className="mt-3">

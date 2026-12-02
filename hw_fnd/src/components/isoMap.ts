@@ -4,10 +4,12 @@ import type {
   MapLayerMouseEvent,
   StyleSpecification,
 } from 'maplibre-gl'
+import { isWideMap } from './mapScale'
 
 /**
  * 아이소메트릭 지도 바탕 — 건물·도로 없이 '시' 단위 구역을 두께 있는 판으로 세운다.
  * 윗면은 흰(다크 모드는 짙은 회색) 판, 옆면은 채도를 뺀 주황(회갈색). 마우스를 올린 구역만 살짝 떠오른다.
+ * 넓게 본 지도(축척 5km 이상)에서는 시 대신 시도(서울·경기·인천…)가 통째로 떠오른다 — 그 시도의 시 판을 함께 올린다.
  *
  * 경계: public/geo (scripts/build-city-boundaries.mjs) — 통계청 SGIS 행정동 경계를 시 단위로 합친 것.
  *
@@ -32,6 +34,8 @@ const CAP_PX = 0.6
 
 const CITY_URL = '/geo/korea-city.geojson'
 const SIDO_URL = '/geo/korea-sido-lines.geojson'
+/** 시도 면 — 떠오른 시도의 테두리와 가운데 점(cx·cy, 면 안쪽에 있는 점) */
+const SIDO_AREA_URL = '/geo/korea-sido.geojson'
 const OUTLINE_URL = '/geo/korea-outline.geojson'
 export const ISO_ATTRIBUTION = '경계: 통계청 SGIS · vuski/admdongkor (CC BY 4.0)'
 
@@ -79,6 +83,8 @@ function heightAt(px: ExpressionSpecification | number): ExpressionSpecification
 
 const LIFT: ExpressionSpecification = ['coalesce', ['feature-state', 'lift'], 0]
 const HOVER: ExpressionSpecification = ['boolean', ['feature-state', 'hover'], false]
+/** 시 하나만 떠올랐을 때 그 시의 테두리 (시도가 떠오르면 안쪽 시 경계는 그리지 않는다) */
+const OUTLINE: ExpressionSpecification = ['boolean', ['feature-state', 'outline'], false]
 /** 그 구역 판의 화면 높이 (px) */
 const SLAB: ExpressionSpecification = ['+', SLAB_PX, ['*', LIFT_PX, LIFT]]
 
@@ -100,15 +106,32 @@ type Ring = [number, number][]
 interface Region {
   code: string
   name: string
+  /** 시도 이름 */
   sido: string
+  sidoCode: string
   bbox: [number, number, number, number]
   rings: Ring[]
+}
+
+/** 마우스를 올린(누른) 곳 — 시 하나, 또는 넓게 볼 때 시도 하나 */
+export interface IsoPick {
+  kind: 'city' | 'sido'
+  /** 시 코드(5자리) · 시도 코드(2자리) */
+  code: string
+  /** 시 이름(수원시) · 시도 이름(경기도) */
+  name: string
+  /** 시도 이름 */
+  sido: string
+  /** 그 구역 안쪽의 가운데 점 [경도, 위도] — 시도만 */
+  center?: [number, number]
 }
 
 export interface IsoRegions {
   setDark(dark: boolean): void
   /** 그 좌표가 든 구역 코드 */
   regionAt(lng: number, lat: number): string | null
+  /** 화면 좌표(판 윗면)에 있는 구역 — 넓게 볼 때는 시도 */
+  pickAt(x: number, y: number): IsoPick | null
   /** 지금 그 구역이 떠 있는 정도 (0~1) */
   liftOf(code: string | null): number
   /** 판이 오르내릴 때마다 — 마커를 판 높이에 맞춰 옮긴다 */
@@ -118,9 +141,9 @@ export interface IsoRegions {
   destroy(): void
 }
 
-type GeoSet = [GeoJSON.FeatureCollection, GeoJSON.FeatureCollection, GeoJSON.FeatureCollection]
+type GeoSet = [GeoJSON.FeatureCollection, GeoJSON.FeatureCollection, GeoJSON.FeatureCollection, GeoJSON.FeatureCollection]
 let geoCache: Promise<GeoSet> | null = null
-/** 경계 세 파일 — 지도를 다시 열어도 한 번만 받는다 (실패하면 다음에 다시) */
+/** 경계 네 파일 — 지도를 다시 열어도 한 번만 받는다 (실패하면 다음에 다시) */
 function loadGeo(): Promise<GeoSet> {
   if (!geoCache) {
     const get = (u: string) =>
@@ -128,7 +151,7 @@ function loadGeo(): Promise<GeoSet> {
         if (!r.ok) throw new Error(`${u} ${r.status}`)
         return r.json() as Promise<GeoJSON.FeatureCollection>
       })
-    const p = Promise.all([get(CITY_URL), get(SIDO_URL), get(OUTLINE_URL)])
+    const p = Promise.all([get(CITY_URL), get(SIDO_URL), get(OUTLINE_URL), get(SIDO_AREA_URL)])
     p.catch(() => (geoCache = null))
     geoCache = p
   }
@@ -143,15 +166,18 @@ function loadGeo(): Promise<GeoSet> {
 export function setupIsoRegions(
   map: MapLibreMap,
   dark: boolean,
-  onHover: (region: { code: string; name: string; sido: string } | null) => void,
+  onHover: (pick: IsoPick | null) => void,
   /** 경계를 받아 판을 올린 뒤 — 그 전에는 regionAt 이 늘 null 이다 */
   onReady?: () => void,
 ): IsoRegions {
   let palette = dark ? DARK : LIGHT
   let regions: Region[] = []
+  /** 시도 코드 → 이름·가운데 점·그 시도의 시 코드들 */
+  const sidos = new Map<string, { name: string; center: [number, number]; cities: string[] }>()
   const lifts = new Map<string, number>()
   const targets = new Map<string, number>()
   const listeners: ((moving: ReadonlySet<string>) => void)[] = []
+  /** 떠오른 것 — 'c:41110'(시) · 's:41'(시도) */
   let hovered: string | null = null
   let frame = 0
   let destroyed = false
@@ -159,10 +185,16 @@ export function setupIsoRegions(
   map.setVerticalFieldOfView(ISO_FOV)
   map.setLight({ anchor: 'viewport', color: '#ffffff', intensity: 0.28, position: [1.2, 200, 40] })
 
-  const addLayers = (city: GeoJSON.FeatureCollection, sido: GeoJSON.FeatureCollection, outline: GeoJSON.FeatureCollection) => {
+  const addLayers = (
+    city: GeoJSON.FeatureCollection,
+    sido: GeoJSON.FeatureCollection,
+    outline: GeoJSON.FeatureCollection,
+    sidoArea: GeoJSON.FeatureCollection,
+  ) => {
     map.addSource('iso-city', { type: 'geojson', data: city, promoteId: 'code' })
     map.addSource('iso-sido', { type: 'geojson', data: sido })
     map.addSource('iso-outline', { type: 'geojson', data: outline })
+    map.addSource('iso-sido-area', { type: 'geojson', data: sidoArea, promoteId: 'sido' })
 
     // 바닥 그림자 — 국토 외곽선을 흐리게 넓혀 오른쪽 아래로
     map.addLayer({
@@ -254,6 +286,19 @@ export function setupIsoRegions(
       paint: {
         'line-color': palette.lineHover,
         'line-width': 1.6,
+        'line-opacity': ['case', OUTLINE, 1, 0],
+        'line-translate': lineShift(SLAB_PX),
+        'line-translate-anchor': 'viewport',
+      },
+    })
+    // 떠오른 시도의 테두리
+    map.addLayer({
+      id: 'iso-hover-sido-line',
+      type: 'line',
+      source: 'iso-sido-area',
+      paint: {
+        'line-color': palette.lineHover,
+        'line-width': 1.8,
         'line-opacity': ['case', HOVER, 1, 0],
         'line-translate': lineShift(SLAB_PX),
         'line-translate-anchor': 'viewport',
@@ -271,6 +316,7 @@ export function setupIsoRegions(
     map.setPaintProperty('iso-line', 'line-color', palette.line)
     map.setPaintProperty('iso-sido', 'line-color', palette.sido)
     map.setPaintProperty('iso-hover-line', 'line-color', palette.lineHover)
+    map.setPaintProperty('iso-hover-sido-line', 'line-color', palette.lineHover)
   }
 
   // 오르내림 — 바뀌는 구역의 lift(0~1)를 매 프레임 조금씩 목표로
@@ -290,7 +336,7 @@ export function setupIsoRegions(
         if (next === 0) lifts.delete(code)
       }
     }
-    if (hovered) map.setPaintProperty('iso-hover-line', 'line-translate', lineShift(SLAB_PX + LIFT_PX * eased(hovered)))
+    shiftHoverLines()
     for (const l of listeners) l(moving)
     frame = targets.size > 0 ? requestAnimationFrame(step(now)) : 0
   }
@@ -299,30 +345,69 @@ export function setupIsoRegions(
     if (!frame) frame = requestAnimationFrame(step(performance.now()))
   }
 
-  const setHovered = (code: string | null) => {
-    if (code === hovered) return
+  /** 떠오른 것의 시 코드들 */
+  const citiesOf = (key: string | null): string[] =>
+    !key ? [] : key.startsWith('s:') ? (sidos.get(key.slice(2))?.cities ?? []) : [key.slice(2)]
+  /** 떠오른 것이 지금 떠 있는 정도 — 함께 오르내리므로 첫 시로 본다 */
+  function hoveredLift() {
+    const first = citiesOf(hovered)[0]
+    return first ? eased(first) : 0
+  }
+  /** 테두리는 바닥에 그리므로 떠오른 만큼 따라 올린다 */
+  function shiftHoverLines() {
+    if (!hovered) return
+    const shift = lineShift(SLAB_PX + LIFT_PX * hoveredLift())
+    map.setPaintProperty(hovered.startsWith('s:') ? 'iso-hover-sido-line' : 'iso-hover-line', 'line-translate', shift)
+  }
+
+  const setHovered = (key: string | null) => {
+    if (key === hovered) return
     if (hovered) {
-      map.setFeatureState({ source: 'iso-city', id: hovered }, { hover: false })
-      targets.set(hovered, 0)
+      for (const code of citiesOf(hovered)) {
+        map.setFeatureState({ source: 'iso-city', id: code }, { hover: false, outline: false })
+        targets.set(code, 0)
+      }
+      if (hovered.startsWith('s:')) map.setFeatureState({ source: 'iso-sido-area', id: hovered.slice(2) }, { hover: false })
     }
-    hovered = code
-    if (code) {
-      map.setFeatureState({ source: 'iso-city', id: code }, { hover: true })
-      targets.set(code, 1)
-      map.setPaintProperty('iso-hover-line', 'line-translate', lineShift(SLAB_PX + LIFT_PX * eased(code)))
+    hovered = key
+    if (key) {
+      const sido = key.startsWith('s:')
+      for (const code of citiesOf(key)) {
+        map.setFeatureState({ source: 'iso-city', id: code }, { hover: true, outline: !sido })
+        targets.set(code, 1)
+      }
+      if (sido) map.setFeatureState({ source: 'iso-sido-area', id: key.slice(2) }, { hover: true })
+      shiftHoverLines()
     }
-    const r = code ? regions.find((x) => x.code === code) : undefined
-    onHover(r ? { code: r.code, name: r.name, sido: r.sido } : null)
-    map.getCanvas().style.cursor = code ? 'pointer' : ''
+    onHover(pickOf(key))
+    map.getCanvas().style.cursor = key ? 'pointer' : ''
     animate()
   }
 
-  const onMove = (e: MapLayerMouseEvent) => {
-    // 판 윗면은 바닥보다 떠 있어 마우스 아래의 바닥 좌표가 판 높이만큼 어긋난다 — 그만큼 아래를 본다
-    const p = e.point
-    const lngLat = map.unproject([p.x, p.y + SLAB_PX + (hovered ? LIFT_PX * eased(hovered) : 0)])
-    setHovered(regionAt(lngLat.lng, lngLat.lat))
+  const pickOf = (key: string | null): IsoPick | null => {
+    if (!key) return null
+    if (key.startsWith('s:')) {
+      const s = sidos.get(key.slice(2))
+      return s ? { kind: 'sido', code: key.slice(2), name: s.name, sido: s.name, center: s.center } : null
+    }
+    const r = regions.find((x) => x.code === key.slice(2))
+    return r ? { kind: 'city', code: r.code, name: r.name, sido: r.sido } : null
   }
+
+  /**
+   * 화면 좌표 → 떠오를 것의 키 (넓게 볼 때는 시도).
+   * 판 윗면은 바닥보다 떠 있어 마우스 아래의 바닥 좌표가 판 높이만큼 어긋난다 — 그만큼 아래를 본다
+   */
+  const keyAt = (x: number, y: number): string | null => {
+    const ground = map.unproject([x, y + SLAB_PX + LIFT_PX * hoveredLift()])
+    const code = regionAt(ground.lng, ground.lat)
+    if (!code) return null
+    if (!isWideMap(map)) return `c:${code}`
+    const r = regions.find((c) => c.code === code)
+    return r ? `s:${r.sidoCode}` : null
+  }
+
+  const onMove = (e: MapLayerMouseEvent) => setHovered(keyAt(e.point.x, e.point.y))
   const onLeave = () => setHovered(null)
 
   const regionAt = (lng: number, lat: number): string | null => {
@@ -335,10 +420,17 @@ export function setupIsoRegions(
   }
 
   loadGeo()
-    .then(([city, sido, outline]) => {
+    .then(([city, sido, outline, sidoArea]) => {
       if (destroyed) return
       regions = city.features.map(toRegion).filter((r): r is Region => r != null)
-      addLayers(city, sido, outline)
+      for (const f of sidoArea.features) {
+        const p = f.properties as { sido?: string; sidonm?: string; cx?: number; cy?: number } | null
+        if (p?.sido && p.cx != null && p.cy != null) {
+          sidos.set(p.sido, { name: p.sidonm ?? '', center: [p.cx, p.cy], cities: [] })
+        }
+      }
+      for (const r of regions) sidos.get(r.sidoCode)?.cities.push(r.code)
+      addLayers(city, sido, outline, sidoArea)
       map.on('mousemove', onMove)
       map.on('mouseout', onLeave)
       map.on('movestart', onLeave)
@@ -354,6 +446,7 @@ export function setupIsoRegions(
       applyPalette()
     },
     regionAt,
+    pickAt: (x, y) => pickOf(keyAt(x, y)),
     liftOf: (code) => (code ? eased(code) : 0),
     onLift: (l) => listeners.push(l),
     boundsOf: (code) => regions.find((r) => r.code === code)?.bbox ?? null,
@@ -373,7 +466,7 @@ export function slabPx(lift: number): number {
 }
 
 function toRegion(f: GeoJSON.Feature): Region | null {
-  const p = f.properties as { code?: string; name?: string; sidonm?: string } | null
+  const p = f.properties as { code?: string; name?: string; sido?: string; sidonm?: string } | null
   if (!p?.code || !f.geometry) return null
   const rings: Ring[] =
     f.geometry.type === 'Polygon'
@@ -394,7 +487,7 @@ function toRegion(f: GeoJSON.Feature): Region | null {
       if (y > n) n = y
     }
   }
-  return { code: p.code, name: p.name ?? '', sido: p.sidonm ?? '', bbox: [w, s, e, n], rings }
+  return { code: p.code, name: p.name ?? '', sido: p.sidonm ?? '', sidoCode: p.sido ?? '', bbox: [w, s, e, n], rings }
 }
 
 /** 짝홀 규칙 — 구멍(안쪽 고리)까지 한 번에 */

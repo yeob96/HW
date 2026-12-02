@@ -8,6 +8,7 @@
  * 그 자체가 기초자치단체라 따로 둔다. 결과(public/geo)는 단순화해 수백 KB 다.
  *   korea-city.geojson       시 단위 면 (code·name·sido·sidonm)
  *   korea-sido-lines.geojson 시도 경계선 (안쪽 선만)
+ *   korea-sido.geojson       시도 면 (sido·sidonm·cx·cy — 넓게 볼 때 떠오르는 단위와 그 가운데 점)
  *   korea-outline.geojson    국토 외곽선 (바닥 그림자)
  * mapshaper 는 프로젝트 의존성이 아니어서 npx 로 부른다.
  */
@@ -40,4 +41,11 @@ mapshaper(
   '-o', city, 'precision=0.0001',
 )
 mapshaper(city, '-dissolve', 'sido', '-innerlines', '-o', resolve(out, 'korea-sido-lines.geojson'), 'precision=0.0001')
+// 시도 면 — 넓게 볼 때 떠오르는 테두리와, 누르면 옮겨 갈 가운데 점 (면 안쪽에 있는 점이라 경기도처럼 가운데가 비어도 안전)
+mapshaper(
+  city,
+  '-dissolve', 'sido', 'copy-fields=sidonm',
+  '-each', 'cx=+this.innerX.toFixed(4); cy=+this.innerY.toFixed(4)',
+  '-o', resolve(out, 'korea-sido.geojson'), 'precision=0.0001',
+)
 mapshaper(city, '-dissolve', '-lines', '-o', resolve(out, 'korea-outline.geojson'), 'precision=0.0001')

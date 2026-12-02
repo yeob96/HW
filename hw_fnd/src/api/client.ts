@@ -1074,6 +1074,15 @@ export interface OnbidMapResult {
   sort: OnbidSort
 }
 
+/** 시도별 물건 수 — 목록과 같은 조건이되 지역 조건은 서버가 뺀다. { "경기도": 120, ... } */
+export function fetchOnbidSidoCounts(search: OnbidSearch, signal?: AbortSignal): Promise<Record<string, number>> {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries({ ...search, page: undefined, size: undefined, sort: undefined })) {
+    if (v !== undefined && v !== null && v !== '') params.set(k, String(v))
+  }
+  return apiGet<Record<string, number>>(`/api/auction-items/map/sido-counts?${params}`, { signal })
+}
+
 /** 지도 범위 검색 — 목록과 같은 조건에 범위를 더한다 (page·size 는 쓰지 않는다) */
 export function fetchOnbidMap(search: OnbidSearch, bounds: OnbidBounds, signal?: AbortSignal): Promise<OnbidMapResult> {
   const params = new URLSearchParams()
