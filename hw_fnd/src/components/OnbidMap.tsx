@@ -1022,8 +1022,8 @@ function renderDot(
     count > 1 ? 'h-4 min-w-4 px-1 text-[9px] leading-none font-bold' : 'size-3', // 세 자리 건수도 들어가게 옆으로 늘어난다
     selected || active
       ? `scale-125 ${PIN_DOT}`
-      : // 평소 점 — 라이트는 새까맣지 않게 따뜻한 어두운 회색, 다크는 흰 점
-        'bg-[#57534e] text-white group-hover:bg-[#9F1239] group-hover:text-[#fffbeb] dark:bg-white dark:text-neutral-900 dark:group-hover:bg-[#9F1239] dark:group-hover:text-[#fffbeb]',
+      : // 평소 점 — 라이트는 회색 판 위에서 무겁지 않게 밝은 은회색, 다크는 흰 점
+        'bg-[#8f8a86] text-white group-hover:bg-[#9F1239] group-hover:text-[#fffbeb] dark:bg-white dark:text-neutral-900 dark:group-hover:bg-[#9F1239] dark:group-hover:text-[#fffbeb]',
     // 주변 점은 흐리게(마우스를 올리거나 고르면 또렷이), 대략적 위치는 조금 흐리게
     dim && !(selected || active) ? 'opacity-40 group-hover:opacity-100' : approx ? 'opacity-60' : '',
   ].join(' ')

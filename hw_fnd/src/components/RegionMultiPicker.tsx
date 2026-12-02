@@ -244,7 +244,7 @@ function Row({
         disabled={disabled}
         onChange={onCheck}
         aria-label={`${label} 선택`}
-        className="h-3.5 w-3.5 shrink-0 cursor-pointer accent-orange-600 disabled:cursor-default"
+        className="check h-3.5 w-3.5"
       />
       <button
         type="button"

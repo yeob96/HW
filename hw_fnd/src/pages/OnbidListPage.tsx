@@ -410,8 +410,8 @@ function OnbidList({
 
       {/* 검색 — 꼭 필요한 것만, 나머지는 상세검색 */}
       <section aria-label="물건 검색" className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-800/40">
-        {/* 처분기관은 상세검색으로 — 빠진 폭만큼 검색어 칸을 넓힌다 */}
-        <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,2.8fr)_auto]">
+        {/* 처분기관은 상세검색으로, 상세검색·초기화는 아이콘 버튼으로 — 빠진 폭만큼 검색어 칸을 넓힌다 */}
+        <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,3.4fr)_auto]">
           <RegionMultiPicker regions={regions} value={filters.areas} onChange={(areas) => update({ areas })} />
           <PriceRangePicker min={filters.minPrice} max={filters.maxPrice} onChange={(range) => update(range)} />
           <div className="relative">
@@ -432,23 +432,41 @@ function OnbidList({
               type="button"
               onClick={() => setShowDetail((v) => !v)}
               aria-expanded={showDetail}
+              aria-label={detailOn > 0 ? `상세검색 (${detailOn}개 적용됨)` : '상세검색'}
+              title="상세검색"
               className={[
                 fieldClass,
-                'flex cursor-pointer items-center gap-1.5 whitespace-nowrap',
-                showDetail || detailOn > 0 ? 'border-orange-500 text-orange-700 dark:border-orange-400 dark:text-orange-300' : '',
+                'relative flex w-10 cursor-pointer items-center justify-center px-0',
+                showDetail || detailOn > 0
+                  ? 'border-orange-500 text-orange-600 dark:border-orange-400 dark:text-orange-400'
+                  : 'text-neutral-500 dark:text-neutral-400',
               ].join(' ')}
             >
-              상세검색{detailOn > 0 && <span className="rounded-full bg-orange-600 px-1.5 text-xs leading-5 text-white">{detailOn}</span>}
-              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className={showDetail ? 'rotate-180' : ''} aria-hidden>
-                <path d="m6 9 6 6 6-6" />
+              {/* 조절 슬라이더 아이콘 */}
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+                <path d="M4 6h9M17 6h3M4 12h3M11 12h9M4 18h11M19 18h1" />
+                <circle cx="15" cy="6" r="2" />
+                <circle cx="9" cy="12" r="2" />
+                <circle cx="17" cy="18" r="2" />
               </svg>
+              {detailOn > 0 && (
+                <span className="absolute -top-1.5 -right-1.5 min-w-4 rounded-full bg-orange-600 px-1 text-center text-[10px] leading-4 font-semibold text-white">
+                  {detailOn}
+                </span>
+              )}
             </button>
             <button
               type="button"
               onClick={() => (setFilters(EMPTY), setPage(0))}
-              className={`${fieldClass} cursor-pointer whitespace-nowrap text-neutral-500 dark:text-neutral-400`}
+              aria-label="검색 조건 초기화"
+              title="초기화"
+              className={`${fieldClass} flex w-10 cursor-pointer items-center justify-center px-0 text-neutral-500 dark:text-neutral-400`}
             >
-              초기화
+              {/* 되돌리기(반시계) 아이콘 */}
+              <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <path d="M3 12a9 9 0 1 0 3-6.7L3 8" />
+                <path d="M3 3v5h5" />
+              </svg>
             </button>
           </div>
         </div>
@@ -651,7 +669,7 @@ function DetailFilters({
             type="checkbox"
             checked={filters.onlyOpen}
             onChange={(e) => update({ onlyOpen: e.target.checked })}
-            className="h-4 w-4 accent-orange-600"
+            className="check"
           />
           입찰 가능한 것만
         </label>
@@ -662,7 +680,7 @@ function DetailFilters({
               type="checkbox"
               checked={filters.excludeWarning}
               onChange={(e) => update({ excludeWarning: e.target.checked })}
-              className="h-4 w-4 accent-orange-600"
+              className="check"
             />
             경고 물건 제외
           </label>
@@ -674,7 +692,7 @@ function DetailFilters({
               type="checkbox"
               checked={filters.excludeCaution}
               onChange={(e) => update({ excludeCaution: e.target.checked })}
-              className="h-4 w-4 accent-orange-600"
+              className="check"
             />
             주의 물건 제외
           </label>
