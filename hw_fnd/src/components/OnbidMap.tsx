@@ -1,6 +1,6 @@
-import { Map as MapLibreMap, Marker, MercatorCoordinate, NavigationControl } from 'maplibre-gl'
+import { Map as MapLibreMap, Marker, NavigationControl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   type OnbidBounds,
@@ -15,18 +15,37 @@ import { formatWon } from '../utils/format'
 import { ApiProblem } from './ApiProblem'
 import { CautionBadges } from './CautionBadges'
 import { MapScaleBar } from './MapScaleBar'
-import { LABEL_HIDE_SCALE_METERS, metersPerPx, scaleMeters } from './mapScale'
+import { isEmdMap, isNearMap } from './mapScale'
 import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, SLAB_PX, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
 
-/** 마지막으로 본 지도 위치 — 다시 지도 보기로 오면 그 자리에서 연다 */
-const VIEW_KEY = 'hw-auction-map-view'
-const DEFAULT_VIEW = { lng: 126.978, lat: 37.5665, zoom: 10 } // 서울시청
-/** 이 줌 아래에서는 가까운 마커를 묶는다. 이 줌부터는 하나하나 가격으로 보인다 */
-const CLUSTER_MAX_ZOOM = 14
-/** 묶음 격자 한 칸 (화면 px) */
-const CLUSTER_CELL_PX = 64
-/** 그보다 확대해서도 라벨이 겹칠 만큼 붙어 있는 물건(한 건물의 여러 호실 등)을 한데 모으는 칸 (화면 px) */
-const SPOT_CELL_PX = 28
+/**
+ * 마지막으로 본 지도 위치 — 손으로 움직였으면 목록 ↔ 지도를 오갈 때 그 자리에서 다시 연다.
+ * 페이지 메모리에만 두어 새로고침하면 비워지고, 그때(또는 안 움직였으면)는 대한민국 전체가 보이게 연다
+ */
+let lastView: { lng: number; lat: number; zoom: number } | null = null
+/**
+ * 처음 열 때 화면에 맞출 대한민국 끝점들 (본토 해안 끝, 서해 끝 섬, 제주, 울릉도) [경도, 위도].
+ * 지도가 돌아가 있어(아이소메트릭) 네모 범위로 맞추면 모서리가 튀어나와 땅이 작아지므로, 실제 땅 끝으로 맞춘다
+ */
+const KOREA_EXTREMES: [number, number][] = [
+  [124.65, 37.95], // 백령도
+  [125.1, 34.07], // 가거도
+  [130.9, 37.5], // 울릉도
+  [126.1, 37.75], // 강화
+  [127.3, 38.3], // 철원
+  [128.4, 38.6], // 고성(강원 북단)
+  [129.45, 37.2], // 삼척
+  [129.6, 36.0], // 포항 호미곶
+  [129.2, 35.1], // 부산
+  [127.8, 34.5], // 여수·남해
+  [126.3, 34.3], // 진도
+  [126.1, 36.7], // 태안
+  [126.15, 33.3], // 제주 서쪽
+  [126.55, 33.15], // 제주 남쪽(서귀포)
+  [126.95, 33.45], // 제주 동쪽(성산)
+]
+/** 땅 끝과 지도 테두리 사이 여백 — 지도 짧은 변의 이만큼 (위쪽 북단까지 여유 있게 보이게) */
+const KOREA_FIT_PAD_RATIO = 0.08
 /** 지도를 움직이다 멈추고 이만큼 지나야 다시 불러온다 */
 const REFETCH_DELAY_MS = 300
 /** 한국에서 너무 멀리 벗어나지 않게 */
@@ -44,9 +63,11 @@ interface Props {
 
 /**
  * 공매 지도 — 지금 보이는 범위 안에서 검색 조건에 맞는 물건을 마커로 보여 준다 (노션 12/12–12/13).
- * 지도를 움직이면 그 범위로 다시 찾고(범위 검색), 마커를 누르면 요약 카드, 옆(모바일은 아래) 목록을 누르면 그 마커로 간다.
- * 물건이 많은 곳은 시 판의 히트맵(짙은 주황)으로, 홀로 떨어진 물건은 최저가 라벨로 보인다.
- * 지번을 못 찾아 읍면동 중심에 둔 물건은 점선(대략적 위치).
+ * 지도를 움직이면 그 범위로 다시 찾고(범위 검색), 옆(모바일은 아래) 목록을 누르면 그 물건이 든 시군구로 간다.
+ * 기본은 시 판의 히트맵(짙은 주황)과 목록뿐 — 지도에 가격 박스를 늘어놓지 않는다. 목록에 마우스를 올리면 그 자리에 최저가 핀.
+ * 시군구를 누르면 그 시군구 물건을 모두 점으로 찍는다. 점이나 목록에 마우스를 올리면 그 점에 최저가 박스가 뜨고,
+ * 점을 누르면 요약 카드(한 건물 여러 호실처럼 한 자리에 여럿이면 목록을 그 물건들로 좁힌다).
+ * 지번을 못 찾아 읍면동 중심에 둔 물건은 흐린 점(대략적 위치).
  *
  * 넓게 본 지도(축척 50km 이상)에서는 시도 단위로 고른다 — 마우스를 올리면 마커를 숨기고 시도가 통째로 떠오르며
  * 그 시도의 물건 수를 보이고, 누르면 시도 전체가 화면에 들어오게 옮긴다. 검색 조건은 바꾸지 않아 지도에 보이는 물건이 다 나온다.
@@ -56,19 +77,28 @@ export function OnbidMap({ search, onClearAreas }: Props) {
   const listRef = useRef<HTMLUListElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
   const itemsRef = useRef(new Map<number, OnbidMapMarker>())
-  const pointsRef = useRef(new Map<number, { marker: Marker; item: OnbidMapMarker }>())
-  const clustersRef = useRef(new Map<string, { marker: Marker; members: OnbidMapMarker[] }>())
+  /**
+   * 지도에 찍는 점 — 한 자리(같은 좌표)에 하나. 한 건물의 여러 호실은 한 점에 묶인다.
+   * dim: 시군구를 눌렀을 때 그 시군구 밖(주변) 물건 — 흐리게
+   */
+  const dotsRef = useRef(new Map<string, { marker: Marker; members: OnbidMapMarker[]; dim: boolean }>())
+  /** 물건 → 그 물건이 든 점의 키 (목록에 마우스를 올리면 그 점에 핀을 세운다) */
+  const dotOfRef = useRef(new Map<number, string>())
   const syncRef = useRef<() => void>(() => {})
+  /** 점들의 강조(선택·목록 마우스)만 다시 그린다 */
+  const paintDotsRef = useRef<() => void>(() => {})
   const selectedRef = useRef<number | null>(null)
+  /** 목록에 마우스를 올린 물건 — 시군구 점 모드에서는 그 점에 가격 박스를 띄운다 */
+  const activeRef = useRef<number | null>(null)
+  /** 지금 점을 찍는 시군구 (지도 효과 안에서 지금 값을 보려고 ref 로도 둔다) */
+  const cityFocusRef = useRef<IsoPick | null>(null)
   const isoRef = useRef<IsoRegions | null>(null)
   /** 물건 → 든 구역 코드 (판이 떠오르면 그 안의 마커도 같이 올린다) */
   const regionOfRef = useRef(new Map<number, string | null>())
   /** 히트맵 좌표 — 지도가 늦게 뜨면 뜬 뒤에 칠한다 */
   const heatRef = useRef<[number, number][] | null>(null)
-  /** 목록에 마우스를 올린 물건의 자리 표시 (점 + 선 + 최저가) */
+  /** 목록에 마우스를 올린 물건의 자리 표시 (점 + 선 + 최저가) — 기본 모드에서만 */
   const previewPinRef = useRef<Marker | null>(null)
-  /** 지금 움직임이 코드가 옮기는 것(시군구에 맞추기)인지 — 손으로 바꾼 배율과 가른다 */
-  const autoMoveRef = useRef(false)
   // 지도 클릭 처리(한 번만 만드는 효과 안)에서 지금 값을 보도록 — 그 효과보다 먼저 선언한다
   const areasRef = useRef(search.areas ?? '')
   const onClearAreasRef = useRef(onClearAreas)
@@ -88,28 +118,31 @@ export function OnbidMap({ search, onClearAreas }: Props) {
   const [hoverRegion, setHoverRegion] = useState<IsoPick | null>(null)
   /** 시도별 물건 수 — 시도에 마우스를 올리면 보인다 */
   const [sidoCounts, setSidoCounts] = useState<Record<string, number> | null>(null)
-  /** 눌러서 옮겨 간 시군구 — 목록을 그 시군구 물건으로 좁힌다. 지도를 손으로 끌면 풀린다 */
+  /**
+   * 눌러서 옮겨 간 시군구 — 그 시군구 물건을 모두 점으로 찍고 목록도 그 물건으로 좁힌다 (시군구 범위로 따로 불러온다).
+   * 휠·끌기로 지도를 손으로 움직이거나 "범위 전체 보기"를 누르면 풀려 다시 지도 범위 안의 물건으로 검색한다
+   */
   const [cityFocus, setCityFocus] = useState<IsoPick | null>(null)
   /** 화면 안에 보이는 물건 (지도를 옮기거나 물건을 새로 받으면 다시 잰다) */
   const [visibleIds, setVisibleIds] = useState<ReadonlySet<number> | null>(null)
-  /** 목록에 마우스를 올려 핀을 보이는 중 — 그동안 지도의 다른 가격 라벨은 숨긴다 */
-  const [previewing, setPreviewing] = useState(false)
 
   // 지도는 한 번만 만든다
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
-    const view = loadView()
+    // 같은 페이지에서 다시 열면 보던 자리, 새로고침했으면 대한민국 전체 (만든 뒤 fitKorea 로 꽉 차게 맞춘다)
+    const start = lastView ?? { lng: 127.8, lat: 35.9, zoom: 6.5 }
     let map: MapLibreMap
     try {
       map = new MapLibreMap({
         container,
         // 아이소메트릭 — 건물·도로 없이 시 단위 판만 (components/isoMap.ts)
         style: isoStyle(),
-        center: [view.lng, view.lat],
-        zoom: view.zoom,
+        center: [start.lng, start.lat],
+        zoom: start.zoom,
         ...isoCamera(),
-        minZoom: 6,
+        // 좁은 화면에서도 대한민국 전체가 들어오도록 조금 더 멀리까지
+        minZoom: 5,
         maxBounds: MAX_BOUNDS,
         // 각도는 고정 — 돌리거나 눕히지 않는다
         dragRotate: false,
@@ -124,10 +157,14 @@ export function OnbidMap({ search, onClearAreas }: Props) {
     }
     map.touchZoomRotate.disableRotation()
     map.keyboard.disableRotation()
+    // 새로고침했으면 대한민국 전체로. 만든 직후엔 지도 칸 크기가 아직 덜 잡혀 있을 수 있어 다 뜬 뒤(load) 한 번 더 맞춘다
+    // — 그 사이 손으로 움직였으면 그대로 둔다
+    const fitOnLoad = !lastView
+    let touched = false
+    if (fitOnLoad) fitKorea(map)
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
     mapRef.current = map
-    const points = pointsRef.current
-    const clusters = clustersRef.current
+    const dots = dotsRef.current
 
     /** 그 마커가 선 구역이 떠오른 만큼 마커도 올린다 */
     const regionOf = (id: number, lng: number, lat: number) => {
@@ -137,78 +174,61 @@ export function OnbidMap({ search, onClearAreas }: Props) {
     }
     const offsetFor = (code: string | null): [number, number] => [0, -slabPx(isoRef.current?.liftOf(code) ?? 0)]
 
+    const paintDots = () => {
+      for (const { marker, members, dim } of dots.values()) {
+        renderDot(marker.getElement(), members, selectedRef.current, activeRef.current, dim)
+      }
+    }
+    paintDotsRef.current = paintDots
+
     /**
-     * 받은 물건을 DOM 마커로 맞춘다 — 묶을 줌이면 화면에서 가까운 것끼리 격자로 묶고, 아니면 하나하나 가격 라벨.
-     * 묶인 곳(가까운 물건 여럿)은 숫자 동그라미 대신 시 판의 히트맵(많을수록 짙은 주황)이 보여 주므로 마커를 두지 않고,
-     * 홀로 떨어진 물건만 가격 라벨로 보인다. 격자는 그 줌의 세계 좌표 기준이라 지도를 옮겨도 흔들리지 않는다.
-     * 확대해도 라벨이 겹치는 물건(한 건물의 여러 호실, 읍면동 중심에 둔 대략적 위치)은 "이곳" 묶음(s…)으로 모은다.
+     * 받은 물건을 점으로 맞춘다 — 시군구를 눌렀거나, 축척 5km(0 · 2.5km · 5km) 이하로 확대했을 때 받은 물건을 모두.
+     * 시군구를 눌렀을 때는 그 시군구 밖(주변) 물건도 흐린 점으로 남긴다 (목록은 그 시군구 물건만).
+     * 같은 자리(약 1m 안, 한 건물의 여러 호실 등)는 한 점에 묶고 건수를 적는다. 그보다 넓게 보면 점 없이 히트맵과 목록만
      */
     const sync = () => {
-      const zoom = Math.floor(map.getZoom())
+      const focus = cityFocusRef.current
       const groups = new Map<string, OnbidMapMarker[]>()
-      // 축척 20km(0 · 10km · 20km) 이상으로 넓게 보면 가격 라벨을 지도에 두지 않는다 — 히트맵과 옆 목록만
-      const perPx = metersPerPx(map)
-      const hideLabels = perPx != null && scaleMeters(perPx) >= LABEL_HIDE_SCALE_METERS
-      for (const item of hideLabels ? [] : itemsRef.current.values()) {
-        const world = MercatorCoordinate.fromLngLat([item.lng, item.lat])
-        const scale = 512 * 2 ** zoom
-        const cell = zoom < CLUSTER_MAX_ZOOM ? CLUSTER_CELL_PX : SPOT_CELL_PX
-        const key = `${zoom < CLUSTER_MAX_ZOOM ? 'c' : 's'}${zoom}:${Math.floor((world.x * scale) / cell)}:${Math.floor((world.y * scale) / cell)}`
-        const group = groups.get(key)
-        if (group) group.push(item)
-        else groups.set(key, [item])
-      }
-
-      const seenPoints = new Set<number>()
-      const seenClusters = new Set<string>()
-      for (const [key, members] of groups) {
-        if (members.length === 1) {
-          const item = members[0]
-          const id = item.onbidCltrno
-          seenPoints.add(id)
-          const entry = points.get(id)
-          if (!entry) {
-            const el = createPoint(() => setSelectedId(id))
-            renderPoint(el, item, selectedRef.current === id)
-            const offset = offsetFor(regionOf(id, item.lng, item.lat))
-            points.set(id, { marker: new Marker({ element: el, offset }).setLngLat([item.lng, item.lat]).addTo(map), item })
-          } else if (entry.item !== item) {
-            entry.item = item
-            entry.marker.setLngLat([item.lng, item.lat])
-            renderPoint(entry.marker.getElement(), item, selectedRef.current === id)
-          }
-          continue
+      const dotOf = new Map<number, string>()
+      if (focus || isNearMap(map)) {
+        for (const item of itemsRef.current.values()) {
+          const key = `${item.lat.toFixed(5)},${item.lng.toFixed(5)}`
+          dotOf.set(item.onbidCltrno, key)
+          const group = groups.get(key)
+          if (group) group.push(item)
+          else groups.set(key, [item])
         }
-        if (key.startsWith('c')) continue // 묶음 — 히트맵이 대신한다
-        seenClusters.add(key)
-        const lng = members.reduce((s, i) => s + i.lng, 0) / members.length
-        const lat = members.reduce((s, i) => s + i.lat, 0) / members.length
-        let entry = clusters.get(key)
+      }
+      dotOfRef.current = dotOf
+      for (const [key, members] of groups) {
+        let entry = dots.get(key)
         if (!entry) {
-          // 라벨이 겹칠 만큼 붙어 있는 이곳 묶음 — 누르면 목록을 그 물건들로 좁힌다
-          const el = createCluster(() => {
-            const current = clusters.get(key)?.members ?? members
-            setSpotIds(current.map((i) => i.onbidCltrno))
-            setSelectedId(null)
+          const el = createDot(() => {
+            const current = dots.get(key)?.members ?? members
+            if (current.length === 1) {
+              setSpotIds(null)
+              setSelectedId(current[0].onbidCltrno)
+            } else {
+              // 한 자리에 여럿 — 목록을 그 물건들로 좁힌다
+              setSpotIds(current.map((i) => i.onbidCltrno))
+              setSelectedId(null)
+            }
           })
-          const offset = offsetFor(isoRef.current?.regionAt(lng, lat) ?? null)
-          entry = { marker: new Marker({ element: el, offset }).setLngLat([lng, lat]).addTo(map), members }
-          clusters.set(key, entry)
+          const first = members[0]
+          const offset = offsetFor(regionOf(first.onbidCltrno, first.lng, first.lat))
+          entry = { marker: new Marker({ element: el, offset }).setLngLat([first.lng, first.lat]).addTo(map), members, dim: false }
+          dots.set(key, entry)
         }
         entry.members = members
-        entry.marker.setLngLat([lng, lat])
-        renderCluster(entry.marker.getElement(), members, selectedRef.current)
+        // 시군구를 눌렀으면 그 시군구 밖 점은 흐리게 — 주변 물건도 자리는 보이되 고른 시군구가 먼저 눈에 띄게
+        const first = members[0]
+        entry.dim = focus != null && regionOf(first.onbidCltrno, first.lng, first.lat) !== focus.code
+        renderDot(entry.marker.getElement(), members, selectedRef.current, activeRef.current, entry.dim)
       }
-      for (const [id, entry] of points) {
-        if (!seenPoints.has(id)) {
+      for (const [key, entry] of dots) {
+        if (!groups.has(key)) {
           entry.marker.remove()
-          points.delete(id)
-        }
-      }
-      for (const [key, entry] of clusters) {
-        if (!seenClusters.has(key)) {
-          entry.marker.remove()
-          clusters.delete(key)
+          dots.delete(key)
         }
       }
 
@@ -225,19 +245,29 @@ export function OnbidMap({ search, onClearAreas }: Props) {
     syncRef.current = sync
 
     let timer: ReturnType<typeof setTimeout> | undefined
-    const readBounds = () => {
+    const boundsNow = (): OnbidBounds => {
       const b = map.getBounds()
-      setBounds({
+      return {
         swLat: clamp(b.getSouth(), -90, 90),
         swLng: clamp(b.getWest(), -180, 180),
         neLat: clamp(b.getNorth(), -90, 90),
         neLng: clamp(b.getEast(), -180, 180),
-      })
-      const c = map.getCenter()
-      try {
-        localStorage.setItem(VIEW_KEY, JSON.stringify({ lng: c.lng, lat: c.lat, zoom: map.getZoom() }))
-      } catch {
-        // 저장이 막혀 있으면 다음에 기본 위치에서 연다
+      }
+    }
+    /** 마지막으로 검색에 넘긴 범위 — 같은 범위면 다시 넘기지 않는다(검색도 다시 안 하므로 "불러오는 중"도 띄우지 않는다) */
+    let lastBoundsKey = ''
+    const readBounds = () => {
+      const next = boundsNow()
+      const key = JSON.stringify(next)
+      if (key !== lastBoundsKey) {
+        lastBoundsKey = key
+        setBounds(next)
+      }
+      // 손으로 움직인 뒤에만 기억한다 — 안 움직였으면 다음에 열 때도 대한민국 전체로
+      // (개발 모드는 효과를 두 번 돌려 지도를 두 번 만드는데, 첫 지도의 자리를 기억하면 둘째 지도가 맞추기를 건너뛴다)
+      if (touched) {
+        const c = map.getCenter()
+        lastView = { lng: c.lng, lat: c.lat, zoom: map.getZoom() }
       }
     }
 
@@ -259,40 +289,47 @@ export function OnbidMap({ search, onClearAreas }: Props) {
       })
       isoRef.current = iso
       if (heatRef.current) iso.setHeat(heatRef.current)
-      // 판이 오르내리면 그 구역 안의 마커·묶음도 같이
+      // 축척 1km/2km 이하로 가까이 보면 읍면동 경계를 긋고 시군구 경계를 진하게
+      iso.setNear(isEmdMap(map))
+      // 아이소메트릭 설정이 시야각(FOV)을 바꿔 화면에 찍히는 자리가 달라진다 — 그 뒤에 대한민국 전체로 다시 맞춘다
+      if (fitOnLoad && !touched) {
+        map.resize()
+        fitKorea(map)
+      }
+      // 판이 오르내리면 그 구역 안의 점도 같이
       iso.onLift((moving) => {
-        for (const { marker, item } of points.values()) {
-          const code = regionOf(item.onbidCltrno, item.lng, item.lat)
-          if (code && moving.has(code)) marker.setOffset(offsetFor(code))
-        }
-        for (const { marker } of clusters.values()) {
-          const at = marker.getLngLat()
-          const code = iso.regionAt(at.lng, at.lat)
+        for (const { marker, members } of dots.values()) {
+          const first = members[0]
+          const code = regionOf(first.onbidCltrno, first.lng, first.lat)
           if (code && moving.has(code)) marker.setOffset(offsetFor(code))
         }
       })
     })
     map.on('moveend', () => {
-      autoMoveRef.current = false
+      isoRef.current?.setNear(isEmdMap(map))
       sync()
-      // 확대·이동이 멈추면 바로 로딩을 띄운다 — 실제 요청은 잠깐 기다렸다 보내므로 그 사이도 "불러오는 중"
-      setLoading(true)
+      // 확대·이동이 멈추면 바로 로딩을 띄운다 — 실제 요청은 잠깐 기다렸다 보내므로 그 사이도 "불러오는 중".
+      // 시군구 점 모드는 시군구 범위로 불러와 두었으므로 지도를 옮겨도 다시 부르지 않는다. 범위가 그대로여도(제자리 맞추기 등) 안 부른다
+      if (!cityFocusRef.current && JSON.stringify(boundsNow()) !== lastBoundsKey) setLoading(true)
       clearTimeout(timer)
       timer = setTimeout(readBounds, REFETCH_DELAY_MS)
     })
-    /** 마지막으로 눌러 가운데 둔 시군구 */
-    let focusedCity: string | null = null
-    // 손으로 끌어 옮기면 "가운데 둔 시군구" 를 잊고 목록도 범위 전체로 — 같은 시군구를 다시 눌러도 다시 가운데로 온다
-    map.on('dragstart', () => {
-      focusedCity = null
-      setCityFocus(null)
-    })
-    // 휠·확대 버튼·두 손가락으로 배율을 바꾸면 시군구 목록을 풀고 범위 전체로.
-    // 코드가 옮기는 것(시군구에 맞추기)은 autoMoveRef 로 가린다 — 휠 확대는 originalEvent 를 안 실어 그걸로는 못 가른다
-    map.on('zoomstart', () => {
-      if (autoMoveRef.current) return
-      focusedCity = null
-      setCityFocus(null)
+    // 지도를 손으로 움직이면(끌기·휠·두 손가락·두 번 눌러 확대) — 요약 카드는 스르륵 닫고,
+    // 시군구를 눌러 점을 찍고 있었으면 풀어서 다시 지도 범위 안의 물건으로 검색한다.
+    // 코드가 옮기는 것(시군구에 맞추기, 목록에서 골라 그 시군구로 가기)은 originalEvent 가 없어 건드리지 않는다
+    const onUserMove = () => {
+      touched = true
+      setSelectedId(null)
+      if (cityFocusRef.current) {
+        cityFocusRef.current = null
+        setCityFocus(null)
+        setSpotIds(null)
+      }
+    }
+    map.on('dragstart', onUserMove)
+    map.on('wheel', onUserMove)
+    map.on('zoomstart', (e) => {
+      if (e.originalEvent) onUserMove()
     })
     map.on('click', (e) => {
       // 빈 곳을 누르면 선택을 푼다 (마커를 누른 건 마커가 처리)
@@ -301,11 +338,11 @@ export function OnbidMap({ search, onClearAreas }: Props) {
         setSpotIds(null)
         // 구역을 누르면 그 구역이 화면 가운데에 꽉 차게 옮긴다 — 넓게 볼 때는 시도, 그보다 가까이서는 시군구.
         // 배율은 누른 구역에 맞춰 다시 잡는다 (더 확대해 보고 있었어도). 검색 조건은 그대로라 지도에 보이는 물건이 다 나온다.
-        // 방금 가운데 둔 시군구를 다시 누른 건(빈 곳을 눌러 선택을 풀 때 등) 움직이지 않는다
+        // 지금 점을 찍고 있는 시군구 안을 누른 건(빈 곳을 눌러 선택을 풀 때 등) 움직이지 않는다 — 확대해 둔 그대로
         const pick = isoRef.current?.pickAt(e.point.x, e.point.y)
-        if (pick && !(pick.kind === 'city' && pick.code === focusedCity)) {
+        if (pick && !(pick.kind === 'city' && pick.code === cityFocusRef.current?.code)) {
+          touched = true
           const [w, s, east, n] = pick.bbox
-          autoMoveRef.current = true
           map.fitBounds(
             [
               [w, s],
@@ -314,9 +351,11 @@ export function OnbidMap({ search, onClearAreas }: Props) {
             { padding: 40, duration: 900, ...isoCamera() },
           )
           setHoverRegion(null)
-          focusedCity = pick.kind === 'city' ? pick.code : null
-          // 시군구면 목록을 그 시군구 물건으로, 시도면 범위 전체로
-          setCityFocus(pick.kind === 'city' ? pick : null)
+          // 시군구면 그 물건을 점으로 찍고 목록도 그 물건으로, 시도면 범위 전체로.
+          // 옮기기(fitBounds) 끝의 moveend 가 "화면 밖" 검사를 하므로 ref 를 먼저 바꿔 둔다
+          const next = pick.kind === 'city' ? pick : null
+          cityFocusRef.current = next
+          setCityFocus(next)
           // 검색줄에서 지역을 골라 두었으면 풀어서 지도에 보이는 범위로 검색한다
           if (areasRef.current) onClearAreasRef.current?.()
         }
@@ -337,21 +376,28 @@ export function OnbidMap({ search, onClearAreas }: Props) {
       map.remove()
       mapRef.current = null
       syncRef.current = () => {}
-      points.clear()
-      clusters.clear()
+      paintDotsRef.current = () => {}
+      dots.clear()
       setMapInstance(null)
     }
   }, [])
 
-  // 검색 조건이 바뀌거나 지도를 옮기면 다시 찾는다. 검색어를 칠 때마다 부르지 않게 잠깐 기다린다
+  // 검색 조건이 바뀌거나 지도를 옮기면 다시 찾는다. 검색어를 칠 때마다 부르지 않게 잠깐 기다린다.
+  // 시군구 점 모드는 지도 범위 대신 그 시군구의 경계 상자로 — 확대·이동해도 그 시군구 물건이 다 남는다
   const queryKey = useMemo(() => JSON.stringify({ ...search, page: undefined, size: undefined }), [search])
+  const fetchKey = JSON.stringify(
+    cityFocus
+      ? { swLng: cityFocus.bbox[0], swLat: cityFocus.bbox[1], neLng: cityFocus.bbox[2], neLat: cityFocus.bbox[3] }
+      : bounds,
+  )
   useEffect(() => {
-    if (!bounds) return
+    const fetchBounds = JSON.parse(fetchKey) as OnbidBounds | null
+    if (!fetchBounds) return
     const controller = new AbortController()
     setLoading(true)
     setError(null)
     const timer = setTimeout(() => {
-      fetchOnbidMap(JSON.parse(queryKey) as OnbidSearch, bounds, controller.signal)
+      fetchOnbidMap(JSON.parse(queryKey) as OnbidSearch, fetchBounds, controller.signal)
         .then(setResult)
         .catch((err) => !controller.signal.aborted && setError(err))
         .finally(() => !controller.signal.aborted && setLoading(false))
@@ -360,7 +406,14 @@ export function OnbidMap({ search, onClearAreas }: Props) {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [bounds, queryKey])
+  }, [fetchKey, queryKey])
+
+  // 시군구를 고르거나 풀면 점을 다시 찍는다 (목록 마우스 강조는 새 모드에서 처음부터)
+  useEffect(() => {
+    cityFocusRef.current = cityFocus
+    activeRef.current = null
+    syncRef.current()
+  }, [cityFocus])
 
   // 검색줄에서 지역을 고르면 그 지역으로 옮긴다 — 여러 곳이면 다 보이게. 지역을 비우면(전국) 지도는 그대로 둔다.
   // 처음 열 때는 옮기지 않는다 (마지막으로 본 자리에서 연다)
@@ -376,8 +429,8 @@ export function OnbidMap({ search, onClearAreas }: Props) {
     const map = mapRef.current
     const box = areas ? isoRef.current?.boxOfAreas(areas.split(',')) : null
     if (!map || !box) return
+    cityFocusRef.current = null
     setCityFocus(null)
-    autoMoveRef.current = true
     map.fitBounds(
       [
         [box[0], box[1]],
@@ -413,20 +466,37 @@ export function OnbidMap({ search, onClearAreas }: Props) {
     return () => controller.abort()
   }, [queryKey])
 
-  // 받은 물건을 지도 데이터로
-  const items = useMemo(() => result?.items ?? [], [result])
+  // 시군구를 눌렀을 때 지도 화면 범위의 물건도 따로 받는다 — 시군구 밖 주변 물건을 흐린 점으로 남기려고.
+  // 시군구 범위와 한 번에 받으면 500건 상한에서 시군구 물건이 잘릴 수 있어 나눠 받는다
+  const [around, setAround] = useState<OnbidMapMarker[]>([])
+  const aroundKey = cityFocus && bounds ? JSON.stringify(bounds) : ''
+  useEffect(() => {
+    if (!aroundKey) return
+    const controller = new AbortController()
+    fetchOnbidMap(JSON.parse(queryKey) as OnbidSearch, JSON.parse(aroundKey) as OnbidBounds, controller.signal)
+      .then((r) => setAround(r.items))
+      .catch(() => {
+        // 주변 물건을 못 받으면 시군구 물건만
+      })
+    return () => controller.abort()
+  }, [aroundKey, queryKey])
+
+  // 받은 물건을 지도 데이터로 (시군구를 눌렀으면 주변 물건을 겹치지 않게 덧붙인다)
+  const items = useMemo(() => {
+    const base = result?.items ?? []
+    if (!cityFocus || around.length === 0) return base
+    const ids = new Set(base.map((i) => i.onbidCltrno))
+    return [...base, ...around.filter((i) => !ids.has(i.onbidCltrno))]
+  }, [result, around, cityFocus])
   useEffect(() => {
     itemsRef.current = new Map(items.map((i) => [i.onbidCltrno, i]))
     syncRef.current()
   }, [items])
 
-  // 선택한 마커 강조 + 목록에서 그 줄이 보이게
+  // 선택한 점 강조 + 목록에서 그 줄이 보이게
   useEffect(() => {
     selectedRef.current = selectedId
-    for (const [id, { marker, item }] of pointsRef.current) renderPoint(marker.getElement(), item, id === selectedId)
-    for (const { marker, members } of clustersRef.current.values()) {
-      renderCluster(marker.getElement(), members, selectedId)
-    }
+    paintDotsRef.current()
     const list = listRef.current
     const row = selectedId == null ? null : list?.querySelector<HTMLElement>(`[data-id="${selectedId}"]`)
     if (list && row && (row.offsetTop < list.scrollTop || row.offsetTop + row.offsetHeight > list.scrollTop + list.clientHeight)) {
@@ -442,24 +512,32 @@ export function OnbidMap({ search, onClearAreas }: Props) {
   }
 
   const selected = selectedId == null ? null : (items.find((i) => i.onbidCltrno === selectedId) ?? null)
+  // 요약 카드는 닫힐 때 스르륵 사라지도록 마지막 물건을 잠시 더 들고 있다 (사라지는 효과가 끝나면 비운다)
+  const [cardItem, setCardItem] = useState<OnbidMapMarker | null>(null)
+  if (selected && selected !== cardItem) setCardItem(selected)
+  const clearCard = useCallback(() => setCardItem(null), [])
   // 이곳 묶음을 골랐으면 목록을 그 물건들로 (다시 불러와 하나도 안 남으면 전체)
   const spotItems = spotIds == null ? [] : items.filter((i) => spotIds.includes(i.onbidCltrno))
   // 목록은 화면에 보이는 물건만 — 마우스를 올리면 지도에 자리를 찍어 줄 수 있게 (아직 못 쟀으면 받은 것 전부)
   const onScreen = visibleIds ? items.filter((i) => visibleIds.has(i.onbidCltrno)) : items
-  // 시군구를 눌러 옮겼으면 목록을 그 시군구 물건으로 (기울어진 지도라 화면 위쪽엔 이웃 시군구도 보인다)
-  const cityItems = cityFocus ? onScreen.filter((i) => regionOfItem(i) === cityFocus.code) : null
+  // 시군구를 눌렀으면 목록을 그 시군구 물건 전부로 — 지도에 찍은 점과 같다 (확대해 화면 밖으로 나간 점도 목록엔 남는다)
+  const cityItems = cityFocus ? items.filter((i) => regionOfItem(i) === cityFocus.code) : null
   const listItems = spotItems.length > 0 ? spotItems : (cityItems ?? onScreen)
 
   /**
-   * 목록에 마우스를 올린 물건 — 지도의 그 자리에 작은 점을 찍고, 얇은 선 위에 최저입찰가를 띄운다.
+   * 목록에 마우스를 올린 물건 — 시군구 점 모드면 그 점에 최저가 박스를 띄우고,
+   * 기본 모드(점 없음)면 지도의 그 자리에 작은 점을 찍고 얇은 선 위에 최저입찰가를 띄운다.
    * 핀 하나를 만들어 두고 옮겨 쓴다. 판이 떠 있으면 그만큼 올린다
    */
   const preview = (item: OnbidMapMarker | null) => {
-    setPreviewing(item != null)
     const map = mapRef.current
     if (!map) return
     let pin = previewPinRef.current
-    if (!item) {
+    // 지도에 그 물건의 점이 찍혀 있으면(시군구를 눌렀거나 가까이 확대) 그 점에 핀을, 없으면 따로 핀을 꽂는다
+    const hasDot = item != null && dotOfRef.current.has(item.onbidCltrno)
+    activeRef.current = hasDot ? item.onbidCltrno : null
+    paintDotsRef.current()
+    if (!item || hasDot) {
       pin?.remove()
       return
     }
@@ -486,15 +564,16 @@ export function OnbidMap({ search, onClearAreas }: Props) {
 
   /**
    * 목록에서 고르면 — 상세는 새 탭으로 열리고(목록 줄이 링크), 이 지도는 그 물건이 든 시군구가 꽉 차게만 옮겨 강조한다.
-   * 더 크게 확대하지 않는다 (돌아왔을 때 주변을 그대로 볼 수 있게)
+   * 더 크게 확대하지 않는다 (돌아왔을 때 주변을 그대로 볼 수 있게). 이미 그 시군구 점을 보고 있으면 확대해 둔 그대로 둔다
    */
   const focus = (item: OnbidMapMarker) => {
     setSelectedId(item.onbidCltrno)
     const map = mapRef.current
     if (!map) return
-    const box = isoRef.current?.fitBoxOf(regionOfItem(item) ?? '')
+    const code = regionOfItem(item)
+    if (cityFocus && code === cityFocus.code) return
+    const box = isoRef.current?.fitBoxOf(code ?? '')
     if (box) {
-      autoMoveRef.current = true
       map.fitBounds(
         [
           [box[0], box[1]],
@@ -512,20 +591,20 @@ export function OnbidMap({ search, onClearAreas }: Props) {
   return (
     <div>
       <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400" aria-live="polite">
-        {result && (
+        {/* 시군구 점 모드는 시군구 경계 상자로 불러와 이 수가 시군구 건수와 다르다 — 옆 목록 머리가 대신 센다 */}
+        {result && !cityFocus && (
           <span>
             지도 범위 안 <span className="font-semibold text-neutral-900 dark:text-neutral-100">{result.total.toLocaleString()}</span>건
           </span>
         )}
         {result?.truncated && (
           <span className="rounded-md bg-orange-50 px-2 py-0.5 font-medium text-orange-700 dark:bg-orange-500/10 dark:text-orange-400">
-            많아서 {result.limit.toLocaleString()}건만 보여요 · 확대하면 더 보여요
+            많아서 {result.limit.toLocaleString()}건만 보여요{cityFocus ? '' : ' · 확대하면 더 보여요'}
           </span>
         )}
         {loading && <span>불러오는 중…</span>}
         <span className="ml-auto">
-          좌표를 찾은 물건만 나와요 ·{' '}
-          <span className="rounded border border-dashed border-neutral-400 px-1 dark:border-neutral-500">점선</span> 은 대략적 위치
+          좌표를 찾은 물건만 나와요 · 시군구를 누르면 물건을 점으로 · 흐린 점은 대략적 위치
         </span>
       </div>
 
@@ -538,14 +617,10 @@ export function OnbidMap({ search, onClearAreas }: Props) {
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="relative h-[58vh] min-h-[320px] overflow-hidden rounded-xl border border-neutral-200 bg-[radial-gradient(ellipse_at_50%_40%,#e7e5e4_0%,#c9c6c3_70%,#b5b1ad_100%)] lg:h-[640px] dark:border-neutral-800 dark:bg-[radial-gradient(ellipse_at_50%_40%,#2a2826_0%,#1c1b1a_70%,#141312_100%)]">
           {/* maplibre 가 컨테이너에 position: relative 를 걸므로 한 겹 감싼다. 확대 버튼·출처는 마커보다 위로 */}
-          {/* 넓게 볼 때 시도에 마우스를 올리면 가격·묶음 마커를 숨긴다 */}
+          {/* 넓게 볼 때 시도에 마우스를 올리면 점·핀을 숨긴다 */}
           <div
             className={`absolute inset-0 [&_.maplibregl-ctrl-bottom-right]:z-40! [&_.maplibregl-ctrl-top-right]:z-40! ${
-              hoverRegion?.kind === 'sido'
-                ? '[&_.maplibregl-marker]:invisible'
-                : previewing
-                  ? '[&_.maplibregl-marker:not([data-preview])]:invisible' // 목록 핀만 남기고 다른 가격 라벨은 숨긴다
-                  : ''
+              hoverRegion?.kind === 'sido' ? '[&_.maplibregl-marker]:invisible' : ''
             }`}
           >
             <div ref={containerRef} className="h-full w-full" />
@@ -593,9 +668,11 @@ export function OnbidMap({ search, onClearAreas }: Props) {
           )}
 
           {/* 거리 축척 — 물건 카드가 열리면 그 자리를 내준다 */}
-          {mapReady && !mapFailed && !selected && <MapScaleBar map={mapInstance} className="absolute bottom-3 left-3 z-40" />}
+          {mapReady && !mapFailed && !cardItem && <MapScaleBar map={mapInstance} className="absolute bottom-3 left-3 z-40" />}
 
-          {selected && <SelectedCard item={selected} onClose={() => setSelectedId(null)} />}
+          {cardItem && (
+            <SelectedCard item={cardItem} open={selected != null} onClose={() => setSelectedId(null)} onClosed={clearCard} />
+          )}
         </div>
 
         <aside
@@ -621,7 +698,11 @@ export function OnbidMap({ search, onClearAreas }: Props) {
               </span>
               <button
                 type="button"
-                onClick={() => setCityFocus(null)}
+                onClick={() => {
+                  cityFocusRef.current = null
+                  setCityFocus(null)
+                  setSpotIds(null)
+                }}
                 className="shrink-0 cursor-pointer font-medium text-orange-600 hover:underline dark:text-orange-400"
               >
                 범위 전체 보기
@@ -708,13 +789,37 @@ function ListRow({
   )
 }
 
-/** 마커를 누르면 뜨는 요약 카드 */
-function SelectedCard({ item: i, onClose }: { item: OnbidMapMarker; onClose: () => void }) {
+/**
+ * 점을 누르면 뜨는 요약 카드 — 나타날 때·닫힐 때 살짝 아래로 미끄러지며 흐려진다.
+ * open 이 false 가 되면 사라지는 효과를 보여 준 뒤 onClosed 로 부모가 치운다
+ */
+function SelectedCard({
+  item: i,
+  open,
+  onClose,
+  onClosed,
+}: {
+  item: OnbidMapMarker
+  open: boolean
+  onClose: () => void
+  onClosed: () => void
+}) {
+  // 사라지는 효과(300ms)가 끝나면 치운다 — 탭이 뒤에 있거나 애니메이션을 끈 환경에서는 transitionend 가 안 올 수 있어 시간으로
+  useEffect(() => {
+    if (open) return
+    const timer = setTimeout(onClosed, 320)
+    return () => clearTimeout(timer)
+  }, [open, onClosed])
   return (
     <div
       role="dialog"
       aria-label="선택한 물건"
-      className="absolute right-2 bottom-2 left-2 z-50 rounded-xl border border-neutral-200 bg-white p-3 shadow-lg sm:right-auto sm:bottom-3 sm:left-3 sm:w-80 dark:border-neutral-700 dark:bg-neutral-900"
+      aria-hidden={!open}
+      className={[
+        'absolute right-2 bottom-2 left-2 z-50 rounded-xl border border-neutral-200 bg-white p-3 shadow-lg transition-[opacity,translate] duration-300 ease-out sm:right-auto sm:bottom-3 sm:left-3 sm:w-80 dark:border-neutral-700 dark:bg-neutral-900',
+        'starting:translate-y-2 starting:opacity-0', // 처음 나타날 때도 스르륵
+        open ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0',
+      ].join(' ')}
     >
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1">
@@ -840,60 +945,135 @@ function ApproxTag() {
 // ───────────────────────── 마커 (지도 라이브러리가 다루는 DOM) ─────────────────────────
 // 바깥 요소는 maplibre 가 클래스·위치를 붙이므로 건드리지 않고, 안쪽 버튼만 꾸민다
 
-function createPoint(onClick: () => void): HTMLElement {
+const WARNING_SVG =
+  '<svg width="13" height="13" viewBox="0 0 24 24"><path d="M12 2.5 23 21.5H1Z" fill="#dc2626" stroke="white" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 9v5.5" stroke="white" stroke-width="3" stroke-linecap="round"/><circle cx="12" cy="18" r="1.6" fill="white"/></svg>'
+const CAUTION_SVG =
+  '<svg width="12" height="12" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#f97316" stroke="white" stroke-width="1.5"/><path d="M12 6.5v6.5" stroke="white" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="17" r="1.5" fill="white"/></svg>'
+
+/**
+ * 마우스를 올렸을 때 점 위로 세우는 핀 — 크림슨 최저가 라벨과 그 아래 얇은 세로선 (지도 점·목록 모두 같은 모양).
+ * 물건 많은 시군구는 판이 주황이라 핀까지 주황이면 묻힌다 — 주황 위에서도 또렷한 깊은 장미빛 크림슨(#9F1239)으로, 라이트·다크 같은 색.
+ * 다크 모드는 어두운 판에서도 라벨이 보이게 옅은 테두리를 두른다.
+ * 색은 고정값(hex)으로 쓴다 — dark-palette.css 가 다크 모드에서 팔레트 눈금(amber 등)을 뒤집어 색이 바뀐다
+ */
+const PIN_LABEL =
+  'flex items-center gap-1 rounded-md bg-[#9F1239] px-1.5 py-0.5 text-[11px] leading-4 font-bold whitespace-nowrap text-[#fffbeb] shadow-md dark:ring-1 dark:ring-[#fffbeb]/50'
+const PIN_LINE = 'h-7 w-px bg-[#9F1239]'
+/** 핀이 선 점 */
+const PIN_DOT = 'bg-[#9F1239] text-[#fffbeb]'
+/** 핀(선 28px + 라벨 20px)이 지도 위쪽 끝에 잘리면 아래로 뒤집는 기준 (화면 px) */
+const PIN_FLIP_PX = 56
+
+/** 점이 지도 위쪽 끝 가까이면 핀을 아래로 뒤집는다 — 지도에 붙어 있을 때만 잰다 */
+function placePin(wrap: HTMLElement) {
+  const box = wrap.firstElementChild?.lastElementChild as HTMLElement | null | undefined
+  const mapEl = wrap.closest('.maplibregl-map')
+  if (!box || !mapEl) return
+  const flip = wrap.getBoundingClientRect().top - mapEl.getBoundingClientRect().top < PIN_FLIP_PX
+  box.classList.toggle('bottom-1/2', !flip)
+  box.classList.toggle('flex-col', !flip)
+  box.classList.toggle('top-1/2', flip)
+  box.classList.toggle('flex-col-reverse', flip)
+}
+
+/**
+ * 시군구 물건 점 — 작은 동그라미. 마우스를 올리면(또는 목록에서 그 물건에 마우스를 올리거나 골랐으면)
+ * 점이 크림슨이 되고 위로 얇은 세로선과 최저가 라벨(PIN_*)이 선다.
+ * 바깥 요소는 maplibre 가 클래스·위치를 붙이므로 z-index 만 바꾸고, 안쪽 버튼(점 + 핀)을 꾸민다
+ */
+function createDot(onClick: () => void): HTMLElement {
   const wrap = document.createElement('div')
   const button = document.createElement('button')
   button.type = 'button'
-  const label = document.createElement('span')
   const dot = document.createElement('span')
   dot.setAttribute('aria-hidden', 'true')
-  dot.className = 'absolute -top-2 -right-2 inline-flex'
-  button.append(label, dot)
+  const box = document.createElement('span')
+  box.setAttribute('aria-hidden', 'true')
+  button.append(dot, box)
   button.addEventListener('click', (e) => {
     e.stopPropagation()
     onClick()
   })
+  // 마우스를 올린 점의 핀이 이웃 점에 가리지 않게 맨 위로, 위쪽 끝이면 아래로 뒤집어
+  button.addEventListener('mouseenter', () => {
+    wrap.style.zIndex = '40'
+    placePin(wrap)
+  })
+  button.addEventListener('mouseleave', () => (wrap.style.zIndex = wrap.dataset.z ?? '2'))
   wrap.append(button)
   return wrap
 }
 
-function renderPoint(wrap: HTMLElement, item: OnbidMapMarker, selected: boolean) {
+function renderDot(
+  wrap: HTMLElement,
+  members: OnbidMapMarker[],
+  selectedId: number | null,
+  activeId: number | null,
+  /** 고른 시군구 밖(주변) 점 — 흐리게, 고른 시군구 점보다 아래에 */
+  dim: boolean,
+) {
   const button = wrap.firstElementChild as HTMLButtonElement | null
   if (!button) return
-  const [label, dot] = button.children as unknown as [HTMLElement, HTMLElement]
-  const approx = item.geoStatus === 'APPROX'
-  const cheap = item.lowstRatio != null && item.lowstRatio <= 70
-  wrap.style.zIndex = selected ? '30' : approx ? '1' : '2'
-  button.className = [
-    'relative block cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-semibold whitespace-nowrap shadow-sm transition-transform',
-    selected
-      ? 'scale-115 bg-orange-600 text-white ring-2 ring-orange-700 dark:bg-orange-500 dark:ring-orange-400'
-      : approx
-        ? 'border border-dashed border-neutral-400 bg-white/80 text-neutral-500 hover:bg-white dark:border-neutral-500 dark:bg-neutral-800/80 dark:text-neutral-300'
-        : cheap
-          ? 'bg-white text-orange-700 ring-1 ring-orange-400 hover:bg-orange-50 dark:bg-neutral-800 dark:text-orange-400 dark:ring-orange-500/60 dark:hover:bg-neutral-700'
-          : 'bg-white text-neutral-800 ring-1 ring-neutral-300 hover:bg-orange-50 dark:bg-neutral-800 dark:text-neutral-100 dark:ring-neutral-600 dark:hover:bg-neutral-700',
+  const [dot, box] = button.children as unknown as [HTMLElement, HTMLElement]
+  const count = members.length
+  const selected = selectedId != null && members.some((i) => i.onbidCltrno === selectedId)
+  const active = activeId == null ? null : (members.find((i) => i.onbidCltrno === activeId) ?? null)
+  const approx = members.every((i) => i.geoStatus === 'APPROX')
+  const warning = members.some((i) => i.cautions.some((c) => c.level === 'WARNING'))
+  const caution = members.some((i) => i.caution)
+  const lowest = Math.min(...members.map((i) => i.lowstBidPrc ?? Infinity))
+  const single = count === 1 ? members[0] : null
+
+  const z = selected ? '30' : dim ? '0' : count > 1 ? '3' : approx ? '1' : '2'
+  wrap.dataset.z = z
+  wrap.style.zIndex = active ? '35' : z
+
+  button.className = 'group relative flex cursor-pointer items-center justify-center p-1.5' // 누르기 쉽게 점보다 넓게
+  dot.className = [
+    'flex items-center justify-center rounded-full transition-transform group-hover:scale-125', // 테두리 없이 점만
+    count > 1 ? 'h-4 min-w-4 px-1 text-[9px] leading-none font-bold' : 'size-3', // 세 자리 건수도 들어가게 옆으로 늘어난다
+    selected || active
+      ? `scale-125 ${PIN_DOT}`
+      : // 평소 점 — 라이트는 새까맣지 않게 따뜻한 어두운 회색, 다크는 흰 점
+        'bg-[#57534e] text-white group-hover:bg-[#9F1239] group-hover:text-[#fffbeb] dark:bg-white dark:text-neutral-900 dark:group-hover:bg-[#9F1239] dark:group-hover:text-[#fffbeb]',
+    // 주변 점은 흐리게(마우스를 올리거나 고르면 또렷이), 대략적 위치는 조금 흐리게
+    dim && !(selected || active) ? 'opacity-40 group-hover:opacity-100' : approx ? 'opacity-60' : '',
   ].join(' ')
-  label.textContent = shortWon(item.lowstBidPrc)
+  dot.textContent = count > 1 ? String(count) : ''
+
+  // 핀(세로선 + 최저가 라벨) — 점 가운데에서 위로 선다. 평소엔 숨기고, 마우스·목록 강조·선택일 때만.
+  // 위쪽 끝이면 placePin 이 아래로 뒤집는다 (bottom-1/2·flex-col ↔ top-1/2·flex-col-reverse)
+  box.className = [
+    'pointer-events-none absolute bottom-1/2 left-1/2 flex -translate-x-1/2 flex-col items-center',
+    active || selected ? 'visible' : 'invisible group-hover:visible',
+  ].join(' ')
+  const shown = active ?? single
+  const price = shown ? shortWon(shown.lowstBidPrc) : `${count}건 · ${shortWon(Number.isFinite(lowest) ? lowest : null)}~`
   // 경고가 있으면 빨간 삼각형, 주의만 있으면 주황 동그라미
-  const warning = item.cautions.some((c) => c.level === 'WARNING')
-  dot.hidden = !item.caution
-  dot.innerHTML = !item.caution
-    ? ''
-    : warning
-      ? '<svg width="15" height="15" viewBox="0 0 24 24"><path d="M12 2.5 23 21.5H1Z" fill="#dc2626" stroke="white" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 9v5.5" stroke="white" stroke-width="3" stroke-linecap="round"/><circle cx="12" cy="18" r="1.6" fill="white"/></svg>'
-      : '<svg width="14" height="14" viewBox="0 0 24 24"><circle cx="12" cy="12" r="11" fill="#f97316" stroke="white" stroke-width="1.5"/><path d="M12 6.5v6.5" stroke="white" stroke-width="2.6" stroke-linecap="round"/><circle cx="12" cy="17" r="1.5" fill="white"/></svg>'
+  const flagOf = (i: OnbidMapMarker | null) =>
+    i ? (i.cautions.some((c) => c.level === 'WARNING') ? WARNING_SVG : i.caution ? CAUTION_SVG : '') : warning ? WARNING_SVG : caution ? CAUTION_SVG : ''
+  box.innerHTML = `<span class="${PIN_LABEL}">${flagOf(shown)}<span></span></span><span class="${PIN_LINE}"></span>`
+  const priceEl = box.firstElementChild?.lastElementChild
+  if (priceEl) priceEl.textContent = price
+  if (active || selected) placePin(wrap)
+
   const where = approx ? '\n대략적 위치 — 지번을 못 찾아 읍면동 중심에 표시했어요' : ''
-  const ratio = item.lowstRatio != null ? ` (감정가 대비 ${item.lowstRatio}%)` : ''
-  button.title = `${item.cltrNm ?? '물건'}\n최저가 ${formatWon(item.lowstBidPrc)}${ratio}${warning ? '\n경고 물건' : item.caution ? '\n주의 물건' : ''}${where}`
-  button.setAttribute('aria-label', `${item.cltrNm ?? '물건'} 최저가 ${formatWon(item.lowstBidPrc)}${approx ? ', 대략적 위치' : ''}`)
+  if (single) {
+    const ratio = single.lowstRatio != null ? ` (감정가 대비 ${single.lowstRatio}%)` : ''
+    button.title = `${single.cltrNm ?? '물건'}\n최저가 ${formatWon(single.lowstBidPrc)}${ratio}${warning ? '\n경고 물건' : caution ? '\n주의 물건' : ''}${where}`
+    button.setAttribute('aria-label', `${single.cltrNm ?? '물건'} 최저가 ${formatWon(single.lowstBidPrc)}${approx ? ', 대략적 위치' : ''}`)
+  } else {
+    const label = `이곳 물건 ${count}건 — 눌러서 목록 보기`
+    button.title = `${label}${where}`
+    button.setAttribute('aria-label', `${label}${approx ? ' (대략적 위치)' : ''}`)
+  }
   button.setAttribute('aria-pressed', String(selected))
 }
 
 /**
- * 목록 미리보기 핀 — 최저가 라벨, 얇은 세로선, 작은 점. 누를 수 없고(목록 줄을 누르면 된다) 마커들보다 위.
- * 점이 가운데에 오도록 위·아래에 같은 크기의 칸(라벨+선)을 두고 한쪽만 보인다 — 보통은 위, 지도 위쪽 끝이라
- * 라벨이 잘리면 아래(data-flip). 그래서 마커는 가운데 기준(anchor center)이다
+ * 목록 미리보기 핀 (기본 모드 — 지도에 점이 없을 때) — 점 모드의 핀과 같은 모양: 크림슨 점, 얇은 세로선, 최저가 라벨.
+ * 누를 수 없고(목록 줄을 누르면 된다) 마커들보다 위. 점이 가운데에 오도록 위·아래에 같은 크기의 칸(라벨+선)을 두고
+ * 한쪽만 보인다 — 보통은 위, 지도 위쪽 끝이라 라벨이 잘리면 아래(data-flip). 그래서 마커는 가운데 기준(anchor center)이다
  */
 function createPreviewPin(): HTMLElement {
   const wrap = document.createElement('div')
@@ -901,72 +1081,39 @@ function createPreviewPin(): HTMLElement {
   wrap.style.zIndex = '45'
   wrap.className = 'group pointer-events-none'
   wrap.dataset.preview = ''
-  const label =
-    'rounded-md bg-orange-600 px-1.5 py-0.5 text-[11px] leading-4 font-bold whitespace-nowrap text-white shadow-md dark:bg-orange-500'
-  const line = 'h-7 w-px bg-neutral-900 dark:bg-white'
   wrap.innerHTML = `
     <div class="flex flex-col items-center">
       <span class="flex flex-col items-center group-data-flip:invisible">
-        <span data-price class="${label}"></span><span class="${line}"></span>
+        <span data-price class="${PIN_LABEL}"></span><span class="${PIN_LINE}"></span>
       </span>
-      <span class="size-2 rounded-full bg-neutral-900 dark:bg-white"></span>
+      <span class="size-3 rounded-full ${PIN_DOT}"></span>
       <span class="invisible flex flex-col items-center group-data-flip:visible">
-        <span class="${line}"></span><span data-price class="${label}"></span>
+        <span class="${PIN_LINE}"></span><span data-price class="${PIN_LABEL}"></span>
       </span>
     </div>`
   return wrap
 }
 
-function createCluster(onClick: () => void): HTMLElement {
-  const wrap = document.createElement('div')
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.addEventListener('click', (e) => {
-    e.stopPropagation()
-    onClick()
-  })
-  wrap.append(button)
-  return wrap
-}
-
-/**
- * 이곳 묶음 — 확대해도 라벨이 겹칠 만큼 붙은 물건(한 건물의 여러 호실 등). 누르면 목록을 그 물건들로 좁힌다.
- * 선택한 물건이 들어 있으면 테두리로 알린다. (멀리서 본 가까운 물건 묶음은 히트맵이 대신한다)
- */
-function renderCluster(wrap: HTMLElement, members: OnbidMapMarker[], selectedId: number | null) {
-  const button = wrap.firstElementChild as HTMLButtonElement | null
-  if (!button) return
-  const count = members.length
-  const selected = selectedId != null && members.some((i) => i.onbidCltrno === selectedId)
-  wrap.style.zIndex = selected ? '30' : '3'
-  const approx = members.every((i) => i.geoStatus === 'APPROX')
-  const lowest = Math.min(...members.map((i) => i.lowstBidPrc ?? Infinity))
-  button.className = [
-    'cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-semibold whitespace-nowrap shadow-sm',
-    selected
-      ? 'bg-orange-600 text-white ring-2 ring-orange-700 dark:bg-orange-500 dark:ring-orange-400'
-      : approx
-        ? 'border border-dashed border-orange-400 bg-white/85 text-orange-700 hover:bg-white dark:bg-neutral-800/85 dark:text-orange-400'
-        : 'bg-white text-orange-700 ring-2 ring-orange-500 hover:bg-orange-50 dark:bg-neutral-800 dark:text-orange-400 dark:hover:bg-neutral-700',
-  ].join(' ')
-  button.textContent = `${count}건 · ${shortWon(Number.isFinite(lowest) ? lowest : null)}~`
-  const label = `이곳 물건 ${count}건${approx ? ' (대략적 위치)' : ''} — 눌러서 목록 보기`
-  button.setAttribute('aria-label', label)
-  button.title = approx ? `${label}\n대략적 위치 — 지번을 못 찾아 읍면동 중심에 표시했어요` : label
-}
-
 // ───────────────────────── 도우미 ─────────────────────────
 
-function loadView(): { lng: number; lat: number; zoom: number } {
-  try {
-    const v = JSON.parse(localStorage.getItem(VIEW_KEY) ?? 'null') as { lng?: unknown; lat?: unknown; zoom?: unknown } | null
-    if (v && typeof v.lng === 'number' && typeof v.lat === 'number' && typeof v.zoom === 'number') {
-      return { lng: v.lng, lat: v.lat, zoom: v.zoom }
-    }
-  } catch {
-    // 저장된 게 없거나 읽을 수 없으면 기본 위치
+/**
+ * 대한민국 땅 끝점들이 지도에 여백을 두고 다 들어오게 — 화면에 찍힌 끝점들의 폭·높이를 재서 배율과 가운데를 맞춘다.
+ * 기울어진 지도라 한 번에 딱 맞지 않아 세 번 잰다(두 번째부터 거의 그대로). 판이 떠 있는 높이만큼 위쪽 여백을 더 둔다
+ */
+function fitKorea(map: MapLibreMap) {
+  const { clientWidth: w, clientHeight: h } = map.getContainer()
+  if (w === 0 || h === 0) return
+  const pad = Math.max(16, Math.round(Math.min(w, h) * KOREA_FIT_PAD_RATIO))
+  for (let pass = 0; pass < 3; pass++) {
+    const pts = KOREA_EXTREMES.map((p) => map.project(p))
+    const minX = Math.min(...pts.map((p) => p.x))
+    const maxX = Math.max(...pts.map((p) => p.x))
+    const minY = Math.min(...pts.map((p) => p.y)) - SLAB_PX
+    const maxY = Math.max(...pts.map((p) => p.y))
+    const scale = Math.min((w - 2 * pad) / (maxX - minX), (h - 2 * pad) / (maxY - minY))
+    const mid = map.unproject([(minX + maxX) / 2, (minY + maxY) / 2])
+    map.jumpTo({ center: mid, zoom: map.getZoom() + Math.log2(scale) })
   }
-  return DEFAULT_VIEW
 }
 
 function isDark(): boolean {

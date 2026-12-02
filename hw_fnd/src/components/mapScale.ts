@@ -6,6 +6,23 @@ export const SCALE_MAX_PX = 120
 export const WIDE_SCALE_METERS = 50_000
 /** 축척이 이 거리(m) 이상이면 (0 · 10km · 20km 부터) 지도의 가격 라벨을 숨긴다 — 히트맵과 옆 목록만 */
 export const LABEL_HIDE_SCALE_METERS = 20_000
+/** 축척이 이 거리(m) 이하로 확대되면 (0 · 2.5km · 5km 부터) 지도에 보이는 물건을 모두 점으로 찍는다 */
+export const DOTS_SCALE_METERS = 5_000
+
+/** 축척이 이 거리(m) 이하로 확대되면 (0 · 1km · 2km 부터) 시군구 안의 읍면동 경계선을 긋고 시군구 경계를 진하게 */
+export const EMD_SCALE_METERS = 2_000
+
+/** 읍면동 경계를 그을 만큼 확대했는지 — 축척이 2km(0 · 1km · 2km) 이하 */
+export function isEmdMap(map: MapLibreMap): boolean {
+  const perPx = metersPerPx(map)
+  return perPx != null && scaleMeters(perPx) <= EMD_SCALE_METERS
+}
+
+/** 점을 모두 찍을 만큼 확대했는지 — 축척이 5km(0 · 2.5km · 5km) 이하 */
+export function isNearMap(map: MapLibreMap): boolean {
+  const perPx = metersPerPx(map)
+  return perPx != null && scaleMeters(perPx) <= DOTS_SCALE_METERS
+}
 
 /** 지도 가운데에서 화면 가로 1px 이 몇 m 인지. 아이소메트릭 지도는 원근이 거의 없어 화면 어디서나 거의 같다 */
 export function metersPerPx(map: MapLibreMap): number | null {

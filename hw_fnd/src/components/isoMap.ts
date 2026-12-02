@@ -37,6 +37,8 @@ const SIDO_URL = '/geo/korea-sido-lines.geojson'
 /** 시도 면 — 넓게 볼 때 떠오르는 시도의 테두리 */
 const SIDO_AREA_URL = '/geo/korea-sido.geojson'
 const OUTLINE_URL = '/geo/korea-outline.geojson'
+/** 시 안의 읍면동 경계선 (scripts/build-emd-lines.mjs) — 가까이 확대했을 때만 받는다 (약 1.6MB) */
+const EMD_URL = '/geo/korea-emd-lines.geojson'
 export const ISO_ATTRIBUTION = '경계: 통계청 SGIS · vuski/admdongkor (CC BY 4.0)'
 
 interface Palette {
@@ -45,6 +47,10 @@ interface Palette {
   side: string
   line: string
   sido: string
+  /** 가까이 확대했을 때(읍면동 선을 그을 때) 시 경계 — 읍면동 선과 확실히 갈리게 진하게 */
+  cityNear: string
+  /** 읍면동 경계 — 판 위에서 또렷하되 시 경계(cityNear)보다는 옅게 */
+  emd: string
   lineHover: string
   shadow: string
   /** 히트맵 — 물건이 가장 많은 시의 윗면 (없는 시는 top 그대로) */
@@ -57,6 +63,8 @@ const LIGHT: Palette = {
   side: '#94735d', // 채도를 뺀 어두운 주황 — 회갈색
   line: '#d3cfca',
   sido: '#aaa29b',
+  cityNear: '#6b625b',
+  emd: '#aaa199',
   lineHover: '#c2410c',
   // 바닥 그림자 없이 — 흐린 선 그림자가 섬마다 지저분한 줄무늬로 번진다
   shadow: 'rgba(0, 0, 0, 0)',
@@ -69,6 +77,8 @@ const DARK: Palette = {
   side: '#7d6150',
   line: '#4f4a45',
   sido: '#6f6760',
+  cityNear: '#a39a92',
+  emd: '#706861',
   lineHover: '#fb923c',
   shadow: 'rgba(0, 0, 0, 0)', // 다크 모드도 바닥 그림자 없이
   heat: '#f97316',
@@ -161,6 +171,11 @@ export interface IsoRegions {
    * 읍면동은 경계가 없어 그 시군구로 본다
    */
   boxOfAreas(paths: readonly string[]): [number, number, number, number] | null
+  /**
+   * 가까이 확대했는지(축척 1km/2km 이하) — 그러면 시 경계를 시도 경계처럼 진하게, 그 안의 읍면동 경계를 예전 시 경계처럼 긋는다.
+   * 이때는 마우스를 올린 시를 띄우지 않는다 (떠오른 판이 바닥의 읍면동 선을 덮으므로) — 테두리만 강조
+   */
+  setNear(near: boolean): void
   destroy(): void
 }
 
@@ -180,6 +195,28 @@ function loadGeo(): Promise<GeoSet> {
   }
   return geoCache
 }
+
+let emdCache: Promise<GeoJSON.FeatureCollection> | null = null
+/** 읍면동 경계선 — 처음 가까이 확대할 때 한 번만 받는다 (실패하면 다음에 다시) */
+function loadEmd(): Promise<GeoJSON.FeatureCollection> {
+  if (!emdCache) {
+    const p = fetch(EMD_URL).then((r) => {
+      if (!r.ok) throw new Error(`${EMD_URL} ${r.status}`)
+      return r.json() as Promise<GeoJSON.FeatureCollection>
+    })
+    p.catch(() => (emdCache = null))
+    emdCache = p
+  }
+  return emdCache
+}
+
+/** 시 경계선 굵기 — 평소 (가까이 확대하면 시도 경계 굵기로) */
+const CITY_LINE_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 6, 0.6, 10, 1]
+const SIDO_LINE_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 6, 1, 10, 1.6]
+/** 가까이 확대했을 때 시 경계 굵기 */
+const CITY_NEAR_LINE_WIDTH = 2
+/** 읍면동 경계 굵기 — 시 경계(2)보다 가늘게 */
+const EMD_LINE_WIDTH = 1.2
 
 /**
  * 지도에 시 단위 판을 올린다. 스타일이 다 읽힌 뒤(load) 부른다.
@@ -207,6 +244,8 @@ export function setupIsoRegions(
   let hovered: string | null = null
   let frame = 0
   let destroyed = false
+  /** 가까이 확대했는지 — 읍면동 경계를 긋고 시 경계를 진하게, 마우스를 올린 시는 띄우지 않는다 */
+  let near = false
 
   map.setVerticalFieldOfView(ISO_FOV)
   map.setLight({ anchor: 'viewport', color: '#ffffff', intensity: 0.28, position: [1.2, 200, 40] })
@@ -265,8 +304,8 @@ export function setupIsoRegions(
       type: 'line',
       source: 'iso-city',
       paint: {
-        'line-color': palette.line,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 0.6, 10, 1],
+        'line-color': near ? palette.cityNear : palette.line,
+        'line-width': near ? CITY_NEAR_LINE_WIDTH : CITY_LINE_WIDTH,
         'line-translate': lineShift(SLAB_PX),
         'line-translate-anchor': 'viewport',
       },
@@ -277,7 +316,7 @@ export function setupIsoRegions(
       source: 'iso-sido',
       paint: {
         'line-color': palette.sido,
-        'line-width': ['interpolate', ['linear'], ['zoom'], 6, 1, 10, 1.6],
+        'line-width': SIDO_LINE_WIDTH,
         'line-translate': lineShift(SLAB_PX),
         'line-translate-anchor': 'viewport',
       },
@@ -332,6 +371,37 @@ export function setupIsoRegions(
     })
   }
 
+  /** 읍면동 경계선을 보인다 — 처음이면 받아서 층을 만든다 (시 경계선 아래에 — 시 경계가 그 위로 진하게 보이게) */
+  const showEmd = () => {
+    if (map.getLayer('iso-emd-line')) {
+      map.setLayoutProperty('iso-emd-line', 'visibility', 'visible')
+      return
+    }
+    loadEmd()
+      .then((emd) => {
+        if (destroyed || !map.getLayer('iso-line') || map.getLayer('iso-emd-line')) return
+        map.addSource('iso-emd', { type: 'geojson', data: emd })
+        map.addLayer(
+          {
+            id: 'iso-emd-line',
+            type: 'line',
+            source: 'iso-emd',
+            layout: { visibility: near ? 'visible' : 'none' },
+            paint: {
+              'line-color': palette.emd,
+              'line-width': EMD_LINE_WIDTH,
+              'line-translate': lineShift(SLAB_PX),
+              'line-translate-anchor': 'viewport',
+            },
+          },
+          'iso-line',
+        )
+      })
+      .catch(() => {
+        // 못 받으면 읍면동 선 없이 — 다음에 가까이 확대할 때 다시
+      })
+  }
+
   const applyPalette = () => {
     if (!map.getLayer('iso-side')) return
     map.setPaintProperty('iso-shadow', 'line-color', palette.shadow)
@@ -339,7 +409,8 @@ export function setupIsoRegions(
     map.setPaintProperty('iso-hover-side', 'fill-extrusion-color', palette.side)
     map.setPaintProperty('iso-top', 'fill-extrusion-color', topColor(palette.top, palette.heat))
     map.setPaintProperty('iso-hover-top', 'fill-extrusion-color', topColor(palette.topHover, palette.heat))
-    map.setPaintProperty('iso-line', 'line-color', palette.line)
+    map.setPaintProperty('iso-line', 'line-color', near ? palette.cityNear : palette.line)
+    if (map.getLayer('iso-emd-line')) map.setPaintProperty('iso-emd-line', 'line-color', palette.emd)
     map.setPaintProperty('iso-sido', 'line-color', palette.sido)
     map.setPaintProperty('iso-hover-line', 'line-color', palette.lineHover)
     map.setPaintProperty('iso-hover-sido-line', 'line-color', palette.lineHover)
@@ -399,6 +470,11 @@ export function setupIsoRegions(
     if (key) {
       const sido = key.startsWith('s:')
       for (const code of citiesOf(key)) {
+        // 가까이 확대했을 때는 띄우지 않고 테두리만 — 떠오른 판이 바닥에 그린 읍면동 경계를 덮는다
+        if (near) {
+          map.setFeatureState({ source: 'iso-city', id: code }, { hover: false, outline: !sido })
+          continue
+        }
         map.setFeatureState({ source: 'iso-city', id: code }, { hover: true, outline: !sido })
         targets.set(code, 1)
       }
@@ -492,6 +568,7 @@ export function setupIsoRegions(
         }
       }
       addLayers(city, sido, outline, sidoArea)
+      if (near) showEmd()
       if (pendingHeat) applyHeat(pendingHeat)
       pendingHeat = null
       map.on('mousemove', onMove)
@@ -534,6 +611,22 @@ export function setupIsoRegions(
         else boxes.push(sido.bbox) // 이름이 바뀐 시군구 등 — 시도로라도
       }
       return boxes.length > 0 ? unionBox(boxes.map((bbox) => ({ bbox }))) : null
+    },
+    setNear(next) {
+      if (next === near) return
+      near = next
+      // 떠 있던 시는 내려놓고 다시 고른다 (가까이서는 띄우지 않는다)
+      const was = hovered
+      setHovered(null)
+      if (was && !was.startsWith('s:')) setHovered(was)
+      if (!map.getLayer('iso-line')) return // 경계를 아직 못 받았으면 addLayers 가 near 를 보고 그린다
+      map.setPaintProperty('iso-line', 'line-color', near ? palette.cityNear : palette.line)
+      map.setPaintProperty('iso-line', 'line-width', near ? CITY_NEAR_LINE_WIDTH : CITY_LINE_WIDTH)
+      if (!near) {
+        if (map.getLayer('iso-emd-line')) map.setLayoutProperty('iso-emd-line', 'visibility', 'none')
+        return
+      }
+      showEmd()
     },
     destroy() {
       destroyed = true

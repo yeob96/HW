@@ -11,6 +11,7 @@
  *   korea-sido.geojson       시도 면 (sido·sidonm·cx·cy — 넓게 볼 때 떠오르는 단위와 그 가운데 점)
  *   korea-outline.geojson    국토 외곽선 (바닥 그림자)
  * mapshaper 는 프로젝트 의존성이 아니어서 npx 로 부른다.
+ * 가까이 확대했을 때 긋는 읍면동 경계선(korea-emd-lines.geojson)은 같은 원본으로 scripts/build-emd-lines.mjs 가 만든다.
  */
 import { execFileSync } from 'node:child_process'
 import { mkdirSync } from 'node:fs'
