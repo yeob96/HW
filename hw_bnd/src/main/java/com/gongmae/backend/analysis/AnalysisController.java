@@ -21,6 +21,8 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import com.gongmae.backend.common.ApiException;
+
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
@@ -117,7 +119,7 @@ public class AnalysisController {
 		Optional<AnalysisResultEntity> result = service.findResult(analysisId);
 
 		if (request.isEmpty() && result.isEmpty()) {
-			return ResponseEntity.notFound().build();
+			throw ApiException.notFound("분석을 찾을 수 없습니다: " + analysisId);
 		}
 		return ResponseEntity.ok(toView(request.orElse(null), result.orElse(null)));
 	}
@@ -127,7 +129,7 @@ public class AnalysisController {
 	public ResponseEntity<AnalysisView> getByTarget(@PathVariable String targetKey) {
 		return service.findFreshResult(targetKey)
 				.map(result -> ResponseEntity.ok(toView(service.findRequest(result.getId()).orElse(null), result)))
-				.orElseGet(() -> ResponseEntity.notFound().build());
+				.orElseThrow(() -> ApiException.notFound("저장된 분석 결과가 없거나 만료됐습니다: " + targetKey));
 	}
 
 	/** 분석 취소. 끝나기 전이면 작업자가 다음 단계에 들어가기 전에 멈춘다 */
