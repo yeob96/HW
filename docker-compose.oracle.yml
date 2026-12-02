@@ -1,0 +1,18 @@
+# Oracle Autonomous DB 변형 — docker-compose.yml 위에 겹쳐 쓴다 (docs/deploy.md, docs/oracle-cloud-setup.md)
+#
+#   docker compose -f docker-compose.yml -f docker-compose.oracle.yml up -d --build backend frontend
+#
+# .env 의 ORACLE_WALLET_DIR(호스트의 지갑 폴더, 예: C:/oracle/wallet_hwdb)를 컨테이너 /wallet 에
+# 읽기 전용으로 마운트한다. 지갑은 이미지에 들어가지 않는다.
+# 컨테이너는 root 가 아닌 사용자로 돌기 때문에, 리눅스 호스트라면 지갑 파일을 읽을 수 있게 권한을 맞춘다 (chmod o+r).
+# 필요한 값: ORACLE_WALLET_DIR, ORACLE_TNS_ALIAS, ORACLE_DB_USER, ORACLE_DB_PASSWORD
+
+services:
+  backend:
+    environment:
+      SPRING_PROFILES_ACTIVE: oracle
+      ORACLE_WALLET_DIR: /wallet
+    volumes:
+      - ${ORACLE_WALLET_DIR:?.env 에 ORACLE_WALLET_DIR(호스트의 지갑 폴더)을 채우세요}:/wallet:ro
+    # Oracle 을 쓰므로 postgres 를 기다리지 않는다 (Docker Compose 2.24 이상)
+    depends_on: !reset {}
