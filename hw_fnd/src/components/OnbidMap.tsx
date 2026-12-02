@@ -15,7 +15,7 @@ import { formatWon } from '../utils/format'
 import { ApiProblem } from './ApiProblem'
 import { CautionBadges } from './CautionBadges'
 import { MapScaleBar } from './MapScaleBar'
-import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
+import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, SLAB_PX, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
 
 /** 마지막으로 본 지도 위치 — 다시 지도 보기로 오면 그 자리에서 연다 */
 const VIEW_KEY = 'hw-auction-map-view'
@@ -64,6 +64,8 @@ export function OnbidMap({ search }: Props) {
   const regionOfRef = useRef(new Map<number, string | null>())
   /** 히트맵 좌표 — 지도가 늦게 뜨면 뜬 뒤에 칠한다 */
   const heatRef = useRef<[number, number][] | null>(null)
+  /** 목록에 마우스를 올린 물건의 자리 표시 (점 + 선 + 최저가) */
+  const previewPinRef = useRef<Marker | null>(null)
 
   const [mapReady, setMapReady] = useState(false)
   const [mapFailed, setMapFailed] = useState(false)
@@ -80,6 +82,8 @@ export function OnbidMap({ search }: Props) {
   const [sidoCounts, setSidoCounts] = useState<Record<string, number> | null>(null)
   /** 눌러서 옮겨 간 시군구 — 목록을 그 시군구 물건으로 좁힌다. 지도를 손으로 끌면 풀린다 */
   const [cityFocus, setCityFocus] = useState<IsoPick | null>(null)
+  /** 화면 안에 보이는 물건 (지도를 옮기거나 물건을 새로 받으면 다시 잰다) */
+  const [visibleIds, setVisibleIds] = useState<ReadonlySet<number> | null>(null)
 
   // 지도는 한 번만 만든다
   useEffect(() => {
@@ -194,6 +198,16 @@ export function OnbidMap({ search }: Props) {
           clusters.delete(key)
         }
       }
+
+      // 화면에 실제로 보이는 물건 — 기울어진 지도의 범위(경계 상자)는 화면보다 넓어(아래 양 모서리) 목록은 이것만 쓴다
+      const { clientWidth: w, clientHeight: h } = map.getContainer()
+      const visible = new Set<number>()
+      for (const item of itemsRef.current.values()) {
+        const p = map.project([item.lng, item.lat])
+        const y = p.y - SLAB_PX // 판 윗면에 그려진다
+        if (p.x >= 0 && p.x <= w && y >= 0 && y <= h) visible.add(item.onbidCltrno)
+      }
+      setVisibleIds(visible)
     }
     syncRef.current = sync
 
@@ -381,9 +395,44 @@ export function OnbidMap({ search }: Props) {
   const selected = selectedId == null ? null : (items.find((i) => i.onbidCltrno === selectedId) ?? null)
   // 이곳 묶음을 골랐으면 목록을 그 물건들로 (다시 불러와 하나도 안 남으면 전체)
   const spotItems = spotIds == null ? [] : items.filter((i) => spotIds.includes(i.onbidCltrno))
+  // 목록은 화면에 보이는 물건만 — 마우스를 올리면 지도에 자리를 찍어 줄 수 있게 (아직 못 쟀으면 받은 것 전부)
+  const onScreen = visibleIds ? items.filter((i) => visibleIds.has(i.onbidCltrno)) : items
   // 시군구를 눌러 옮겼으면 목록을 그 시군구 물건으로 (기울어진 지도라 화면 위쪽엔 이웃 시군구도 보인다)
-  const cityItems = cityFocus ? items.filter((i) => regionOfItem(i) === cityFocus.code) : null
-  const listItems = spotItems.length > 0 ? spotItems : (cityItems ?? items)
+  const cityItems = cityFocus ? onScreen.filter((i) => regionOfItem(i) === cityFocus.code) : null
+  const listItems = spotItems.length > 0 ? spotItems : (cityItems ?? onScreen)
+
+  /**
+   * 목록에 마우스를 올린 물건 — 지도의 그 자리에 작은 점을 찍고, 얇은 선 위에 최저입찰가를 띄운다.
+   * 핀 하나를 만들어 두고 옮겨 쓴다. 판이 떠 있으면 그만큼 올린다
+   */
+  const preview = (item: OnbidMapMarker | null) => {
+    const map = mapRef.current
+    if (!map) return
+    let pin = previewPinRef.current
+    if (!item) {
+      pin?.remove()
+      return
+    }
+    if (!pin) {
+      pin = new Marker({ element: createPreviewPin(), anchor: 'center' })
+      previewPinRef.current = pin
+    }
+    const el = pin.getElement()
+    for (const label of el.querySelectorAll<HTMLElement>('[data-price]')) label.textContent = shortWon(item.lowstBidPrc)
+    el.setAttribute('aria-label', `${item.cltrNm ?? '물건'} 최저입찰가 ${formatWon(item.lowstBidPrc)}`)
+    const lift = slabPx(isoRef.current?.liftOf(regionOfItem(item)) ?? 0)
+    // 지도 위쪽 끝이라 라벨(선 28px + 라벨 20px)이 잘리면 아래로 뒤집고, 양옆 끝이면 라벨만 안쪽으로 민다
+    const at = map.project([item.lng, item.lat])
+    el.toggleAttribute('data-flip', at.y - lift < 56)
+    pin.setLngLat([item.lng, item.lat]).setOffset([0, -lift]).addTo(map)
+    // 라벨 폭은 지도에 붙인 뒤에야 잰다
+    const width = map.getContainer().clientWidth
+    for (const label of el.querySelectorAll<HTMLElement>('[data-price]')) {
+      const half = label.offsetWidth / 2 + 6
+      const dx = at.x < half ? half - at.x : at.x > width - half ? width - half - at.x : 0
+      label.style.transform = dx ? `translateX(${Math.round(dx)}px)` : ''
+    }
+  }
 
   /** 목록에서 고르면 그 마커로 가서 강조한다 */
   const focus = (item: OnbidMapMarker) => {
@@ -517,8 +566,8 @@ export function OnbidMap({ search }: Props) {
             </p>
           ) : (
             <p className="border-b border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-600 dark:border-neutral-800 dark:text-neutral-300">
-              이 범위 물건 {items.length.toLocaleString()}
-              {result?.truncated && ` / ${result.total.toLocaleString()}`}건
+              {/* 화면에 보이는 것만 센다 (많아서 일부만 받았으면 위 안내줄이 알린다) */}
+              이 범위 물건 {onScreen.length.toLocaleString()}건
             </p>
           )}
           {listItems.length === 0 ? (
@@ -528,7 +577,16 @@ export function OnbidMap({ search }: Props) {
           ) : (
             <ul ref={listRef} className="relative min-h-0 flex-1 divide-y divide-neutral-100 overflow-y-auto dark:divide-neutral-800">
               {listItems.map((i) => (
-                <ListRow key={i.onbidCltrno} item={i} active={i.onbidCltrno === selectedId} onClick={() => focus(i)} />
+                <ListRow
+                  key={i.onbidCltrno}
+                  item={i}
+                  active={i.onbidCltrno === selectedId}
+                  onClick={() => {
+                    preview(null)
+                    focus(i)
+                  }}
+                  onPreview={preview}
+                />
               ))}
             </ul>
           )}
@@ -538,12 +596,27 @@ export function OnbidMap({ search }: Props) {
   )
 }
 
-function ListRow({ item: i, active, onClick }: { item: OnbidMapMarker; active: boolean; onClick: () => void }) {
+function ListRow({
+  item: i,
+  active,
+  onClick,
+  onPreview,
+}: {
+  item: OnbidMapMarker
+  active: boolean
+  onClick: () => void
+  /** 마우스를 올리거나(키보드로 고르면) 지도에 그 자리를 핀으로 — 떠나면 null */
+  onPreview: (item: OnbidMapMarker | null) => void
+}) {
   return (
     <li data-id={i.onbidCltrno}>
       <button
         type="button"
         onClick={onClick}
+        onMouseEnter={() => onPreview(i)}
+        onMouseLeave={() => onPreview(null)}
+        onFocus={() => onPreview(i)}
+        onBlur={() => onPreview(null)}
         aria-pressed={active}
         className={[
           'block w-full cursor-pointer px-3 py-2.5 text-left transition-colors',
@@ -748,6 +821,32 @@ function renderPoint(wrap: HTMLElement, item: OnbidMapMarker, selected: boolean)
   button.title = `${item.cltrNm ?? '물건'}\n최저가 ${formatWon(item.lowstBidPrc)}${ratio}${warning ? '\n경고 물건' : item.caution ? '\n주의 물건' : ''}${where}`
   button.setAttribute('aria-label', `${item.cltrNm ?? '물건'} 최저가 ${formatWon(item.lowstBidPrc)}${approx ? ', 대략적 위치' : ''}`)
   button.setAttribute('aria-pressed', String(selected))
+}
+
+/**
+ * 목록 미리보기 핀 — 최저가 라벨, 얇은 세로선, 작은 점. 누를 수 없고(목록 줄을 누르면 된다) 마커들보다 위.
+ * 점이 가운데에 오도록 위·아래에 같은 크기의 칸(라벨+선)을 두고 한쪽만 보인다 — 보통은 위, 지도 위쪽 끝이라
+ * 라벨이 잘리면 아래(data-flip). 그래서 마커는 가운데 기준(anchor center)이다
+ */
+function createPreviewPin(): HTMLElement {
+  const wrap = document.createElement('div')
+  wrap.setAttribute('role', 'img')
+  wrap.style.zIndex = '45'
+  wrap.className = 'group pointer-events-none'
+  const label =
+    'rounded-md bg-orange-600 px-1.5 py-0.5 text-[11px] leading-4 font-bold whitespace-nowrap text-white shadow-md dark:bg-orange-500'
+  const line = 'h-7 w-px bg-orange-600 dark:bg-orange-400'
+  wrap.innerHTML = `
+    <div class="flex flex-col items-center">
+      <span class="flex flex-col items-center group-data-flip:invisible">
+        <span data-price class="${label}"></span><span class="${line}"></span>
+      </span>
+      <span class="size-2 rounded-full bg-orange-600 ring-2 ring-white dark:bg-orange-400 dark:ring-neutral-900"></span>
+      <span class="invisible flex flex-col items-center group-data-flip:visible">
+        <span class="${line}"></span><span data-price class="${label}"></span>
+      </span>
+    </div>`
+  return wrap
 }
 
 function createCluster(onClick: () => void): HTMLElement {
