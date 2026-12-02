@@ -92,6 +92,8 @@ export function OnbidMap({ search, onClearAreas }: Props) {
   const [cityFocus, setCityFocus] = useState<IsoPick | null>(null)
   /** 화면 안에 보이는 물건 (지도를 옮기거나 물건을 새로 받으면 다시 잰다) */
   const [visibleIds, setVisibleIds] = useState<ReadonlySet<number> | null>(null)
+  /** 목록에 마우스를 올려 핀을 보이는 중 — 그동안 지도의 다른 가격 라벨은 숨긴다 */
+  const [previewing, setPreviewing] = useState(false)
 
   // 지도는 한 번만 만든다
   useEffect(() => {
@@ -453,6 +455,7 @@ export function OnbidMap({ search, onClearAreas }: Props) {
    * 핀 하나를 만들어 두고 옮겨 쓴다. 판이 떠 있으면 그만큼 올린다
    */
   const preview = (item: OnbidMapMarker | null) => {
+    setPreviewing(item != null)
     const map = mapRef.current
     if (!map) return
     let pin = previewPinRef.current
@@ -538,7 +541,11 @@ export function OnbidMap({ search, onClearAreas }: Props) {
           {/* 넓게 볼 때 시도에 마우스를 올리면 가격·묶음 마커를 숨긴다 */}
           <div
             className={`absolute inset-0 [&_.maplibregl-ctrl-bottom-right]:z-40! [&_.maplibregl-ctrl-top-right]:z-40! ${
-              hoverRegion?.kind === 'sido' ? '[&_.maplibregl-marker]:invisible' : ''
+              hoverRegion?.kind === 'sido'
+                ? '[&_.maplibregl-marker]:invisible'
+                : previewing
+                  ? '[&_.maplibregl-marker:not([data-preview])]:invisible' // 목록 핀만 남기고 다른 가격 라벨은 숨긴다
+                  : ''
             }`}
           >
             <div ref={containerRef} className="h-full w-full" />
@@ -893,6 +900,7 @@ function createPreviewPin(): HTMLElement {
   wrap.setAttribute('role', 'img')
   wrap.style.zIndex = '45'
   wrap.className = 'group pointer-events-none'
+  wrap.dataset.preview = ''
   const label =
     'rounded-md bg-orange-600 px-1.5 py-0.5 text-[11px] leading-4 font-bold whitespace-nowrap text-white shadow-md dark:bg-orange-500'
   const line = 'h-7 w-px bg-neutral-900 dark:bg-white'
