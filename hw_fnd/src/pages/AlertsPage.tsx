@@ -89,6 +89,12 @@ function Panel({ title, action, children }: { title: string; action?: React.Reac
   )
 }
 
+/** 마감 임박 기준 시간 → "D-1" · "3시간 전" */
+function deadlineLabel(hours: number | null): string {
+  if (hours == null) return '마감 임박'
+  return hours % 24 === 0 ? `D-${hours / 24}` : `${hours}시간 전`
+}
+
 function describe(sub: AlertSubscription): string {
   const parts: string[] = []
   if (sub.sdNm || sub.sggNm) parts.push([sub.sdNm, sub.sggNm].filter(Boolean).join(' '))
@@ -233,6 +239,7 @@ export function AlertsPage() {
       <h1 className="text-lg font-semibold text-slate-900">신규 물건 알림</h1>
       <p className="mt-1 text-sm text-slate-500">
         관심조건을 걸어두면 새 공매 물건이 올라올 때 알려드립니다. 수집기가 주기적으로 온비드를 확인합니다.
+        관심 물건으로 담은 공매 물건은 입찰 마감 24시간 전과 3시간 전에 한 번씩 알려드립니다.
       </p>
 
       {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
@@ -257,43 +264,66 @@ export function AlertsPage() {
             </p>
           ) : (
             <ul className="flex flex-col gap-2">
-              {inbox.notifications.map((n) => (
-                <li
-                  key={n.id}
-                  className={[
-                    'rounded-lg border px-4 py-3',
-                    n.readAt ? 'border-slate-200 bg-white' : 'border-emerald-200 bg-emerald-50/40',
-                  ].join(' ')}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate text-sm font-medium text-slate-900">{n.title}</p>
-                      <p className="mt-0.5 truncate text-xs text-slate-500">{n.body}</p>
-                      <p className="mt-1 text-xs text-slate-400">
-                        {n.subscriptionName} · {new Date(n.createdAt).toLocaleString('ko-KR')}
-                      </p>
+              {inbox.notifications.map((n) => {
+                const deadline = n.kind === 'DEADLINE'
+                return (
+                  <li
+                    key={n.id}
+                    className={[
+                      'rounded-lg border px-4 py-3',
+                      n.readAt
+                        ? 'border-slate-200 bg-white'
+                        : deadline
+                          ? 'border-orange-300 bg-orange-50/60 dark:border-orange-500/50 dark:bg-orange-500/10'
+                          : 'border-emerald-200 bg-emerald-50/40',
+                    ].join(' ')}
+                  >
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        {deadline && (
+                          <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-orange-500/10 px-2 py-0.5 text-[11px] font-semibold text-orange-600 dark:text-orange-400">
+                            마감 {deadlineLabel(n.deadlineHours)}
+                          </span>
+                        )}
+                        <p className="truncate text-sm font-medium text-slate-900">{n.title}</p>
+                        <p className="mt-0.5 truncate text-xs text-slate-500">{n.body}</p>
+                        <p className="mt-1 text-xs text-slate-400">
+                          {n.subscriptionName} · {new Date(n.createdAt).toLocaleString('ko-KR')}
+                        </p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-1">
+                        {deadline && (
+                          <Link
+                            to={`/auction/${n.onbidCltrno}`}
+                            onClick={() => {
+                              if (!n.readAt) void markNotificationRead(n.id).then(reload)
+                            }}
+                            className="rounded-lg bg-orange-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-orange-500 dark:bg-orange-500 dark:hover:bg-orange-400"
+                          >
+                            물건 보기
+                          </Link>
+                        )}
+                        {!deadline && n.cltrMngNo && (
+                          <Link
+                            to={`/analysis?target=${encodeURIComponent(n.cltrMngNo)}`}
+                            className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700"
+                          >
+                            등기분석
+                          </Link>
+                        )}
+                        {!n.readAt && (
+                          <button
+                            onClick={() => markNotificationRead(n.id).then(reload)}
+                            className="cursor-pointer text-xs text-slate-400 hover:text-slate-600"
+                          >
+                            읽음
+                          </button>
+                        )}
+                      </div>
                     </div>
-                    <div className="flex shrink-0 flex-col items-end gap-1">
-                      {n.cltrMngNo && (
-                        <Link
-                          to={`/analysis?target=${encodeURIComponent(n.cltrMngNo)}`}
-                          className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700"
-                        >
-                          등기분석
-                        </Link>
-                      )}
-                      {!n.readAt && (
-                        <button
-                          onClick={() => markNotificationRead(n.id).then(reload)}
-                          className="cursor-pointer text-xs text-slate-400 hover:text-slate-600"
-                        >
-                          읽음
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </li>
-              ))}
+                  </li>
+                )
+              })}
             </ul>
           )}
         </Panel>

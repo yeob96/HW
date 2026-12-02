@@ -131,6 +131,14 @@ app:
       batch-size: 60
       interval: PT10M
       initial-delay: PT4M
+  # 관심 물건 입찰 마감 알림 (노션 12/27). 관심 물건으로 담은 공매 물건의 마감이 기준 시간 안으로 들어오면 알림함·SSE 로 알린다
+  alert:
+    deadline:
+      enabled: true
+      # 마감 몇 시간 전에 알릴지 (쉼표 구분). 남은 시간이 여러 기준에 걸리면 가장 짧은 것 하나만 보낸다
+      thresholds-hours: '24,3'
+      interval: PT30M
+      initial-delay: PT2M
   # 국토교통부 실거래가 API (공공데이터포털)
   # 건축물대장 표제부 — 공매 물건의 건물 연식(사용승인일). 같은 공공데이터포털 키, 별도 활용신청
   # (국토교통부_건축HUB_건축물대장정보 서비스). 수동 실행: POST /api/collector/building/run

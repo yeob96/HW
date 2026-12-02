@@ -107,7 +107,7 @@
 | POST | `/api/alerts/subscriptions` | 관심조건 추가 (지역·용도·재산유형·가격·최저가율·유찰횟수) |
 | POST | `/api/alerts/subscriptions/{id}/enabled?enabled=` | 켜기·끄기 |
 | DELETE | `/api/alerts/subscriptions/{id}` | 삭제 (받은 알림은 남는다) |
-| GET | `/api/alerts/notifications?limit=50` | 받은 알림 |
+| GET | `/api/alerts/notifications?limit=50` | 받은 알림. `kind` = `NEW_ITEM`(관심조건 신규 물건)·`DEADLINE`(관심 물건 마감 임박, `deadlineHours` 24·3) |
 | POST | `/api/alerts/notifications/{id}/read` | 읽음 |
 | POST | `/api/alerts/notifications/read-all` | 모두 읽음 |
 | GET | `/api/alerts/stream` | SSE. 새 알림 여부와 읽지 않은 개수만 보낸다 |
