@@ -153,6 +153,8 @@ export interface IsoRegions {
   setHeat(points: readonly [number, number][]): void
   /** 그 시의 히트맵 물건 수 */
   countOf(code: string): number
+  /** 그 시군구를 화면에 맞출 경계 상자 (작은 먼 섬은 뺐다) */
+  fitBoxOf(code: string): [number, number, number, number] | null
   destroy(): void
 }
 
@@ -509,6 +511,7 @@ export function setupIsoRegions(
       else pendingHeat = points
     },
     countOf: (code) => counts.get(code) ?? 0,
+    fitBoxOf: (code) => regions.find((r) => r.code === code)?.fitBox ?? null,
     destroy() {
       destroyed = true
       cancelAnimationFrame(frame)

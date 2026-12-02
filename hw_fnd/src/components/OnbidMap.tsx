@@ -26,8 +26,6 @@ const CLUSTER_MAX_ZOOM = 14
 const CLUSTER_CELL_PX = 64
 /** 그보다 확대해서도 라벨이 겹칠 만큼 붙어 있는 물건(한 건물의 여러 호실 등)을 한데 모으는 칸 (화면 px) */
 const SPOT_CELL_PX = 28
-/** 목록에서 고르면 적어도 이만큼 확대해 묶음이 풀리게 한다 */
-const FOCUS_ZOOM = 15
 /** 지도를 움직이다 멈추고 이만큼 지나야 다시 불러온다 */
 const REFETCH_DELAY_MS = 300
 /** 한국에서 너무 멀리 벗어나지 않게 */
@@ -434,18 +432,26 @@ export function OnbidMap({ search }: Props) {
     }
   }
 
-  /** 목록에서 고르면 그 마커로 가서 강조한다 */
+  /**
+   * 목록에서 고르면 — 상세는 새 탭으로 열리고(목록 줄이 링크), 이 지도는 그 물건이 든 시군구가 꽉 차게만 옮겨 강조한다.
+   * 더 크게 확대하지 않는다 (돌아왔을 때 주변을 그대로 볼 수 있게)
+   */
   const focus = (item: OnbidMapMarker) => {
     setSelectedId(item.onbidCltrno)
     const map = mapRef.current
     if (!map) return
-    // 아래쪽 요약 카드에 가리지 않게 화면 위쪽에 둔다
-    map.easeTo({
-      center: [item.lng, item.lat],
-      zoom: Math.max(map.getZoom(), FOCUS_ZOOM),
-      offset: [0, -map.getContainer().clientHeight / 5],
-      duration: 500,
-    })
+    const box = isoRef.current?.fitBoxOf(regionOfItem(item) ?? '')
+    if (box) {
+      map.fitBounds(
+        [
+          [box[0], box[1]],
+          [box[2], box[3]],
+        ],
+        { padding: 40, duration: 700, ...isoCamera() },
+      )
+    } else {
+      map.easeTo({ center: [item.lng, item.lat], duration: 500 })
+    }
   }
 
   const empty = !loading && error == null && result != null && items.length === 0
@@ -608,16 +614,20 @@ function ListRow({
   /** 마우스를 올리거나(키보드로 고르면) 지도에 그 자리를 핀으로 — 떠나면 null */
   onPreview: (item: OnbidMapMarker | null) => void
 }) {
+  // 상세로 가는 링크 — 새 탭에서 열고, 이 탭의 지도는 그 시군구로 옮긴다(onClick)
   return (
     <li data-id={i.onbidCltrno}>
-      <button
-        type="button"
+      <Link
+        to={`/auction/${i.onbidCltrno}`}
+        target="_blank"
+        rel="noopener"
         onClick={onClick}
         onMouseEnter={() => onPreview(i)}
         onMouseLeave={() => onPreview(null)}
         onFocus={() => onPreview(i)}
         onBlur={() => onPreview(null)}
-        aria-pressed={active}
+        aria-current={active ? 'true' : undefined}
+        title="새 탭에서 상세 보기"
         className={[
           'block w-full cursor-pointer px-3 py-2.5 text-left transition-colors',
           active ? 'bg-orange-50 dark:bg-orange-500/10' : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/60',
@@ -636,7 +646,7 @@ function ListRow({
           {i.usgSclsNm && <span>{i.usgSclsNm}</span>}
           {i.geoStatus === 'APPROX' && <ApproxTag />}
         </span>
-      </button>
+      </Link>
     </li>
   )
 }
@@ -656,7 +666,7 @@ function SelectedCard({ item: i, onClose }: { item: OnbidMapMarker; onClose: () 
             {i.bidEndDt && <span>· {formatEnd(i.bidEndDt)} 마감</span>}
             {i.geoStatus === 'APPROX' && <ApproxTag />}
           </p>
-          <Link to={`/auction/${i.onbidCltrno}`} className="mt-0.5 line-clamp-2 text-sm font-semibold text-neutral-900 hover:underline dark:text-neutral-50">
+          <Link to={`/auction/${i.onbidCltrno}`} target="_blank" rel="noopener" className="mt-0.5 line-clamp-2 text-sm font-semibold text-neutral-900 hover:underline dark:text-neutral-50">
             {i.cltrNm ?? '물건'}
           </Link>
         </div>
@@ -726,7 +736,7 @@ function SelectedCard({ item: i, onClose }: { item: OnbidMapMarker; onClose: () 
         </ul>
       )}
 
-      <Link to={`/auction/${i.onbidCltrno}`} className="btn-accent mt-3 block rounded-lg px-3 py-2 text-center text-sm font-semibold">
+      <Link to={`/auction/${i.onbidCltrno}`} target="_blank" rel="noopener" className="btn-accent mt-3 block rounded-lg px-3 py-2 text-center text-sm font-semibold">
         상세 보기
       </Link>
     </div>

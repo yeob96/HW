@@ -743,7 +743,7 @@ function ItemCard({ item: i, liked, onLike }: { item: OnbidItem; liked: boolean;
         {i.orgNm ?? '처분기관 미상'} · {i.prptDivNm}
         {i.dspsMthodNm === '임대' && ' · 임대'}
       </p>
-      <Link to={`/auction/${id}`} className="mt-0.5 text-sm font-semibold text-neutral-900 hover:underline dark:text-neutral-50">
+      <Link to={`/auction/${id}`} target="_blank" rel="noopener" className="mt-0.5 text-sm font-semibold text-neutral-900 hover:underline dark:text-neutral-50">
         {i.cltrMngNo ?? id}
       </Link>
       <p className="mt-1 line-clamp-2 min-h-10 text-sm text-neutral-600 dark:text-neutral-300">{i.cltrNm}</p>
@@ -793,6 +793,8 @@ function ItemCard({ item: i, liked, onLike }: { item: OnbidItem; liked: boolean;
         <LikeButton liked={liked} onClick={() => onLike(id)} />
         <Link
           to={`/auction/${id}`}
+          target="_blank"
+          rel="noopener"
           className="btn-accent flex h-10 flex-1 items-center justify-center rounded-lg text-sm font-semibold"
         >
           상세 보기
@@ -830,7 +832,7 @@ function ItemTable({ items, likedIds, onLike }: { items: OnbidItem[]; likedIds: 
                   </span>
                 </td>
                 <td className="max-w-md px-3 py-3 align-top">
-                  <Link to={`/auction/${id}`} className="font-medium hover:underline">
+                  <Link to={`/auction/${id}`} target="_blank" rel="noopener" className="font-medium hover:underline">
                     {i.cltrNm}
                   </Link>
                   <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">
