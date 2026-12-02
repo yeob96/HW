@@ -19,7 +19,10 @@ cd hw_bnd
 
 ### 테스트 환경
 
-- DB 는 H2 인메모리(PostgreSQL 모드), `ddl-auto=create-drop` — `src/test/resources/application-local.yml`.
+- DB 는 H2 인메모리(PostgreSQL 모드), `ddl-auto=create-drop` — `src/test/resources/application-test.yml`.
+  실행용 기본 프로파일이 `oracle` 이라, 테스트는 `test` 프로파일로 고정한다 — gradle 은 `build.gradle` 의
+  `systemProperty 'spring.profiles.active', 'test'`, IDE 는 `src/test/resources/config/application.yml` 의 `spring.profiles.default: test`.
+  H2 는 `testRuntimeOnly` 라 실행용 jar 에는 들어가지 않는다.
 - 테스트 설정이 온비드·카카오 키를 비우고 수집 스케줄러를 24시간 뒤로 미룬다. 외부 API 를 부르지 않는다.
 - **주의:** `application.yml` 이 저장소 루트 `.env` 를 읽는다. 국토부(`DATA_GO_KR_SERVICE_KEY`)·ODsay 키는 테스트 설정이 비우지 않으므로,
   `.env` 가 있는 PC 에서 그 키를 쓰는 API(실거래 단지 목록·분양 등)를 MockMvc 로 부르면 실제 호출이 나간다.

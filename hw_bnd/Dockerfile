@@ -42,7 +42,7 @@ COPY --from=build --chown=app:app /workspace/extracted/spring-boot-loader/ ./
 COPY --from=build --chown=app:app /workspace/extracted/snapshot-dependencies/ ./
 COPY --from=build --chown=app:app /workspace/extracted/application/ ./
 
-# H2 파일 DB(./data/h2)와 업로드한 등기부등본(./data/registry)이 여기에 쌓인다 → 볼륨으로 마운트
+# 업로드한 등기부등본(./data/registry)이 여기에 쌓인다 → 볼륨으로 마운트
 # /wallet 은 Oracle 전자지갑 마운트 자리 (oracle 프로파일에서 ORACLE_WALLET_DIR=/wallet)
 RUN mkdir -p /app/data /wallet && chown -R app:app /app/data
 

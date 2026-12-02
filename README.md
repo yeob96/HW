@@ -65,7 +65,7 @@
 |---|---|
 | 프론트엔드 (`hw_fnd`) | React 19, TypeScript, Vite 8, Tailwind CSS v4, React Router 7, Zustand, MapLibre GL + OpenFreeMap 타일, Recharts, oxlint |
 | 백엔드 (`hw_bnd`) | Java 25, Spring Boot 4.1 (Web MVC, Data JPA, Validation, Security + OAuth2 Client/Resource Server, Actuator), springdoc-openapi, PDFBox |
-| DB | Oracle Autonomous Database(Always Free, `oracle` 프로파일) · H2 파일 DB(`local`, 기본) · PostgreSQL(`postgres`, docker-compose) |
+| DB | Oracle Autonomous Database(Always Free, `oracle`, 기본) · PostgreSQL(`postgres`, docker-compose) · 테스트는 H2 인메모리 |
 | 에이전트 (`hw_ai`) | Python, FastAPI, LangGraph, Gemini API 무료 티어 |
 | 외부 데이터 | 공공데이터포털(온비드 공매 API, 국토교통부 건축물대장·실거래가, 청약홈), 카카오 로컬·모빌리티, ODsay |
 
@@ -96,7 +96,7 @@ flowchart LR
         quota["OnbidQuota · MolitQuota<br/>하루 호출 한도"]
     end
 
-    db[("Oracle Autonomous DB<br/>(로컬은 H2)")]
+    db[("Oracle Autonomous DB")]
 
     subgraph gov["공공데이터포털 apis.data.go.kr"]
         onbid["온비드<br/>물건목록 · 공고목록 · 공고상세<br/>입찰결과상세 · 물건상세"]
@@ -155,7 +155,7 @@ flowchart LR
 
 ## 로컬 실행
 
-필요한 것: JDK 25, Node.js, Python 3.12+ (JEV 에이전트를 띄울 때). DB 는 기본이 H2 파일 DB 라 따로 띄울 필요가 없습니다.
+필요한 것: JDK 25, Node.js, Python 3.12+ (JEV 에이전트를 띄울 때), Oracle Autonomous DB 접속 정보와 전자지갑 ([docs/oracle-cloud-setup.md](docs/oracle-cloud-setup.md)). 모든 PC 가 같은 Oracle DB 를 봅니다.
 
 1. 저장소 루트에 `.env` 를 만듭니다: `cp .env.example .env`. 세 폴더가 이 파일 하나를 같이 읽습니다.
 2. 공매 기능에 필요한 키 (발급·활용신청 방법은 [docs/setup-keys.md](docs/setup-keys.md))
@@ -163,18 +163,17 @@ flowchart LR
    - `KAKAO_REST_API_KEY` — 카카오 로컬 (좌표·PNU)
    - `APP_JWT_SECRET` — 로그인 토큰 서명키 (비우면 재시작마다 로그아웃)
    - 선택: `NAVER_CLIENT_ID`·`GOOGLE_CLIENT_ID`·`KAKAO_LOGIN_CLIENT_ID` 와 각 `_SECRET`, `ODSAY_API_KEY`, `GEMINI_API_KEY`
-   - Oracle 을 쓸 때: `ORACLE_WALLET_DIR`, `ORACLE_TNS_ALIAS`, `ORACLE_DB_USER`, `ORACLE_DB_PASSWORD` ([docs/oracle-cloud-setup.md](docs/oracle-cloud-setup.md))
+   - DB (필수): `ORACLE_WALLET_DIR`, `ORACLE_TNS_ALIAS`, `ORACLE_DB_USER`, `ORACLE_DB_PASSWORD` ([docs/oracle-cloud-setup.md](docs/oracle-cloud-setup.md))
 3. 실행
 
 ```powershell
-./dev.ps1            # 백엔드(H2) · 에이전트 · 프론트를 각각 새 창으로
-./dev.ps1 -Oracle    # DB 를 Oracle Autonomous DB 로
+./dev.ps1            # 백엔드(Oracle) · 에이전트 · 프론트를 각각 새 창으로
 ```
 
 따로 띄우려면
 
 ```bash
-cd hw_bnd && ./gradlew bootRun                                      # :8080  (SPRING_PROFILES_ACTIVE=oracle 이면 Oracle)
+cd hw_bnd && ./gradlew bootRun                                      # :8080  (Oracle. SPRING_PROFILES_ACTIVE=postgres 면 PostgreSQL)
 cd hw_ai  && .venv/Scripts/python -m uvicorn jev.server:app --port 8001
 cd hw_fnd && npm install && npm run dev                             # :5173  (/api 는 8080 으로 프록시)
 ```

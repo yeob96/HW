@@ -54,7 +54,7 @@ flowchart TB
         end
     end
 
-    DB[("Oracle ADB / H2")]
+    DB[("Oracle ADB")]
     AI["hw_ai · FastAPI + LangGraph"]
 
     list --> aic & amc

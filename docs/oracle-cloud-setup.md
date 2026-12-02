@@ -3,8 +3,8 @@
 백엔드(Spring Boot)를 Oracle Cloud **Autonomous Database(ADB) — Always Free** 에 붙이는 순서입니다.
 코드 쪽 준비(드라이버 `ojdbc11`·`oraclepki`, `oracle` 프로파일)는 이미 끝나 있으니 아래 1~7단계만 따라 하면 됩니다.
 
-> ⚠️ 2026-11-23 기준, 이 프로젝트는 아직 실제 ADB 에 붙여 본 적이 없습니다 (H2 로만 검증).
-> 처음 붙일 때 나오는 오류는 맨 아래 **문제 해결** 표를 보세요.
+> 실행용 DB 는 Oracle ADB 하나입니다 (기본 프로파일 `oracle`). 예전의 H2 파일 DB(`local` 프로파일)는 없앴고,
+> H2 는 테스트(인메모리)에서만 씁니다. 처음 붙일 때 나오는 오류는 맨 아래 **문제 해결** 표를 보세요.
 
 ---
 
@@ -91,20 +91,12 @@ ORACLE_DB_PASSWORD=4단계에서_정한_비밀번호
 - 윈도우 경로도 **슬래시(`/`)** 로 씁니다. JDBC URL 안에 들어가기 때문입니다.
 - 지갑 비밀번호는 필요 없습니다. 접속에는 자동 로그인 지갑(`cwallet.sso`)을 씁니다.
 
-## 6. 백엔드를 oracle 프로파일로 실행
+## 6. 백엔드 실행
 
-PowerShell:
-
-```powershell
-cd hw_bnd
-$env:SPRING_PROFILES_ACTIVE = 'oracle'
-./gradlew bootRun
-```
-
-Git Bash:
+`oracle` 이 기본 프로파일이라 따로 지정할 필요가 없습니다.
 
 ```bash
-cd hw_bnd && SPRING_PROFILES_ACTIVE=oracle ./gradlew bootRun
+cd hw_bnd && ./gradlew bootRun
 ```
 
 정상이면 로그에 다음이 보입니다.
@@ -123,7 +115,7 @@ SELECT table_name FROM all_tables WHERE owner = 'HW_APP' ORDER BY 1;
 
 `APP_MEMBER`, `SOCIAL_ACCOUNT`, `APT_COMPLEX`, `APT_TRADE`, `AUCTION_ITEM`, `ANALYSIS_RESULT` … 가 보이면 끝입니다.
 
-> H2 에 있던 데이터는 옮겨지지 않습니다. 실거래가·단지는 화면을 열 때 API 에서 다시 받고,
+> 예전 H2 파일 DB(`hw_bnd/data/h2/`)에 있던 데이터는 옮겨지지 않습니다. 실거래가·단지는 화면을 열 때 API 에서 다시 받고,
 > 온비드 물건은 수집기가 다시 모읍니다. 회원은 새로 가입해야 합니다.
 
 ## 7. 선택 사항

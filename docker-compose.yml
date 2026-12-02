@@ -72,7 +72,7 @@ services:
     expose:
       - '8080'
     volumes:
-      # H2 파일 DB(local 프로파일)와 업로드한 등기부등본 원문
+      # 업로드한 등기부등본 원문
       - backend-data:/app/data
     depends_on:
       postgres:

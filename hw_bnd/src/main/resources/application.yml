@@ -8,8 +8,8 @@ spring:
   application:
     name: gongmae-api
   profiles:
-    # 로컬은 H2로 뜬다. Docker PostgreSQL을 쓰려면 SPRING_PROFILES_ACTIVE=postgres
-    default: local
+    # 기본은 Oracle Autonomous DB (application-oracle.yml). Docker PostgreSQL 을 쓰려면 SPRING_PROFILES_ACTIVE=postgres
+    default: oracle
   servlet:
     multipart:
       # 등기부등본 PDF는 보통 1MB 안쪽이지만 여러 장짜리 스캔본을 감안한다
