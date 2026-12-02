@@ -21,6 +21,7 @@ import com.gongmae.backend.analysis.AnalysisResultRepository;
 import com.gongmae.backend.analysis.AnalysisStep;
 import com.gongmae.backend.analysis.AnalysisStepName;
 import com.gongmae.backend.analysis.AnalysisStepRepository;
+import com.gongmae.backend.common.ApiException;
 
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.ObjectMapper;
@@ -73,7 +74,7 @@ public class JevController {
 			@RequestParam(defaultValue = "false") boolean refresh) {
 		AnalysisResultEntity result = results.findById(analysisId).orElse(null);
 		if (result == null) {
-			return ResponseEntity.notFound().build();
+			throw ApiException.notFound("분석 결과를 찾을 수 없습니다: " + analysisId);
 		}
 		if (!refresh && result.getAiExplanation() != null) {
 			return ResponseEntity.ok(objectMapper.readValue(result.getAiExplanation(), Object.class));

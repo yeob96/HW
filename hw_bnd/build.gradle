@@ -2,6 +2,7 @@ plugins {
 	id 'java'
 	id 'org.springframework.boot' version '4.1.2'
 	id 'io.spring.dependency-management' version '1.1.7'
+	id 'jacoco'
 }
 
 group = 'com.gongmae'
@@ -48,6 +49,26 @@ dependencies {
 
 tasks.named('test') {
 	useJUnitPlatform()
+	// 테스트가 끝나면 커버리지 보고서를 바로 만든다 (build/reports/jacoco/test/html/index.html)
+	finalizedBy tasks.named('jacocoTestReport')
+}
+
+// 테스트 커버리지 (JaCoCo). 0.8.14 부터 Java 25 클래스 파일을 읽는다
+jacoco {
+	toolVersion = '0.8.14'
+}
+
+tasks.named('jacocoTestReport') {
+	dependsOn tasks.named('test')
+	reports {
+		xml.required = true   // CI·도구용 (build/reports/jacoco/test/jacocoTestReport.xml)
+		html.required = true  // 사람이 보는 보고서
+		csv.required = false
+	}
+	// 실행 진입점은 로직이 없어 측정에서 뺀다
+	classDirectories.setFrom(files(classDirectories.files.collect {
+		fileTree(dir: it, exclude: ['com/gongmae/backend/BackendApplication.class'])
+	}))
 }
 
 // 온비드 공통코드표는 scripts/build-onbid-codes.mjs 가 docs/ 에 만든 파일 하나를 원본으로 쓴다.
