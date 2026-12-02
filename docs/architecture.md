@@ -1,0 +1,320 @@
+# 아키텍처
+
+공매 정보 사이트(`/auction`)를 중심으로 구성 요소, 수집 파이프라인, 데이터 모델, 호출 한도 처리, 경고/주의 규칙을 정리한다.
+모든 수치는 `hw_bnd/src/main/resources/application.yml` 과 해당 클래스의 기본값 기준이다.
+
+- [1. 구성도](#1-구성도)
+- [2. 수집 파이프라인](#2-수집-파이프라인)
+- [3. ERD 개요](#3-erd-개요)
+- [4. 호출 한도 처리 — OnbidQuota · MolitQuota](#4-호출-한도-처리--onbidquota--molitquota)
+- [5. 경고/주의 규칙 — CautionRules](#5-경고주의-규칙--cautionrules)
+- [6. 화면이 데이터를 읽는 길](#6-화면이-데이터를-읽는-길)
+
+---
+
+## 1. 구성도
+
+```mermaid
+flowchart TB
+    subgraph FE["hw_fnd · React 19 + Vite"]
+        list["OnbidListPage<br/>목록 · 상세검색 · OnbidMap"]
+        detail["OnbidDetailPage<br/>MarketComparePanel · BidRateStatsChart<br/>OnbidLocationMap · CautionBadges"]
+        alerts["AlertsPage · 상단 알림 종"]
+        profile["ProfilePage<br/>AuctionFavoriteList"]
+    end
+
+    subgraph BE["hw_bnd · Spring Boot 4.1"]
+        direction TB
+        subgraph web["Controller"]
+            aic["AuctionItemController<br/>/api/auction-items"]
+            amc["AuctionItemMapController<br/>/api/auction-items/map"]
+            mkc["MarketController<br/>/{id}/market · /stats/bid-rate"]
+            alc["AlertController<br/>/api/alerts (+ SSE /stream)"]
+            fvc["FavoriteController<br/>/api/favorites"]
+            colc["CollectorController · RetentionController<br/>/api/collector/**"]
+        end
+        subgraph svc["수집 · 계산"]
+            cs["CollectorService"]
+            nc["NoticeCollector"]
+            brc["BidResultCollector"]
+            ig["ItemGeocoder"]
+            bau["BuildingAgeUpdater"]
+            cu["CautionUpdater + CautionRules"]
+            mcs["MarketCompareService"]
+            brs["BidRateStatsService (10분 캐시)"]
+            as["AlertService + AlertMatcher"]
+            drj["DataRetentionJob"]
+        end
+        subgraph clients["외부 클라이언트"]
+            oc["OnbidClient<br/>(OnbidQuota 950/일)"]
+            odc["OnbidDetailClient<br/>(별도 OnbidQuota 900/일)"]
+            brg["BuildingRegisterClient"]
+            klc["KakaoLocalClient + GeocodeService<br/>(geo_cache)"]
+            mc["MolitClient + RtmsSyncService<br/>(MolitQuota 900/일/서비스)"]
+        end
+    end
+
+    DB[("Oracle ADB / H2")]
+    AI["hw_ai · FastAPI + LangGraph"]
+
+    list --> aic & amc
+    detail --> aic & mkc
+    alerts --> alc
+    profile --> fvc
+
+    cs & nc & brc --> oc
+    cu --> odc
+    bau --> brg
+    bau --> klc
+    ig --> klc
+    mcs --> mc
+    cs --> as
+    as --> alc
+
+    svc --> DB
+    web --> DB
+    BE -.->|"JEV 점수 · 등기 설명"| AI
+```
+
+- **프론트는 백엔드만 부른다.** 공공데이터포털·카카오 키는 모두 서버에 있고(`.env`), Vite 개발 서버는 `/api` 를 `:8080` 으로 프록시한다.
+  지도 타일(OpenFreeMap)만 브라우저가 직접 받는다 — 키가 필요 없다.
+- **수집기는 서로를 부르지 않는다.** 각자 `@Scheduled(fixedDelay)` 로 돌며 DB 의 "아직 안 본 물건"을 골라 처리한다.
+  그래서 하나가 멈춰도(활용신청 전·한도 초과) 다른 단계는 계속 돈다.
+- **수집기마다 `ReentrantLock.tryLock()`** 으로 겹쳐 돌지 않게 하고, 마지막 결과를 메모리에 둔다(`/api/collector/*/status`).
+- **스프링 빈과 순수 로직을 나눴다.** `NoticeCollector`·`BidResultCollector`·`ItemGeocoder` 는 `OnbidApi`·`Locator` 같은 작은 인터페이스 하나에만
+  기대고 빈 등록은 `*Config` 에서 한다. 테스트는 `docs/api-samples/onbid` 의 실제 응답 샘플로 그대로 돌린다.
+
+---
+
+## 2. 수집 파이프라인
+
+### 2.1 주기와 한 번의 양
+
+| 단계 | 클래스 | 주기 (첫 실행) | 한 번에 | 대상 고르기 |
+|---|---|---|---|---|
+| ① 물건목록 | `CollectorService` | 1시간 (1분) | 최대 20호출 × 5,000행 | 전량 → 이후 `최종수정일 − 1일` 부터 증분. 수의계약 `N`, `Y` 두 번 |
+| ② 좌표 | `ItemGeocoder` | 10분 (2분) | 200건 | `geo_status` 가 null·PENDING, 마감 늦은 순 |
+| ③ 건물 연식 | `BuildingAgeUpdater` | 10분 (3분) | 200건 | 아직 안 봤고, 토지가 아니며, PNU 19자리이거나 (카카오 키가 있으면) PNU 가 빈 물건 |
+| ④ 경고/주의 | `CautionUpdater` | 10분 (4분) | 60건 | 입찰 중인 압류재산(`prpt_div_cd='0007'`) 중 안 봤거나 회차가 바뀐 것, 마감 임박 순 |
+| 공고·회차 | `NoticeCollector` | 3시간 (5분) | 최대 30호출 | 개찰일 어제~30일 뒤 공고 → 회차 미수집이거나 24시간 지난 공고, 개찰 가까운 순 |
+| 입찰결과 | `BidResultCollector` | 6시간 (20분) | 최대 30호출 | 마감 20시간 뒤 ~ 45일 안의 회차를 물건 단위로. 결과 없으면 24시간 뒤 재확인 |
+| 정리 | `DataRetentionJob` | 매일 04:20 KST | 500행 묶음, 테이블당 최대 20,000행 | 보존 기간이 지난 행. 기본 dry-run |
+
+### 2.2 물건 한 건이 채워지는 순서
+
+```mermaid
+sequenceDiagram
+    autonumber
+    participant S as 스케줄러
+    participant C as CollectorService
+    participant O as 온비드 물건목록<br/>getRlstCltrList2
+    participant DB as auction_item
+    participant A as AlertService
+    participant G as ItemGeocoder
+    participant K as 카카오 로컬
+    participant B as BuildingAgeUpdater
+    participant R as 건축물대장<br/>getBrTitleInfo
+    participant U as CautionUpdater
+    participant D as 온비드 물건상세<br/>getRlstDtlInf2
+
+    S->>C: 1시간마다
+    loop pvctTrgtYn = N, Y · 페이지마다 (실행당 20호출까지)
+        C->>O: numOfRows=5000, mdfcnYmdStart(증분)
+        O-->>C: 물건 × 회차 행 (03 NODATA → 빈 페이지)
+        C->>DB: upsert — IN 조회 1번 + JDBC 배치 100건
+        Note over DB: 물건명·지분·명도 책임으로<br/>name_cautions 를 바로 계산
+    end
+    C->>A: 기준선이 아니면 alerted=false 물건으로 알림
+    A-->>A: 관심 조건 매칭 → alert_notification → SSE
+
+    S->>G: 10분마다 200건
+    G->>K: PNU 지번 주소 → 물건명 주소 → 읍면동 중심
+    K-->>G: 좌표 (geo_cache 에 남김)
+    G->>DB: lat/lng, geo_status OK·APPROX·FAILED
+
+    S->>B: 10분마다 200건
+    alt PNU 가 비어 있음 (절반 가까이)
+        B->>K: 물건명 주소 → b_code + 산 + 본번·부번
+        K-->>B: PNU 19자리 (지번까지 못 맞추면 없음)
+    end
+    B->>R: sigunguCd·bjdongCd·platGbCd·bun·ji
+    R-->>B: 표제부(동별 사용승인일)
+    B->>DB: use_apr_day (물건명의 "131동" 과 같은 동, 없으면 최빈값)
+
+    S->>U: 10분마다 60건 (압류재산)
+    U->>D: cltrMngNo + pbctCdtnNo
+    D-->>U: 임대차·등기 주요정보·배분요구·점유·공매재산명세서·유의사항
+    U->>DB: dtl_cautions (CautionRules.fromDetail), dtl_cdtn_no = 지금 회차
+```
+
+### 2.3 실패했을 때
+
+| 상황 | 처리 |
+|---|---|
+| 일일 한도 도달·서버 코드 22 | `OnbidQuotaException` / `PublicApiException(QUOTA_EXCEEDED)` → 그 실행을 멈춘다. 여기까지 저장한 것은 커밋돼 있고 다음 주기(또는 다음 날)에 이어간다 |
+| 네트워크 오류·5xx (온비드) | 2초·4초 쉬고 다시 (최대 3번). 온비드가 돌려준 오류 코드는 다시 불러도 같아 재시도하지 않는다 |
+| 활용신청 전 (`SERVICE_KEY_IS_NOT_REGISTERED`, 코드 30) | 그 단계만 멈추고 `lastRun.error` 에 "활용신청이 필요합니다" 를 남긴다 |
+| 건축물대장이 한 물건에서 시간 초과 | 그 물건만 건너뛴다. 연달아 5번 실패하면 서비스 장애로 보고 배치를 멈춘다 (`MAX_FAILED_IN_ROW`) |
+| 물건목록 전량 수집이 중간에 끊김 | `collect_run` 에 전량 수집 성공 기록이 생길 때까지 다음 실행도 전량으로 돈다 |
+| 알림 중 실패 | 알림은 DB 의 `alerted=false` 물건으로 만들므로 다음 실행에서 다시 나간다. 구독·물건 쌍으로 중복을 막는다 |
+
+모든 실행은 `collect_run`(물건·공고·입찰결과·좌표)에 상태(SUCCESS·PARTIAL·FAILED), 호출 수, 건수, 오류를 남긴다 — `GET /api/collector/runs`.
+적재 데이터 검증은 `GET /api/collector/quality` (ERROR = 우리 쪽 문제일 가능성, WARN = 원본에도 비어 오는 값).
+
+---
+
+## 3. ERD 개요
+
+전체 ERD와 결정 근거는 [erd.md](erd.md) 의 6장(공매 도메인)·7장(시세 비교·낙찰가율 통계)에 있다. 여기서는 공매 기능에 쓰이는 테이블만 추린다.
+
+```mermaid
+erDiagram
+    auction_notice ||--o{ auction_round : "fk_round_notice"
+    auction_item ||..o{ auction_round : "onbid_cltrno (FK 없음)"
+    auction_round ||..o| auction_bid_result : "pbct_cdtn_no (FK 없음)"
+    onbid_code ||..o{ auction_item : "코드 → 이름 (FK 없음)"
+    app_member ||--o{ favorite : "fk_favorite_member"
+    app_member ||--o{ alert_subscription : "fk_alert_sub_member"
+    alert_subscription ||--o{ alert_notification : "fk_alert_noti_sub"
+    auction_item ||--o{ alert_notification : "fk_alert_noti_item"
+    auction_item ||..o{ house_trade : "bjd_cd 앞 5자리 = lawd_cd (시세 비교)"
+    auction_item ||..o| geo_cache : "주소 → 좌표"
+
+    auction_item {
+        bigint onbid_cltrno PK
+        varchar cltr_mng_no "물건관리번호"
+        varchar pbct_cdtn_no "지금 회차"
+        varchar ltno_pnu "지번 PNU (빈 경우 많음)"
+        varchar bjd_cd "법정동코드 = PNU 앞 10자리"
+        double lat
+        double lng
+        varchar geo_status "OK APPROX FAILED PENDING"
+        varchar use_apr_day "건물 연식"
+        varchar name_cautions "물건목록 기준 경고/주의"
+        varchar dtl_cautions "물건상세 기준 경고/주의"
+        boolean has_warning
+        boolean has_caution
+        boolean alerted "알림 처리 여부"
+    }
+    auction_round {
+        bigint pbct_cdtn_no PK
+        bigint onbid_pbanc_no FK
+        bigint lowst_bid_prc
+        timestamp result_checked_at
+    }
+    auction_bid_result {
+        bigint pbct_cdtn_no PK
+        bigint scfb_amt "낙찰가"
+        double apsl_scfb_ratio "감정가 대비 낙찰가율"
+    }
+    house_trade {
+        varchar kind "OFFI RH"
+        varchar lawd_cd
+        varchar deal_ym
+    }
+    collect_run {
+        uuid id PK
+        varchar collector "ITEMS NOTICES BID_RESULTS GEOCODE"
+        varchar status
+        int calls
+    }
+```
+
+- 물건은 **물건당 1행**(지금 회차 요약), 회차 이력은 `auction_round`. 공고상세에는 물건목록 수집 범위 밖 물건도 있어 `auction_round → auction_item` FK 는 걸지 않았다.
+- 키를 코드에서 정하는 대량 저장 엔티티(물건·공고·회차·입찰결과·실거래)는 `AssignedIdEntity`(`Persistable`)를 상속해, 새 객체를 `merge` 의 행별 SELECT 없이 바로 INSERT 한다.
+- 수집 이력 `collect_run`, 정리 이력 `retention_run`. 실거래가 수집 이력은 `rtms_sync_log`.
+
+---
+
+## 4. 호출 한도 처리 — OnbidQuota · MolitQuota
+
+공공데이터포털 개발계정은 **서비스(API)마다 하루 1,000회**다. 한도를 넘기면 그날은 그 서비스를 못 쓰므로 우리 쪽에서 먼저 센다.
+
+```mermaid
+flowchart TD
+    call["API 호출 직전"] --> acq{"quota.tryAcquire()"}
+    acq -- "오늘 한도 소진<br/>또는 서버가 22 를 준 날" --> stop["QuotaException<br/>→ 수집기가 이번 실행을 멈춤"]
+    acq -- "OK (used++)" --> http["HTTP 호출"]
+    http -- "응답 코드 22" --> mark["quota.markExhausted()<br/>오늘은 더 부르지 않음"] --> stop
+    http -- "연결 오류 · 5xx" --> retry{"3번 안?"}
+    retry -- "예 (2초·4초 대기)" --> acq
+    retry -- "아니오" --> fail["OnbidException"]
+    http -- "정상 · 03 NODATA" --> ok["페이지 반환"]
+    midnight["한국 시간 자정"] -.-> reset["used = 0, exhausted = false"]
+    boot["서버 기동"] -.-> restore["오늘 collect_run · rtms_sync_log 의<br/>호출 수를 더함 (restore)"]
+```
+
+| | `OnbidQuota` (목록·공고·입찰결과) | `OnbidQuota` (물건상세) | `MolitQuota` |
+|---|---|---|---|
+| 세는 단위 | 세 수집기 **합계** 하나 | 물건상세 서비스 하나 | 서비스 이름마다 따로 (아파트 매매·전월세·오피스텔·연립다세대) |
+| 하루 상한 | `app.onbid.daily-limit` = 950 | `app.onbid.detail.daily-limit` = 900 | `app.molit.daily-limit` = 900 |
+| 재시작 시 | `CollectRunLog` 가 오늘 `collect_run.calls` 합계를 더함 | 이어 세지 않음 (메모리에서 0부터) | `RtmsSyncService.restoreQuota()` 가 오늘 받은 (종류, 시군구, 월) 수를 더함 |
+| 서버 22 | 그날 전체 정지 | 그날 정지 | 그 서비스만 그날 정지 |
+
+- 목록·공고·입찰결과는 서로 다른 서비스지만 **합계로 묶었다.** 공고상세·입찰결과상세처럼 많이 부르는 쪽 하나만 있어도 한도를 넘기 쉬워 보수적으로 잡았다.
+  최대치로 돌아도 물건 20×24 + 공고 30×8 + 입찰결과 30×4 = 840회. 물건 증분은 보통 실행당 2회(N·Y 각 1페이지)다.
+- 물건상세는 서비스가 달라 한도도 따로라서 `OnbidDetailClient` 가 `OnbidQuota` 를 하나 더 만들어 쓴다. 목록 수집기의 한도를 잡아먹지 않는다.
+- 건축물대장(`BuildingRegisterClient`)은 자체 카운터가 없다. 서버가 22 를 주면 `QUOTA_EXCEEDED` 로 그 배치를 멈추고 다음 주기에 다시 시도한다.
+- 실거래가는 미리 모으지 않고 **시세 비교를 열 때 온디맨드**로 받는다. (시군구, 계약월) 단위로 통째로 교체하고, 최근 두 달은 12시간, 그 전 달은 7일이 지나면 다시 받는다.
+
+---
+
+## 5. 경고/주의 규칙 — CautionRules
+
+목록의 경고(빨간 삼각형 !)·주의(주황 동그라미 !) 표시와 "경고/주의 물건 제외" 검색에 쓴다. 공개 자료로 본 **1차 신호**라 화면에도 "가능성" 으로 쓴다.
+
+### 5.1 두 단계
+
+| 단계 | 뜻 | 코드 |
+|---|---|---|
+| **경고** `WARNING` | 낙찰자가 돈을 더 내거나 권리를 떠안을 수 있음 | `TENANT_OPPOSABLE` 대항력 있는 임차인 · `SENIOR_LEASE` 선순위 임차권·전세권 · `SURVIVING_RIGHT` 말소되지 않는 권리 · `LIEN` 유치권 · `SUPERFICIES` 법정지상권 · `LAND_RIGHT` 대지권 미등기 · `BUILDING_ONLY` 건물만 매각 · `LAND_ONLY` 토지만 매각 · `GRAVE` 분묘 |
+| **주의** `CAUTION` | 확인하면 되는 것 | `SHARE` 지분 · `EVICTION_BUYER` 명도 책임 매수자 · `TENANT_CHECK` 임차인 확인 필요 · `LAND_SEPARATE` 토지별도등기 · `EXTRA_BUILDING` 제시외 · `ILLEGAL_BUILDING` 위반건축물 · `NO_ROAD` 맹지 · `QUALIFICATION` 매수인 자격 · `NOTE` 유의사항 |
+
+단계는 코드로 정해진다(`CautionRules.levelOf`). 경고·주의가 둘 다 있으면 화면은 한 말풍선에 같이 보여준다.
+
+### 5.2 어디서 보나
+
+```mermaid
+flowchart LR
+    subgraph L["물건목록 (모든 물건) — 수집할 때 바로"]
+        l1["지분 여부 · 물건명 '지분'"] --> SHARE
+        l2["명도 책임에 '매수'"] --> EVICTION_BUYER
+        l3["물건명 정규식<br/>대지권 미등기 · 토지별도등기 · 유치권<br/>법정지상권 · 건물만 · 토지만 · 제시외<br/>위반건축물 · 분묘 · 맹지"] --> NAME["해당 코드"]
+    end
+    subgraph D["물건상세 (압류재산만) — CautionUpdater"]
+        d1["등기 주요정보 + 배분요구<br/>→ 말소기준권리 = 가장 이른<br/>(근)저당·(가)압류·담보가등기·경매개시"]
+        d2["점유관계 + 임대차정보<br/>→ 임차인 전입일"]
+        d1 & d2 --> judge{"전입일 < 말소기준일?"}
+        judge -- "예" --> TENANT_OPPOSABLE
+        judge -- "말소기준·전입일 모름" --> TENANT_CHECK
+        d1 --> lease{"임차권·전세권 등기일<br/>< 말소기준일?"} -- "예" --> SENIOR_LEASE
+        d3["배분요구 ersrPsblYn=N<br/>· 말소 제외 권리 · 소멸하지 않는 권리"] --> SURVIVING_RIGHT
+        d4["공매재산명세서(배열)<br/>법정지상권 칸"] --> SUPERFICIES
+        d5["유의사항 문장마다<br/>물건명 규칙 적용 (부정문 제외)"] --> NAME2["해당 코드 (유의사항)"]
+        d6["매수인 자격"] --> QUALIFICATION
+    end
+```
+
+- **대항력 판단.** 임차인의 대항력은 전입 다음 날 0시에 생기므로 전입일이 말소기준일보다 **앞서야** 한다(같은 날이면 없다).
+  점유자가 소유자·채무자·체납자이거나 공실·미상이면 임차인으로 보지 않는다. 두 목록에 같은 임차인이 겹쳐 나와 (전입일, 보증금) 으로 한 번만 세고, 최대 3명까지 보여준다.
+- **빈 값 거르기.** "없음", "해당사항없음", "-" 같은 값은 내용이 없는 것으로 본다(`meaningful`). 유의사항은 줄바꿈·"- "·마침표로 문장을 나눠
+  "~ 없음", "해당 없음" 처럼 위험을 부정하는 문장은 건너뛴다. 소멸하지 않는 권리 칸과 같은 문장이면 한 번만 쓴다.
+- **저장.** `코드|문장` 을 줄마다 하나씩 한 칸에 담는다(`encode`). 목록 기준은 `name_cautions`, 상세 기준은 `dtl_cautions`.
+  둘을 합쳐(같은 문장은 한 번) `has_warning`·`has_caution` 을 다시 계산해 두고, 상세검색의 "경고 물건 제외"·"주의 물건 제외" 는 이 두 칸으로 거른다.
+- 테스트: `CautionRulesTest`, `CautionUpdaterTest` (실제 물건상세 응답 샘플 `docs/api-samples/onbid/06-부동산-물건상세.json` 포함).
+
+---
+
+## 6. 화면이 데이터를 읽는 길
+
+| 화면 | API | 비고 |
+|---|---|---|
+| 목록 | `GET /api/auction-items` (+ `/summary`, `/regions`, `/regions/emd`, `/orgs`) | JPA Specification(`AuctionItemSearch`). 검색어는 띄어 쓴 낱말마다 물건명·물건관리번호·시도·시군구·읍면동 중 어디든 |
+| 지도 | `GET /api/auction-items/map?swLat&swLng&neLat&neLng` (+ 목록과 같은 필터) | 지도 범위 안 좌표가 있는 물건 |
+| 상세 | `GET /api/auction-items/{id}`, `/{id}/rounds`, `/{id}/bid-results` | 회차 이력·입찰 결과 |
+| 시세 비교 | `GET /api/auction-items/{id}/market` | 비교 불가(토지·임대·면적 없음·표본 부족·키 없음)도 오류 대신 `available=false` + 사유 |
+| 낙찰가율 | `GET /api/auction-items/stats/bid-rate?groupBy=region\|usage&sdNm=&months=` | 같은 조건은 10분 메모리 캐시. 임대(대부, 처분방식 0002) 제외, 감정가의 10배 넘는 낙찰가율은 입력 오류로 제외 |
+| 알림 | `GET /api/alerts/notifications`, `GET /api/alerts/stream` (SSE) | SSE 는 "새 알림이 있다" 와 읽지 않은 개수만 보내고, 화면이 목록을 다시 부른다 |
+| 관심 물건 | `GET/PUT/DELETE /api/favorites/{type}/{targetId}` | 로그인 전 브라우저에 담은 목록은 `/import` 로 옮긴다 |
+
+API 전체는 [api-spec.md](api-spec.md) 와 Swagger(`/swagger-ui.html`).
