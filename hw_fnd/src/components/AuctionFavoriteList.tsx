@@ -17,14 +17,36 @@ function won(v: number | null) {
   return `${Math.round(v / 10_000).toLocaleString()}만`
 }
 
-/** 입찰 마감 yyyyMMddHHmm → "12/3 마감" · "마감됨" */
-function endLabel(bidEndDt: string | null) {
-  if (!bidEndDt || bidEndDt.length < 8) return ''
+const DAY_MS = 24 * 60 * 60 * 1000
+
+/** 입찰 마감 yyyyMMddHHmm → 마감 시각(ms). 모르면 null */
+function endTime(bidEndDt: string | null) {
+  if (!bidEndDt || bidEndDt.length < 8) return null
   const y = Number(bidEndDt.slice(0, 4))
   const m = Number(bidEndDt.slice(4, 6))
   const d = Number(bidEndDt.slice(6, 8))
-  const end = new Date(y, m - 1, d, Number(bidEndDt.slice(8, 10) || 23), Number(bidEndDt.slice(10, 12) || 59))
-  return end.getTime() < Date.now() ? '마감됨' : `${m}/${d} 마감`
+  return new Date(y, m - 1, d, Number(bidEndDt.slice(8, 10) || 23), Number(bidEndDt.slice(10, 12) || 59)).getTime()
+}
+
+/** "12/3 마감" · "마감됨" · 24시간 안이면 "마감 5시간 전" */
+function endLabel(bidEndDt: string | null) {
+  const end = endTime(bidEndDt)
+  if (end == null || !bidEndDt) return ''
+  const left = end - Date.now()
+  if (left < 0) return '마감됨'
+  if (left <= DAY_MS) {
+    const hours = Math.floor(left / (60 * 60 * 1000))
+    return hours > 0 ? `마감 ${hours}시간 전` : `마감 ${Math.max(1, Math.floor(left / 60_000))}분 전`
+  }
+  return `${Number(bidEndDt.slice(4, 6))}/${Number(bidEndDt.slice(6, 8))} 마감`
+}
+
+/** 24시간 안에 마감하는지 — 목록에서 주황으로 짚어 준다 */
+function closingSoon(bidEndDt: string | null) {
+  const end = endTime(bidEndDt)
+  if (end == null) return false
+  const left = end - Date.now()
+  return left >= 0 && left <= DAY_MS
 }
 
 /** 마이페이지 — 공매 목록에서 하트를 누른 물건 */
@@ -74,41 +96,52 @@ export function AuctionFavoriteList({ ids, onRemove }: { ids: string[]; onRemove
   return (
     <>
       <ul className="mt-4 divide-y divide-slate-100 rounded-lg border border-slate-200">
-        {rows.map(({ id, item, failed }) => (
-          <li key={id} className="flex items-center gap-3 px-4 py-3">
-            {item ? (
-              <Link to={`/auction/${id}`} className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-slate-900">{item.cltrNm ?? `물건 ${id}`}</p>
-                <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-slate-500">
-                  <span>{item.usgMclsNm ?? item.prptDivNm}</span>
-                  <span>
-                    최저 <b className="text-slate-800">{won(item.lowstBidPrc)}</b>
-                    {item.lowstRatio != null && ` (감정가 ${Math.round(item.lowstRatio)}%)`}
-                  </span>
-                  {(item.usbdNft ?? 0) > 0 && <span>유찰 {item.usbdNft}회</span>}
-                  {item.cautions.some((c) => c.level === 'WARNING') && (
-                    <span className="font-bold text-red-600">경고 {item.cautions.filter((c) => c.level === 'WARNING').length}</span>
-                  )}
-                  {item.cautions.some((c) => c.level !== 'WARNING') && (
-                    <span className="text-orange-600">주의 {item.cautions.filter((c) => c.level !== 'WARNING').length}</span>
-                  )}
-                  <span>{endLabel(item.bidEndDt)}</span>
-                </p>
-              </Link>
-            ) : (
-              <p className="min-w-0 flex-1 text-sm text-slate-400">
-                {failed ? `물건 ${id} — 지금은 찾을 수 없어요 (목록에서 내려갔을 수 있어요)` : id}
-              </p>
-            )}
-            <button
-              type="button"
-              onClick={() => onRemove(id)}
-              className="shrink-0 cursor-pointer rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-500 hover:border-slate-400"
+        {rows.map(({ id, item, failed }) => {
+          const soon = item != null && closingSoon(item.bidEndDt)
+          return (
+            <li
+              key={id}
+              className={[
+                'flex items-center gap-3 px-4 py-3',
+                soon ? 'border-l-2 border-l-orange-500 bg-orange-50/60 dark:border-l-orange-400 dark:bg-orange-500/10' : '',
+              ].join(' ')}
             >
-              관심 해제
-            </button>
-          </li>
-        ))}
+              {item ? (
+                <Link to={`/auction/${id}`} className="min-w-0 flex-1">
+                  <p className="truncate text-sm font-medium text-slate-900">{item.cltrNm ?? `물건 ${id}`}</p>
+                  <p className="mt-0.5 flex flex-wrap gap-x-2 text-xs text-slate-500">
+                    <span>{item.usgMclsNm ?? item.prptDivNm}</span>
+                    <span>
+                      최저 <b className="text-slate-800">{won(item.lowstBidPrc)}</b>
+                      {item.lowstRatio != null && ` (감정가 ${Math.round(item.lowstRatio)}%)`}
+                    </span>
+                    {(item.usbdNft ?? 0) > 0 && <span>유찰 {item.usbdNft}회</span>}
+                    {item.cautions.some((c) => c.level === 'WARNING') && (
+                      <span className="font-bold text-red-600">경고 {item.cautions.filter((c) => c.level === 'WARNING').length}</span>
+                    )}
+                    {item.cautions.some((c) => c.level !== 'WARNING') && (
+                      <span className="text-orange-600">주의 {item.cautions.filter((c) => c.level !== 'WARNING').length}</span>
+                    )}
+                    <span className={soon ? 'font-semibold text-orange-600 dark:text-orange-400' : undefined}>
+                      {endLabel(item.bidEndDt)}
+                    </span>
+                  </p>
+                </Link>
+              ) : (
+                <p className="min-w-0 flex-1 text-sm text-slate-400">
+                  {failed ? `물건 ${id} — 지금은 찾을 수 없어요 (목록에서 내려갔을 수 있어요)` : id}
+                </p>
+              )}
+              <button
+                type="button"
+                onClick={() => onRemove(id)}
+                className="shrink-0 cursor-pointer rounded-md border border-slate-200 px-2 py-1 text-xs text-slate-500 hover:border-slate-400"
+              >
+                관심 해제
+              </button>
+            </li>
+          )
+        })}
       </ul>
       {ids.length > LIMIT && (
         <p className="mt-2 text-xs text-slate-400">최근 담은 {LIMIT}개만 보여요 (전체 {ids.length}개).</p>

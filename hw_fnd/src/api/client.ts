@@ -298,6 +298,10 @@ export interface AlertNotification {
   body: string
   createdAt: string
   readAt: string | null
+  /** NEW_ITEM: 관심조건 신규 물건 · DEADLINE: 관심 물건 마감 임박 */
+  kind: 'NEW_ITEM' | 'DEADLINE'
+  /** 마감 임박 알림의 기준 시간 (24 = 마감 24시간 전) */
+  deadlineHours: number | null
 }
 
 export interface Inbox {

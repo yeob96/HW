@@ -107,7 +107,7 @@ public class AlertMatcher {
 		return body.toString().strip();
 	}
 
-	private static String manwon(long won) {
+	static String manwon(long won) {
 		long manwon = won / 10000;
 		if (manwon >= 10000) {
 			long eok = manwon / 10000;

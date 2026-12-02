@@ -37,6 +37,9 @@ app:
       interval: PT24H
   registry:
     storage-dir: ./build/test-registry
+  alert:
+    deadline:
+      initial-delay: PT24H
 
 logging:
   level:
