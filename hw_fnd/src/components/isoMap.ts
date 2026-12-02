@@ -58,7 +58,8 @@ const LIGHT: Palette = {
   line: '#d3cfca',
   sido: '#aaa29b',
   lineHover: '#c2410c',
-  shadow: 'rgba(40, 30, 20, 0.30)',
+  // 라이트 모드는 바닥 그림자 없이 — 흐린 선 그림자가 섬마다 지저분한 줄무늬로 번진다
+  shadow: 'rgba(0, 0, 0, 0)',
   heat: '#ea580c',
 }
 

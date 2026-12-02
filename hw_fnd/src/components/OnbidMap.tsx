@@ -69,8 +69,13 @@ export function OnbidMap({ search, onClearAreas }: Props) {
   const previewPinRef = useRef<Marker | null>(null)
   /** 지금 움직임이 코드가 옮기는 것(시군구에 맞추기)인지 — 손으로 바꾼 배율과 가른다 */
   const autoMoveRef = useRef(false)
+  // 지도 클릭 처리(한 번만 만드는 효과 안)에서 지금 값을 보도록 — 그 효과보다 먼저 선언한다
+  const areasRef = useRef(search.areas ?? '')
+  const onClearAreasRef = useRef(onClearAreas)
 
-  const [mapReady, setMapReady] = useState(false)
+  /** 스타일까지 읽힌 지도 (축척 막대 등 렌더에서 쓰려고 상태로 둔다) */
+  const [mapInstance, setMapInstance] = useState<MapLibreMap | null>(null)
+  const mapReady = mapInstance != null
   const [mapFailed, setMapFailed] = useState(false)
   const [bounds, setBounds] = useState<OnbidBounds | null>(null)
   const [result, setResult] = useState<OnbidMapResult | null>(null)
@@ -242,7 +247,7 @@ export function OnbidMap({ search, onClearAreas }: Props) {
     })
     map.once('style.load', () => {
       styleLoaded = true
-      setMapReady(true)
+      setMapInstance(map)
     })
     map.once('load', () => {
       // 경계를 받기 전에 만든 마커는 구역을 모른다 — 받으면 다시 맞춘다
@@ -332,7 +337,7 @@ export function OnbidMap({ search, onClearAreas }: Props) {
       syncRef.current = () => {}
       points.clear()
       clusters.clear()
-      setMapReady(false)
+      setMapInstance(null)
     }
   }, [])
 
@@ -359,9 +364,6 @@ export function OnbidMap({ search, onClearAreas }: Props) {
   // 처음 열 때는 옮기지 않는다 (마지막으로 본 자리에서 연다)
   const areas = search.areas ?? ''
   const prevAreasRef = useRef(areas)
-  // 지도 클릭 처리(한 번만 만드는 효과 안)에서 지금 값을 보도록
-  const areasRef = useRef(areas)
-  const onClearAreasRef = useRef(onClearAreas)
   useEffect(() => {
     areasRef.current = areas
     onClearAreasRef.current = onClearAreas
@@ -584,7 +586,7 @@ export function OnbidMap({ search, onClearAreas }: Props) {
           )}
 
           {/* 거리 축척 — 물건 카드가 열리면 그 자리를 내준다 */}
-          {mapReady && !mapFailed && !selected && <MapScaleBar map={mapRef.current} className="absolute bottom-3 left-3 z-40" />}
+          {mapReady && !mapFailed && !selected && <MapScaleBar map={mapInstance} className="absolute bottom-3 left-3 z-40" />}
 
           {selected && <SelectedCard item={selected} onClose={() => setSelectedId(null)} />}
         </div>
