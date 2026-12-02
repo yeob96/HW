@@ -255,18 +255,22 @@ export function OnbidMap({ search }: Props) {
       if (!(e.originalEvent.target as HTMLElement | null)?.closest('.maplibregl-marker')) {
         setSelectedId(null)
         setSpotIds(null)
-        // 넓게 볼 때 시도를 누르면 — 시도 전체가 화면에 들어오게 옮긴다 (검색 조건은 그대로 — 지도에 보이는 물건이 다 나온다)
+        // 구역을 누르면 그 구역이 화면 가운데에 다 들어오게 옮긴다 — 넓게 볼 때는 시도, 그보다 가까이서는 시군구.
+        // 검색 조건은 그대로라 지도에 보이는 물건이 다 나온다
         const pick = isoRef.current?.pickAt(e.point.x, e.point.y)
-        if (pick?.kind === 'sido') {
+        if (pick) {
           const [w, s, east, n] = pick.bbox
-          map.fitBounds(
-            [
-              [w, s],
-              [east, n],
-            ],
-            { padding: 40, duration: 900, ...isoCamera() },
-          )
-          setHoverRegion(null)
+          const box: [[number, number], [number, number]] = [
+            [w, s],
+            [east, n],
+          ]
+          const options = { padding: 40, ...isoCamera() }
+          // 시군구는 이미 그보다 크게 확대해 보고 있으면 그대로 둔다 — 빈 곳을 눌러 선택을 풀 때마다 멀어지지 않게
+          const target = map.cameraForBounds(box, options)
+          if (pick.kind === 'sido' || (target?.zoom != null && target.zoom > map.getZoom() + 0.05)) {
+            map.fitBounds(box, { ...options, duration: 900 })
+            setHoverRegion(null)
+          }
         }
       }
     })

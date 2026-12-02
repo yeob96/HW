@@ -119,6 +119,8 @@ interface Region {
   sido: string
   sidoCode: string
   bbox: [number, number, number, number]
+  /** 화면에 맞출 때 쓰는 상자 — 작은 먼 섬은 뺐다 */
+  fitBox: [number, number, number, number]
   rings: Ring[]
   /** 고리(섬)마다 경계 상자·넓이 */
   parts: { bbox: [number, number, number, number]; area: number }[]
@@ -133,7 +135,7 @@ export interface IsoPick {
   name: string
   /** 시도 이름 */
   sido: string
-  /** 그 구역의 경계 상자 [서, 남, 동, 북] */
+  /** 누르면 화면에 맞출 경계 상자 [서, 남, 동, 북] — 작은 먼 섬은 뺐다 */
   bbox: [number, number, number, number]
 }
 
@@ -407,7 +409,7 @@ export function setupIsoRegions(
       return s ? { kind: 'sido', code: key.slice(2), name: s.name, sido: s.name, bbox: s.bbox } : null
     }
     const r = regions.find((x) => x.code === key.slice(2))
-    return r ? { kind: 'city', code: r.code, name: r.name, sido: r.sido, bbox: r.bbox } : null
+    return r ? { kind: 'city', code: r.code, name: r.name, sido: r.sido, bbox: r.fitBox } : null
   }
 
   /** 시마다 세어 제곱근 눈금으로 0~1 — 한두 건인 시는 아주 옅게, 가장 많은 시가 가장 짙다 */
@@ -533,13 +535,20 @@ function toRegion(f: GeoJSON.Feature): Region | null {
         : []
   if (rings.length === 0) return null
   const parts = rings.map(ringPart)
-  const bbox: [number, number, number, number] = [
+  const bbox = unionBox(parts)
+  // 화면에 맞출 상자 — 시 넓이의 2% 도 안 되는 먼 섬(옹진군·신안군의 작은 섬 등)은 빼야 본토가 작아지지 않는다
+  const total = parts.reduce((sum, q) => sum + q.area, 0)
+  const fitBox = unionBox(parts.filter((q) => q.area >= total * 0.02))
+  return { code: p.code, name: p.name ?? '', sido: p.sidonm ?? '', sidoCode: p.sido ?? '', bbox, fitBox, rings, parts }
+}
+
+function unionBox(parts: { bbox: [number, number, number, number] }[]): [number, number, number, number] {
+  return [
     Math.min(...parts.map((q) => q.bbox[0])),
     Math.min(...parts.map((q) => q.bbox[1])),
     Math.max(...parts.map((q) => q.bbox[2])),
     Math.max(...parts.map((q) => q.bbox[3])),
   ]
-  return { code: p.code, name: p.name ?? '', sido: p.sidonm ?? '', sidoCode: p.sido ?? '', bbox, rings, parts }
 }
 
 /** 고리 하나의 경계 상자와 넓이 (경위도 제곱 — 같은 시도 안에서 크기를 견주는 데만 쓴다) */
