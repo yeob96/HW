@@ -15,6 +15,7 @@ import { formatWon } from '../utils/format'
 import { ApiProblem } from './ApiProblem'
 import { CautionBadges } from './CautionBadges'
 import { MapScaleBar } from './MapScaleBar'
+import { LABEL_HIDE_SCALE_METERS, metersPerPx, scaleMeters } from './mapScale'
 import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, SLAB_PX, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
 
 /** 마지막으로 본 지도 위치 — 다시 지도 보기로 오면 그 자리에서 연다 */
@@ -64,6 +65,8 @@ export function OnbidMap({ search }: Props) {
   const heatRef = useRef<[number, number][] | null>(null)
   /** 목록에 마우스를 올린 물건의 자리 표시 (점 + 선 + 최저가) */
   const previewPinRef = useRef<Marker | null>(null)
+  /** 지금 움직임이 코드가 옮기는 것(시군구에 맞추기)인지 — 손으로 바꾼 배율과 가른다 */
+  const autoMoveRef = useRef(false)
 
   const [mapReady, setMapReady] = useState(false)
   const [mapFailed, setMapFailed] = useState(false)
@@ -134,7 +137,10 @@ export function OnbidMap({ search }: Props) {
     const sync = () => {
       const zoom = Math.floor(map.getZoom())
       const groups = new Map<string, OnbidMapMarker[]>()
-      for (const item of itemsRef.current.values()) {
+      // 축척 20km(0 · 10km · 20km) 이상으로 넓게 보면 가격 라벨을 지도에 두지 않는다 — 히트맵과 옆 목록만
+      const perPx = metersPerPx(map)
+      const hideLabels = perPx != null && scaleMeters(perPx) >= LABEL_HIDE_SCALE_METERS
+      for (const item of hideLabels ? [] : itemsRef.current.values()) {
         const world = MercatorCoordinate.fromLngLat([item.lng, item.lat])
         const scale = 512 * 2 ** zoom
         const cell = zoom < CLUSTER_MAX_ZOOM ? CLUSTER_CELL_PX : SPOT_CELL_PX
@@ -258,6 +264,7 @@ export function OnbidMap({ search }: Props) {
       })
     })
     map.on('moveend', () => {
+      autoMoveRef.current = false
       sync()
       // 확대·이동이 멈추면 바로 로딩을 띄운다 — 실제 요청은 잠깐 기다렸다 보내므로 그 사이도 "불러오는 중"
       setLoading(true)
@@ -268,6 +275,13 @@ export function OnbidMap({ search }: Props) {
     let focusedCity: string | null = null
     // 손으로 끌어 옮기면 "가운데 둔 시군구" 를 잊고 목록도 범위 전체로 — 같은 시군구를 다시 눌러도 다시 가운데로 온다
     map.on('dragstart', () => {
+      focusedCity = null
+      setCityFocus(null)
+    })
+    // 휠·확대 버튼·두 손가락으로 배율을 바꾸면 시군구 목록을 풀고 범위 전체로.
+    // 코드가 옮기는 것(시군구에 맞추기)은 autoMoveRef 로 가린다 — 휠 확대는 originalEvent 를 안 실어 그걸로는 못 가른다
+    map.on('zoomstart', () => {
+      if (autoMoveRef.current) return
       focusedCity = null
       setCityFocus(null)
     })
@@ -282,6 +296,7 @@ export function OnbidMap({ search }: Props) {
         const pick = isoRef.current?.pickAt(e.point.x, e.point.y)
         if (pick && !(pick.kind === 'city' && pick.code === focusedCity)) {
           const [w, s, east, n] = pick.bbox
+          autoMoveRef.current = true
           map.fitBounds(
             [
               [w, s],
@@ -442,6 +457,7 @@ export function OnbidMap({ search }: Props) {
     if (!map) return
     const box = isoRef.current?.fitBoxOf(regionOfItem(item) ?? '')
     if (box) {
+      autoMoveRef.current = true
       map.fitBounds(
         [
           [box[0], box[1]],
@@ -845,13 +861,13 @@ function createPreviewPin(): HTMLElement {
   wrap.className = 'group pointer-events-none'
   const label =
     'rounded-md bg-orange-600 px-1.5 py-0.5 text-[11px] leading-4 font-bold whitespace-nowrap text-white shadow-md dark:bg-orange-500'
-  const line = 'h-7 w-px bg-orange-600 dark:bg-orange-400'
+  const line = 'h-7 w-px bg-neutral-900 dark:bg-white'
   wrap.innerHTML = `
     <div class="flex flex-col items-center">
       <span class="flex flex-col items-center group-data-flip:invisible">
         <span data-price class="${label}"></span><span class="${line}"></span>
       </span>
-      <span class="size-2 rounded-full bg-orange-600 ring-2 ring-white dark:bg-orange-400 dark:ring-neutral-900"></span>
+      <span class="size-2 rounded-full bg-neutral-900 dark:bg-white"></span>
       <span class="invisible flex flex-col items-center group-data-flip:visible">
         <span class="${line}"></span><span data-price class="${label}"></span>
       </span>
