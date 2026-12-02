@@ -250,6 +250,8 @@ export function OnbidMap({ search, onPickSido }: Props) {
     })
     map.on('moveend', () => {
       sync()
+      // 확대·이동이 멈추면 바로 로딩을 띄운다 — 실제 요청은 잠깐 기다렸다 보내므로 그 사이도 "불러오는 중"
+      setLoading(true)
       clearTimeout(timer)
       timer = setTimeout(readBounds, REFETCH_DELAY_MS)
     })
@@ -432,6 +434,9 @@ export function OnbidMap({ search, onPickSido }: Props) {
           {!mapFailed && !mapReady && (
             <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-neutral-400">지도를 여는 중…</p>
           )}
+
+          {/* 불러오는 중 — 지도를 옅은 회색으로 덮고 가운데에 주황 링. 지도 조작은 막지 않는다 */}
+          {mapReady && !mapFailed && <MapLoading show={loading} />}
 
           {empty && !mapFailed && (
             <p className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-white/95 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-neutral-600 shadow dark:bg-neutral-800/95 dark:text-neutral-300">
@@ -620,6 +625,32 @@ function SelectedCard({ item: i, onClose }: { item: OnbidMapMarker; onClose: () 
       <Link to={`/auction/${i.onbidCltrno}`} className="btn-accent mt-3 block rounded-lg px-3 py-2 text-center text-sm font-semibold">
         상세 보기
       </Link>
+    </div>
+  )
+}
+
+/**
+ * 지도 로딩 — 회색 막을 살짝 씌우고 가운데에 주황 링이 돈다.
+ * 늘 그려 두고 투명도만 바꿔 부드럽게 나타나고 사라진다. 빨리 끝나는 요청에 깜박이지 않게 나타날 때만 조금 늦게 시작한다.
+ */
+function MapLoading({ show }: { show: boolean }) {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-hidden={!show}
+      className={[
+        'pointer-events-none absolute inset-0 z-30 flex items-center justify-center bg-neutral-500/15 backdrop-blur-[1px] transition-opacity dark:bg-neutral-950/35',
+        show ? 'opacity-100 delay-150 duration-200' : 'opacity-0 duration-300',
+      ].join(' ')}
+    >
+      <span className="flex items-center gap-2.5 rounded-full bg-white/90 py-2 pr-4 pl-2.5 shadow-sm ring-1 ring-neutral-200/80 dark:bg-neutral-900/85 dark:ring-neutral-700/80">
+        <span aria-hidden className="relative size-5">
+          <span className="absolute inset-0 rounded-full border-2 border-orange-500/20" />
+          <span className="absolute inset-0 animate-spin rounded-full border-2 border-transparent border-t-orange-500 border-r-orange-500/60" />
+        </span>
+        <span className="text-xs font-medium text-neutral-600 dark:text-neutral-300">불러오는 중</span>
+      </span>
     </div>
   )
 }
