@@ -81,7 +81,7 @@ interface AuctionBidResultRepository extends JpaRepository<AuctionBidResult, Lon
 	 */
 	@Query("""
 			select max(substring(b.opbdDt, 1, 8)) from AuctionBidResult b
-			where b.scfbAmt > 0 and not exists (
+			where b.scfbAmt > 0 and b.opbdDt is not null and not exists (
 			    select 1 from AuctionItem i where i.onbidCltrno = b.onbidCltrno and i.dspsMthodCd = '0002')
 			""")
 	String findLatestSoldDate();
@@ -89,9 +89,18 @@ interface AuctionBidResultRepository extends JpaRepository<AuctionBidResult, Lon
 	/** 개찰일(yyyyMMdd) 범위의 낙찰 건수와 평균 낙찰가율(감정가 대비 %) — [건수, 평균]. 임대 물건은 뺀다 */
 	@Query("""
 			select count(b), avg(b.apslScfbRatio) from AuctionBidResult b
-			where b.scfbAmt > 0 and substring(b.opbdDt, 1, 8) between :from and :to
+			where b.scfbAmt > 0 and b.opbdDt >= :from and b.opbdDt < :toExclusive
 			  and not exists (
 			    select 1 from AuctionItem i where i.onbidCltrno = b.onbidCltrno and i.dspsMthodCd = '0002')
 			""")
-	List<Object[]> soldStats(@Param("from") String from, @Param("to") String to);
+	List<Object[]> soldStatsBetween(@Param("from") String from, @Param("toExclusive") String toExclusive);
+
+	/**
+	 * 개찰일(yyyyMMdd) 범위 — 끝 날짜 포함. 개찰일시(yyyyMMddHHmm)를 앞자리 자르지 않고 범위로 비교해 인덱스(idx_bid_result_opbd)를 탄다
+	 */
+	default List<Object[]> soldStats(String from, String to) {
+		String next = java.time.LocalDate.parse(to, java.time.format.DateTimeFormatter.BASIC_ISO_DATE).plusDays(1)
+				.format(java.time.format.DateTimeFormatter.BASIC_ISO_DATE);
+		return soldStatsBetween(from, next);
+	}
 }

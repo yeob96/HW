@@ -44,7 +44,9 @@ public class AuctionItemController {
 	private final CollectorService collector;
 
 	public AuctionItemController(AuctionItemRepository items, AuctionRoundRepository rounds,
-			AuctionBidResultRepository bidResults, CollectorService collector) {
+			AuctionBidResultRepository bidResults, CollectorService collector,
+			@org.springframework.beans.factory.annotation.Value("${app.auction.summary-cache:PT1M}") java.time.Duration summaryTtl) {
+		this.summaryTtlMs = summaryTtl.toMillis();
 		this.items = items;
 		this.rounds = rounds;
 		this.bidResults = bidResults;
@@ -179,6 +181,24 @@ public class AuctionItemController {
 	@Operation(summary = "목록 요약", description = "오늘 마감 건수·처분기관 수, 최근 낙찰일의 낙찰 건수와 평균 낙찰가율")
 	@GetMapping("/summary")
 	public SummaryView summary() {
+		// 쿼리 7번을 차례로 돌려 클라우드 DB 왕복만 0.2초가 넘는다. 숫자는 수집(1시간마다) 때만 바뀌니 1분 동안 재사용한다
+		CachedSummary cached = summaryCache;
+		if (cached != null && System.currentTimeMillis() - cached.at() < summaryTtlMs) {
+			return cached.view();
+		}
+		SummaryView view = computeSummary();
+		summaryCache = new CachedSummary(view, System.currentTimeMillis());
+		return view;
+	}
+
+	private record CachedSummary(SummaryView view, long at) {
+	}
+
+	private final long summaryTtlMs;
+
+	private volatile CachedSummary summaryCache;
+
+	private SummaryView computeSummary() {
 		LocalDateTime now = LocalDateTime.now(KST);
 		String today = now.format(YMD);
 		String latest = bidResults.findLatestSoldDate();

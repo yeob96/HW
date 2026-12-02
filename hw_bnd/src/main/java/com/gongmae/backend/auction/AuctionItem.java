@@ -26,6 +26,8 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "auction_item", indexes = {
 		@Index(name = "idx_item_first_seen", columnList = "first_seen_at"),
+		// 기본 정렬(마감 임박순)·"입찰 가능한 것만"·오늘 마감 집계가 모두 마감일로 거른다
+		@Index(name = "idx_item_bid_end", columnList = "bid_end_dt"),
 		@Index(name = "idx_item_region", columnList = "sd_nm, sgg_nm"),
 		@Index(name = "idx_item_usage", columnList = "usg_mcls_id"),
 		@Index(name = "idx_item_geo_status", columnList = "geo_status"),

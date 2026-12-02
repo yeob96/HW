@@ -27,6 +27,11 @@ spring:
 
 server:
   port: 8080
+  # JSON 응답을 gzip 으로 — 지도 마커 500개가 260KB 쯤 된다 (주의 문장이 길다). SSE(text/event-stream)는 넣지 않는다
+  compression:
+    enabled: true
+    mime-types: application/json
+    min-response-size: 2KB
   servlet:
     encoding:
       # 멀티파트 폼 필드(사건번호 등)에 한글이 들어온다. force 를 켜지 않으면
