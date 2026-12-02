@@ -58,7 +58,7 @@ const LIGHT: Palette = {
   line: '#d3cfca',
   sido: '#aaa29b',
   lineHover: '#c2410c',
-  // 라이트 모드는 바닥 그림자 없이 — 흐린 선 그림자가 섬마다 지저분한 줄무늬로 번진다
+  // 바닥 그림자 없이 — 흐린 선 그림자가 섬마다 지저분한 줄무늬로 번진다
   shadow: 'rgba(0, 0, 0, 0)',
   heat: '#ea580c',
 }
@@ -70,7 +70,7 @@ const DARK: Palette = {
   line: '#4f4a45',
   sido: '#6f6760',
   lineHover: '#fb923c',
-  shadow: 'rgba(0, 0, 0, 0.55)',
+  shadow: 'rgba(0, 0, 0, 0)', // 다크 모드도 바닥 그림자 없이
   heat: '#f97316',
 }
 
