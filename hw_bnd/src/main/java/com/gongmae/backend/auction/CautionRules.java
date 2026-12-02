@@ -117,6 +117,10 @@ public final class CautionRules {
 	private static final Pattern RISKY_NOTE = Pattern.compile(
 			"유치권|법정\\s*지상권|분묘|대지권|별도\\s*등기|위반|농지\\s*취득|선순위|인수|대항력|지분|맹지|가처분|예고등기");
 	private static final int SNIPPET = 120;
+	/** 유의사항을 문장으로 나눈다 — 줄바꿈 · "- " 머리표 · 마침표 */
+	private static final Pattern SENTENCE = Pattern.compile("\\n|(?<=[.。])\\s+|\\s-\\s");
+	/** 위험이 "없다"고 말하는 문장 */
+	private static final Pattern NEGATED = Pattern.compile("없음|없으며|없는|없습니다|없다|아님|해당\\s*없");
 	private static final int MAX_TENANTS = 3;
 
 	private record Dated(String ymd, String label) {
@@ -131,7 +135,8 @@ public final class CautionRules {
 		if (item == null || item.isMissingNode() || item.isNull()) {
 			return List.of();
 		}
-		JsonNode paps = item.path("papsInf");
+		// 공매재산명세서 — 실제 응답은 배열(보통 0~1건)이다
+		List<JsonNode> papsList = list(item, "papsInf");
 
 		// 말소기준권리 — 등기 주요정보와 배분요구 목록에서 가장 이른 (근)저당·(가)압류·담보가등기
 		List<Dated> bases = new ArrayList<>();
@@ -200,17 +205,41 @@ public final class CautionRules {
 		}
 
 		// 공매재산명세서 · 상세 본문의 서술형 항목
-		meaningful(text(paps, "ersrExclRgtCont"))
-				.ifPresent(s -> out.add(new Caution("SURVIVING_RIGHT", "말소 제외 권리 — " + snippet(s))));
-		meaningful(text(item, "dsplVldCont"))
-				.ifPresent(s -> out.add(new Caution("SURVIVING_RIGHT", "매각으로 소멸하지 않는 권리 — " + snippet(s))));
-		meaningful(text(paps, "sttyEbrVldCont"))
-				.ifPresent(s -> out.add(new Caution("SUPERFICIES", "법정지상권 — " + snippet(s))));
+		for (JsonNode paps : papsList) {
+			meaningful(text(paps, "ersrExclRgtCont"))
+					.ifPresent(s -> out.add(new Caution("SURVIVING_RIGHT", "말소 제외 권리 — " + snippet(s))));
+			meaningful(text(paps, "sttyEbrVldCont"))
+					.ifPresent(s -> out.add(new Caution("SUPERFICIES", "법정지상권 — " + snippet(s))));
+		}
+		String dsplVld = meaningful(text(item, "dsplVldCont")).orElse(null);
+		if (dsplVld != null) {
+			out.add(new Caution("SURVIVING_RIGHT", "매각으로 소멸하지 않는 권리 — " + snippet(dsplVld)));
+		}
 		meaningful(text(item, "purrQlfcCont"))
 				.ifPresent(s -> out.add(new Caution("QUALIFICATION", "매수인 자격 — " + snippet(s))));
-		for (String note : new String[] { text(item, "pytnMtrsCont"), text(paps, "pytnMtrsCont") }) {
-			meaningful(note).filter(s -> RISKY_NOTE.matcher(s).find())
-					.ifPresent(s -> out.add(new Caution("NOTE", "유의사항 — " + snippet(s))));
+		List<String> notes = new ArrayList<>();
+		notes.add(text(item, "pytnMtrsCont"));
+		papsList.forEach(p -> notes.add(text(p, "pytnMtrsCont")));
+		for (String note : notes) {
+			// 유의사항이 "소멸하지 않는 권리" 칸과 같은 문장이면 한 번만
+			meaningful(note).filter(text -> !text.equals(dsplVld)).ifPresent(text -> {
+				// 문장마다 물건명 규칙(건물만 매각·제시외·유치권·법정지상권·대지권 미등기 등)을 본다. "~ 없음" 처럼 부정하는 문장은 건너뛴다
+				boolean named = false;
+				for (String sentence : SENTENCE.split(text)) {
+					if (NEGATED.matcher(sentence).find()) {
+						continue;
+					}
+					for (NameRule rule : NAME_RULES) {
+						if (rule.pattern().matcher(sentence).find()) {
+							out.add(new Caution(rule.code(), rule.message() + " (유의사항)"));
+							named = true;
+						}
+					}
+				}
+				if (!named && RISKY_NOTE.matcher(text).find()) {
+					out.add(new Caution("NOTE", "유의사항 — " + snippet(text)));
+				}
+			});
 		}
 		if ("Y".equalsIgnoreCase(text(item, "alcYn"))) {
 			out.add(new Caution("SHARE", "지분 물건 — 공유자 우선매수·사용 제한"));

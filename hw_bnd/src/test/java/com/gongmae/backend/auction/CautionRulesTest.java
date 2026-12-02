@@ -37,6 +37,25 @@ class CautionRulesTest {
 	}
 
 	@Test
+	@DisplayName("실제 물건상세 응답 — 전입이 말소기준(가압류) 뒤면 대항력 없음, 유의사항의 '건물만 매각·제시외' 는 잡는다")
+	void realDetailResponse() {
+		JsonNode detail = OnbidSamples.page(OnbidSamples.ITEM_DETAIL).items().getFirst();
+		List<Caution> cautions = CautionRules.fromDetail(detail);
+		assertThat(codes(cautions)).contains("BUILDING_ONLY", "EXTRA_BUILDING")
+				.doesNotContain("TENANT_OPPOSABLE", "TENANT_CHECK");
+		assertThat(CautionRules.has(cautions, CautionRules.Level.WARNING)).isTrue();
+	}
+
+	@Test
+	@DisplayName("유의사항에서 위험을 부정하는 문장(유치권 신고 없음)은 잡지 않는다")
+	void negatedNote() throws Exception {
+		JsonNode detail = JsonMapper.builder().build().readTree("""
+				{"pytnMtrsCont":"- 유치권 신고된 사항 없음.\\n- 법정지상권 성립 여지 있음."}
+				""");
+		assertThat(codes(CautionRules.fromDetail(detail))).containsExactly("SUPERFICIES");
+	}
+
+	@Test
 	@DisplayName("경고는 인수·추가 부담 위험, 나머지는 주의")
 	void levels() {
 		assertThat(CautionRules.levelOf("TENANT_OPPOSABLE")).isEqualTo(CautionRules.Level.WARNING);
@@ -98,7 +117,7 @@ class CautionRulesTest {
 				 'pytnMtrsCont':'유치권 신고 있음(공사대금)','purrQlfcCont':'농지취득자격증명 필요','alcYn':'Y'}
 				""");
 		assertThat(codes(CautionRules.fromDetail(item))).containsExactlyInAnyOrder("SURVIVING_RIGHT", "SENIOR_LEASE",
-				"TENANT_CHECK", "SUPERFICIES", "QUALIFICATION", "NOTE", "SHARE");
+				"TENANT_CHECK", "SUPERFICIES", "QUALIFICATION", "LIEN", "SHARE");
 	}
 
 	@Test

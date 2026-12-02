@@ -22,6 +22,7 @@ final class OnbidSamples {
 	static final String NOTICE_DETAIL = "03-공고상세-물건정보.json";
 	static final String NOTICE_BID_RESULTS = "04-공고-입찰결과목록.json";
 	static final String ITEM_BID_RESULT = "05-물건-입찰결과상세.json";
+	static final String ITEM_DETAIL = "06-부동산-물건상세.json";
 
 	private static final Path DIR = Path.of("..", "docs", "api-samples", "onbid");
 	private static final ObjectMapper MAPPER = JsonMapper.builder().build();

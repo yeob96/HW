@@ -1,0 +1,227 @@
+{
+  "_meta": {
+    "수집일시": "2026-12-02",
+    "서비스": "OnbidRlstDtlSrvc2",
+    "오퍼레이션": "getRlstDtlInf2",
+    "요청파라미터": {
+      "cltrMngNo": "2025-08737-001",
+      "resultType": "json"
+    },
+    "비고": "서비스키는 제외하고 기록했습니다. 사진 목록은 한 건만 남겼습니다."
+  },
+  "응답": {
+    "header": {
+      "resultCode": "00",
+      "resultMsg": "NORMAL_CODE"
+    },
+    "body": {
+      "items": {
+        "item": [
+          {
+            "cltrMngNo": "2025-08737-001",
+            "pbctCdtnNo": 6297457,
+            "onbidCltrno": 1903315,
+            "onbidPbancNo": 915762,
+            "pbctNo": 10123805,
+            "pbctNsq": "012",
+            "pbctsn": null,
+            "prptDivCd": "0007",
+            "prptDivNm": "압류재산",
+            "dspsMthodCd": "0001",
+            "dspsMthodNm": "매각",
+            "bidDivCd": "0001",
+            "bidDivNm": "전자입찰",
+            "bidMthodCd": "0001",
+            "bidMthodNm": "최고가방식",
+            "cptnMthodCd": "0001",
+            "cptnMthodNm": "일반경쟁",
+            "totalamtUnpcDivCd": "0001",
+            "totalamtUnpcDivNm": "총액",
+            "cltrUsgLclsCtgrId": "10000",
+            "cltrUsgMclsCtgrId": "10300",
+            "cltrUsgSclsCtgrId": "10333",
+            "cltrUsgLclsCtgrNm": "부동산",
+            "cltrUsgMclsCtgrNm": "상가용및업무용건물",
+            "cltrUsgSclsCtgrNm": "사무실",
+            "onbidCltrNm": "전남광주통합특별시 진도군 진도읍 동외리 1039-4  외 2필지 (건물)",
+            "usbdNft": 0,
+            "bidPrgnNft": 0,
+            "pvctTrgtYn": "N",
+            "batcBidYn": null,
+            "cltrBidBgngDt": "202705101400",
+            "cltrBidEndDt": "202705121700",
+            "apslEvlAmt": 34574260,
+            "lowstBidPrcIndctCont": "3458000",
+            "frstBidPrc": 0,
+            "apslPrcCtrsLowstBidRto": null,
+            "frstCtrsLowstBidPrcRto": null,
+            "feeRate": null,
+            "ltnoPnu": "1286025021010390004",
+            "rdnmPnu": "1286047031060100004400000",
+            "lctnSdnm": "전남광주통합특별시",
+            "lctnSggnm": "진도군",
+            "lctnEmdNm": "진도읍",
+            "rqstOrgNm": "해남세무서",
+            "orgNm": "한국자산관리공사",
+            "eltrGrprUseYn": "N",
+            "collbBidPsblYn": "Y",
+            "twtmGthrBidPsblYn": "Y",
+            "subtBidPsblYn": "Y",
+            "evcRsbyTrgtCont": "매수인",
+            "landSqms": 0,
+            "bldSqms": 67.66,
+            "alcYn": "N",
+            "dtbtRqrEdtmCont": "2026/10/26",
+            "rentMthodNm": null,
+            "rentPerdCont": "-",
+            "mdfcnDt": "20261125161111",
+            "crtnYn": "N",
+            "zadrNm": "전남광주통합특별시 진도군 진도읍 동외리 1039-4 외 2필지 (건물)",
+            "cltrRadr": "전남광주통합특별시 진도군 진도읍 동외1길 44, 외 2필지 (건물)",
+            "cltrEtcCont": null,
+            "icdlCdtnCont": null,
+            "locVntyPscdCont": "본건은 전라남도 진도군 진도읍 동외리 소재“진도교육지원청”북측 인근[일련번호 1-가)] 및 군내면 월가리 소재“월가제”남측 인근[일련번호 2)]에 위치함.",
+            "utlzPscdCont": "일련번호 1-가) 주유소(사무실)임.일련번호 2) 전임.",
+            "dsplVldCont": null,
+            "purrQlfcCont": null,
+            "pytnMtrsCont": "- 본건 (주유소)사무실로 이용중임.\n- 본건 건물만의 매각이며 제시외 건물(감정평가서상 기호ㄱ) 및 토지는 매각에서 제외되오니 사전조사 후 입찰바람.\n- 주유기 등 모든 기계기구는 매각에서 제외되오니 사전조사 후 입찰바람.\n- 본건 임대관계에 대해 조사된 사항이 없으므로 사전조사 후 입찰바람.\n- 공매재산의 인도 및 명도 책임은 매수인 부담이며,  현장답사 및 공부 열람을 통해 정확한 점유관계, 대항력유무, 관리비 연체 여부, 물건 개방 여부, 기타 권리관계 등을 사전 확인 후 입찰바람.",
+            "frstPbancYmd": "20260916",
+            "potoUrlList": [
+              {
+                "urlAdr": "https://www.onbid.co.kr/op/cm/syc/filemng/filemngprcs/FileMngPrcsController/dnldFile.do?atchFileLstNo=17134391&atchSn=2&hashCrpsNo=APJAONJNCNOIBNOKBHAJOOGOFIBJHGFBLDFCINIKIFNAOCEPJJPBNHFOIINCDDGN&downloadImageKind=THNL_NM"
+              }
+            ],
+            "poto360DgrUrlList": null,
+            "vdoUrlAdrList": null,
+            "lrmUrlAdrList": "https://www.onbid.co.kr/op/cm/syc/filemng/filemngprcs/FileMngPrcsController/dnldFile.do?atchFileLstNo=17134391&atchSn=3&hashCrpsNo=APJAONJNCNOIBNOKBHAJOOGOFIBJHGFBLDFCINIKIFNAOCEPJJPBNHFOIINCDDGN&downloadImageKind=THNL_NM|https://www.onbid.co.kr/op/cm/syc/filemng/filemngprcs/FileMngPrcsController/dnldFile.do?atchFileLstNo=17134391&atchSn=4&hashCrpsNo=APJAONJNCNOIBNOKBHAJOOGOFIBJHGFBLDFCINIKIFNAOCEPJJPBNHFOIINCDDGN&downloadImageKind=THNL_NM|https://www.onbid.co.kr/op/cm/syc/filemng/filemngprcs/FileMngPrcsController/dnldFile.do?atchFileLstNo=17134391&atchSn=5&hashCrpsNo=APJAONJNCNOIBNOKBHAJOOGOFIBJHGFBLDFCINIKIFNAOCEPJJPBNHFOIINCDDGN&downloadImageKind=THNL_NM",
+            "lmapUrlAdrList": null,
+            "batcBidCltrClgList": [],
+            "crtnLstClgList": [],
+            "sqmsList": [
+              {
+                "clandCont": "건물>건물",
+                "sqmsCont": "67.66㎡",
+                "pursAlcCont": null,
+                "dtlCltrNm": null
+              },
+              {
+                "clandCont": "건물>미등기건물",
+                "sqmsCont": "54.99㎡",
+                "pursAlcCont": null,
+                "dtlCltrNm": null
+              }
+            ],
+            "apslEvlClgList": [
+              {
+                "apslEvlYmd": "20251219",
+                "apslEvlOrgNm": "토우감정평가사사무소",
+                "apslApprNm": null,
+                "apslEvlAmt": 34574260,
+                "urlAdr": "https://www.onbid.co.kr/op/cm/syc/filemng/filemngprcs/FileMngPrcsController/dnldFile.do?atchFileLstNo=17093959&atchSn=1&hashCrpsNo=APJAONJNCNOIBNOKBHAJOOGOFIBJHGFBLDFCINIKIFNAOCEPJJPBNHFOIINCDDGN"
+              }
+            ],
+            "leasInfList": [
+              {
+                "irstDivNm": "임차인",
+                "cltrInprNm": "(유)************",
+                "bidGrteeAmt": null,
+                "mthrAmt": null,
+                "convGrteeAmt": null,
+                "cfmtnYmd": null,
+                "mvinYmd": "20241119"
+              }
+            ],
+            "rgstPrmrInfList": [
+              {
+                "irstDivNm": "위임기관",
+                "cltrInprNm": "해****",
+                "rgstYmd": "20241125",
+                "inprStngAmt": null
+              },
+              {
+                "irstDivNm": "가압류",
+                "cltrInprNm": "신*****",
+                "rgstYmd": "20241025",
+                "inprStngAmt": 407600000
+              },
+              {
+                "irstDivNm": "가압류",
+                "cltrInprNm": "서*********",
+                "rgstYmd": "20241126",
+                "inprStngAmt": 109227476
+              },
+              {
+                "irstDivNm": "가압류",
+                "cltrInprNm": "신*****",
+                "rgstYmd": "20241127",
+                "inprStngAmt": 656500000
+              },
+              {
+                "irstDivNm": "가압류",
+                "cltrInprNm": "중******",
+                "rgstYmd": "20241210",
+                "inprStngAmt": 115300000
+              },
+              {
+                "irstDivNm": "가압류",
+                "cltrInprNm": "하*********",
+                "rgstYmd": "20241212",
+                "inprStngAmt": 50000000
+              },
+              {
+                "irstDivNm": "가압류",
+                "cltrInprNm": "토*******",
+                "rgstYmd": "20241231",
+                "inprStngAmt": 77041866
+              },
+              {
+                "irstDivNm": "가압류",
+                "cltrInprNm": "농*******",
+                "rgstYmd": "20250203",
+                "inprStngAmt": 32279416
+              },
+              {
+                "irstDivNm": "가압류",
+                "cltrInprNm": "중*****",
+                "rgstYmd": "20250220",
+                "inprStngAmt": 34646737
+              },
+              {
+                "irstDivNm": "가압류",
+                "cltrInprNm": "하***",
+                "rgstYmd": "20250310",
+                "inprStngAmt": 13424425
+              },
+              {
+                "irstDivNm": "압류",
+                "cltrInprNm": "국**************",
+                "rgstYmd": "20250915",
+                "inprStngAmt": 0
+              },
+              {
+                "irstDivNm": "가압류",
+                "cltrInprNm": "밀*******",
+                "rgstYmd": "20251022",
+                "inprStngAmt": 51876486
+              },
+              {
+                "irstDivNm": "압류",
+                "cltrInprNm": "진***",
+                "rgstYmd": "20260820",
+                "inprStngAmt": 0
+              }
+            ],
+            "dtbtRqrMtrsList": [],
+            "ocpyRelList": [],
+            "papsInf": [],
+            "pbctStatCd": "0001",
+            "pbctStatNm": "0001"
+          }
+        ]
+      },
+      "numOfRows": 1,
+      "pageNo": 1,
+      "totalCount": 1
+    }
+  }
+}
