@@ -46,8 +46,8 @@ const KOREA_EXTREMES: [number, number][] = [
 ]
 /** 땅 끝과 지도 테두리 사이 여백 — 지도 짧은 변의 이만큼 (위쪽 북단까지 여유 있게 보이게) */
 const KOREA_FIT_PAD_RATIO = 0.08
-/** 지도를 움직이다 멈추고 이만큼 지나야 다시 불러온다 */
-const REFETCH_DELAY_MS = 300
+/** 검색 조건(검색어 등)이 바뀌면 이만큼 기다렸다 부른다 — 칠 때마다 부르지 않게. 지도를 옮겼을 때는 기다리지 않는다 */
+const SEARCH_DEBOUNCE_MS = 250
 /** 한국에서 너무 멀리 벗어나지 않게 */
 const MAX_BOUNDS: [[number, number], [number, number]] = [
   [118, 29],
@@ -205,6 +205,13 @@ export function OnbidMap({ search, onClearAreas }: Props) {
         if (!entry) {
           const el = createDot(() => {
             const current = dots.get(key)?.members ?? members
+            // 시군구를 보던 중 다른 시군구의 (흐린) 점을 누르면 — 그 시군구를 누른 것처럼 옮기고 목록도 그 시군구로
+            const focus = cityFocusRef.current
+            const here = regionOf(current[0].onbidCltrno, current[0].lng, current[0].lat)
+            if (focus && here && here !== focus.code) {
+              const pick = isoRef.current?.cityPick(here)
+              if (pick) focusRegion(pick)
+            }
             if (current.length === 1) {
               setSpotIds(null)
               setSelectedId(current[0].onbidCltrno)
@@ -244,7 +251,6 @@ export function OnbidMap({ search, onClearAreas }: Props) {
     }
     syncRef.current = sync
 
-    let timer: ReturnType<typeof setTimeout> | undefined
     const boundsNow = (): OnbidBounds => {
       const b = map.getBounds()
       return {
@@ -308,11 +314,9 @@ export function OnbidMap({ search, onClearAreas }: Props) {
     map.on('moveend', () => {
       isoRef.current?.setNear(isEmdMap(map))
       sync()
-      // 확대·이동이 멈추면 바로 로딩을 띄운다 — 실제 요청은 잠깐 기다렸다 보내므로 그 사이도 "불러오는 중".
+      // 확대·이동이 멈추면 기다리지 않고 바로 그 범위로 찾는다 (moveend 는 움직임이 끝날 때 한 번 — 연달아 오면 앞 요청은 취소된다).
       // 시군구 점 모드는 시군구 범위로 불러와 두었으므로 지도를 옮겨도 다시 부르지 않는다. 범위가 그대로여도(제자리 맞추기 등) 안 부른다
-      if (!cityFocusRef.current && JSON.stringify(boundsNow()) !== lastBoundsKey) setLoading(true)
-      clearTimeout(timer)
-      timer = setTimeout(readBounds, REFETCH_DELAY_MS)
+      readBounds()
     })
     // 지도를 손으로 움직이면(끌기·휠·두 손가락·두 번 눌러 확대) — 요약 카드는 스르륵 닫고,
     // 시군구를 눌러 점을 찍고 있었으면 풀어서 다시 지도 범위 안의 물건으로 검색한다.
@@ -331,6 +335,29 @@ export function OnbidMap({ search, onClearAreas }: Props) {
     map.on('zoomstart', (e) => {
       if (e.originalEvent) onUserMove()
     })
+    /**
+     * 구역을 고른다 — 그 구역이 화면 가운데에 꽉 차게 옮기고, 시군구면 그 물건을 점으로 찍고 목록도 그 물건으로("○○의 물건 n건"),
+     * 시도면 범위 전체로. 지도 빈 곳을 누를 때와, 시군구를 보던 중 다른 시군구의 점을 누를 때 쓴다
+     */
+    const focusRegion = (pick: IsoPick) => {
+      touched = true
+      const [w, s, east, n] = pick.bbox
+      map.fitBounds(
+        [
+          [w, s],
+          [east, n],
+        ],
+        { padding: 40, duration: 900, ...isoCamera() },
+      )
+      setHoverRegion(null)
+      // 옮기기(fitBounds) 끝의 moveend 가 ref 를 보므로 먼저 바꿔 둔다
+      const next = pick.kind === 'city' ? pick : null
+      cityFocusRef.current = next
+      setCityFocus(next)
+      // 검색줄에서 지역을 골라 두었으면 풀어서 지도에 보이는 범위로 검색한다
+      if (areasRef.current) onClearAreasRef.current?.()
+    }
+
     map.on('click', (e) => {
       // 빈 곳을 누르면 선택을 푼다 (마커를 누른 건 마커가 처리)
       if (!(e.originalEvent.target as HTMLElement | null)?.closest('.maplibregl-marker')) {
@@ -340,25 +367,7 @@ export function OnbidMap({ search, onClearAreas }: Props) {
         // 배율은 누른 구역에 맞춰 다시 잡는다 (더 확대해 보고 있었어도). 검색 조건은 그대로라 지도에 보이는 물건이 다 나온다.
         // 지금 점을 찍고 있는 시군구 안을 누른 건(빈 곳을 눌러 선택을 풀 때 등) 움직이지 않는다 — 확대해 둔 그대로
         const pick = isoRef.current?.pickAt(e.point.x, e.point.y)
-        if (pick && !(pick.kind === 'city' && pick.code === cityFocusRef.current?.code)) {
-          touched = true
-          const [w, s, east, n] = pick.bbox
-          map.fitBounds(
-            [
-              [w, s],
-              [east, n],
-            ],
-            { padding: 40, duration: 900, ...isoCamera() },
-          )
-          setHoverRegion(null)
-          // 시군구면 그 물건을 점으로 찍고 목록도 그 물건으로, 시도면 범위 전체로.
-          // 옮기기(fitBounds) 끝의 moveend 가 "화면 밖" 검사를 하므로 ref 를 먼저 바꿔 둔다
-          const next = pick.kind === 'city' ? pick : null
-          cityFocusRef.current = next
-          setCityFocus(next)
-          // 검색줄에서 지역을 골라 두었으면 풀어서 지도에 보이는 범위로 검색한다
-          if (areasRef.current) onClearAreasRef.current?.()
-        }
+        if (pick && !(pick.kind === 'city' && pick.code === cityFocusRef.current?.code)) focusRegion(pick)
       }
     })
     // 범위는 바탕 타일을 기다리지 않고 바로 읽어 첫 검색을 시작한다
@@ -369,7 +378,6 @@ export function OnbidMap({ search, onClearAreas }: Props) {
     themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
 
     return () => {
-      clearTimeout(timer)
       themeWatch.disconnect()
       isoRef.current?.destroy()
       isoRef.current = null
@@ -382,7 +390,8 @@ export function OnbidMap({ search, onClearAreas }: Props) {
     }
   }, [])
 
-  // 검색 조건이 바뀌거나 지도를 옮기면 다시 찾는다. 검색어를 칠 때마다 부르지 않게 잠깐 기다린다.
+  // 검색 조건이 바뀌거나 지도를 옮기면 다시 찾는다. 지도를 옮겼을 때는 기다리지 않고 바로,
+  // 검색 조건이 바뀌었을 때만(검색어를 칠 때마다 부르지 않게) 잠깐 기다린다.
   // 시군구 점 모드는 지도 범위 대신 그 시군구의 경계 상자로 — 확대·이동해도 그 시군구 물건이 다 남는다
   const queryKey = useMemo(() => JSON.stringify({ ...search, page: undefined, size: undefined }), [search])
   const fetchKey = JSON.stringify(
@@ -390,18 +399,23 @@ export function OnbidMap({ search, onClearAreas }: Props) {
       ? { swLng: cityFocus.bbox[0], swLat: cityFocus.bbox[1], neLng: cityFocus.bbox[2], neLat: cityFocus.bbox[3] }
       : bounds,
   )
+  /** 마지막으로 검색한 조건 — 이번 검색이 조건 변경 때문인지(그러면 잠깐 기다린다) 가른다 */
+  const lastQueryRef = useRef(queryKey)
   useEffect(() => {
     const fetchBounds = JSON.parse(fetchKey) as OnbidBounds | null
     if (!fetchBounds) return
     const controller = new AbortController()
     setLoading(true)
     setError(null)
-    const timer = setTimeout(() => {
+    const queryChanged = lastQueryRef.current !== queryKey
+    lastQueryRef.current = queryKey
+    const run = () =>
       fetchOnbidMap(JSON.parse(queryKey) as OnbidSearch, fetchBounds, controller.signal)
         .then(setResult)
         .catch((err) => !controller.signal.aborted && setError(err))
         .finally(() => !controller.signal.aborted && setLoading(false))
-    }, 250)
+    const timer = queryChanged ? setTimeout(run, SEARCH_DEBOUNCE_MS) : undefined
+    if (!queryChanged) run()
     return () => {
       clearTimeout(timer)
       controller.abort()
@@ -816,46 +830,42 @@ function SelectedCard({
       aria-label="선택한 물건"
       aria-hidden={!open}
       className={[
-        'absolute right-2 bottom-2 left-2 z-50 rounded-xl border border-neutral-200 bg-white p-3 shadow-lg transition-[opacity,translate] duration-300 ease-out sm:right-auto sm:bottom-3 sm:left-3 sm:w-80 dark:border-neutral-700 dark:bg-neutral-900',
+        // 배경은 반투명 — 뒤의 지도가 비쳐 보이게
+        'absolute right-2 bottom-2 left-2 z-50 rounded-xl border border-neutral-200/70 bg-white/50 shadow-lg transition-[opacity,translate] duration-300 ease-out sm:right-auto sm:bottom-3 sm:left-3 sm:w-auto sm:max-w-80 dark:border-neutral-700/70 dark:bg-neutral-900/50',
         'starting:translate-y-2 starting:opacity-0', // 처음 나타날 때도 스르륵
         open ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0',
       ].join(' ')}
     >
-      <div className="flex items-start gap-2">
-        <div className="min-w-0 flex-1">
-          <p className="flex flex-wrap items-center gap-1.5 text-xs text-neutral-500 dark:text-neutral-400">
+      {/* 카드 전체가 상세로 가는 링크 — 마우스를 올리면 짙어지고 주황 테두리, 누르면 살짝 눌린다. 주소는 툴팁으로 */}
+      <Link
+        to={`/auction/${i.onbidCltrno}`}
+        target="_blank"
+        rel="noopener"
+        title={`${i.cltrNm ?? '물건'}\n눌러서 상세 보기 (새 탭)`}
+        aria-label={`${i.cltrNm ?? '물건'} 상세 보기`}
+        className="group flex items-stretch justify-between gap-3 rounded-xl px-3 py-2 ring-orange-500/70 transition-[background-color,box-shadow,scale] duration-150 hover:bg-white/45 hover:ring-2 active:scale-[0.98] dark:hover:bg-neutral-900/45"
+      >
+        {/* 왼쪽 — 최저입찰가·감정가 */}
+        <div className="min-w-0">
+          <p className="text-[11px] leading-4 text-neutral-500 dark:text-neutral-400">최저입찰가</p>
+          <p className="text-lg leading-6 font-bold">{formatWon(i.lowstBidPrc)}</p>
+          {i.apslEvlAmt != null && (
+            <p className="text-[11px] leading-4 text-neutral-500 dark:text-neutral-400">감정가 {formatWon(i.apslEvlAmt)}</p>
+          )}
+        </div>
+        {/* 오른쪽 — 위: 용도·마감(닫기 자리를 비운다), 가운데: 감정가 대비, 아래: 상세 보기.
+            유찰·경고/주의·주소는 상세 화면과 옆 목록이 보여 준다 (주소는 툴팁) */}
+        <div className="flex shrink-0 flex-col items-end justify-between gap-1">
+          <p className="flex items-center gap-1 pr-5 text-[11px] leading-4 whitespace-nowrap text-neutral-500 dark:text-neutral-400">
             {i.usgSclsNm ?? i.usgMclsNm}
             {i.bidEndDt && <span>· {formatEnd(i.bidEndDt)} 마감</span>}
             {i.geoStatus === 'APPROX' && <ApproxTag />}
           </p>
-          <Link to={`/auction/${i.onbidCltrno}`} target="_blank" rel="noopener" className="mt-0.5 line-clamp-2 text-sm font-semibold text-neutral-900 hover:underline dark:text-neutral-50">
-            {i.cltrNm ?? '물건'}
-          </Link>
-        </div>
-        <button
-          type="button"
-          onClick={onClose}
-          aria-label="닫기"
-          className="-mt-1 -mr-1 cursor-pointer rounded-md p-1 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
-        >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-            <path d="M6 6l12 12M18 6 6 18" />
-          </svg>
-        </button>
-      </div>
-
-      <div className="mt-2 flex items-end justify-between gap-2">
-        <div>
-          <p className="text-xs text-neutral-400">최저입찰가</p>
-          <p className="text-lg leading-tight font-bold">{formatWon(i.lowstBidPrc)}</p>
-          {i.apslEvlAmt != null && <p className="text-xs text-neutral-500 dark:text-neutral-400">감정가 {formatWon(i.apslEvlAmt)}</p>}
-        </div>
-        {i.lowstRatio != null && (
-          <span className="flex flex-col items-end gap-1" title="최저입찰가 ÷ 감정가">
-            <span className="text-xs text-neutral-400">감정가 대비</span>
+          {i.lowstRatio != null && (
             <span
+              title="감정가 대비 최저입찰가"
               className={[
-                'rounded-md px-2 py-1 text-sm leading-none font-bold',
+                'rounded-md px-1.5 py-0.5 text-xs leading-4 font-bold',
                 i.lowstRatio <= 70
                   ? 'bg-orange-600 text-white dark:bg-orange-500'
                   : 'bg-neutral-100 text-neutral-700 dark:bg-neutral-700 dark:text-neutral-200',
@@ -863,44 +873,22 @@ function SelectedCard({
             >
               {i.lowstRatio}%
             </span>
+          )}
+          <span className="text-[11px] leading-4 font-semibold text-neutral-500 transition-colors group-hover:text-orange-600 dark:text-neutral-400 dark:group-hover:text-orange-400">
+            상세 보기 ›
           </span>
-        )}
-      </div>
-
-      <div className="mt-2 flex flex-wrap items-center gap-1.5">
-        {i.usbdNft ? (
-          <span className="inline-block rounded-md border border-orange-300 px-1.5 py-0.5 text-xs font-medium text-orange-700 dark:border-orange-500/50 dark:text-orange-400">
-            유찰 {i.usbdNft}회
-          </span>
-        ) : (
-          <span className="inline-block rounded-md border border-neutral-200 px-1.5 py-0.5 text-xs text-neutral-500 dark:border-neutral-700 dark:text-neutral-400">
-            신건
-          </span>
-        )}
-        {i.caution && (
-          <span className="inline-flex items-center gap-1 text-xs font-medium text-neutral-600 dark:text-neutral-300">
-            <CautionBadges cautions={i.cautions} size={16} /> 입찰 전에 확인하세요
-          </span>
-        )}
-      </div>
-      {i.caution && (
-        <ul className="mt-1.5 space-y-0.5 text-xs text-neutral-600 dark:text-neutral-300">
-          {/* 경고 먼저 */}
-          {[...i.cautions]
-            .sort((a, b) => (a.level === b.level ? 0 : a.level === 'WARNING' ? -1 : 1))
-            .slice(0, 3)
-            .map((c) => (
-              <li key={c.code + c.message} className="flex gap-1.5">
-                <span className={c.level === 'WARNING' ? 'font-bold text-red-500' : 'text-orange-500'}>•</span>
-                <span className={c.level === 'WARNING' ? 'font-medium text-neutral-800 dark:text-neutral-100' : ''}>{c.message}</span>
-              </li>
-            ))}
-        </ul>
-      )}
-
-      <Link to={`/auction/${i.onbidCltrno}`} target="_blank" rel="noopener" className="btn-accent mt-3 block rounded-lg px-3 py-2 text-center text-sm font-semibold">
-        상세 보기
+        </div>
       </Link>
+      <button
+        type="button"
+        onClick={onClose}
+        aria-label="닫기"
+        className="absolute top-1.5 right-1.5 cursor-pointer rounded-md p-0.5 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
+      >
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+          <path d="M6 6l12 12M18 6 6 18" />
+        </svg>
+      </button>
     </div>
   )
 }

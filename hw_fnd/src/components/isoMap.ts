@@ -156,6 +156,8 @@ export interface IsoRegions {
   regionAt(lng: number, lat: number): string | null
   /** 화면 좌표(판 윗면)에 있는 구역 — 넓게 볼 때는 시도 */
   pickAt(x: number, y: number): IsoPick | null
+  /** 시 코드로 그 시군구 — 점을 눌러 그 점이 든 시군구로 옮겨 갈 때 */
+  cityPick(code: string): IsoPick | null
   /** 지금 그 구역이 떠 있는 정도 (0~1) */
   liftOf(code: string | null): number
   /** 판이 오르내릴 때마다 — 마커를 판 높이에 맞춰 옮긴다 */
@@ -587,6 +589,7 @@ export function setupIsoRegions(
     },
     regionAt,
     pickAt: (x, y) => pickOf(keyAt(x, y)),
+    cityPick: (code) => pickOf(`c:${code}`),
     liftOf: (code) => (code ? eased(code) : 0),
     onLift: (l) => listeners.push(l),
     setHeat(points) {
