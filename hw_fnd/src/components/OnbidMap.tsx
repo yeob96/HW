@@ -78,6 +78,8 @@ export function OnbidMap({ search }: Props) {
   const [hoverRegion, setHoverRegion] = useState<IsoPick | null>(null)
   /** 시도별 물건 수 — 시도에 마우스를 올리면 보인다 */
   const [sidoCounts, setSidoCounts] = useState<Record<string, number> | null>(null)
+  /** 눌러서 옮겨 간 시군구 — 목록을 그 시군구 물건으로 좁힌다. 지도를 손으로 끌면 풀린다 */
+  const [cityFocus, setCityFocus] = useState<IsoPick | null>(null)
 
   // 지도는 한 번만 만든다
   useEffect(() => {
@@ -252,9 +254,10 @@ export function OnbidMap({ search }: Props) {
     })
     /** 마지막으로 눌러 가운데 둔 시군구 */
     let focusedCity: string | null = null
-    // 손으로 끌어 옮기면 "가운데 둔 시군구" 를 잊는다 — 같은 시군구를 다시 눌러도 다시 가운데로 온다
+    // 손으로 끌어 옮기면 "가운데 둔 시군구" 를 잊고 목록도 범위 전체로 — 같은 시군구를 다시 눌러도 다시 가운데로 온다
     map.on('dragstart', () => {
       focusedCity = null
+      setCityFocus(null)
     })
     map.on('click', (e) => {
       // 빈 곳을 누르면 선택을 푼다 (마커를 누른 건 마커가 처리)
@@ -276,6 +279,8 @@ export function OnbidMap({ search }: Props) {
           )
           setHoverRegion(null)
           focusedCity = pick.kind === 'city' ? pick.code : null
+          // 시군구면 목록을 그 시군구 물건으로, 시도면 범위 전체로
+          setCityFocus(pick.kind === 'city' ? pick : null)
         }
       }
     })
@@ -366,10 +371,19 @@ export function OnbidMap({ search }: Props) {
     }
   }, [selectedId, items])
 
+  /** 물건이 든 시군구 코드 (한 번 찾으면 기억) */
+  const regionOfItem = (i: OnbidMapMarker) => {
+    const cache = regionOfRef.current
+    if (!cache.has(i.onbidCltrno)) cache.set(i.onbidCltrno, isoRef.current?.regionAt(i.lng, i.lat) ?? null)
+    return cache.get(i.onbidCltrno) ?? null
+  }
+
   const selected = selectedId == null ? null : (items.find((i) => i.onbidCltrno === selectedId) ?? null)
   // 이곳 묶음을 골랐으면 목록을 그 물건들로 (다시 불러와 하나도 안 남으면 전체)
   const spotItems = spotIds == null ? [] : items.filter((i) => spotIds.includes(i.onbidCltrno))
-  const listItems = spotItems.length > 0 ? spotItems : items
+  // 시군구를 눌러 옮겼으면 목록을 그 시군구 물건으로 (기울어진 지도라 화면 위쪽엔 이웃 시군구도 보인다)
+  const cityItems = cityFocus ? items.filter((i) => regionOfItem(i) === cityFocus.code) : null
+  const listItems = spotItems.length > 0 ? spotItems : (cityItems ?? items)
 
   /** 목록에서 고르면 그 마커로 가서 강조한다 */
   const focus = (item: OnbidMapMarker) => {
@@ -487,15 +501,29 @@ export function OnbidMap({ search }: Props) {
                 범위 전체 보기
               </button>
             </p>
+          ) : cityFocus ? (
+            <p className="flex items-center justify-between gap-2 border-b border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-600 dark:border-neutral-800 dark:text-neutral-300">
+              <span className="min-w-0 truncate">
+                <span className="font-bold text-orange-600 dark:text-orange-400">{cityFocus.name}</span>의 물건{' '}
+                {(cityItems?.length ?? 0).toLocaleString()}건
+              </span>
+              <button
+                type="button"
+                onClick={() => setCityFocus(null)}
+                className="shrink-0 cursor-pointer font-medium text-orange-600 hover:underline dark:text-orange-400"
+              >
+                범위 전체 보기
+              </button>
+            </p>
           ) : (
             <p className="border-b border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-600 dark:border-neutral-800 dark:text-neutral-300">
               이 범위 물건 {items.length.toLocaleString()}
               {result?.truncated && ` / ${result.total.toLocaleString()}`}건
             </p>
           )}
-          {items.length === 0 ? (
+          {listItems.length === 0 ? (
             <p className="px-3 py-10 text-center text-sm text-neutral-400">
-              {loading || !result ? '불러오는 중…' : '이 범위에 물건이 없어요'}
+              {loading || !result ? '불러오는 중…' : cityFocus ? `${cityFocus.name}에 물건이 없어요` : '이 범위에 물건이 없어요'}
             </p>
           ) : (
             <ul ref={listRef} className="relative min-h-0 flex-1 divide-y divide-neutral-100 overflow-y-auto dark:divide-neutral-800">
