@@ -1,0 +1,31 @@
+# 백엔드 이미지(hw_bnd/Dockerfile)는 저장소 루트를 빌드 컨텍스트로 쓴다.
+# 비밀값·지갑이 실수로 들어가지 않도록 "전부 막고 필요한 것만 연다" 방식으로 둔다.
+# (프론트 이미지는 hw_fnd/ 를 컨텍스트로 쓰고 hw_fnd/.dockerignore 를 따른다)
+*
+
+!hw_bnd/gradlew
+!hw_bnd/settings.gradle
+!hw_bnd/build.gradle
+!hw_bnd/gradle/
+!hw_bnd/src/
+!docs/api-samples/onbid/codes.json
+
+# 열어 둔 경로 안에 섞여 있을 수 있는 것도 다시 막는다
+**/build/
+**/.gradle/
+**/node_modules/
+**/data/h2/
+**/data/registry/
+**/.env
+**/.env.*
+# Oracle 전자지갑 — 이미지에 절대 넣지 않는다 (실행할 때 볼륨으로 마운트)
+**/wallet*/
+**/Wallet*/
+**/*.sso
+**/*.p12
+**/*.jks
+**/*.pem
+**/*.key
+**/tnsnames.ora
+**/sqlnet.ora
+**/ojdbc.properties

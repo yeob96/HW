@@ -1,12 +1,22 @@
-# 경공매 정보 사이트 — 로컬 개발용 PostgreSQL
+# 경공매 정보 사이트 — 로컬에서 Docker 로 전체 띄우기 (docs/deploy.md)
 #
-#   docker compose up -d            # 띄우기
-#   docker compose logs -f postgres # 로그
-#   docker compose down             # 내리기 (데이터는 볼륨에 남음)
-#   docker compose down -v          # 데이터까지 지우기
+#   cp .env.example .env              # 처음 한 번, 값 채우기
+#   docker compose up -d --build      # PostgreSQL + 백엔드 + 프론트(nginx)
+#   → http://localhost:3000           # 프론트. /api 는 nginx 가 백엔드로 넘긴다
+#   docker compose logs -f backend    # 로그
+#   docker compose down               # 내리기 (데이터는 볼륨에 남음)
+#   docker compose down -v            # 데이터까지 지우기
 #
-# 띄운 뒤 백엔드는 postgres 프로파일로 실행한다:
+# DB 만 띄우고 백엔드는 gradlew 로 돌릴 때 (기존 방식):
+#   docker compose up -d postgres
 #   cd hw_bnd && SPRING_PROFILES_ACTIVE=postgres ./gradlew bootRun
+#
+# Oracle Autonomous DB 로 띄울 때 (전자지갑을 볼륨으로 마운트, postgres 는 안 띄움):
+#   docker compose -f docker-compose.yml -f docker-compose.oracle.yml up -d --build backend frontend
+#
+# 컨테이너 안에서는 .env 의 localhost 가 컨테이너 자신을 가리키므로,
+# 주소 성격의 값(DB_HOST, JEV_AGENT_URL, APP_FRONTEND_URL …)은 아래 environment 에서 덮어쓴다.
+# 덮어쓰는 값을 바꾸고 싶으면 .env 에 DOCKER_* 변수를 둔다 (.env.example 참고).
 
 services:
   postgres:
@@ -28,5 +38,63 @@ services:
       timeout: 5s
       retries: 5
 
+  backend:
+    build:
+      # codes.json(docs/)을 빌드에 넣으므로 컨텍스트는 저장소 루트
+      context: .
+      dockerfile: hw_bnd/Dockerfile
+    image: gongmae-api:local
+    container_name: gongmae-backend
+    restart: unless-stopped
+    # 비밀값은 전부 .env 에서 환경변수로 들어간다 (이미지에는 없음). .env 가 없어도 뜬다
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      SPRING_PROFILES_ACTIVE: ${DOCKER_SPRING_PROFILE:-postgres}
+      DB_HOST: postgres
+      DB_PORT: '5432'
+      DB_NAME: ${DB_NAME:-gongmae}
+      DB_USER: ${DB_USER:-gongmae}
+      DB_PASSWORD: ${DB_PASSWORD:-gongmae}
+      # nginx 뒤에 있으므로 X-Forwarded-* 로 원래 주소를 알아낸다 (소셜 로그인 redirect_uri)
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+      APP_FRONTEND_URL: ${DOCKER_FRONTEND_URL:-http://localhost:3000}
+      APP_CORS_ALLOWED_ORIGINS: ${DOCKER_FRONTEND_URL:-http://localhost:3000}
+      # JEV 에이전트(hw_ai)는 아직 이미지가 없어 호스트에서 띄운다 (uvicorn --port 8001)
+      JEV_AGENT_URL: ${DOCKER_JEV_AGENT_URL:-http://host.docker.internal:8001}
+    extra_hosts:
+      - 'host.docker.internal:host-gateway'
+    # 백엔드 포트는 호스트에 열지 않는다 (프론트 nginx 가 /api 를 넘긴다).
+    # 직접 붙어야 하면 아래 주석을 풀되, gradlew bootRun 과 8080 이 겹치지 않게 한다
+    # ports:
+    #   - '${DOCKER_BACKEND_PORT:-8081}:8080'
+    expose:
+      - '8080'
+    volumes:
+      # H2 파일 DB(local 프로파일)와 업로드한 등기부등본 원문
+      - backend-data:/app/data
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  frontend:
+    build:
+      context: hw_fnd
+      args:
+        # 비워 두면 같은 도메인의 /api 를 쓴다 (nginx 프록시)
+        VITE_API_BASE_URL: ${DOCKER_VITE_API_BASE_URL:-}
+        VITE_KAKAO_JS_KEY: ${VITE_KAKAO_JS_KEY:-}
+    image: gongmae-web:local
+    container_name: gongmae-frontend
+    restart: unless-stopped
+    environment:
+      BACKEND_UPSTREAM: http://backend:8080
+    ports:
+      - '${DOCKER_FRONTEND_PORT:-3000}:80'
+    depends_on:
+      - backend
+
 volumes:
   postgres-data:
+  backend-data:
