@@ -1083,6 +1083,18 @@ export function fetchOnbidSidoCounts(search: OnbidSearch, signal?: AbortSignal):
   return apiGet<Record<string, number>>(`/api/auction-items/map/sido-counts?${params}`, { signal })
 }
 
+/** 히트맵 좌표 — 목록과 같은 조건(지역 포함)의 물건 좌표 [경도, 위도] 전부 */
+export function fetchOnbidPoints(
+  search: OnbidSearch,
+  signal?: AbortSignal,
+): Promise<{ points: [number, number][]; truncated: boolean }> {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries({ ...search, page: undefined, size: undefined, sort: undefined })) {
+    if (v !== undefined && v !== null && v !== '') params.set(k, String(v))
+  }
+  return apiGet(`/api/auction-items/map/points?${params}`, { signal })
+}
+
 /** 지도 범위 검색 — 목록과 같은 조건에 범위를 더한다 (page·size 는 쓰지 않는다) */
 export function fetchOnbidMap(search: OnbidSearch, bounds: OnbidBounds, signal?: AbortSignal): Promise<OnbidMapResult> {
   const params = new URLSearchParams()

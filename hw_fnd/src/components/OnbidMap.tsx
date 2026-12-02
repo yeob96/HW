@@ -1,4 +1,4 @@
-import { LngLatBounds, Map as MapLibreMap, Marker, MercatorCoordinate, NavigationControl } from 'maplibre-gl'
+import { Map as MapLibreMap, Marker, MercatorCoordinate, NavigationControl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -8,6 +8,7 @@ import {
   type OnbidMapResult,
   type OnbidSearch,
   fetchOnbidMap,
+  fetchOnbidPoints,
   fetchOnbidSidoCounts,
 } from '../api/client'
 import { formatWon } from '../utils/format'
@@ -15,7 +16,6 @@ import { ApiProblem } from './ApiProblem'
 import { CautionBadges } from './CautionBadges'
 import { MapScaleBar } from './MapScaleBar'
 import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
-import { PICK_METERS_PER_PX, zoomForMetersPerPx } from './mapScale'
 
 /** 마지막으로 본 지도 위치 — 다시 지도 보기로 오면 그 자리에서 연다 */
 const VIEW_KEY = 'hw-auction-map-view'
@@ -63,6 +63,8 @@ export function OnbidMap({ search, onPickSido }: Props) {
   const isoRef = useRef<IsoRegions | null>(null)
   /** 물건 → 든 구역 코드 (판이 떠오르면 그 안의 마커도 같이 올린다) */
   const regionOfRef = useRef(new Map<number, string | null>())
+  /** 히트맵 좌표 — 지도가 늦게 뜨면 뜬 뒤에 칠한다 */
+  const heatRef = useRef<[number, number][] | null>(null)
 
   const [mapReady, setMapReady] = useState(false)
   const [mapFailed, setMapFailed] = useState(false)
@@ -126,9 +128,9 @@ export function OnbidMap({ search, onPickSido }: Props) {
 
     /**
      * 받은 물건을 DOM 마커로 맞춘다 — 묶을 줌이면 화면에서 가까운 것끼리 격자로 묶고, 아니면 하나하나 가격 라벨.
-     * 격자는 그 줌의 세계 좌표 기준이라 지도를 옮겨도 묶음이 흔들리지 않는다. 확대해도 라벨이 겹치는 물건
-     * (한 건물의 여러 호실, 읍면동 중심에 둔 대략적 위치)은 "이곳" 묶음(s…)으로 모은다.
-     * 지도 라이브러리의 GeoJSON 묶음 기능(웹 워커)에 기대지 않아 바탕 타일이 늦거나 실패해도 마커는 바로 보인다.
+     * 묶인 곳(가까운 물건 여럿)은 숫자 동그라미 대신 시 판의 히트맵(많을수록 짙은 주황)이 보여 주므로 마커를 두지 않고,
+     * 홀로 떨어진 물건만 가격 라벨로 보인다. 격자는 그 줌의 세계 좌표 기준이라 지도를 옮겨도 흔들리지 않는다.
+     * 확대해도 라벨이 겹치는 물건(한 건물의 여러 호실, 읍면동 중심에 둔 대략적 위치)은 "이곳" 묶음(s…)으로 모은다.
      */
     const sync = () => {
       const zoom = Math.floor(map.getZoom())
@@ -163,20 +165,17 @@ export function OnbidMap({ search, onPickSido }: Props) {
           }
           continue
         }
+        if (key.startsWith('c')) continue // 묶음 — 히트맵이 대신한다
         seenClusters.add(key)
         const lng = members.reduce((s, i) => s + i.lng, 0) / members.length
         const lat = members.reduce((s, i) => s + i.lat, 0) / members.length
         let entry = clusters.get(key)
         if (!entry) {
+          // 라벨이 겹칠 만큼 붙어 있는 이곳 묶음 — 누르면 목록을 그 물건들로 좁힌다
           const el = createCluster(() => {
             const current = clusters.get(key)?.members ?? members
-            if (key.startsWith('s')) {
-              // 라벨이 겹칠 만큼 붙어 있는 이곳 묶음 — 목록을 그 물건들로 좁힌다
-              setSpotIds(current.map((i) => i.onbidCltrno))
-              setSelectedId(null)
-            } else {
-              zoomTo(current)
-            }
+            setSpotIds(current.map((i) => i.onbidCltrno))
+            setSelectedId(null)
           })
           const offset = offsetFor(isoRef.current?.regionAt(lng, lat) ?? null)
           entry = { marker: new Marker({ element: el, offset }).setLngLat([lng, lat]).addTo(map), members }
@@ -184,7 +183,7 @@ export function OnbidMap({ search, onPickSido }: Props) {
         }
         entry.members = members
         entry.marker.setLngLat([lng, lat])
-        renderCluster(entry.marker.getElement(), members, key.startsWith('s'), selectedRef.current)
+        renderCluster(entry.marker.getElement(), members, selectedRef.current)
       }
       for (const [id, entry] of points) {
         if (!seenPoints.has(id)) {
@@ -200,13 +199,6 @@ export function OnbidMap({ search, onPickSido }: Props) {
       }
     }
     syncRef.current = sync
-
-    /** 묶음을 누르면 그 물건들이 다 보이게 확대한다 */
-    const zoomTo = (members: OnbidMapMarker[]) => {
-      const box = new LngLatBounds()
-      for (const i of members) box.extend([i.lng, i.lat])
-      map.fitBounds(box, { padding: 80, maxZoom: FOCUS_ZOOM, duration: 500 })
-    }
 
     let timer: ReturnType<typeof setTimeout> | undefined
     const readBounds = () => {
@@ -242,6 +234,7 @@ export function OnbidMap({ search, onPickSido }: Props) {
         sync()
       })
       isoRef.current = iso
+      if (heatRef.current) iso.setHeat(heatRef.current)
       // 판이 오르내리면 그 구역 안의 마커·묶음도 같이
       iso.onLift((moving) => {
         for (const { marker, item } of points.values()) {
@@ -265,12 +258,18 @@ export function OnbidMap({ search, onPickSido }: Props) {
       if (!(e.originalEvent.target as HTMLElement | null)?.closest('.maplibregl-marker')) {
         setSelectedId(null)
         setSpotIds(null)
-        // 넓게 볼 때 시도를 누르면 — 그 시도로 검색하고, 시도 가운데를 화면 가운데에 두고 축척 2km 까지 확대
+        // 넓게 볼 때 시도를 누르면 — 그 시도로 검색하고, 시도 전체가 화면에 들어오게 옮긴다
         const pick = isoRef.current?.pickAt(e.point.x, e.point.y)
-        if (pick?.kind === 'sido' && pick.center) {
+        if (pick?.kind === 'sido') {
           onPickSidoRef.current?.(pick.name)
-          const zoom = zoomForMetersPerPx(PICK_METERS_PER_PX, pick.center[1])
-          map.flyTo({ center: pick.center, zoom, duration: 900, ...isoCamera() })
+          const [w, s, east, n] = pick.bbox
+          map.fitBounds(
+            [
+              [w, s],
+              [east, n],
+            ],
+            { padding: 40, duration: 900, ...isoCamera() },
+          )
           setHoverRegion(null)
         }
       }
@@ -327,6 +326,20 @@ export function OnbidMap({ search, onPickSido }: Props) {
     return () => controller.abort()
   }, [queryKey])
 
+  // 히트맵 — 조건에 맞는 물건 좌표 전부 (지도를 옮겨도 그대로, 조건이 바뀔 때만)
+  useEffect(() => {
+    const controller = new AbortController()
+    fetchOnbidPoints(JSON.parse(queryKey) as OnbidSearch, controller.signal)
+      .then(({ points }) => {
+        heatRef.current = points
+        isoRef.current?.setHeat(points)
+      })
+      .catch(() => {
+        // 못 받으면 히트맵 없이 — 판은 빈 땅 색
+      })
+    return () => controller.abort()
+  }, [queryKey])
+
   // 받은 물건을 지도 데이터로
   const items = useMemo(() => result?.items ?? [], [result])
   useEffect(() => {
@@ -338,8 +351,8 @@ export function OnbidMap({ search, onPickSido }: Props) {
   useEffect(() => {
     selectedRef.current = selectedId
     for (const [id, { marker, item }] of pointsRef.current) renderPoint(marker.getElement(), item, id === selectedId)
-    for (const [key, { marker, members }] of clustersRef.current) {
-      renderCluster(marker.getElement(), members, key.startsWith('s'), selectedId)
+    for (const { marker, members } of clustersRef.current.values()) {
+      renderCluster(marker.getElement(), members, selectedId)
     }
     const list = listRef.current
     const row = selectedId == null ? null : list?.querySelector<HTMLElement>(`[data-id="${selectedId}"]`)
@@ -365,13 +378,6 @@ export function OnbidMap({ search, onPickSido }: Props) {
       offset: [0, -map.getContainer().clientHeight / 5],
       duration: 500,
     })
-  }
-
-  /** 물건이 든 구역 (한 번 찾으면 기억) */
-  const regionOfItem = (i: OnbidMapMarker) => {
-    const cache = regionOfRef.current
-    if (!cache.has(i.onbidCltrno)) cache.set(i.onbidCltrno, isoRef.current?.regionAt(i.lng, i.lat) ?? null)
-    return cache.get(i.onbidCltrno) ?? null
   }
 
   const empty = !loading && error == null && result != null && items.length === 0
@@ -447,7 +453,7 @@ export function OnbidMap({ search, onPickSido }: Props) {
               <span className="text-neutral-500 dark:text-neutral-400">{hoverRegion.sido} </span>
               <span className="font-semibold text-neutral-900 dark:text-neutral-50">{hoverRegion.name}</span>
               <span className="ml-1.5 font-semibold text-orange-600 dark:text-orange-400">
-                {items.filter((i) => regionOfItem(i) === hoverRegion.code).length.toLocaleString()}건
+                {(isoRef.current?.countOf(hoverRegion.code) ?? 0).toLocaleString()}건
               </span>
             </p>
           )}
@@ -695,41 +701,29 @@ function createCluster(onClick: () => void): HTMLElement {
 }
 
 /**
- * 묶음 — 가까운 물건(원, 누르면 확대)과 라벨이 겹칠 만큼 붙은 물건(이곳, 누르면 목록을 좁힌다).
- * 선택한 물건이 들어 있으면 테두리로 알린다.
+ * 이곳 묶음 — 확대해도 라벨이 겹칠 만큼 붙은 물건(한 건물의 여러 호실 등). 누르면 목록을 그 물건들로 좁힌다.
+ * 선택한 물건이 들어 있으면 테두리로 알린다. (멀리서 본 가까운 물건 묶음은 히트맵이 대신한다)
  */
-function renderCluster(wrap: HTMLElement, members: OnbidMapMarker[], spot: boolean, selectedId: number | null) {
+function renderCluster(wrap: HTMLElement, members: OnbidMapMarker[], selectedId: number | null) {
   const button = wrap.firstElementChild as HTMLButtonElement | null
   if (!button) return
   const count = members.length
   const selected = selectedId != null && members.some((i) => i.onbidCltrno === selectedId)
   wrap.style.zIndex = selected ? '30' : '3'
-  if (spot) {
-    const approx = members.every((i) => i.geoStatus === 'APPROX')
-    const lowest = Math.min(...members.map((i) => i.lowstBidPrc ?? Infinity))
-    button.className = [
-      'cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-semibold whitespace-nowrap shadow-sm',
-      selected
-        ? 'bg-orange-600 text-white ring-2 ring-orange-700 dark:bg-orange-500 dark:ring-orange-400'
-        : approx
-          ? 'border border-dashed border-orange-400 bg-white/85 text-orange-700 hover:bg-white dark:bg-neutral-800/85 dark:text-orange-400'
-          : 'bg-white text-orange-700 ring-2 ring-orange-500 hover:bg-orange-50 dark:bg-neutral-800 dark:text-orange-400 dark:hover:bg-neutral-700',
-    ].join(' ')
-    button.textContent = `${count}건 · ${shortWon(Number.isFinite(lowest) ? lowest : null)}~`
-    const label = `이곳 물건 ${count}건${approx ? ' (대략적 위치)' : ''} — 눌러서 목록 보기`
-    button.setAttribute('aria-label', label)
-    button.title = approx ? `${label}\n대략적 위치 — 지번을 못 찾아 읍면동 중심에 표시했어요` : label
-    return
-  }
-  const size = count < 10 ? 'size-8' : count < 100 ? 'size-10' : 'size-12'
+  const approx = members.every((i) => i.geoStatus === 'APPROX')
+  const lowest = Math.min(...members.map((i) => i.lowstBidPrc ?? Infinity))
   button.className = [
-    size,
-    'flex cursor-pointer items-center justify-center rounded-full text-xs font-bold text-white shadow-md hover:bg-orange-600',
-    selected ? 'bg-orange-600 ring-4 ring-neutral-900/60 dark:ring-white/70' : 'bg-orange-600/90 ring-4 ring-orange-500/30 dark:bg-orange-500/90',
+    'cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-semibold whitespace-nowrap shadow-sm',
+    selected
+      ? 'bg-orange-600 text-white ring-2 ring-orange-700 dark:bg-orange-500 dark:ring-orange-400'
+      : approx
+        ? 'border border-dashed border-orange-400 bg-white/85 text-orange-700 hover:bg-white dark:bg-neutral-800/85 dark:text-orange-400'
+        : 'bg-white text-orange-700 ring-2 ring-orange-500 hover:bg-orange-50 dark:bg-neutral-800 dark:text-orange-400 dark:hover:bg-neutral-700',
   ].join(' ')
-  button.textContent = count.toLocaleString()
-  button.setAttribute('aria-label', `물건 ${count}건 — 눌러서 확대`)
-  button.title = `물건 ${count}건 — 눌러서 확대`
+  button.textContent = `${count}건 · ${shortWon(Number.isFinite(lowest) ? lowest : null)}~`
+  const label = `이곳 물건 ${count}건${approx ? ' (대략적 위치)' : ''} — 눌러서 목록 보기`
+  button.setAttribute('aria-label', label)
+  button.title = approx ? `${label}\n대략적 위치 — 지번을 못 찾아 읍면동 중심에 표시했어요` : label
 }
 
 // ───────────────────────── 도우미 ─────────────────────────

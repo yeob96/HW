@@ -188,6 +188,19 @@ class AuctionItemMapTest {
 				.andExpect(jsonPath("$.지도테스트도").value(5));
 	}
 
+	@Test
+	@DisplayName("히트맵 좌표 — 범위 없이 조건에 맞는 좌표 전부, 좌표 없는 물건은 빠진다")
+	void points() throws Exception {
+		// 지역 조건으로 테스트 물건만 — 열린 A·B·D (E 는 좌표 없음, C 는 마감)
+		mvc.perform(get("/api/auction-items/map/points").param("sdNm", "지도테스트도")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.points.length()").value(3))
+				.andExpect(jsonPath("$.points[*][0]").value(containsInAnyOrder(20.2, 20.8, 22.0)))
+				.andExpect(jsonPath("$.points[*][1]").value(containsInAnyOrder(10.2, 10.8, 12.0)))
+				.andExpect(jsonPath("$.truncated").value(false));
+		mvc.perform(get("/api/auction-items/map/points").param("sdNm", "지도테스트도").param("usgMclsId", "10100"))
+				.andExpect(jsonPath("$.points.length()").value(1));
+	}
+
 	private static OnbidListItem item(int id, String name, String usg, long lowest, String bidEnd) {
 		return new OnbidListItem((long) id, "TEST-" + id, "1", name, "0007", "압류재산", "0001", "매각", usg, "용도",
 				"소분류", "지도테스트도", "지도시", "동", "1100000000100010000", 100_000_000L, lowest, 1, "0003", "입찰진행중",

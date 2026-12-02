@@ -34,7 +34,7 @@ const CAP_PX = 0.6
 
 const CITY_URL = '/geo/korea-city.geojson'
 const SIDO_URL = '/geo/korea-sido-lines.geojson'
-/** 시도 면 — 떠오른 시도의 테두리와 가운데 점(cx·cy, 면 안쪽에 있는 점) */
+/** 시도 면 — 넓게 볼 때 떠오르는 시도의 테두리 */
 const SIDO_AREA_URL = '/geo/korea-sido.geojson'
 const OUTLINE_URL = '/geo/korea-outline.geojson'
 export const ISO_ATTRIBUTION = '경계: 통계청 SGIS · vuski/admdongkor (CC BY 4.0)'
@@ -47,6 +47,8 @@ interface Palette {
   sido: string
   lineHover: string
   shadow: string
+  /** 히트맵 — 물건이 가장 많은 시의 윗면 (없는 시는 top 그대로) */
+  heat: string
 }
 
 const LIGHT: Palette = {
@@ -57,6 +59,7 @@ const LIGHT: Palette = {
   sido: '#aaa29b',
   lineHover: '#c2410c',
   shadow: 'rgba(40, 30, 20, 0.30)',
+  heat: '#ea580c',
 }
 
 const DARK: Palette = {
@@ -67,6 +70,12 @@ const DARK: Palette = {
   sido: '#6f6760',
   lineHover: '#fb923c',
   shadow: 'rgba(0, 0, 0, 0.55)',
+  heat: '#f97316',
+}
+
+/** 윗면 색 — 물건이 많을수록(heat 0~1) 짙은 주황, 없으면 빈 땅 색 */
+function topColor(base: string, heat: string): ExpressionSpecification {
+  return ['interpolate', ['linear'], ['coalesce', ['feature-state', 'heat'], 0], 0, base, 1, heat]
 }
 
 /** 위도 36.5° (남한 가운데)에서 줌 0 의 화면 1px 가 몇 m 인지 — 지구 둘레 × cos(위도) ÷ 512 */
@@ -111,6 +120,8 @@ interface Region {
   sidoCode: string
   bbox: [number, number, number, number]
   rings: Ring[]
+  /** 고리(섬)마다 경계 상자·넓이 */
+  parts: { bbox: [number, number, number, number]; area: number }[]
 }
 
 /** 마우스를 올린(누른) 곳 — 시 하나, 또는 넓게 볼 때 시도 하나 */
@@ -122,8 +133,8 @@ export interface IsoPick {
   name: string
   /** 시도 이름 */
   sido: string
-  /** 그 구역 안쪽의 가운데 점 [경도, 위도] — 시도만 */
-  center?: [number, number]
+  /** 그 구역의 경계 상자 [서, 남, 동, 북] */
+  bbox: [number, number, number, number]
 }
 
 export interface IsoRegions {
@@ -136,8 +147,10 @@ export interface IsoRegions {
   liftOf(code: string | null): number
   /** 판이 오르내릴 때마다 — 마커를 판 높이에 맞춰 옮긴다 */
   onLift(listener: (moving: ReadonlySet<string>) => void): void
-  /** 그 구역의 경계 상자 */
-  boundsOf(code: string): [number, number, number, number] | null
+  /** 히트맵 — 물건 좌표를 시마다 세어 많을수록 윗면을 짙은 주황으로 */
+  setHeat(points: readonly [number, number][]): void
+  /** 그 시의 히트맵 물건 수 */
+  countOf(code: string): number
   destroy(): void
 }
 
@@ -172,8 +185,11 @@ export function setupIsoRegions(
 ): IsoRegions {
   let palette = dark ? DARK : LIGHT
   let regions: Region[] = []
-  /** 시도 코드 → 이름·가운데 점·그 시도의 시 코드들 */
-  const sidos = new Map<string, { name: string; center: [number, number]; cities: string[] }>()
+  /** 시도 코드 → 이름·경계 상자·그 시도의 시 코드들 */
+  const sidos = new Map<string, { name: string; bbox: [number, number, number, number]; cities: string[] }>()
+  /** 히트맵 — 시 코드 → 물건 수. 경계를 받기 전에 온 좌표는 받은 뒤 센다 */
+  let counts = new Map<string, number>()
+  let pendingHeat: readonly [number, number][] | null = null
   const lifts = new Map<string, number>()
   const targets = new Map<string, number>()
   const listeners: ((moving: ReadonlySet<string>) => void)[] = []
@@ -227,7 +243,7 @@ export function setupIsoRegions(
       type: 'fill-extrusion',
       source: 'iso-city',
       paint: {
-        'fill-extrusion-color': palette.top,
+        'fill-extrusion-color': topColor(palette.top, palette.heat),
         'fill-extrusion-height': heightAt(['case', HOVER, 0, SLAB]),
         'fill-extrusion-base': heightAt(['case', HOVER, 0, ['-', SLAB, CAP_PX]]),
         'fill-extrusion-vertical-gradient': false,
@@ -273,7 +289,7 @@ export function setupIsoRegions(
       type: 'fill-extrusion',
       source: 'iso-city',
       paint: {
-        'fill-extrusion-color': palette.topHover,
+        'fill-extrusion-color': topColor(palette.topHover, palette.heat),
         'fill-extrusion-height': heightAt(['case', HOVER, SLAB, 0]),
         'fill-extrusion-base': heightAt(['case', HOVER, ['-', SLAB, CAP_PX], 0]),
         'fill-extrusion-vertical-gradient': false,
@@ -311,8 +327,8 @@ export function setupIsoRegions(
     map.setPaintProperty('iso-shadow', 'line-color', palette.shadow)
     map.setPaintProperty('iso-side', 'fill-extrusion-color', palette.side)
     map.setPaintProperty('iso-hover-side', 'fill-extrusion-color', palette.side)
-    map.setPaintProperty('iso-top', 'fill-extrusion-color', palette.top)
-    map.setPaintProperty('iso-hover-top', 'fill-extrusion-color', palette.topHover)
+    map.setPaintProperty('iso-top', 'fill-extrusion-color', topColor(palette.top, palette.heat))
+    map.setPaintProperty('iso-hover-top', 'fill-extrusion-color', topColor(palette.topHover, palette.heat))
     map.setPaintProperty('iso-line', 'line-color', palette.line)
     map.setPaintProperty('iso-sido', 'line-color', palette.sido)
     map.setPaintProperty('iso-hover-line', 'line-color', palette.lineHover)
@@ -388,10 +404,25 @@ export function setupIsoRegions(
     if (!key) return null
     if (key.startsWith('s:')) {
       const s = sidos.get(key.slice(2))
-      return s ? { kind: 'sido', code: key.slice(2), name: s.name, sido: s.name, center: s.center } : null
+      return s ? { kind: 'sido', code: key.slice(2), name: s.name, sido: s.name, bbox: s.bbox } : null
     }
     const r = regions.find((x) => x.code === key.slice(2))
-    return r ? { kind: 'city', code: r.code, name: r.name, sido: r.sido } : null
+    return r ? { kind: 'city', code: r.code, name: r.name, sido: r.sido, bbox: r.bbox } : null
+  }
+
+  /** 시마다 세어 제곱근 눈금으로 0~1 — 한두 건인 시는 아주 옅게, 가장 많은 시가 가장 짙다 */
+  const applyHeat = (points: readonly [number, number][]) => {
+    const next = new Map<string, number>()
+    for (const [lng, lat] of points) {
+      const code = regionAt(lng, lat)
+      if (code) next.set(code, (next.get(code) ?? 0) + 1)
+    }
+    counts = next
+    const max = Math.max(0, ...next.values())
+    for (const r of regions) {
+      const n = next.get(r.code) ?? 0
+      map.setFeatureState({ source: 'iso-city', id: r.code }, { heat: max > 0 ? Math.sqrt(n / max) : 0 })
+    }
   }
 
   /**
@@ -424,13 +455,35 @@ export function setupIsoRegions(
       if (destroyed) return
       regions = city.features.map(toRegion).filter((r): r is Region => r != null)
       for (const f of sidoArea.features) {
-        const p = f.properties as { sido?: string; sidonm?: string; cx?: number; cy?: number } | null
-        if (p?.sido && p.cx != null && p.cy != null) {
-          sidos.set(p.sido, { name: p.sidonm ?? '', center: [p.cx, p.cy], cities: [] })
+        const p = f.properties as { sido?: string; sidonm?: string } | null
+        if (p?.sido) {
+          sidos.set(p.sido, { name: p.sidonm ?? '', bbox: [Infinity, Infinity, -Infinity, -Infinity], cities: [] })
         }
       }
-      for (const r of regions) sidos.get(r.sidoCode)?.cities.push(r.code)
+      // 시도의 경계 상자 — 그 시들의 고리(섬 하나하나)를 합치되, 시도 전체 넓이의 2% 도 안 되는 작은 섬은 뺀다.
+      // 울릉도·독도(경북)나 남해 섬들까지 넣으면 상자가 바다로 늘어나 본토가 작게 보인다
+      const total = new Map<string, number>()
+      for (const r of regions) {
+        for (const part of r.parts) total.set(r.sidoCode, (total.get(r.sidoCode) ?? 0) + part.area)
+      }
+      for (const r of regions) {
+        const s = sidos.get(r.sidoCode)
+        if (!s) continue
+        s.cities.push(r.code)
+        const min = (total.get(r.sidoCode) ?? 0) * 0.02
+        for (const { bbox, area } of r.parts) {
+          if (area < min) continue
+          s.bbox = [
+            Math.min(s.bbox[0], bbox[0]),
+            Math.min(s.bbox[1], bbox[1]),
+            Math.max(s.bbox[2], bbox[2]),
+            Math.max(s.bbox[3], bbox[3]),
+          ]
+        }
+      }
       addLayers(city, sido, outline, sidoArea)
+      if (pendingHeat) applyHeat(pendingHeat)
+      pendingHeat = null
       map.on('mousemove', onMove)
       map.on('mouseout', onLeave)
       map.on('movestart', onLeave)
@@ -449,7 +502,11 @@ export function setupIsoRegions(
     pickAt: (x, y) => pickOf(keyAt(x, y)),
     liftOf: (code) => (code ? eased(code) : 0),
     onLift: (l) => listeners.push(l),
-    boundsOf: (code) => regions.find((r) => r.code === code)?.bbox ?? null,
+    setHeat(points) {
+      if (map.getSource('iso-city')) applyHeat(points)
+      else pendingHeat = points
+    },
+    countOf: (code) => counts.get(code) ?? 0,
     destroy() {
       destroyed = true
       cancelAnimationFrame(frame)
@@ -475,19 +532,32 @@ function toRegion(f: GeoJSON.Feature): Region | null {
         ? (f.geometry.coordinates as Ring[][]).flat()
         : []
   if (rings.length === 0) return null
+  const parts = rings.map(ringPart)
+  const bbox: [number, number, number, number] = [
+    Math.min(...parts.map((q) => q.bbox[0])),
+    Math.min(...parts.map((q) => q.bbox[1])),
+    Math.max(...parts.map((q) => q.bbox[2])),
+    Math.max(...parts.map((q) => q.bbox[3])),
+  ]
+  return { code: p.code, name: p.name ?? '', sido: p.sidonm ?? '', sidoCode: p.sido ?? '', bbox, rings, parts }
+}
+
+/** 고리 하나의 경계 상자와 넓이 (경위도 제곱 — 같은 시도 안에서 크기를 견주는 데만 쓴다) */
+function ringPart(ring: Ring): { bbox: [number, number, number, number]; area: number } {
   let w = Infinity
   let s = Infinity
   let e = -Infinity
   let n = -Infinity
-  for (const ring of rings) {
-    for (const [x, y] of ring) {
-      if (x < w) w = x
-      if (x > e) e = x
-      if (y < s) s = y
-      if (y > n) n = y
-    }
+  let twice = 0
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [x, y] = ring[i]
+    if (x < w) w = x
+    if (x > e) e = x
+    if (y < s) s = y
+    if (y > n) n = y
+    twice += ring[j][0] * y - x * ring[j][1]
   }
-  return { code: p.code, name: p.name ?? '', sido: p.sidonm ?? '', sidoCode: p.sido ?? '', bbox: [w, s, e, n], rings }
+  return { bbox: [w, s, e, n], area: Math.abs(twice) / 2 }
 }
 
 /** 짝홀 규칙 — 구멍(안쪽 고리)까지 한 번에 */

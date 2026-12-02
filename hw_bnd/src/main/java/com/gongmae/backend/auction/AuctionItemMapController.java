@@ -185,4 +185,72 @@ public class AuctionItemMapController {
 		}
 		return counts;
 	}
+
+	/** 히트맵 점 상한 — 열린 물건 전체보다 넉넉하다 */
+	static final int MAX_POINTS = 20_000;
+
+	/**
+	 * 히트맵 점.
+	 *
+	 * @param points    [경도, 위도] (소수 다섯째 자리 — 약 1m)
+	 * @param truncated 상한을 넘어 일부만 줬는지
+	 */
+	public record PointsView(List<double[]> points, boolean truncated) {
+	}
+
+	/**
+	 * 조건에 맞는 물건의 좌표 전부 — 지도에서 시 판을 물건이 많은 만큼 짙은 주황으로 칠한다(히트맵).
+	 * 마커({@link #map})는 범위 안 {@value #MAX_MARKERS}건까지라 넓게 보면 일부만 오므로, 히트맵은 범위 없이 좌표만 가볍게 받는다.
+	 * 지역 조건까지 목록과 똑같이 걸린다. 좌표가 없는 물건은 빠진다.
+	 */
+	@Operation(summary = "히트맵 좌표", description = "목록 검색과 같은 조건의 물건 좌표 [경도, 위도] 전부 (최대 " + MAX_POINTS + "). 좌표가 없는 물건은 빠진다.")
+	@GetMapping("/map/points")
+	public PointsView points(@RequestParam(required = false) String sdNm,
+			@RequestParam(required = false) String sggNm,
+			@RequestParam(required = false) String usgMclsId,
+			@RequestParam(required = false) String prptDivCd,
+			@RequestParam(required = false) String dspsMthodCd,
+			@RequestParam(required = false) String q,
+			@RequestParam(required = false) Long minPrice,
+			@RequestParam(required = false) Long maxPrice,
+			@RequestParam(required = false) Double minRatio,
+			@RequestParam(required = false) Double maxRatio,
+			@RequestParam(required = false) Integer minUsbdNft,
+			@RequestParam(required = false) Integer maxUsbdNft,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endFrom,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endTo,
+			@RequestParam(defaultValue = "true") boolean onlyOpen,
+			@RequestParam(required = false) String emdNm,
+			@RequestParam(required = false) String usgSclsNm,
+			@RequestParam(required = false) String pbctStatCd,
+			@RequestParam(required = false) String orgNm,
+			@RequestParam(required = false) String areas,
+			@RequestParam(defaultValue = "false") boolean excludeCaution,
+			@RequestParam(defaultValue = "false") boolean excludeWarning,
+			@RequestParam(required = false) Integer minAge,
+			@RequestParam(required = false) Integer maxAge) {
+		AuctionItemSearch search = new AuctionItemSearch(sdNm, sggNm, usgMclsId, prptDivCd, dspsMthodCd, q, minPrice,
+				maxPrice, minRatio, maxRatio, minUsbdNft, maxUsbdNft, endFrom, endTo, onlyOpen, emdNm, usgSclsNm,
+				pbctStatCd, orgNm, areas, excludeCaution, excludeWarning, minAge, maxAge);
+		search.validate();
+		String now = LocalDateTime.now(KST).format(BID_TIME);
+
+		CriteriaBuilder cb = em.getCriteriaBuilder();
+		CriteriaQuery<Tuple> query = cb.createTupleQuery();
+		Root<AuctionItem> root = query.from(AuctionItem.class);
+		Expression<Double> lng = root.get("lng");
+		Expression<Double> lat = root.get("lat");
+		query.select(cb.tuple(lng.alias("x"), lat.alias("y")))
+				.where(cb.and(search.toSpecification(now).toPredicate(root, query, cb), cb.isNotNull(lat),
+						cb.isNotNull(lng)));
+		List<Tuple> rows = em.createQuery(query).setMaxResults(MAX_POINTS + 1).getResultList();
+		List<double[]> points = rows.stream().limit(MAX_POINTS)
+				.map(t -> new double[] { round5(t.get("x", Double.class)), round5(t.get("y", Double.class)) })
+				.toList();
+		return new PointsView(points, rows.size() > MAX_POINTS);
+	}
+
+	private static double round5(double v) {
+		return Math.round(v * 100_000) / 100_000.0;
+	}
 }
