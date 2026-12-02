@@ -252,30 +252,29 @@ export function OnbidMap({ search }: Props) {
     })
     /** 마지막으로 눌러 가운데 둔 시군구 */
     let focusedCity: string | null = null
+    // 손으로 끌어 옮기면 "가운데 둔 시군구" 를 잊는다 — 같은 시군구를 다시 눌러도 다시 가운데로 온다
+    map.on('dragstart', () => {
+      focusedCity = null
+    })
     map.on('click', (e) => {
       // 빈 곳을 누르면 선택을 푼다 (마커를 누른 건 마커가 처리)
       if (!(e.originalEvent.target as HTMLElement | null)?.closest('.maplibregl-marker')) {
         setSelectedId(null)
         setSpotIds(null)
-        // 구역을 누르면 그 구역이 화면 가운데에 다 들어오게 옮긴다 — 넓게 볼 때는 시도, 그보다 가까이서는 시군구.
-        // 검색 조건은 그대로라 지도에 보이는 물건이 다 나온다
+        // 구역을 누르면 그 구역이 화면 가운데에 꽉 차게 옮긴다 — 넓게 볼 때는 시도, 그보다 가까이서는 시군구.
+        // 배율은 누른 구역에 맞춰 다시 잡는다 (더 확대해 보고 있었어도). 검색 조건은 그대로라 지도에 보이는 물건이 다 나온다.
+        // 방금 가운데 둔 시군구를 다시 누른 건(빈 곳을 눌러 선택을 풀 때 등) 움직이지 않는다
         const pick = isoRef.current?.pickAt(e.point.x, e.point.y)
-        if (pick) {
+        if (pick && !(pick.kind === 'city' && pick.code === focusedCity)) {
           const [w, s, east, n] = pick.bbox
-          const box: [[number, number], [number, number]] = [
-            [w, s],
-            [east, n],
-          ]
-          const options = { padding: 40, ...isoCamera() }
-          const target = map.cameraForBounds(box, options)
-          if (pick.kind === 'sido' || (target?.zoom != null && target.zoom > map.getZoom() + 0.05)) {
-            map.fitBounds(box, { ...options, duration: 900 })
-            setHoverRegion(null)
-          } else if (pick.code !== focusedCity && target?.center) {
-            // 이미 그보다 크게 확대해 보고 있으면 배율은 그대로 두고 그 시군구를 가운데로만 — 멀어지지 않게.
-            // 지금 가운데 둔 시군구를 다시 누른 건(빈 곳을 눌러 선택을 풀 때 등) 움직이지 않는다
-            map.easeTo({ center: target.center, duration: 700 })
-          }
+          map.fitBounds(
+            [
+              [w, s],
+              [east, n],
+            ],
+            { padding: 40, duration: 900, ...isoCamera() },
+          )
+          setHoverRegion(null)
           focusedCity = pick.kind === 'city' ? pick.code : null
         }
       }
