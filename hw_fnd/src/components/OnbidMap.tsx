@@ -39,19 +39,18 @@ const MAX_BOUNDS: [[number, number], [number, number]] = [
 interface Props {
   /** 목록과 같은 검색 조건 (page·size 는 쓰지 않는다) */
   search: OnbidSearch
-  /** 넓게 본 지도에서 시도를 눌렀을 때 — 그 시도로 검색 조건(지역)을 바꾼다 */
-  onPickSido?: (sdNm: string) => void
 }
 
 /**
  * 공매 지도 — 지금 보이는 범위 안에서 검색 조건에 맞는 물건을 마커로 보여 준다 (노션 12/12–12/13).
  * 지도를 움직이면 그 범위로 다시 찾고(범위 검색), 마커를 누르면 요약 카드, 옆(모바일은 아래) 목록을 누르면 그 마커로 간다.
- * 가까운 마커는 숫자 묶음으로, 확대하면 최저가 라벨로 보인다. 지번을 못 찾아 읍면동 중심에 둔 물건은 점선(대략적 위치).
+ * 물건이 많은 곳은 시 판의 히트맵(짙은 주황)으로, 홀로 떨어진 물건은 최저가 라벨로 보인다.
+ * 지번을 못 찾아 읍면동 중심에 둔 물건은 점선(대략적 위치).
  *
- * 넓게 본 지도(축척 5km 이상)에서는 시도 단위로 고른다 — 마우스를 올리면 마커를 숨기고 시도가 통째로 떠오르며
- * 그 시도의 물건 수를 보이고, 누르면 그 시도로 검색하고 시도 가운데로 확대(축척 2km)한다.
+ * 넓게 본 지도(축척 50km 이상)에서는 시도 단위로 고른다 — 마우스를 올리면 마커를 숨기고 시도가 통째로 떠오르며
+ * 그 시도의 물건 수를 보이고, 누르면 시도 전체가 화면에 들어오게 옮긴다. 검색 조건은 바꾸지 않아 지도에 보이는 물건이 다 나온다.
  */
-export function OnbidMap({ search, onPickSido }: Props) {
+export function OnbidMap({ search }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
@@ -79,10 +78,6 @@ export function OnbidMap({ search, onPickSido }: Props) {
   const [hoverRegion, setHoverRegion] = useState<IsoPick | null>(null)
   /** 시도별 물건 수 — 시도에 마우스를 올리면 보인다 */
   const [sidoCounts, setSidoCounts] = useState<Record<string, number> | null>(null)
-  const onPickSidoRef = useRef(onPickSido)
-  useEffect(() => {
-    onPickSidoRef.current = onPickSido
-  }, [onPickSido])
 
   // 지도는 한 번만 만든다
   useEffect(() => {
@@ -260,10 +255,9 @@ export function OnbidMap({ search, onPickSido }: Props) {
       if (!(e.originalEvent.target as HTMLElement | null)?.closest('.maplibregl-marker')) {
         setSelectedId(null)
         setSpotIds(null)
-        // 넓게 볼 때 시도를 누르면 — 그 시도로 검색하고, 시도 전체가 화면에 들어오게 옮긴다
+        // 넓게 볼 때 시도를 누르면 — 시도 전체가 화면에 들어오게 옮긴다 (검색 조건은 그대로 — 지도에 보이는 물건이 다 나온다)
         const pick = isoRef.current?.pickAt(e.point.x, e.point.y)
         if (pick?.kind === 'sido') {
-          onPickSidoRef.current?.(pick.name)
           const [w, s, east, n] = pick.bbox
           map.fitBounds(
             [
@@ -450,7 +444,7 @@ export function OnbidMap({ search, onPickSido }: Props) {
               <span className="ml-1.5 font-semibold text-orange-600 dark:text-orange-400">
                 {sidoCounts ? `${(sidoCounts[hoverRegion.name] ?? 0).toLocaleString()}건` : '…'}
               </span>
-              <span className="ml-1.5 text-neutral-400">· 눌러서 이 지역만 보기</span>
+              <span className="ml-1.5 text-neutral-400">· 눌러서 확대</span>
             </p>
           )}
           {hoverRegion?.kind === 'city' && (
