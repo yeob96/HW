@@ -1,11 +1,12 @@
 package com.gongmae.backend.alert;
 
-import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.LocalTime;
 import java.time.ZoneId;
 import java.time.format.DateTimeFormatter;
 import java.time.format.DateTimeParseException;
+import java.util.Comparator;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -28,11 +29,12 @@ import com.gongmae.backend.member.Favorite;
 import com.gongmae.backend.member.FavoriteRepository;
 
 /**
- * 관심 물건 입찰 마감 알림 (노션 12/27).
+ * 관심 물건 "오늘 마감" 알림 (노션 12/27).
  *
- * <p>관심 물건으로 담은 공매 물건의 마감이 기준 시간(기본 24시간·3시간) 안으로 들어오면 알림을 하나 만든다.
- * 남은 시간이 여러 기준에 걸리면 가장 짧은 기준 하나만 보낸다 — 마감 2시간 전에 처음 담았다면 "3시간 전" 한 건.
- * 같은 (회원, 물건, 마감 일시, 기준)은 중복 방지 키로 한 번만 만든다. 이미 마감된 물건은 건너뛴다.
+ * <p>물건마다·기준 시간마다 울리면 관심 물건이 많을수록 알림이 쏟아진다. 그래서 <b>회원마다 하루에 한 건</b>만 보낸다 —
+ * "오늘 마감인 관심 물건이 N건 있습니다" 와 함께 물건 이름·마감 시각을 몇 개 적는다.
+ * 자정 직후에 울리지 않도록 {@code send-from}(기본 08:00) 뒤에만 만든다. 그 뒤에 오늘 마감 물건을 새로 담아도
+ * 그날 이미 보냈으면 더 보내지 않는다. 같은 (회원, 날짜)는 중복 방지 키로 한 번만.
  */
 @Component
 public class DeadlineAlertJob {
@@ -40,26 +42,28 @@ public class DeadlineAlertJob {
 	private static final Logger log = LoggerFactory.getLogger(DeadlineAlertJob.class);
 	private static final ZoneId KST = ZoneId.of("Asia/Seoul");
 	private static final DateTimeFormatter BID_TIME = DateTimeFormatter.ofPattern("yyyyMMddHHmm");
-	private static final DateTimeFormatter END_LABEL = DateTimeFormatter.ofPattern("M.d HH:mm");
+	private static final DateTimeFormatter DAY = DateTimeFormatter.BASIC_ISO_DATE;
+	private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("HH:mm");
+	/** 본문에 이름을 적을 물건 수 */
+	private static final int LISTED = 3;
 
 	private final FavoriteRepository favorites;
 	private final AuctionItemRepository items;
 	private final AlertNotificationRepository notifications;
 	private final NotificationEventPublisher events;
 	private final boolean enabled;
-	/** 기준 시간, 짧은 것부터 */
-	private final List<Integer> thresholds;
+	private final LocalTime sendFrom;
 
 	public DeadlineAlertJob(FavoriteRepository favorites, AuctionItemRepository items,
 			AlertNotificationRepository notifications, NotificationEventPublisher events,
 			@Value("${app.alert.deadline.enabled:true}") boolean enabled,
-			@Value("${app.alert.deadline.thresholds-hours:24,3}") List<Integer> thresholds) {
+			@Value("${app.alert.deadline.send-from:08:00}") String sendFrom) {
 		this.favorites = favorites;
 		this.items = items;
 		this.notifications = notifications;
 		this.events = events;
 		this.enabled = enabled;
-		this.thresholds = thresholds.stream().filter(h -> h != null && h > 0).distinct().sorted().toList();
+		this.sendFrom = LocalTime.parse(sendFrom);
 	}
 
 	@Scheduled(fixedDelayString = "${app.alert.deadline.interval:PT30M}",
@@ -70,11 +74,14 @@ public class DeadlineAlertJob {
 		}
 	}
 
-	/** @return 만들어진 알림 수 */
+	/** @return 만들어진 알림 수 (= 알림을 받은 회원 수) */
 	public int run(Instant now) {
-		if (thresholds.isEmpty()) {
+		LocalDateTime nowKst = LocalDateTime.ofInstant(now, KST);
+		if (nowKst.toLocalTime().isBefore(sendFrom)) {
 			return 0;
 		}
+		String today = nowKst.format(DAY);
+
 		List<Favorite> saved = favorites.findByTargetType(Favorite.TargetType.AUCTION);
 		Set<Long> ids = new HashSet<>();
 		for (Favorite f : saved) {
@@ -89,81 +96,57 @@ public class DeadlineAlertJob {
 		Map<Long, AuctionItem> byId = items.findAllById(ids).stream()
 				.collect(Collectors.toMap(AuctionItem::getOnbidCltrno, Function.identity()));
 
-		LocalDateTime nowKst = LocalDateTime.ofInstant(now, KST);
-		Map<UUID, Integer> perUser = new LinkedHashMap<>();
-		Map<UUID, String> firstTitle = new LinkedHashMap<>();
-		int created = 0;
-
+		// 회원 → 오늘 마감하고 아직 열려 있는 관심 물건 (같은 물건을 두 번 담은 경우는 한 번)
+		Map<UUID, Map<Long, AuctionItem>> todayByMember = new LinkedHashMap<>();
 		for (Favorite f : saved) {
 			AuctionItem item = byId.get(parseId(f.getTargetId()));
-			if (item == null) {
+			if (item == null || item.getBidEndDt() == null || !item.getBidEndDt().startsWith(today)) {
 				continue;
 			}
 			LocalDateTime end = parseEnd(item.getBidEndDt());
 			if (end == null || !end.isAfter(nowKst)) {
-				// 마감 일시를 모르거나 이미 마감됐다
-				continue;
+				continue; // 오늘 이미 마감됐다
 			}
-			Integer hours = thresholdFor(Duration.between(nowKst, end));
-			if (hours == null) {
-				continue;
+			todayByMember.computeIfAbsent(f.getMemberId(), k -> new LinkedHashMap<>())
+					.putIfAbsent(item.getOnbidCltrno(), item);
+		}
+
+		int created = 0;
+		for (Map.Entry<UUID, Map<Long, AuctionItem>> entry : todayByMember.entrySet()) {
+			UUID member = entry.getKey();
+			if (notifications.existsByDedupKey(AlertNotification.todayKey(member, today))) {
+				continue; // 오늘은 이미 보냈다
 			}
-			UUID member = f.getMemberId();
-			if (notifications.existsByDedupKey(
-					AlertNotification.deadlineKey(member, item.getOnbidCltrno(), item.getBidEndDt(), hours))) {
-				continue;
-			}
-			AlertNotification n = AlertNotification.deadline(member, item, hours, titleFor(hours), bodyFor(item, end));
+			List<AuctionItem> closing = entry.getValue().values().stream()
+					.sorted(Comparator.comparing(AuctionItem::getBidEndDt)).toList();
+			AlertNotification n = AlertNotification.todayDeadline(member, closing.getFirst(), today,
+					titleFor(closing.size()), bodyFor(closing));
 			try {
 				notifications.saveAndFlush(n);
 			} catch (DataIntegrityViolationException e) {
-				// 다른 실행이 먼저 만들었다
+				log.warn("오늘 마감 알림을 저장하지 못했습니다 (회원 {}): {}", member, e.getMostSpecificCause().getMessage());
 				continue;
 			}
 			created++;
-			perUser.merge(member, 1, Integer::sum);
-			firstTitle.putIfAbsent(member, n.getTitle());
-		}
-
-		for (Map.Entry<UUID, Integer> entry : perUser.entrySet()) {
-			UUID user = entry.getKey();
-			String title = firstTitle.get(user);
-			events.publish(user.toString(), notifications.countByMemberIdAndReadAtIsNull(user),
-					entry.getValue() > 1 ? title + " 외 " + (entry.getValue() - 1) + "건" : title);
+			events.publish(member.toString(), notifications.countByMemberIdAndReadAtIsNull(member), n.getTitle());
 		}
 		if (created > 0) {
-			log.info("관심 물건 마감 임박 알림 {}건 (대상 사용자 {}명)", created, perUser.size());
+			log.info("오늘 마감 관심 물건 알림 {}건", created);
 		}
 		return created;
 	}
 
-	/** 남은 시간이 들어가는 가장 짧은 기준. 어느 기준에도 안 들면 null */
-	private Integer thresholdFor(Duration remaining) {
-		for (int hours : thresholds) {
-			if (remaining.compareTo(Duration.ofHours(hours)) <= 0) {
-				return hours;
-			}
-		}
-		return null;
+	static String titleFor(int count) {
+		return "오늘 마감인 관심 물건이 " + count + "건 있습니다";
 	}
 
-	/** 24의 배수는 D-n, 나머지는 n시간 전 */
-	static String labelFor(int hours) {
-		return hours % 24 == 0 ? "D-" + (hours / 24) : hours + "시간 전";
-	}
-
-	static String titleFor(int hours) {
-		return "관심 물건 마감 임박 — " + labelFor(hours);
-	}
-
-	private static String bodyFor(AuctionItem item, LocalDateTime end) {
-		StringBuilder body = new StringBuilder();
-		body.append(item.getCltrNm() != null ? item.getCltrNm() : "물건 " + item.getOnbidCltrno());
-		if (item.getLowstBidPrc() != null) {
-			body.append(" · 최저 ").append(AlertMatcher.manwon(item.getLowstBidPrc()));
-		}
-		body.append(" · ").append(end.format(END_LABEL)).append(" 마감");
-		return body.toString();
+	/** "역삼동 아파트 16:00 · 장당동 상가 17:00 외 2건" */
+	static String bodyFor(List<AuctionItem> closing) {
+		String listed = closing.stream().limit(LISTED)
+				.map(i -> (i.getCltrNm() != null ? i.getCltrNm() : "물건 " + i.getOnbidCltrno()) + " "
+						+ parseEnd(i.getBidEndDt()).format(TIME))
+				.collect(Collectors.joining(" · "));
+		return closing.size() > LISTED ? listed + " 외 " + (closing.size() - LISTED) + "건" : listed;
 	}
 
 	private static Long parseId(String targetId) {

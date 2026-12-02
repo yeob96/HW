@@ -140,8 +140,8 @@ app:
   alert:
     deadline:
       enabled: true
-      # 마감 몇 시간 전에 알릴지 (쉼표 구분). 남은 시간이 여러 기준에 걸리면 가장 짧은 것 하나만 보낸다
-      thresholds-hours: '24,3'
+      # 회원마다 하루 한 건 "오늘 마감인 관심 물건이 N건 있습니다". 자정 직후에 울리지 않게 이 시각 뒤에만 보낸다
+      send-from: '08:00'
       interval: PT30M
       initial-delay: PT2M
   # 국토교통부 실거래가 API (공공데이터포털)

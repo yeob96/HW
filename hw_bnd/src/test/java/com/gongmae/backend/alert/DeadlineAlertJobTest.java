@@ -75,80 +75,68 @@ class DeadlineAlertJobTest {
 	}
 
 	@Test
-	@DisplayName("마감이 기준 안으로 들어온 관심 물건에만, 가장 짧은 기준 하나로 알림을 만든다")
-	void onlyFavoritesWithinWindow() {
-		Member me = newMember();
-		AuctionItem in20h = item(Duration.ofHours(20));
-		AuctionItem in2h = item(Duration.ofHours(2));
-		AuctionItem in30h = item(Duration.ofHours(30));
-		AuctionItem closed = item(Duration.ofHours(-1));
-		AuctionItem notFavorite = item(Duration.ofHours(1));
-		favorite(me, in20h);
-		favorite(me, in2h);
-		favorite(me, in30h);
-		favorite(me, closed);
+	@DisplayName("오늘 마감하는 관심 물건을 회원마다 한 건에 모아 알린다 — 내일 마감·이미 마감·남의 물건은 빼고")
+	void oneDigestPerMember() {
+		Member m = newMember();
+		AuctionItem at11 = item(Duration.ofHours(2));        // 오늘 11:00
+		AuctionItem at16 = item(Duration.ofHours(7));        // 오늘 16:00
+		AuctionItem tomorrow = item(Duration.ofHours(26));   // 내일
+		AuctionItem closed = item(Duration.ofHours(-1));     // 오늘 08:00, 이미 마감
+		favorite(m, at16);
+		favorite(m, at11);
+		favorite(m, tomorrow);
+		favorite(m, closed);
 
 		job.run(NOW);
 
-		List<AlertNotification> mine = inbox(me);
-		assertThat(mine).extracting(AlertNotification::getOnbidCltrno)
-				.containsExactlyInAnyOrder(in20h.getOnbidCltrno(), in2h.getOnbidCltrno())
-				.doesNotContain(in30h.getOnbidCltrno(), closed.getOnbidCltrno(), notFavorite.getOnbidCltrno());
-		assertThat(mine).allSatisfy(n -> {
-			assertThat(n.getKind()).isEqualTo(AlertNotification.KIND_DEADLINE);
-			assertThat(n.getSubscriptionId()).isNull();
-			assertThat(n.getReadAt()).isNull();
-		});
-		AlertNotification d1 = mine.stream().filter(n -> n.getOnbidCltrno().equals(in20h.getOnbidCltrno())).findFirst()
-				.orElseThrow();
-		assertThat(d1.getDeadlineHours()).isEqualTo(24);
-		assertThat(d1.getTitle()).isEqualTo("관심 물건 마감 임박 — D-1");
-		AlertNotification h3 = mine.stream().filter(n -> n.getOnbidCltrno().equals(in2h.getOnbidCltrno())).findFirst()
-				.orElseThrow();
-		assertThat(h3.getDeadlineHours()).as("2시간 남았으면 24시간 전 알림은 건너뛰고 3시간 전 하나만").isEqualTo(3);
-		assertThat(h3.getTitle()).isEqualTo("관심 물건 마감 임박 — 3시간 전");
-		assertThat(h3.getBody()).contains("3억 5,000만원").contains("3.10 11:00 마감");
+		List<AlertNotification> inbox = inbox(m);
+		assertThat(inbox).hasSize(1);
+		AlertNotification n = inbox.getFirst();
+		assertThat(n.getTitle()).isEqualTo("오늘 마감인 관심 물건이 2건 있습니다");
+		assertThat(n.getBody()).contains("11:00").contains("16:00");
+		assertThat(n.getOnbidCltrno()).as("가장 먼저 마감하는 물건으로 간다").isEqualTo(at11.getOnbidCltrno());
+		assertThat(n.getKind()).isEqualTo(AlertNotification.KIND_DEADLINE);
 	}
 
 	@Test
-	@DisplayName("다시 돌려도 같은 알림을 또 만들지 않고, 시간이 지나 다음 기준에 들어가면 그것만 새로 만든다")
-	void idempotentAndNextThreshold() {
-		Member me = newMember();
-		AuctionItem in20h = item(Duration.ofHours(20));
-		favorite(me, in20h);
+	@DisplayName("하루에 한 번만 — 같은 날 다시 돌거나 오늘 마감 물건을 더 담아도 또 만들지 않고, 다음 날엔 새로")
+	void oncePerDay() {
+		Member m = newMember();
+		favorite(m, item(Duration.ofHours(7)));
+		job.run(NOW);
 
-		job.run(NOW);
-		job.run(NOW);
+		favorite(m, item(Duration.ofHours(8)));
 		job.run(NOW.plus(Duration.ofHours(1)));
-		assertThat(inbox(me)).hasSize(1).first().extracting(AlertNotification::getDeadlineHours).isEqualTo(24);
+		assertThat(inbox(m)).hasSize(1);
 
-		// 마감 2시간 전 → 3시간 전 알림 한 건 더
-		job.run(NOW.plus(Duration.ofHours(18)));
-		job.run(NOW.plus(Duration.ofHours(18)));
-		assertThat(inbox(me)).extracting(AlertNotification::getDeadlineHours).containsExactlyInAnyOrder(24, 3);
-
-		// 마감 뒤에는 더 만들지 않는다
-		job.run(NOW.plus(Duration.ofHours(21)));
-		assertThat(inbox(me)).hasSize(2);
+		favorite(m, item(Duration.ofHours(24 + 7)));        // 내일 16:00
+		job.run(NOW.plus(Duration.ofHours(24)));
+		assertThat(inbox(m)).hasSize(2);
 	}
 
 	@Test
-	@DisplayName("다른 회원의 관심 물건 알림은 그 회원에게만 간다")
-	void notForOtherMembers() {
-		Member me = newMember();
-		Member other = newMember();
-		AuctionItem mine = item(Duration.ofHours(5));
-		AuctionItem shared = item(Duration.ofHours(10));
-		favorite(me, mine);
-		favorite(me, shared);
-		favorite(other, shared);
+	@DisplayName("아침 8시 전에는 보내지 않는다 — 자정 직후에 울리지 않게")
+	void notBeforeMorning() {
+		Member m = newMember();
+		favorite(m, item(Duration.ofHours(7)));
+		Instant earlyMorning = NOW_KST.withHour(7).withMinute(30).atZone(KST).toInstant();
+		job.run(earlyMorning);
+		assertThat(inbox(m)).isEmpty();
+	}
+
+	@Test
+	@DisplayName("같은 물건을 담은 두 회원은 각자 받고, 남의 물건 알림은 가지 않는다")
+	void perMember() {
+		Member a = newMember();
+		Member b = newMember();
+		Member none = newMember();
+		AuctionItem shared = item(Duration.ofHours(5));
+		favorite(a, shared);
+		favorite(b, shared);
 
 		job.run(NOW);
-
-		assertThat(inbox(me)).extracting(AlertNotification::getOnbidCltrno)
-				.containsExactlyInAnyOrder(mine.getOnbidCltrno(), shared.getOnbidCltrno());
-		assertThat(inbox(other)).extracting(AlertNotification::getOnbidCltrno)
-				.containsExactly(shared.getOnbidCltrno());
-		assertThat(inbox(newMember())).isEmpty();
+		assertThat(inbox(a)).hasSize(1);
+		assertThat(inbox(b)).hasSize(1);
+		assertThat(inbox(none)).isEmpty();
 	}
 }

@@ -39,7 +39,7 @@
 | **건물 연식** | 건축물대장 표제부 사용승인일. 한 지번에 동이 여럿이면 물건명의 동 이름과 맞는 동, 없으면 가장 흔한 날짜 | `BuildingAgeUpdater`, `BuildingRegisterClient` |
 | **관심 물건** | 로그인 사용자의 관심 공매 물건 서버 저장, 마이페이지 탭 | `FavoriteController`, `AuctionFavoriteList.tsx` |
 | **새 물건 알림** | 지역·용도·재산유형·가격 관심 조건을 저장하면, 처음 보는 물건 중 조건에 맞는 것을 알림함에 넣고 SSE 로 상단 종에 알린다. 첫 전량 수집분은 알림 없이 기준선으로 | `AlertMatcher`, `AlertService`, `NotificationEventPublisher`, `AlertsPage.tsx` |
-| **입찰 마감 알림** | 관심 물건의 입찰 마감 24시간 전 · 3시간 전에 알림함과 상단 종으로 알린다. 같은 알림은 한 번만, 유찰로 마감이 바뀌면 다시 | `DeadlineAlertJob`, `AlertsPage.tsx` |
+| **오늘 마감 알림** | 관심 물건 중 오늘 마감하는 것이 있으면 회원마다 하루 한 건 "오늘 마감인 관심 물건이 N건 있습니다" 를 알림함과 상단 종으로 (아침 8시 이후) | `DeadlineAlertJob`, `AlertsPage.tsx` |
 | **회원** | 아이디 로그인(JWT) + 네이버·구글·카카오 계정 연동 | `member/` |
 | **수집 운영** | 수집 실행 기록(`collect_run`), 남은 호출 수, 적재 데이터 검증(ERROR/WARN), 보존 기간 정리 배치, Swagger 문서 | `CollectorController`, `DataQualityService`, `retention/` |
 | **다크 모드** | 사용자 선택 > 시스템 설정 | `themeStore.ts`, `dark-palette.css` |

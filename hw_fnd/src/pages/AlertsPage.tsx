@@ -89,10 +89,10 @@ function Panel({ title, action, children }: { title: string; action?: React.Reac
   )
 }
 
-/** 마감 임박 기준 시간 → "D-1" · "3시간 전" */
+/** 마감 알림 배지 — 지금은 하루 한 건 "오늘 마감". 예전 기준 시간 알림(24·3시간)은 "D-1" · "3시간 전" */
 function deadlineLabel(hours: number | null): string {
-  if (hours == null) return '마감 임박'
-  return hours % 24 === 0 ? `D-${hours / 24}` : `${hours}시간 전`
+  if (hours == null) return '오늘 마감'
+  return hours % 24 === 0 ? `마감 D-${hours / 24}` : `마감 ${hours}시간 전`
 }
 
 function describe(sub: AlertSubscription): string {
@@ -282,7 +282,7 @@ export function AlertsPage() {
                       <div className="min-w-0">
                         {deadline && (
                           <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-orange-500/10 px-2 py-0.5 text-[11px] font-semibold text-orange-600 dark:text-orange-400">
-                            마감 {deadlineLabel(n.deadlineHours)}
+                            {deadlineLabel(n.deadlineHours)}
                           </span>
                         )}
                         <p className="truncate text-sm font-medium text-slate-900">{n.title}</p>
@@ -300,7 +300,7 @@ export function AlertsPage() {
                             }}
                             className="rounded-lg bg-orange-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-orange-500 dark:bg-orange-500 dark:hover:bg-orange-400"
                           >
-                            물건 보기
+                            {n.title.includes(' 1건 ') ? '물건 보기' : '먼저 마감하는 물건'}
                           </Link>
                         )}
                         {!deadline && n.cltrMngNo && (

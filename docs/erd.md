@@ -777,15 +777,17 @@ Oracle ADB 에서 테이블 10개·외래키 14개의 삭제 규칙 확인.
 
 관심 물건(`favorite`, `target_type = AUCTION`)의 입찰 마감이 다가오면 알림함에 넣고 SSE 로 알린다. 새 테이블 없이 `alert_notification` 을 같이 쓴다.
 
-- `DeadlineAlertJob` 이 30분마다(`app.alert.deadline.interval`) 모든 회원의 관심 물건을 훑는다. 아직 마감 전이고 남은 시간이
-  기준(`app.alert.deadline.thresholds-hours`, 기본 24·3시간) 안이면 알림을 하나 만든다. 여러 기준에 걸리면 가장 짧은 것 하나만.
+- `DeadlineAlertJob` 이 30분마다(`app.alert.deadline.interval`) 모든 회원의 관심 물건을 훑어, **회원마다 하루 한 건**
+  "오늘 마감인 관심 물건이 N건 있습니다" 를 만든다. 본문에 물건 이름·마감 시각을 3개까지, 물건 칸에는 가장 먼저 마감하는 물건.
+  자정 직후에 울리지 않게 `app.alert.deadline.send-from`(기본 08:00) 뒤에만 보낸다. (처음엔 물건마다 24·3시간 전에 보냈으나
+  관심 물건이 많으면 알림이 쏟아져 하루 한 건으로 바꿨다 — 2026-12-02)
 - **보탠 컬럼.** `kind`(`NEW_ITEM`·`DEADLINE`, 문자열 — H2 enum 타입 문제를 피한다, 4.4 주의), `deadline_hours`, `dedup_key`.
   이미 있던 행은 세 컬럼이 null 이고 `kind` null 은 신규 물건으로 읽는다.
 - **중복 방지.** `dedup_key` 유니크(`uq_notification_dedup`). 신규 물건은 `NEW:{관심조건}:{물건}`,
-  마감 임박은 `DL:{회원}:{물건}:{마감 일시}:{기준}` — 유찰돼 다음 회차로 마감이 바뀌면 그 회차에 다시 알린다.
+  오늘 마감은 `DLDAY:{회원}:{yyyyMMdd}` — 하루 한 건. 그날 보낸 뒤 오늘 마감 물건을 더 담아도 다시 보내지 않는다.
 - **뺀 제약.** `(subscription_id, onbid_cltrno)` 유니크(`uq_notification_sub_item`). 마감 임박 알림은 관심조건이 없어
-  `subscription_id` 가 null 인데, Oracle 은 null 이 섞인 복합 유니크에서 나머지 값이 같으면 중복으로 본다 — 같은 물건의 두 번째 알림
-  (다른 회원, 다른 기준)부터 막힌다. `ddl-auto: update` 는 엔티티에서 뺀 제약을 지우지 않으므로 이미 있는 Oracle DB 에서는 한 번 손으로 지운다:
+  `subscription_id` 가 null 인데, Oracle 은 null 이 섞인 복합 유니크에서 나머지 값이 같으면 중복으로 본다 — 같은 물건이 가장 먼저
+  마감하는 물건인 두 번째 회원(또는 다음 날)의 알림부터 막힌다. `ddl-auto: update` 는 엔티티에서 뺀 제약을 지우지 않으므로 이미 있는 Oracle DB 에서는 한 번 손으로 지운다:
 
 ```sql
 ALTER TABLE ALERT_NOTIFICATION DROP CONSTRAINT UQ_NOTIFICATION_SUB_ITEM;

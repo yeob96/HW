@@ -123,30 +123,34 @@ public class AlertNotification {
 		this.dedupKey = newItemKey(subscription.getId(), onbidCltrno);
 	}
 
-	/** 관심 물건 마감 임박 알림 */
-	public static AlertNotification deadline(UUID memberId, AuctionItem item, int hours, String title, String body) {
+	/**
+	 * 관심 물건 "오늘 마감" 알림 — 회원마다 하루에 한 건. 오늘 마감하는 관심 물건을 한 건에 모아 알린다.
+	 * 물건 칸(onbid_cltrno, 필수)에는 가장 먼저 마감하는 물건을 둔다 — 알림에서 바로 그 물건으로 간다
+	 */
+	public static AlertNotification todayDeadline(UUID memberId, AuctionItem first, String day, String title,
+			String body) {
 		AlertNotification n = new AlertNotification();
 		n.id = UUID.randomUUID();
 		n.memberId = memberId;
 		n.subscriptionName = DEADLINE_SOURCE_NAME;
-		n.onbidCltrno = item.getOnbidCltrno();
-		n.cltrMngNo = item.getCltrMngNo();
+		n.onbidCltrno = first.getOnbidCltrno();
+		n.cltrMngNo = first.getCltrMngNo();
 		n.title = title.length() > 300 ? title.substring(0, 300) : title;
 		n.body = body.length() > 500 ? body.substring(0, 500) : body;
 		n.createdAt = Instant.now();
 		n.kind = KIND_DEADLINE;
-		n.deadlineHours = hours;
-		n.dedupKey = deadlineKey(memberId, item.getOnbidCltrno(), item.getBidEndDt(), hours);
+		n.deadlineHours = null;
+		n.dedupKey = todayKey(memberId, day);
 		return n;
+	}
+
+	/** 하루 한 건 — (회원, 날짜 yyyyMMdd) */
+	static String todayKey(UUID memberId, String day) {
+		return "DLDAY:" + memberId + ":" + day;
 	}
 
 	static String newItemKey(UUID subscriptionId, Long onbidCltrno) {
 		return "NEW:" + subscriptionId + ":" + onbidCltrno;
-	}
-
-	/** 마감 일시까지 넣는다 — 유찰돼 다음 회차로 마감이 바뀌면 그 회차에도 다시 알린다 */
-	static String deadlineKey(UUID memberId, Long onbidCltrno, String bidEndDt, int hours) {
-		return "DL:" + memberId + ":" + onbidCltrno + ":" + bidEndDt + ":" + hours;
 	}
 
 	public void markRead() {
