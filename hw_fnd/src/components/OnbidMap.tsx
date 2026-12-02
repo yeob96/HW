@@ -351,6 +351,27 @@ export function OnbidMap({ search }: Props) {
     }
   }, [bounds, queryKey])
 
+  // 검색줄에서 지역을 고르면 그 지역으로 옮긴다 — 여러 곳이면 다 보이게. 지역을 비우면(전국) 지도는 그대로 둔다.
+  // 처음 열 때는 옮기지 않는다 (마지막으로 본 자리에서 연다)
+  const areas = search.areas ?? ''
+  const prevAreasRef = useRef(areas)
+  useEffect(() => {
+    if (areas === prevAreasRef.current) return
+    prevAreasRef.current = areas
+    const map = mapRef.current
+    const box = areas ? isoRef.current?.boxOfAreas(areas.split(',')) : null
+    if (!map || !box) return
+    setCityFocus(null)
+    autoMoveRef.current = true
+    map.fitBounds(
+      [
+        [box[0], box[1]],
+        [box[2], box[3]],
+      ],
+      { padding: 40, duration: 900, ...isoCamera() },
+    )
+  }, [areas])
+
   // 시도별 물건 수 — 조건이 바뀔 때만 (지도를 옮겨도 그대로다)
   useEffect(() => {
     const controller = new AbortController()

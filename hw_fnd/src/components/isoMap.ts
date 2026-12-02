@@ -155,6 +155,11 @@ export interface IsoRegions {
   countOf(code: string): number
   /** 그 시군구를 화면에 맞출 경계 상자 (작은 먼 섬은 뺐다) */
   fitBoxOf(code: string): [number, number, number, number] | null
+  /**
+   * 검색 지역들("시도", "시도>시군구", "시도>시군구>읍면동")을 다 담는 경계 상자 — 못 찾은 지역은 뺀다, 하나도 못 찾으면 null.
+   * 읍면동은 경계가 없어 그 시군구로 본다
+   */
+  boxOfAreas(paths: readonly string[]): [number, number, number, number] | null
   destroy(): void
 }
 
@@ -512,6 +517,23 @@ export function setupIsoRegions(
     },
     countOf: (code) => counts.get(code) ?? 0,
     fitBoxOf: (code) => regions.find((r) => r.code === code)?.fitBox ?? null,
+    boxOfAreas(paths) {
+      const boxes: [number, number, number, number][] = []
+      for (const path of paths) {
+        const [sd, sgg] = path.split('>').map((v) => v.trim())
+        const sido = [...sidos.values()].find((s) => s.name === sd)
+        if (!sido) continue
+        if (!sgg) {
+          boxes.push(sido.bbox)
+          continue
+        }
+        // 물건의 시군구 이름은 일반구까지 적힌다("수원시 장안구") — 경계는 시 하나("수원시")로 합쳐 두었다
+        const cities = regions.filter((r) => r.sido === sd && (r.name === sgg || sgg.startsWith(`${r.name} `)))
+        if (cities.length > 0) for (const c of cities) boxes.push(c.fitBox)
+        else boxes.push(sido.bbox) // 이름이 바뀐 시군구 등 — 시도로라도
+      }
+      return boxes.length > 0 ? unionBox(boxes.map((bbox) => ({ bbox }))) : null
+    },
     destroy() {
       destroyed = true
       cancelAnimationFrame(frame)
