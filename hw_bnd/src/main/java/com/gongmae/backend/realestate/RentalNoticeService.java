@@ -1,0 +1,249 @@
+package com.gongmae.backend.realestate;
+
+import java.net.URI;
+import java.net.URLEncoder;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.time.Instant;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.client.HttpClientErrorException;
+import org.springframework.web.client.RestClient;
+
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.tags.Tag;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
+
+/**
+ * LH 임대주택 모집공고 (한국토지주택공사_분양임대공고문 조회 서비스, apis.data.go.kr/B552555/lhLeaseNoticeInfo1).
+ *
+ * <p>공공데이터포털에서 이 서비스를 따로 활용신청해야 한다. 미신청이면 resultCode 30(등록되지 않은 서비스키)이 온다.
+ * TODO(실키 확인): 2026-12-02 기준 이 키는 미신청이라 실제 응답으로 응답 구조를 확인하지 못했다. 요청·응답 항목명은 포털 명세
+ * (PAN_NM·UPP_AIS_TP_NM·AIS_TP_CD_NM·CNP_CD_NM·PAN_SS·PAN_NT_ST_DT·CLSG_DT·DTL_URL) 를 따랐고,
+ * 응답의 겉 구조(배열 안 dsList 등)는 정해 두지 않고 PAN_NM 이 든 객체 배열을 찾아 읽는다. 활용신청 후 한 번 호출해 확인할 것.
+ *
+ * <p>지역 코드(CNP_CD)는 명세에 목록이 없어 보내지 않는다 — 전국을 받아 지역명(CNP_CD_NM)으로 거른다. "전국" 공고는 어느 지역에서든 보인다.
+ */
+@Tag(name = "임대주택 공고", description = "LH 임대주택 모집공고")
+@RestController
+@RequestMapping("/api/rental-notices")
+public class RentalNoticeService {
+
+	public static final String API = "LH 분양임대공고문 조회 서비스";
+	private static final Duration CACHE_TTL = Duration.ofMinutes(30);
+	private static final DateTimeFormatter LH_DATE = DateTimeFormatter.ofPattern("yyyy.MM.dd");
+	/** 임대주택 (UPP_AIS_TP_CD) */
+	private static final String RENTAL = "06";
+	/** 한 번에 받는 공고 수와 최대 쪽 수 — 최근 석 달 임대 공고는 보통 몇백 건 안쪽이다 */
+	private static final int PAGE_SIZE = 100;
+	private static final int MAX_PAGES = 5;
+
+	/**
+	 * 공고 하나.
+	 *
+	 * @param type       공고세부유형 (행복주택·국민임대·영구임대·매입임대 …)
+	 * @param region     지역명 (서울특별시·경기도·전국 …)
+	 * @param status     공고상태 (공고중·접수중·접수마감·정정공고중 …)
+	 * @param postedDate 공고게시일 yyyy-MM-dd
+	 * @param closeDate  마감일 yyyy-MM-dd
+	 * @param url        LH 청약플러스 공고 상세
+	 */
+	public record RentalNotice(String name, String type, String region, String status, String postedDate,
+			String closeDate, String url) {
+	}
+
+	public record RentalNoticePage(int total, List<RentalNotice> items) {
+	}
+
+	private record Cached(List<RentalNotice> value, Instant at) {
+	}
+
+	private final RestClient restClient = RestClient.create();
+	private final ObjectMapper objectMapper;
+	private final String baseUrl;
+	private final String serviceKey;
+	private final Map<String, Cached> cache = new ConcurrentHashMap<>();
+
+	public RentalNoticeService(ObjectMapper objectMapper,
+			@Value("${app.lh.notice-url:https://apis.data.go.kr/B552555/lhLeaseNoticeInfo1/lhLeaseNoticeInfo1}") String baseUrl,
+			@Value("${app.molit.service-key:}") String serviceKey) {
+		this.objectMapper = objectMapper;
+		this.baseUrl = baseUrl;
+		this.serviceKey = serviceKey;
+	}
+
+	/**
+	 * @param area   지역 (서울·경기·부산 … 앞 두 글자로 견준다). 비우면 전국
+	 * @param status 공고상태 (공고중·접수중·접수마감 …). 비우면 전부
+	 * @param q      공고명 검색어
+	 */
+	@Operation(summary = "LH 임대주택 모집공고", description = "최근 석 달 안에 게시된 LH 임대주택 공고. 새 공고가 위로. "
+			+ "공공데이터포털에서 '한국토지주택공사_분양임대공고문 조회 서비스' 활용신청이 필요하다.")
+	@GetMapping
+	public RentalNoticePage list(@RequestParam(required = false) String area,
+			@RequestParam(required = false) String status,
+			@RequestParam(required = false) String q) {
+		List<RentalNotice> filtered = recent().stream()
+				.filter(n -> inArea(n.region(), area))
+				.filter(n -> blank(status) || status.trim().equals(n.status()))
+				.filter(n -> blank(q) || (n.name() != null && n.name().contains(q.trim())))
+				.toList();
+		return new RentalNoticePage(filtered.size(), filtered);
+	}
+
+	/** 최근 석 달 임대 공고 전부 (30분 캐시) */
+	private List<RentalNotice> recent() {
+		LocalDate today = LocalDate.now();
+		String key = today.toString();
+		Cached hit = cache.get(key);
+		if (hit != null && hit.at().plus(CACHE_TTL).isAfter(Instant.now())) {
+			return hit.value();
+		}
+		List<RentalNotice> all = new ArrayList<>();
+		for (int page = 1; page <= MAX_PAGES; page++) {
+			String query = "?PG_SZ=" + PAGE_SIZE + "&PAGE=" + page + "&UPP_AIS_TP_CD=" + RENTAL
+					+ "&PAN_NT_ST_DT=" + enc(today.minusMonths(3).format(LH_DATE))
+					+ "&CLSG_DT=" + enc(today.plusYears(1).format(LH_DATE));
+			List<RentalNotice> got = parse(call(query));
+			all.addAll(got);
+			if (got.size() < PAGE_SIZE) {
+				break;
+			}
+		}
+		all.sort(Comparator.comparing((RentalNotice n) -> n.postedDate() == null ? "" : n.postedDate()).reversed());
+		cache.clear();
+		cache.put(key, new Cached(List.copyOf(all), Instant.now()));
+		return all;
+	}
+
+	/** 응답에서 공고 목록을 찾는다 — 겉 구조를 정해 두지 않고 PAN_NM 이 든 객체 배열을 찾는다 */
+	static List<RentalNotice> parse(JsonNode root) {
+		JsonNode list = findList(root);
+		List<RentalNotice> items = new ArrayList<>();
+		if (list == null) {
+			return items;
+		}
+		for (JsonNode d : list) {
+			String name = s(d, "PAN_NM");
+			if (name == null) {
+				continue;
+			}
+			items.add(new RentalNotice(name, s(d, "AIS_TP_CD_NM"), s(d, "CNP_CD_NM"), s(d, "PAN_SS"),
+					date(s(d, "PAN_NT_ST_DT")), date(s(d, "CLSG_DT")), s(d, "DTL_URL")));
+		}
+		return items;
+	}
+
+	private static JsonNode findList(JsonNode node) {
+		if (node == null) {
+			return null;
+		}
+		if (node.isArray()) {
+			for (JsonNode child : node) {
+				if (child.isObject() && child.has("PAN_NM")) {
+					return node;
+				}
+			}
+		}
+		if (node.isContainer()) {
+			for (JsonNode child : node) {
+				JsonNode found = findList(child);
+				if (found != null) {
+					return found;
+				}
+			}
+		}
+		return null;
+	}
+
+	/** 앞 두 글자로 견준다 (서울 ↔ 서울특별시, 전남 ↔ 전남광주통합특별시). "전국" 공고는 늘 포함 */
+	static boolean inArea(String region, String area) {
+		if (blank(area)) {
+			return true;
+		}
+		if (region == null) {
+			return false;
+		}
+		String a = area.trim();
+		return region.startsWith("전국") || region.startsWith(a.length() > 2 ? a.substring(0, 2) : a)
+				|| region.contains(a);
+	}
+
+	private JsonNode call(String query) {
+		if (blank(serviceKey)) {
+			throw new PublicApiException(PublicApiException.Code.NOT_CONFIGURED, API,
+					".env 의 DATA_GO_KR_SERVICE_KEY 가 비어 있습니다.");
+		}
+		String body;
+		try {
+			body = restClient.get()
+					.uri(URI.create(baseUrl + query + "&serviceKey=" + enc(serviceKey)))
+					.retrieve()
+					.body(String.class);
+		} catch (HttpClientErrorException e) {
+			body = e.getResponseBodyAsString();
+		} catch (Exception e) {
+			throw new PublicApiException(PublicApiException.Code.UPSTREAM_ERROR, API, "호출 실패: " + e.getMessage());
+		}
+		JsonNode root;
+		try {
+			root = objectMapper.readTree(body == null ? "{}" : body);
+		} catch (Exception e) {
+			throw new PublicApiException(PublicApiException.Code.UPSTREAM_ERROR, API, "응답을 읽지 못했습니다.");
+		}
+		// 공공데이터포털 게이트웨이 오류 — {"OpenAPI_ServiceResponse":{"cmmMsgHeader":{"returnReasonCode":"30", ...}}}
+		JsonNode header = root.path("OpenAPI_ServiceResponse").path("cmmMsgHeader");
+		if (!header.isMissingNode()) {
+			String code = header.path("returnReasonCode").asString("");
+			if ("30".equals(code) || "20".equals(code)) {
+				throw new PublicApiException(PublicApiException.Code.NOT_REGISTERED, API,
+						"공공데이터포털에서 '한국토지주택공사_분양임대공고문 조회 서비스' 활용신청이 필요합니다. (docs/setup-keys.md 참고)");
+			}
+			if ("22".equals(code)) {
+				throw new PublicApiException(PublicApiException.Code.QUOTA_EXCEEDED, API, "오늘 호출 한도를 넘었습니다.");
+			}
+			throw new PublicApiException(PublicApiException.Code.UPSTREAM_ERROR, API,
+					"오류 " + code + ": " + header.path("returnAuthMsg").asString(header.path("errMsg").asString("")));
+		}
+		return root;
+	}
+
+	/** 2026.11.20 · 20261120 → 2026-11-20 */
+	private static String date(String v) {
+		if (v == null) {
+			return null;
+		}
+		String digits = v.replaceAll("[^0-9]", "");
+		return digits.length() >= 8 ? digits.substring(0, 4) + "-" + digits.substring(4, 6) + "-" + digits.substring(6, 8)
+				: v;
+	}
+
+	private static String s(JsonNode node, String field) {
+		JsonNode v = node.path(field);
+		if (v.isMissingNode() || v.isNull()) {
+			return null;
+		}
+		String text = v.asString("").trim();
+		return text.isEmpty() ? null : text;
+	}
+
+	private static boolean blank(String v) {
+		return v == null || v.isBlank();
+	}
+
+	private static String enc(String value) {
+		return URLEncoder.encode(value, StandardCharsets.UTF_8);
+	}
+}

@@ -1,5 +1,5 @@
 /** 상단 메뉴 아이콘 (선 아이콘, 글자색을 따른다) */
-export type NavIconName = 'apt' | 'jev' | 'presale' | 'auction' | 'analysis' | 'alerts'
+export type NavIconName = 'apt' | 'jev' | 'rental' | 'presale' | 'auction' | 'analysis' | 'alerts'
 
 const PATHS: Record<NavIconName, React.ReactNode> = {
   // 아파트 시세 — 건물과 그래프
@@ -15,6 +15,14 @@ const PATHS: Record<NavIconName, React.ReactNode> = {
     <>
       <circle cx="11" cy="11" r="7" />
       <path d="m20 20-3.5-3.5" />
+    </>
+  ),
+  // 임대주택 공고 — 지붕 아래 문이 난 집
+  rental: (
+    <>
+      <path d="M3 10.5 12 3l9 7.5" />
+      <path d="M5 9v12h14V9" />
+      <path d="M10 21v-6h4v6" />
     </>
   ),
   // 분양 — 열쇠

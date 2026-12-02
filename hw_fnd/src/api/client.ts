@@ -582,6 +582,39 @@ export function fetchPresales(area: string, signal?: AbortSignal): Promise<Presa
   return apiGet<PresalePage>(`/api/presales${query}`, { signal })
 }
 
+/** LH 임대주택 모집공고 하나 */
+export interface RentalNotice {
+  name: string
+  /** 공고세부유형 (행복주택·국민임대·영구임대·매입임대 …) */
+  type: string | null
+  /** 지역명 (서울특별시·경기도·전국 …) */
+  region: string | null
+  /** 공고상태 (공고중·접수중·접수마감·정정공고중 …) */
+  status: string | null
+  /** 공고게시일 yyyy-MM-dd */
+  postedDate: string | null
+  /** 마감일 yyyy-MM-dd */
+  closeDate: string | null
+  /** LH 청약플러스 공고 상세 */
+  url: string | null
+}
+
+export interface RentalNoticePage {
+  total: number
+  items: RentalNotice[]
+}
+
+/** LH 임대주택 모집공고 (최근 석 달) — 지역·상태·검색어로 거른다 */
+export function fetchRentalNotices(
+  filter: { area?: string; status?: string; q?: string },
+  signal?: AbortSignal,
+): Promise<RentalNoticePage> {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries(filter)) if (v) params.set(k, v)
+  const query = params.size > 0 ? `?${params}` : ''
+  return apiGet<RentalNoticePage>(`/api/rental-notices${query}`, { signal })
+}
+
 export function fetchPresaleModels(houseManageNo: string): Promise<PresaleModel[]> {
   return apiGet<PresaleModel[]>(`/api/presales/${encodeURIComponent(houseManageNo)}/models`)
 }

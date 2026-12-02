@@ -16,6 +16,7 @@ import { JevSearchPage } from './pages/JevSearchPage'
 import { OnbidDetailPage } from './pages/OnbidDetailPage'
 import { OnbidListPage } from './pages/OnbidListPage'
 import { PresalePage } from './pages/PresalePage'
+import { RentalNoticePage } from './pages/RentalNoticePage'
 import { ProfilePage } from './pages/ProfilePage'
 import { RegionDetailPage } from './pages/RegionDetailPage'
 import { ResultsPage } from './pages/ResultsPage'
@@ -29,6 +30,7 @@ import { useUiStore } from './store/uiStore'
  */
 const NAV_MENUS: Array<{ to: string; label: string; icon: NavIconName }> = [
   { to: '/', label: '아파트 시세', icon: 'apt' },
+  { to: '/rental', label: '임대주택 공고', icon: 'rental' },
   { to: '/presale', label: '분양', icon: 'presale' },
   { to: '/auction', label: '공매·경매', icon: 'auction' },
   { to: '/alerts', label: '알림', icon: 'alerts' },
@@ -167,6 +169,7 @@ function App() {
         <Route path="/" element={<AptMapPage />} />
         <Route path="/apt/:id" element={<ComplexDetailPage />} />
         <Route path="/jev" element={<JevSearchPage />} />
+        <Route path="/rental" element={<RentalNoticePage />} />
         <Route path="/presale" element={<PresalePage />} />
         <Route path="/auction" element={<OnbidListPage />} />
         <Route path="/auction/:id" element={<OnbidDetailPage />} />
