@@ -250,6 +250,8 @@ export function OnbidMap({ search }: Props) {
       clearTimeout(timer)
       timer = setTimeout(readBounds, REFETCH_DELAY_MS)
     })
+    /** 마지막으로 눌러 가운데 둔 시군구 */
+    let focusedCity: string | null = null
     map.on('click', (e) => {
       // 빈 곳을 누르면 선택을 푼다 (마커를 누른 건 마커가 처리)
       if (!(e.originalEvent.target as HTMLElement | null)?.closest('.maplibregl-marker')) {
@@ -265,12 +267,16 @@ export function OnbidMap({ search }: Props) {
             [east, n],
           ]
           const options = { padding: 40, ...isoCamera() }
-          // 시군구는 이미 그보다 크게 확대해 보고 있으면 그대로 둔다 — 빈 곳을 눌러 선택을 풀 때마다 멀어지지 않게
           const target = map.cameraForBounds(box, options)
           if (pick.kind === 'sido' || (target?.zoom != null && target.zoom > map.getZoom() + 0.05)) {
             map.fitBounds(box, { ...options, duration: 900 })
             setHoverRegion(null)
+          } else if (pick.code !== focusedCity && target?.center) {
+            // 이미 그보다 크게 확대해 보고 있으면 배율은 그대로 두고 그 시군구를 가운데로만 — 멀어지지 않게.
+            // 지금 가운데 둔 시군구를 다시 누른 건(빈 곳을 눌러 선택을 풀 때 등) 움직이지 않는다
+            map.easeTo({ center: target.center, duration: 700 })
           }
+          focusedCity = pick.kind === 'city' ? pick.code : null
         }
       }
     })
