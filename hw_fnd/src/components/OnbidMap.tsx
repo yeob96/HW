@@ -6,12 +6,13 @@ import { type OnbidBounds, type OnbidMapMarker, type OnbidMapResult, type OnbidS
 import { formatWon } from '../utils/format'
 import { ApiProblem } from './ApiProblem'
 import { CautionBadges } from './CautionBadges'
+import { ISO_ATTRIBUTION, type IsoRegions, SLAB_PX, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
 
-/** 아파트 지도(ComplexMap)와 같은 무료 OpenFreeMap 타일 — 키가 필요 없다 */
-const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty'
 /** 마지막으로 본 지도 위치 — 다시 지도 보기로 오면 그 자리에서 연다 */
 const VIEW_KEY = 'hw-auction-map-view'
-const DEFAULT_VIEW = { lng: 126.978, lat: 37.5665, zoom: 11 } // 서울시청
+const DEFAULT_VIEW = { lng: 126.978, lat: 37.5665, zoom: 10 } // 서울시청
+/** 이 줌보다 멀리서 구역을 누르면 그 구역으로 확대한다 */
+const REGION_ZOOM_BELOW = 11
 /** 이 줌 아래에서는 가까운 마커를 묶는다. 이 줌부터는 하나하나 가격으로 보인다 */
 const CLUSTER_MAX_ZOOM = 14
 /** 묶음 격자 한 칸 (화면 px) */
@@ -47,6 +48,9 @@ export function OnbidMap({ search }: Props) {
   const clustersRef = useRef(new Map<string, { marker: Marker; members: OnbidMapMarker[] }>())
   const syncRef = useRef<() => void>(() => {})
   const selectedRef = useRef<number | null>(null)
+  const isoRef = useRef<IsoRegions | null>(null)
+  /** 물건 → 든 구역 코드 (판이 떠오르면 그 안의 마커도 같이 올린다) */
+  const regionOfRef = useRef(new Map<number, string | null>())
 
   const [mapReady, setMapReady] = useState(false)
   const [mapFailed, setMapFailed] = useState(false)
@@ -57,6 +61,8 @@ export function OnbidMap({ search }: Props) {
   const [selectedId, setSelectedId] = useState<number | null>(null)
   /** 이곳(한 건물의 여러 호실 등) 묶음을 눌렀을 때 — 목록을 그 물건들로 좁힌다 */
   const [spotIds, setSpotIds] = useState<number[] | null>(null)
+  /** 마우스를 올린 구역 */
+  const [hoverRegion, setHoverRegion] = useState<{ code: string; name: string; sido: string } | null>(null)
 
   // 지도는 한 번만 만든다
   useEffect(() => {
@@ -67,18 +73,26 @@ export function OnbidMap({ search }: Props) {
     try {
       map = new MapLibreMap({
         container,
-        style: MAP_STYLE_URL,
+        // 아이소메트릭 — 건물·도로 없이 시 단위 판만 (components/isoMap.ts)
+        style: isoStyle(),
         center: [view.lng, view.lat],
         zoom: view.zoom,
+        ...isoCamera(),
         minZoom: 6,
         maxBounds: MAX_BOUNDS,
-        attributionControl: { compact: true },
+        // 각도는 고정 — 돌리거나 눕히지 않는다
+        dragRotate: false,
+        pitchWithRotate: false,
+        touchPitch: false,
+        attributionControl: { compact: true, customAttribution: ISO_ATTRIBUTION },
       })
     } catch {
       // WebGL 을 못 쓰는 브라우저 등
       setMapFailed(true)
       return
     }
+    map.touchZoomRotate.disableRotation()
+    map.keyboard.disableRotation()
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
     mapRef.current = map
     const points = pointsRef.current
@@ -90,6 +104,14 @@ export function OnbidMap({ search }: Props) {
      * (한 건물의 여러 호실, 읍면동 중심에 둔 대략적 위치)은 "이곳" 묶음(s…)으로 모은다.
      * 지도 라이브러리의 GeoJSON 묶음 기능(웹 워커)에 기대지 않아 바탕 타일이 늦거나 실패해도 마커는 바로 보인다.
      */
+    /** 그 마커가 선 구역이 떠오른 만큼 마커도 올린다 */
+    const regionOf = (id: number, lng: number, lat: number) => {
+      const cache = regionOfRef.current
+      if (!cache.has(id)) cache.set(id, isoRef.current?.regionAt(lng, lat) ?? null)
+      return cache.get(id) ?? null
+    }
+    const offsetFor = (code: string | null): [number, number] => [0, -slabPx(isoRef.current?.liftOf(code) ?? 0)]
+
     const sync = () => {
       const zoom = Math.floor(map.getZoom())
       const groups = new Map<string, OnbidMapMarker[]>()
@@ -114,7 +136,8 @@ export function OnbidMap({ search }: Props) {
           if (!entry) {
             const el = createPoint(() => setSelectedId(id))
             renderPoint(el, item, selectedRef.current === id)
-            points.set(id, { marker: new Marker({ element: el }).setLngLat([item.lng, item.lat]).addTo(map), item })
+            const offset = offsetFor(regionOf(id, item.lng, item.lat))
+            points.set(id, { marker: new Marker({ element: el, offset }).setLngLat([item.lng, item.lat]).addTo(map), item })
           } else if (entry.item !== item) {
             entry.item = item
             entry.marker.setLngLat([item.lng, item.lat])
@@ -137,7 +160,8 @@ export function OnbidMap({ search }: Props) {
               zoomTo(current)
             }
           })
-          entry = { marker: new Marker({ element: el }).setLngLat([lng, lat]).addTo(map), members }
+          const offset = offsetFor(isoRef.current?.regionAt(lng, lat) ?? null)
+          entry = { marker: new Marker({ element: el, offset }).setLngLat([lng, lat]).addTo(map), members }
           clusters.set(key, entry)
         }
         entry.members = members
@@ -185,10 +209,33 @@ export function OnbidMap({ search }: Props) {
 
     let styleLoaded = false
     // 스타일(지도 바탕)부터 못 받으면 지도를 못 그린다. 타일 몇 장 실패는 지나간다
-    map.on('error', () => !styleLoaded && setMapFailed(true))
+    map.on('error', (e) => {
+      if (import.meta.env.DEV) console.warn('[map]', e.error)
+      if (!styleLoaded) setMapFailed(true)
+    })
     map.once('style.load', () => {
       styleLoaded = true
       setMapReady(true)
+    })
+    map.once('load', () => {
+      // 경계를 받기 전에 만든 마커는 구역을 모른다 — 받으면 다시 맞춘다
+      const iso = setupIsoRegions(map, isDark(), setHoverRegion, () => {
+        regionOfRef.current.clear()
+        sync()
+      })
+      isoRef.current = iso
+      // 판이 오르내리면 그 구역 안의 마커·묶음도 같이
+      iso.onLift((moving) => {
+        for (const { marker, item } of points.values()) {
+          const code = regionOf(item.onbidCltrno, item.lng, item.lat)
+          if (code && moving.has(code)) marker.setOffset(offsetFor(code))
+        }
+        for (const { marker } of clusters.values()) {
+          const at = marker.getLngLat()
+          const code = iso.regionAt(at.lng, at.lat)
+          if (code && moving.has(code)) marker.setOffset(offsetFor(code))
+        }
+      })
     })
     map.on('moveend', () => {
       sync()
@@ -200,13 +247,27 @@ export function OnbidMap({ search }: Props) {
       if (!(e.originalEvent.target as HTMLElement | null)?.closest('.maplibregl-marker')) {
         setSelectedId(null)
         setSpotIds(null)
+        // 멀리서 구역을 누르면 그 구역으로 (판 윗면은 판 두께만큼 떠 있어 그만큼 아래 바닥을 본다)
+        const iso = isoRef.current
+        if (iso && map.getZoom() < REGION_ZOOM_BELOW) {
+          const ground = map.unproject([e.point.x, e.point.y + SLAB_PX])
+          const box = iso.boundsOf(iso.regionAt(ground.lng, ground.lat) ?? '')
+          if (box) map.fitBounds(box, { padding: 60, maxZoom: 13, duration: 600, ...isoCamera() })
+        }
       }
     })
     // 범위는 바탕 타일을 기다리지 않고 바로 읽어 첫 검색을 시작한다
     readBounds()
 
+    // 다크 모드는 <html class="dark"> — 바뀌면 판 색을 바꾼다
+    const themeWatch = new MutationObserver(() => isoRef.current?.setDark(isDark()))
+    themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+
     return () => {
       clearTimeout(timer)
+      themeWatch.disconnect()
+      isoRef.current?.destroy()
+      isoRef.current = null
       map.remove()
       mapRef.current = null
       syncRef.current = () => {}
@@ -275,6 +336,13 @@ export function OnbidMap({ search }: Props) {
     })
   }
 
+  /** 물건이 든 구역 (한 번 찾으면 기억) */
+  const regionOfItem = (i: OnbidMapMarker) => {
+    const cache = regionOfRef.current
+    if (!cache.has(i.onbidCltrno)) cache.set(i.onbidCltrno, isoRef.current?.regionAt(i.lng, i.lat) ?? null)
+    return cache.get(i.onbidCltrno) ?? null
+  }
+
   const empty = !loading && error == null && result != null && items.length === 0
 
   return (
@@ -304,7 +372,7 @@ export function OnbidMap({ search }: Props) {
       )}
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="relative h-[58vh] min-h-[320px] overflow-hidden rounded-xl border border-neutral-200 bg-neutral-100 lg:h-[640px] dark:border-neutral-800 dark:bg-neutral-800">
+        <div className="relative h-[58vh] min-h-[320px] overflow-hidden rounded-xl border border-neutral-200 bg-[radial-gradient(ellipse_at_50%_40%,#e7e5e4_0%,#c9c6c3_70%,#b5b1ad_100%)] lg:h-[640px] dark:border-neutral-800 dark:bg-[radial-gradient(ellipse_at_50%_40%,#2a2826_0%,#1c1b1a_70%,#141312_100%)]">
           {/* maplibre 가 컨테이너에 position: relative 를 걸므로 한 겹 감싼다. 확대 버튼·출처는 마커보다 위로 */}
           <div className="absolute inset-0 [&_.maplibregl-ctrl-bottom-right]:z-40! [&_.maplibregl-ctrl-top-right]:z-40!">
             <div ref={containerRef} className="h-full w-full" />
@@ -326,6 +394,16 @@ export function OnbidMap({ search }: Props) {
           {empty && !mapFailed && (
             <p className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-white/95 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-neutral-600 shadow dark:bg-neutral-800/95 dark:text-neutral-300">
               이 범위에 물건이 없어요
+            </p>
+          )}
+
+          {hoverRegion && (
+            <p className="pointer-events-none absolute top-3 left-3 z-40 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs shadow dark:bg-neutral-900/95">
+              <span className="text-neutral-500 dark:text-neutral-400">{hoverRegion.sido} </span>
+              <span className="font-semibold text-neutral-900 dark:text-neutral-50">{hoverRegion.name}</span>
+              <span className="ml-1.5 font-semibold text-orange-600 dark:text-orange-400">
+                {items.filter((i) => regionOfItem(i) === hoverRegion.code).length.toLocaleString()}건
+              </span>
             </p>
           )}
 
@@ -618,6 +696,10 @@ function loadView(): { lng: number; lat: number; zoom: number } {
     // 저장된 게 없거나 읽을 수 없으면 기본 위치
   }
   return DEFAULT_VIEW
+}
+
+function isDark(): boolean {
+  return document.documentElement.classList.contains('dark')
 }
 
 function clamp(v: number, min: number, max: number): number {

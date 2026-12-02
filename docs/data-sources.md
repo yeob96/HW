@@ -10,7 +10,8 @@
 | 건물 연식 | 공공데이터포털 — 국토교통부 건축HUB 건축물대장정보 | 연식 표시·연식 검색 | 같은 키, 별도 활용신청 |
 | 실거래가 | 공공데이터포털 — 국토교통부 아파트·오피스텔·연립다세대 매매 실거래가 | 시세 비교 | 같은 키, 서비스마다 활용신청 |
 | 좌표·PNU | 카카오 로컬 API | 지도·위치·건축물대장 조회용 PNU | `KAKAO_REST_API_KEY` |
-| 지도 타일 | OpenFreeMap (MapLibre GL 로 렌더링) | 공매 지도·위치 지도 | 없음 |
+| 지도 타일 | OpenFreeMap (MapLibre GL 로 렌더링) | 단지 지도·위치 지도 | 없음 |
+| 시 단위 경계 | 통계청 SGIS 행정동 경계 — [vuski/admdongkor](https://github.com/vuski/admdongkor) 2026-10 판 (CC BY 4.0, 출처 표시) | 공매 지도 (아이소메트릭) | 없음 |
 
 발급·활용신청 절차는 [setup-keys.md](setup-keys.md).
 
@@ -132,8 +133,13 @@
 - **키가 필요 없다.** OpenFreeMap 벡터 타일은 무료이고 키·도메인 등록이 없다. 카카오 지도 JavaScript SDK 를 쓰려면 JavaScript 키를 빌드 결과물에 넣고
   사이트 도메인을 등록해야 한다 (`.env.example` 에 `VITE_KAKAO_JS_KEY` 자리가 있지만 지금 코드는 쓰지 않는다).
 - **스타일을 직접 고칠 수 있다.** MapLibre GL 은 벡터 스타일의 레이어·필터를 코드에서 바꿀 수 있다. 지도 프로토타입(`/TEST`, `MapView.tsx`)에서
-  축척에 따라 도로를 숨기고 POI 아이콘을 빼고 철도 노선을 덧그리는 것까지 해 봤다. 단지 지도(`ComplexMap.tsx`)·공매 지도(`OnbidMap.tsx`)·
+  축척에 따라 도로를 숨기고 POI 아이콘을 빼고 철도 노선을 덧그리는 것까지 해 봤다. 단지 지도(`ComplexMap.tsx`)·
   위치 지도(`OnbidLocationMap.tsx`)는 같은 OpenFreeMap Liberty 스타일을 쓴다.
+- **공매 지도는 타일 없이 아이소메트릭 판으로 그린다** (`OnbidMap.tsx` · `isoMap.ts`). 건물·도로 없이 '시' 단위 구역(일반구는 시 하나로,
+  자치구는 따로 — 230개)을 두께 있는 판(fill-extrusion)으로 세우고, 마우스를 올린 구역만 떠오른다. 경계는
+  `scripts/build-city-boundaries.mjs` 로 행정동 경계를 합치고 단순화해 `public/geo` 에 둔다 (약 490KB, gzip 전송).
+  판 두께가 줌과 상관없이 화면에서 같은 픽셀이 되게 줌마다 높이를 바꾸고, 시야각을 6°로 좁혀 원근을 거의 없앤다 —
+  그래야 바닥에 그리는 경계선·마커를 같은 픽셀만큼 올려 판 윗면에 맞출 수 있다.
 - 좌표계가 WGS84 라 카카오 로컬이 돌려준 좌표를 그대로 찍는다.
 
 ### 한계와 대응

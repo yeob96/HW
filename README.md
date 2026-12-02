@@ -31,7 +31,7 @@
 |---|---|---|
 | **공매 목록** | 온비드 부동산 물건을 1시간마다 증분 수집. 최저입찰가·감정가 대비 비율·유찰 횟수·입찰 마감·처분기관·면적·연식 표시, 페이징·정렬 | `CollectorService`, `AuctionItemController`, `OnbidListPage.tsx` |
 | **상세검색** | 지역 복수 선택(시도 → 시군구 → 읍면동), 용도(주거용 6종 기본), 재산유형, 처분방식, 처분기관, 공매 가격 범위 슬라이더(1억 단위·100억까지), 건물 연식(5·10·20·30년 이내, 30년 초과), 경고/주의 물건 제외, 띄어 쓴 낱말마다 찾는 검색어 | `AuctionItemSearch`, `RegionMultiPicker.tsx`, `PriceRangePicker.tsx` |
-| **공매 지도** | 지도 범위(bbox) 조회 API 와 마커, 목록과 연동. 타일은 OpenFreeMap + MapLibre GL | `AuctionItemMapController`, `OnbidMap.tsx` |
+| **공매 지도** | 지도 범위(bbox) 조회 API 와 마커, 목록과 연동. 건물·도로 없이 시 단위 구역을 판으로 세운 아이소메트릭 지도(MapLibre GL, 경계: 통계청 SGIS) | `AuctionItemMapController`, `OnbidMap.tsx` |
 | **공매 상세** | 사진·가격·면적·회차별 최저가 이력(공고상세), 입찰 결과(낙찰가·낙찰가율·유효 입찰자 수·유찰 사유), 위치 지도 | `AuctionItemController`, `OnbidDetailPage.tsx` |
 | **경고/주의 표시** | 경고(빨간 삼각형 !) = 인수·추가 부담 위험, 주의(주황 동그라미 !) = 확인 필요. 물건명·지분·명도 책임(전 물건)과 물건상세의 임대차·등기·점유·유의사항(압류재산)으로 판단 | `CautionRules`, `CautionUpdater`, `CautionBadges.tsx` |
 | **시세 비교** | 같은 건물(법정동+지번) → 같은 법정동 → 같은 시군구 순으로, 면적 ±15% 실거래 3건 이상이 모이는 가장 좁은 범위의 중앙값과 최저입찰가·감정가를 비교 (12개월, 부족하면 24개월). 아파트·오피스텔·연립다세대 | `MarketCompareService`, `MarketComparison`, `MarketComparePanel.tsx` |
