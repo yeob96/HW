@@ -38,6 +38,8 @@ const MAX_BOUNDS: [[number, number], [number, number]] = [
 interface Props {
   /** 목록과 같은 검색 조건 (page·size 는 쓰지 않는다) */
   search: OnbidSearch
+  /** 검색줄에서 지역을 골라 둔 채 지도에서 시도·시군구를 누르면 — 지역 조건을 풀어 지도에 보이는 범위로 검색하게 */
+  onClearAreas?: () => void
 }
 
 /**
@@ -49,7 +51,7 @@ interface Props {
  * 넓게 본 지도(축척 50km 이상)에서는 시도 단위로 고른다 — 마우스를 올리면 마커를 숨기고 시도가 통째로 떠오르며
  * 그 시도의 물건 수를 보이고, 누르면 시도 전체가 화면에 들어오게 옮긴다. 검색 조건은 바꾸지 않아 지도에 보이는 물건이 다 나온다.
  */
-export function OnbidMap({ search }: Props) {
+export function OnbidMap({ search, onClearAreas }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
@@ -308,6 +310,8 @@ export function OnbidMap({ search }: Props) {
           focusedCity = pick.kind === 'city' ? pick.code : null
           // 시군구면 목록을 그 시군구 물건으로, 시도면 범위 전체로
           setCityFocus(pick.kind === 'city' ? pick : null)
+          // 검색줄에서 지역을 골라 두었으면 풀어서 지도에 보이는 범위로 검색한다
+          if (areasRef.current) onClearAreasRef.current?.()
         }
       }
     })
@@ -355,6 +359,13 @@ export function OnbidMap({ search }: Props) {
   // 처음 열 때는 옮기지 않는다 (마지막으로 본 자리에서 연다)
   const areas = search.areas ?? ''
   const prevAreasRef = useRef(areas)
+  // 지도 클릭 처리(한 번만 만드는 효과 안)에서 지금 값을 보도록
+  const areasRef = useRef(areas)
+  const onClearAreasRef = useRef(onClearAreas)
+  useEffect(() => {
+    areasRef.current = areas
+    onClearAreasRef.current = onClearAreas
+  }, [areas, onClearAreas])
   useEffect(() => {
     if (areas === prevAreasRef.current) return
     prevAreasRef.current = areas
