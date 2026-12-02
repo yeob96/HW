@@ -6,6 +6,7 @@ import { type OnbidBounds, type OnbidMapMarker, type OnbidMapResult, type OnbidS
 import { formatWon } from '../utils/format'
 import { ApiProblem } from './ApiProblem'
 import { CautionBadges } from './CautionBadges'
+import { MapScaleBar } from './MapScaleBar'
 import { ISO_ATTRIBUTION, type IsoRegions, SLAB_PX, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
 
 /** 마지막으로 본 지도 위치 — 다시 지도 보기로 오면 그 자리에서 연다 */
@@ -406,6 +407,9 @@ export function OnbidMap({ search }: Props) {
               </span>
             </p>
           )}
+
+          {/* 거리 축척 — 물건 카드가 열리면 그 자리를 내준다 */}
+          {mapReady && !mapFailed && !selected && <MapScaleBar map={mapRef.current} className="absolute bottom-3 left-3 z-40" />}
 
           {selected && <SelectedCard item={selected} onClose={() => setSelectedId(null)} />}
         </div>
