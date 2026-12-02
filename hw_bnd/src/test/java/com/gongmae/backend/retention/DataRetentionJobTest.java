@@ -17,6 +17,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import jakarta.persistence.EntityManager;
+
 import com.gongmae.backend.analysis.AnalysisRequestEntity;
 import com.gongmae.backend.analysis.AnalysisRequestRepository;
 import com.gongmae.backend.auction.AuctionItem;
@@ -50,6 +52,9 @@ class DataRetentionJobTest {
 
 	@Autowired
 	DataRetentionJob job;
+
+	@Autowired
+	EntityManager em;
 
 	@Autowired
 	RetentionSweeper sweeper;
@@ -156,6 +161,29 @@ class DataRetentionJobTest {
 
 		assertThat(items.findById(tooOld.getOnbidCltrno())).as("기준보다 오래된 물건").isEmpty();
 		assertThat(items.findById(justInside.getOnbidCltrno())).as("기준 안쪽 물건").isPresent();
+	}
+
+	@Test
+	@DisplayName("입찰 결과가 아직 보존 기간 안이면 물건도 남긴다 — 낙찰가율 통계가 물건의 지역·용도로 묶는다")
+	void keepsItemsWithRecentBidResults() {
+		AuctionItem plain = oldItem(10);
+		AuctionItem withResult = oldItem(10);
+		long pbct = 990_000_000L + withResult.getOnbidCltrno() % 1_000_000;
+		// 개찰은 마감 직후 — 물건 보존 기간(180일)은 지났지만 입찰 결과 보존 기간(2년) 안
+		String opbd = Instant.now().minus(Duration.ofDays(200)).atZone(KST).format(ONBID_DT);
+		tx.executeWithoutResult(s -> em.createNativeQuery("""
+				insert into auction_bid_result (pbct_cdtn_no, onbid_cltrno, opbd_dt, first_seen_at, last_seen_at)
+				values (?1, ?2, ?3, current_timestamp, current_timestamp)
+				""").setParameter(1, pbct).setParameter(2, withResult.getOnbidCltrno()).setParameter(3, opbd)
+				.executeUpdate());
+		try {
+			sweepItems();
+			assertThat(items.findById(plain.getOnbidCltrno())).isEmpty();
+			assertThat(items.findById(withResult.getOnbidCltrno())).as("통계에 쓰이는 물건은 남는다").isPresent();
+		} finally {
+			tx.executeWithoutResult(s -> em.createNativeQuery("delete from auction_bid_result where pbct_cdtn_no = ?1")
+					.setParameter(1, pbct).executeUpdate());
+		}
 	}
 
 	@Test

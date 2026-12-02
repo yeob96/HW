@@ -199,7 +199,7 @@ public class DataRetentionJob {
 		LocalDate tradeCutoff = LocalDate.now(KST).minusDays(policy.realEstateTrade().toDays());
 		rules.add(simple("아파트 실거래", "apt_trade", "AptTrade t", "t.dealDate < :cutoff", "t.id",
 				params("cutoff", tradeCutoff)));
-		rules.add(simple("연립·단독 실거래", "house_trade", "HouseTrade t", "t.dealDate < :cutoff", "t.id",
+		rules.add(simple("오피스텔·연립다세대 실거래", "house_trade", "HouseTrade t", "t.dealDate < :cutoff", "t.id",
 				params("cutoff", tradeCutoff)));
 		rules.add(simple("실거래 수집 로그", "rtms_sync_log", "RtmsSyncLog s", "s.syncedAt < :cutoff", "s.id",
 				params("cutoff", now.minus(policy.realEstateTrade()))));
@@ -209,9 +209,12 @@ public class DataRetentionJob {
 				"r.opbdDt is not null and r.opbdDt < :cutoff", "r.pbctCdtnNo",
 				params("cutoff", onbidCutoff(policy.bidResult()))));
 
-		// 7) 마감이 지난 공매 물건. 관심 물건·등기분석·알림에 걸린 것은 기간과 무관하게 남긴다
+		// 7) 마감이 지난 공매 물건. 관심 물건·등기분석·알림에 걸린 것은 기간과 무관하게 남긴다.
+		//    입찰 결과가 아직 보존 기간 안이면 물건도 남긴다 — 낙찰가율 통계가 물건의 지역·용도로 결과를 묶는다
 		String itemKept = """
 				i.bidEndDt is not null and i.bidEndDt < :cutoff
+				and not exists (select 1 from AuctionBidResult b where b.onbidCltrno = i.onbidCltrno
+				                and b.opbdDt is not null and b.opbdDt >= :bidCutoff)
 				and not exists (select 1 from AnalysisRequestEntity a where a.auctionItem.onbidCltrno = i.onbidCltrno)
 				and not exists (select 1 from AlertNotification n where n.onbidCltrno = i.onbidCltrno)
 				and not exists (select 1 from Favorite f where f.targetType = :favoriteType
@@ -221,7 +224,8 @@ public class DataRetentionJob {
 				"select count(i) from AuctionItem i where " + itemKept,
 				"select i.onbidCltrno from AuctionItem i where " + itemKept,
 				"delete from AuctionItem i where i.onbidCltrno in :keys",
-				params("cutoff", onbidCutoff(policy.closedAuctionItem()), "favoriteType", Favorite.TargetType.AUCTION)));
+				params("cutoff", onbidCutoff(policy.closedAuctionItem()), "favoriteType", Favorite.TargetType.AUCTION,
+						"bidCutoff", onbidCutoff(policy.bidResult()))));
 
 		// 8) 물건이 사라져 고아가 된 회차 → 그 다음 공고 (회차가 공고를 참조하므로 순서를 지킨다)
 		rules.add(new Rule("고아 회차", "auction_round",
