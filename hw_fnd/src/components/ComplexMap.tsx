@@ -1,9 +1,8 @@
-import { Map as MapLibreMap, Marker, NavigationControl } from 'maplibre-gl'
-import 'maplibre-gl/dist/maplibre-gl.css'
-import { useEffect, useRef } from 'react'
+import { type Map as MapLibreMap, Marker } from 'maplibre-gl'
+import { useEffect, useRef, useState } from 'react'
 import type { ComplexSummary } from '../api/client'
-
-const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty'
+import { ISO_MAP_BG, type IsoMapHandle, createIsoMap } from './createIsoMap'
+import { MapScaleBar } from './MapScaleBar'
 
 interface ComplexMapProps {
   complexes: ComplexSummary[]
@@ -23,44 +22,50 @@ export function eokLabel(manwon: number): string {
 }
 
 /**
- * 단지 마커 지도 (호갱노노처럼 가격 라벨을 띄운다). 타일은 무료 OpenFreeMap.
+ * 단지 마커 지도 — 공매 지도와 같은 아이소메트릭 판 위에 가격 라벨을 띄운다 (createIsoMap).
  * 마커가 수백 개라 DOM 마커로 충분하다 — 수천 개가 되면 GeoJSON 레이어로 바꾼다.
  */
 export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className }: ComplexMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
-  const mapRef = useRef<MapLibreMap | null>(null)
+  const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
   const onSelectRef = useRef(onSelect)
-  onSelectRef.current = onSelect
+  const [map, setMap] = useState<MapLibreMap | null>(null)
+
+  useEffect(() => {
+    onSelectRef.current = onSelect
+  }, [onSelect])
 
   useEffect(() => {
     if (!containerRef.current) return
-    const map = new MapLibreMap({
-      container: containerRef.current,
-      style: MAP_STYLE_URL,
-      center: [center.lng, center.lat],
-      zoom: 13,
-      attributionControl: { compact: true },
-    })
-    map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
-    mapRef.current = map
+    const handle = createIsoMap(containerRef.current, { center: [center.lng, center.lat], zoom: 13 })
+    handleRef.current = handle
+    handle.map.once('load', () => setMap(handle.map))
     return () => {
-      map.remove()
-      mapRef.current = null
+      handle.destroy()
+      handleRef.current = null
+      setMap(null)
     }
     // 지도는 한 번만 만든다. 중심 이동은 아래 effect 가 한다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   useEffect(() => {
-    mapRef.current?.flyTo({ center: [center.lng, center.lat], zoom: 13, duration: 600 })
+    handleRef.current?.map.flyTo({ center: [center.lng, center.lat], zoom: 13, duration: 600 })
   }, [center.lat, center.lng])
 
   useEffect(() => {
-    const map = mapRef.current
-    if (!map) return
+    const handle = handleRef.current
+    if (!handle) return
     markersRef.current.forEach((m) => m.remove())
     markersRef.current = []
+    handle.untrackAll()
+
+    const add = (el: HTMLElement, lng: number, lat: number) => {
+      const marker = new Marker({ element: el }).setLngLat([lng, lat]).addTo(handle.map)
+      handle.track(marker, lng, lat)
+      markersRef.current.push(marker)
+    }
 
     for (const c of complexes) {
       if (c.lat == null || c.lng == null) continue
@@ -68,29 +73,40 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       const selected = c.id === selectedId
       el.type = 'button'
       el.title = `${c.aptNm} (${c.umdNm})`
+      if (selected) el.style.zIndex = '30'
       el.className = [
-        'cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] font-semibold shadow-sm ring-1 transition',
+        'cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-semibold whitespace-nowrap shadow-sm transition-colors',
         selected
-          ? 'z-10 bg-emerald-600 text-white ring-emerald-700'
+          ? 'bg-orange-600 text-white ring-2 ring-orange-700 dark:bg-orange-500 dark:ring-orange-400'
           : c.approximateLocation
-            ? 'bg-white/80 text-slate-500 ring-slate-200'
-            : 'bg-white text-slate-800 ring-slate-300 hover:bg-emerald-50',
+            ? 'border border-dashed border-neutral-400 bg-white/80 text-neutral-500 hover:bg-white dark:border-neutral-500 dark:bg-neutral-800/80 dark:text-neutral-300'
+            : 'bg-white text-neutral-800 ring-1 ring-neutral-300 hover:bg-orange-50 dark:bg-neutral-800 dark:text-neutral-100 dark:ring-neutral-600 dark:hover:bg-neutral-700',
       ].join(' ')
       el.textContent = label ? label(c) : eokLabel(c.stats.price)
       el.addEventListener('click', (e) => {
         e.stopPropagation()
         onSelectRef.current?.(c.id)
       })
-      markersRef.current.push(new Marker({ element: el }).setLngLat([c.lng, c.lat]).addTo(map))
+      add(el, c.lng, c.lat)
     }
 
     if (workplace) {
       const el = document.createElement('div')
-      el.className = 'rounded-full bg-rose-600 px-2 py-1 text-[11px] font-bold text-white shadow'
+      el.style.zIndex = '20'
+      el.className =
+        'rounded-full bg-neutral-900 px-2 py-1 text-[11px] font-bold whitespace-nowrap text-white shadow dark:bg-white dark:text-neutral-900'
       el.textContent = `🏢 ${workplace.name}`
-      markersRef.current.push(new Marker({ element: el }).setLngLat([workplace.lng, workplace.lat]).addTo(map))
+      add(el, workplace.lng, workplace.lat)
     }
-  }, [complexes, selectedId, workplace, label])
+  }, [complexes, selectedId, workplace, label, map])
 
-  return <div ref={containerRef} className={className ?? 'h-full w-full'} />
+  return (
+    <div className={`relative overflow-hidden ${ISO_MAP_BG} ${className ?? 'h-full w-full'}`}>
+      {/* maplibre 가 컨테이너에 position: relative 를 걸므로 한 겹 감싼다 */}
+      <div className="absolute inset-0 [&_.maplibregl-ctrl-bottom-right]:z-40! [&_.maplibregl-ctrl-top-right]:z-40!">
+        <div ref={containerRef} className="h-full w-full" />
+      </div>
+      {map && <MapScaleBar map={map} className="absolute bottom-3 left-3 z-40" />}
+    </div>
+  )
 }

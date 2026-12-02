@@ -35,6 +35,9 @@ import tools.jackson.databind.ObjectMapper;
  * 응답의 겉 구조(배열 안 dsList 등)는 정해 두지 않고 PAN_NM 이 든 객체 배열을 찾아 읽는다. 활용신청 후 한 번 호출해 확인할 것.
  *
  * <p>지역 코드(CNP_CD)는 명세에 목록이 없어 보내지 않는다 — 전국을 받아 지역명(CNP_CD_NM)으로 거른다. "전국" 공고는 어느 지역에서든 보인다.
+ *
+ * <p>TODO(임대주택 확장, 당장은 아님): LH 외 SH·GH·지방 도시공사 공고까지 모으고(마이홈포털 통합 소스 검토),
+ * 유형(국민임대·행복주택·영구임대 …)별 필터와 공고 단지 좌표를 더해 공매처럼 지도로 보이게 한다 — 화면 쪽 TODO 는 RentalNoticePage.tsx.
  */
 @Tag(name = "임대주택 공고", description = "LH 임대주택 모집공고")
 @RestController

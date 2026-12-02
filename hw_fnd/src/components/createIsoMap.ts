@@ -1,0 +1,110 @@
+import { Map as MapLibreMap, type MapOptions, type Marker, NavigationControl } from 'maplibre-gl'
+import 'maplibre-gl/dist/maplibre-gl.css'
+import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
+
+/**
+ * 사이트 공통 지도 — 공매 지도(OnbidMap)와 같은 아이소메트릭 판(시 단위, 건물·도로 없음, 마우스를 올린 구역이 떠오름).
+ * 단지 지도·공매 위치 지도처럼 마커만 올리는 지도는 이걸로 만든다.
+ *
+ * 마커는 바닥 좌표에 찍히는데 판 윗면은 떠 있으므로 {@link IsoMapHandle.track} 로 등록하면 판 높이(구역이 떠오르면 그만큼 더)만큼 올린다.
+ * 다크 모드(<html class="dark">)가 바뀌면 판 색도 바꾼다.
+ */
+export interface IsoMapHandle {
+  map: MapLibreMap
+  /** 경계를 받아 판을 올린 뒤에야 생긴다 */
+  iso(): IsoRegions | null
+  /** 판 높이에 맞춰 올릴 마커 */
+  track(marker: Marker, lng: number, lat: number): void
+  /** 등록한 마커를 모두 잊는다 (마커를 다시 만들기 전에) */
+  untrackAll(): void
+  destroy(): void
+}
+
+export interface IsoMapOptions {
+  center: [number, number]
+  zoom: number
+  minZoom?: number
+  maxBounds?: MapOptions['maxBounds']
+  /** 휴대폰 페이지 스크롤이 지도에 걸리지 않게 두 손가락·Ctrl+휠로만 움직이기 */
+  cooperativeGestures?: boolean
+  onHover?: (pick: IsoPick | null) => void
+  onReady?: (iso: IsoRegions) => void
+}
+
+const COOPERATIVE_LOCALE = {
+  'CooperativeGesturesHandler.WindowsHelpText': 'Ctrl 키를 누른 채 스크롤하면 확대·축소돼요',
+  'CooperativeGesturesHandler.MacHelpText': '⌘ 키를 누른 채 스크롤하면 확대·축소돼요',
+  'CooperativeGesturesHandler.MobileHelpText': '두 손가락으로 지도를 움직이세요',
+}
+
+/** 지도 컨테이너 뒤 배경 — 바다 자리. 공매 지도와 같다 */
+export const ISO_MAP_BG =
+  'bg-[radial-gradient(ellipse_at_50%_40%,#e7e5e4_0%,#c9c6c3_70%,#b5b1ad_100%)] dark:bg-[radial-gradient(ellipse_at_50%_40%,#2a2826_0%,#1c1b1a_70%,#141312_100%)]'
+
+export function isDarkTheme(): boolean {
+  return document.documentElement.classList.contains('dark')
+}
+
+export function createIsoMap(container: HTMLElement, options: IsoMapOptions): IsoMapHandle {
+  const map = new MapLibreMap({
+    container,
+    style: isoStyle(),
+    center: options.center,
+    zoom: options.zoom,
+    ...isoCamera(),
+    minZoom: options.minZoom ?? 6,
+    maxBounds: options.maxBounds ?? [
+      [118, 29],
+      [138, 43],
+    ],
+    // 각도는 고정 — 돌리거나 눕히지 않는다
+    dragRotate: false,
+    pitchWithRotate: false,
+    touchPitch: false,
+    cooperativeGestures: options.cooperativeGestures ?? false,
+    locale: options.cooperativeGestures ? COOPERATIVE_LOCALE : undefined,
+    attributionControl: { compact: true, customAttribution: ISO_ATTRIBUTION },
+  })
+  map.touchZoomRotate.disableRotation()
+  map.keyboard.disableRotation()
+  map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
+
+  let iso: IsoRegions | null = null
+  const tracked = new Map<Marker, { lng: number; lat: number; code: string | null }>()
+  const place = (marker: Marker, code: string | null) => marker.setOffset([0, -slabPx(iso?.liftOf(code) ?? 0)])
+
+  map.once('load', () => {
+    const regions = setupIsoRegions(map, isDarkTheme(), options.onHover ?? (() => {}), () => {
+      // 경계를 받은 뒤에야 마커가 든 구역을 안다
+      for (const [marker, t] of tracked) {
+        t.code = regions.regionAt(t.lng, t.lat)
+        place(marker, t.code)
+      }
+      options.onReady?.(regions)
+    })
+    iso = regions
+    regions.onLift((moving) => {
+      for (const [marker, t] of tracked) if (t.code && moving.has(t.code)) place(marker, t.code)
+    })
+  })
+
+  const themeWatch = new MutationObserver(() => iso?.setDark(isDarkTheme()))
+  themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
+
+  return {
+    map,
+    iso: () => iso,
+    track(marker, lng, lat) {
+      const code = iso?.regionAt(lng, lat) ?? null
+      tracked.set(marker, { lng, lat, code })
+      place(marker, code)
+    },
+    untrackAll: () => tracked.clear(),
+    destroy() {
+      themeWatch.disconnect()
+      iso?.destroy()
+      tracked.clear()
+      map.remove()
+    },
+  }
+}

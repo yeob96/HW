@@ -133,8 +133,10 @@
 - **키가 필요 없다.** OpenFreeMap 벡터 타일은 무료이고 키·도메인 등록이 없다. 카카오 지도 JavaScript SDK 를 쓰려면 JavaScript 키를 빌드 결과물에 넣고
   사이트 도메인을 등록해야 한다 (`.env.example` 에 `VITE_KAKAO_JS_KEY` 자리가 있지만 지금 코드는 쓰지 않는다).
 - **스타일을 직접 고칠 수 있다.** MapLibre GL 은 벡터 스타일의 레이어·필터를 코드에서 바꿀 수 있다. 지도 프로토타입(`/TEST`, `MapView.tsx`)에서
-  축척에 따라 도로를 숨기고 POI 아이콘을 빼고 철도 노선을 덧그리는 것까지 해 봤다. 단지 지도(`ComplexMap.tsx`)·
-  위치 지도(`OnbidLocationMap.tsx`)는 같은 OpenFreeMap Liberty 스타일을 쓴다.
+  축척에 따라 도로를 숨기고 POI 아이콘을 빼고 철도 노선을 덧그리는 것까지 해 봤다 (OpenFreeMap Liberty 스타일).
+- **사이트의 지도는 모두 공매 지도와 같은 아이소메트릭 판을 쓴다** — 단지 지도(`ComplexMap.tsx`)·공매 위치 지도
+  (`OnbidLocationMap.tsx`)는 `createIsoMap.ts` 로 만들고, 공매 지도(`OnbidMap.tsx`)는 같은 `isoMap.ts` 를 직접 쓴다.
+  지도 프로토타입(`/TEST`, `MapView.tsx`)만 철도 노선 실험이라 OpenFreeMap 타일을 그대로 둔다.
 - **공매 지도는 타일 없이 아이소메트릭 판으로 그린다** (`OnbidMap.tsx` · `isoMap.ts`). 건물·도로 없이 '시' 단위 구역(일반구는 시 하나로,
   자치구는 따로 — 230개)을 두께 있는 판(fill-extrusion)으로 세우고, 마우스를 올린 구역만 떠오른다. 경계는
   `scripts/build-city-boundaries.mjs` 로 행정동 경계를 합치고 단순화해 `public/geo` 에 둔다 (약 490KB, gzip 전송).
