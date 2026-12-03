@@ -17,7 +17,7 @@ import { CautionBadges } from './CautionBadges'
 import { MapScaleBar } from './MapScaleBar'
 import { isEmdMap, isNearMap } from './mapScale'
 import { RAIL_ATTRIBUTION, type IsoRail, type RailHover, setupIsoRail } from './isoRail'
-import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, SLAB_PX, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
+import { ISO_ATTRIBUTION, ISO_SEA, type IsoPick, type IsoRegions, SLAB_PX, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
 
 /**
  * 마지막으로 본 지도 위치 — 손으로 움직였으면 목록 ↔ 지도를 오갈 때 그 자리에서 다시 연다.
@@ -659,12 +659,12 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike }: Props) {
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="relative h-[58vh] min-h-[320px] overflow-hidden rounded-xl border border-neutral-200 bg-[radial-gradient(ellipse_at_50%_40%,#e7e5e4_0%,#c9c6c3_70%,#b5b1ad_100%)] lg:h-[640px] dark:border-neutral-800 dark:bg-[radial-gradient(ellipse_at_50%_40%,#2a2826_0%,#1c1b1a_70%,#141312_100%)]">
-          {/* 바다 — 숲·강을 칠할 만큼 확대하면 판 밖 빈 곳을 바다색으로: 라이트는 밝은 하늘빛, 다크는 남색 (지도 밑에 깔고 서서히 바꾼다) */}
+          {/* 바다 — 숲·강을 칠할 만큼 확대하면 판 밖 빈 곳을 바다색으로: 라이트는 밝은 하늘빛, 다크는 남색.
+              지도의 바다 가리개(isoMap iso-sea-mask)와 같은 단색이어야 이음매가 안 보여 그라데이션·서서히 바꾸기 없이 */}
           <div
             aria-hidden
-            className={`pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_40%,#c6d8ea_0%,#adc6de_70%,#9db9d5_100%)] transition-opacity duration-500 dark:bg-[radial-gradient(ellipse_at_50%_40%,#1d2a3d_0%,#172234_70%,#121b2b_100%)] ${
-              sea ? 'opacity-100' : 'opacity-0'
-            }`}
+            style={{ '--sea-light': ISO_SEA.light, '--sea-dark': ISO_SEA.dark } as React.CSSProperties}
+            className={`pointer-events-none absolute inset-0 bg-(--sea-light) dark:bg-(--sea-dark) ${sea ? '' : 'hidden'}`}
           />
           {/* maplibre 가 컨테이너에 position: relative 를 걸므로 한 겹 감싼다. 확대 버튼·출처는 마커보다 위로 */}
           {/* 넓게 볼 때 시도에 마우스를 올리면 점·핀을 숨긴다 */}

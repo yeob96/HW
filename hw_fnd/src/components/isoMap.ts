@@ -41,6 +41,9 @@ const OUTLINE_URL = '/geo/korea-outline.geojson'
 const EMD_URL = '/geo/korea-emd-lines.geojson'
 export const ISO_ATTRIBUTION = '경계: 통계청 SGIS · vuski/admdongkor (CC BY 4.0)'
 
+const LIGHT_SEA = '#adc6de'
+const DARK_SEA = '#172234'
+
 interface Palette {
   top: string
   topHover: string
@@ -63,6 +66,8 @@ interface Palette {
   water: string
   /** 강·하천·개천 선 */
   waterway: string
+  /** 숲·강을 칠할 때 판 밖 바다 — 가리개(korea-sea-mask)와 지도 뒤 배경(ISO_SEA)이 같은 색이어야 이음매가 안 보인다 */
+  sea: string
 }
 
 const LIGHT: Palette = {
@@ -81,6 +86,7 @@ const LIGHT: Palette = {
   grass: '#e2eed6',
   water: '#bcd8ec',
   waterway: '#a6cbe6',
+  sea: LIGHT_SEA,
 }
 
 const DARK: Palette = {
@@ -98,6 +104,7 @@ const DARK: Palette = {
   grass: '#3e473a',
   water: '#2f3e4b',
   waterway: '#3a5164',
+  sea: DARK_SEA,
 }
 
 /** 윗면 색 — 물건이 많을수록(heat 0~1) 짙은 주황, 없으면 빈 땅 색 */
@@ -110,7 +117,14 @@ function topColor(base: string, heat: string): ExpressionSpecification {
  * 출처 표기는 타일 정보(TileJSON)에 들어 있어 지도 오른쪽 아래에 저절로 붙는다
  */
 const NATURE_TILES_URL = 'https://tiles.openfreemap.org/planet'
-const NATURE_LAYERS = ['iso-nature-wood', 'iso-nature-water', 'iso-nature-waterway'] as const
+const NATURE_LAYERS = ['iso-nature-wood', 'iso-nature-water', 'iso-nature-waterway', 'iso-sea-mask', 'iso-side-front'] as const
+/**
+ * 남한 땅 밖 전부를 덮는 면 (scripts/build-city-boundaries.mjs) — 숲·강 타일은 나라를 가리지 않아 북한·중국 땅과 바다 위 갯벌까지 칠하므로,
+ * 그 위를 바다색으로 덮는다
+ */
+const SEA_MASK_URL = '/geo/korea-sea-mask.geojson'
+/** 숲·강을 칠할 때 지도 뒤 배경(바다)색 — 가리개와 같은 색 (OnbidMap 이 컨테이너 배경으로 쓴다) */
+export const ISO_SEA = { light: LIGHT_SEA, dark: DARK_SEA }
 
 /** 위도 36.5° (남한 가운데)에서 줌 0 의 화면 1px 가 몇 m 인지 — 지구 둘레 × cos(위도) ÷ 512 */
 const METERS_PER_PX_Z0 = (40_075_016.686 * Math.cos((36.5 * Math.PI) / 180)) / 512
@@ -418,7 +432,9 @@ export function setupIsoRegions(
 
   /**
    * 숲·풀밭·물을 판 윗면에 칠한다 — 처음이면 타일 소스와 층을 만든다. 읍면동·시 경계선 아래, 판 윗면 위에.
-   * 바다(ocean)는 칠하지 않는다 — 바다는 판 밖이라 컨테이너 배경이 비친다
+   * 바다(ocean)는 칠하지 않는다 — 바다는 판 밖이라 컨테이너 배경이 비친다.
+   * 그 위에 남한 땅 밖을 바다색으로 덮는 가리개를 깐다 (북한 땅·바다 위 갯벌의 숲·물을 가린다). 가리개는 판 윗면 높이라
+   * 남쪽 해안의 판 옆면까지 덮으므로, 옆면을 가리개 위에 한 번 더 그린다 (iso-side-front — 윗면은 깊이 검사로 가려진다)
    */
   const showNature = () => {
     if (map.getLayer('iso-nature-wood')) {
@@ -468,6 +484,30 @@ export function setupIsoRegions(
       },
       before,
     )
+    map.addSource('iso-sea-mask', { type: 'geojson', data: SEA_MASK_URL })
+    map.addLayer(
+      {
+        id: 'iso-sea-mask',
+        type: 'fill',
+        source: 'iso-sea-mask',
+        paint: { 'fill-color': palette.sea, 'fill-translate': shift.translate, 'fill-translate-anchor': shift.anchor },
+      },
+      before,
+    )
+    map.addLayer(
+      {
+        id: 'iso-side-front',
+        type: 'fill-extrusion',
+        source: 'iso-city',
+        paint: {
+          'fill-extrusion-color': palette.side,
+          'fill-extrusion-height': heightAt(['-', SLAB, CAP_PX]),
+          'fill-extrusion-base': 0,
+          'fill-extrusion-vertical-gradient': true,
+        },
+      },
+      before,
+    )
   }
 
   /** 읍면동 경계선을 보인다 — 처음이면 받아서 층을 만든다 (시 경계선 아래에 — 시 경계가 그 위로 진하게 보이게) */
@@ -512,6 +552,8 @@ export function setupIsoRegions(
       map.setPaintProperty('iso-nature-wood', 'fill-color', natureColor())
       map.setPaintProperty('iso-nature-water', 'fill-color', palette.water)
       map.setPaintProperty('iso-nature-waterway', 'line-color', palette.waterway)
+      map.setPaintProperty('iso-sea-mask', 'fill-color', palette.sea)
+      map.setPaintProperty('iso-side-front', 'fill-extrusion-color', palette.side)
     }
     map.setPaintProperty('iso-line', 'line-color', near ? palette.cityNear : palette.line)
     if (map.getLayer('iso-emd-line')) map.setPaintProperty('iso-emd-line', 'line-color', palette.emd)

@@ -10,11 +10,12 @@
  *   korea-sido-lines.geojson 시도 경계선 (안쪽 선만)
  *   korea-sido.geojson       시도 면 (sido·sidonm·cx·cy — 넓게 볼 때 떠오르는 단위와 그 가운데 점)
  *   korea-outline.geojson    국토 외곽선 (바닥 그림자)
+ *   korea-sea-mask.geojson   남한 땅 밖 전부를 덮는 면 (확대했을 때 북한 등 판 밖의 숲·강을 바다색으로 가린다)
  * mapshaper 는 프로젝트 의존성이 아니어서 npx 로 부른다.
  * 가까이 확대했을 때 긋는 읍면동 경계선(korea-emd-lines.geojson)은 같은 원본으로 scripts/build-emd-lines.mjs 가 만든다.
  */
 import { execFileSync } from 'node:child_process'
-import { mkdirSync } from 'node:fs'
+import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
@@ -50,3 +51,30 @@ mapshaper(
   '-o', resolve(out, 'korea-sido.geojson'), 'precision=0.0001',
 )
 mapshaper(city, '-dissolve', '-lines', '-o', resolve(out, 'korea-outline.geojson'), 'precision=0.0001')
+
+// 바다 가리개 — 남한 땅 밖 전부(북한·중국·일본·바다)를 덮는 면. 확대했을 때 숲·강 타일이 판 밖(북한 등)에 칠해지지 않게
+// 바다색으로 덮는다 (components/isoMap.ts). 큰 네모에 남한 땅의 바깥 고리들을 구멍으로 뚫는다.
+// 구멍은 바깥 네모와 감는 방향이 반대여야 MapLibre 가 구멍으로 본다.
+const land = resolve(out, 'korea-land.tmp.geojson')
+mapshaper(city, '-dissolve', 'copy-fields=sido', '-each', 'sido="kr"', '-o', land, 'precision=0.0001')
+writeSeaMask(land, resolve(out, 'korea-sea-mask.geojson'))
+rmSync(land)
+
+function writeSeaMask(src, dest) {
+  const geo = JSON.parse(readFileSync(src, 'utf8'))
+  const signedArea = (ring) => ring.reduce((sum, [x, y], i) => {
+    const [nx, ny] = ring[(i + 1) % ring.length]
+    return sum + (x * ny - nx * y)
+  }, 0)
+  const outer = [[110, 20], [150, 20], [150, 50], [110, 50], [110, 20]] // 반시계 (넓이 +)
+  const holes = []
+  for (const f of geo.features) {
+    const polys = f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates
+    for (const poly of polys) {
+      const ring = poly[0]
+      holes.push(signedArea(ring) > 0 ? [...ring].reverse() : ring) // 시계 방향으로
+    }
+  }
+  writeFileSync(dest, JSON.stringify({ type: 'FeatureCollection', features: [{ type: 'Feature', properties: {}, geometry: { type: 'Polygon', coordinates: [outer, ...holes] } }] }))
+  console.log(`바다 가리개: 구멍(남한 땅) ${holes.length}개 → ${dest}`)
+}
