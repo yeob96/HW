@@ -127,6 +127,8 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike }: Props) {
   const [railHover, setRailHover] = useState<RailHover | null>(null)
   /** 철도 노선도 켜기 — 오른쪽 위 지하철 버튼. 기본은 꺼짐, 새로고침하면 다시 꺼진다 */
   const [railOn, setRailOn] = useState(false)
+  /** 축척 2.5km/5km 이하 — 숲·강을 칠하므로 판 밖 바다 자리를 남색으로 */
+  const [sea, setSea] = useState(false)
   const railOnRef = useRef(false)
   /** 시도별 물건 수 — 시도에 마우스를 올리면 보인다 */
   const [sidoCounts, setSidoCounts] = useState<Record<string, number> | null>(null)
@@ -315,6 +317,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike }: Props) {
       iso.setNear(isEmdMap(map))
       // 축척 2.5km/5km 이하면 주황 히트맵 대신 숲·풀밭·강·호수
       iso.setNature(isNearMap(map))
+      setSea(isNearMap(map))
       // 아이소메트릭 설정이 시야각(FOV)을 바꿔 화면에 찍히는 자리가 달라진다 — 그 뒤에 대한민국 전체로 다시 맞춘다
       if (fitOnLoad && !touched) {
         map.resize()
@@ -332,6 +335,8 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike }: Props) {
     map.on('moveend', () => {
       isoRef.current?.setNear(isEmdMap(map))
       isoRef.current?.setNature(isNearMap(map))
+      // 숲·강을 칠할 때는 판 밖(바다)도 남색으로
+      setSea(isNearMap(map))
       sync()
       // 확대·이동이 멈추면 기다리지 않고 바로 그 범위로 찾는다 (moveend 는 움직임이 끝날 때 한 번 — 연달아 오면 앞 요청은 취소된다).
       // 시군구 점 모드는 시군구 범위로 불러와 두었으므로 지도를 옮겨도 다시 부르지 않는다. 범위가 그대로여도(제자리 맞추기 등) 안 부른다
@@ -654,6 +659,13 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike }: Props) {
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="relative h-[58vh] min-h-[320px] overflow-hidden rounded-xl border border-neutral-200 bg-[radial-gradient(ellipse_at_50%_40%,#e7e5e4_0%,#c9c6c3_70%,#b5b1ad_100%)] lg:h-[640px] dark:border-neutral-800 dark:bg-[radial-gradient(ellipse_at_50%_40%,#2a2826_0%,#1c1b1a_70%,#141312_100%)]">
+          {/* 바다 — 숲·강을 칠할 만큼 확대하면 판 밖 빈 곳을 남색으로 (지도 밑에 깔고 서서히 바꾼다) */}
+          <div
+            aria-hidden
+            className={`pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_40%,#3d5674_0%,#2c4362_70%,#22385a_100%)] transition-opacity duration-500 dark:bg-[radial-gradient(ellipse_at_50%_40%,#1d2a3d_0%,#172234_70%,#121b2b_100%)] ${
+              sea ? 'opacity-100' : 'opacity-0'
+            }`}
+          />
           {/* maplibre 가 컨테이너에 position: relative 를 걸므로 한 겹 감싼다. 확대 버튼·출처는 마커보다 위로 */}
           {/* 넓게 볼 때 시도에 마우스를 올리면 점·핀을 숨긴다 */}
           <div
