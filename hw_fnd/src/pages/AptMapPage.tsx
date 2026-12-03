@@ -6,6 +6,7 @@ import { ComplexMap } from '../components/ComplexMap'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
 import { formatManwon } from '../utils/format'
+import { useLoad } from '../utils/useLoad'
 
 type Sort = 'name' | 'priceAsc' | 'priceDesc' | 'trades' | 'newest'
 
@@ -27,38 +28,32 @@ export function AptMapPage() {
 
   const [regions, setRegions] = useState<Sigungu[]>([])
   const [code, setCode] = useState(readLastRegion)
-  const [complexes, setComplexes] = useState<ComplexSummary[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<unknown>(null)
+  const [regionsError, setRegionsError] = useState<unknown>(null)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<Sort>('trades')
   const [selectedId, setSelectedId] = useState<string | null>(null)
 
   useEffect(() => {
-    fetchRegions().then(setRegions).catch(setError)
+    fetchRegions().then(setRegions).catch(setRegionsError)
   }, [])
 
-  useEffect(() => {
-    const controller = new AbortController()
-    setLoading(true)
-    setError(null)
+  // 시군구를 바꾸면 고른 단지를 풀고 — 그리는 중에 바로 맞춘다 — 그 시군구 단지를 받는다 (받는 동안은 앞 목록을 그대로)
+  const [prevCode, setPrevCode] = useState(code)
+  if (code !== prevCode) {
+    setPrevCode(code)
     setSelectedId(null)
+  }
+  useEffect(() => {
     try {
       localStorage.setItem(LAST_REGION_KEY, code)
     } catch {
       /* 저장이 막힌 브라우저 */
     }
-    fetchComplexes(code, controller.signal)
-      .then(setComplexes)
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          setComplexes([])
-          setError(err)
-        }
-      })
-      .finally(() => !controller.signal.aborted && setLoading(false))
-    return () => controller.abort()
   }, [code])
+  const loaded = useLoad(code, (signal) => fetchComplexes(code, signal))
+  const { loading } = loaded
+  const complexes = useMemo<ComplexSummary[]>(() => (loaded.error ? [] : (loaded.data ?? [])), [loaded.error, loaded.data])
+  const error = regionsError ?? loaded.error
 
   const region = regions.find((r) => r.code === code)
   const sidos = useMemo(() => [...new Set(regions.map((r) => r.sido))], [regions])

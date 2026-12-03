@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { type ComplexDetail, fetchComplex } from '../api/client'
@@ -7,6 +7,7 @@ import { ComplexMap } from '../components/ComplexMap'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
 import { formatManwon } from '../utils/format'
+import { useLoad } from '../utils/useLoad'
 
 type Tab = 'trade' | 'rent'
 
@@ -16,20 +17,13 @@ export function ComplexDetailPage() {
   const user = useCurrentUser()
   const toggleLikeComplex = useAuthStore((s) => s.toggleLikeComplex)
   const openAuthModal = useUiStore((s) => s.openAuthModal)
-  const [detail, setDetail] = useState<ComplexDetail | null>(null)
-  const [error, setError] = useState<unknown>(null)
   const [area, setArea] = useState<number | 'all'>('all')
   const [tab, setTab] = useState<Tab>('trade')
 
-  useEffect(() => {
-    const controller = new AbortController()
-    setDetail(null)
-    setError(null)
-    fetchComplex(id, controller.signal)
-      .then(setDetail)
-      .catch((err) => !controller.signal.aborted && setError(err))
-    return () => controller.abort()
-  }, [id])
+  // 단지가 바뀌면 다시 받는다 — 받는 중에는 앞 단지를 보이지 않게 비운다
+  const loaded = useLoad(id, (signal) => fetchComplex(id, signal))
+  const detail: ComplexDetail | null = loaded.loading ? null : (loaded.data ?? null)
+  const error = loaded.error
 
   const trades = useMemo(
     () => (detail?.trades ?? []).filter((t) => area === 'all' || Math.round(t.area * 10) / 10 === area),

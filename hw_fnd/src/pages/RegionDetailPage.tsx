@@ -47,9 +47,13 @@ export function RegionDetailPage() {
     else if (!region) navigate('/results', { replace: true })
   }, [hasSearched, region, navigate])
 
-  useEffect(() => {
+  // 동네나 거래 종류가 바뀌면 매물 종류 탭을 처음으로 — 그리는 중에 바로 맞춘다
+  const viewKey = `${dongCode}|${activeDealType}`
+  const [prevViewKey, setPrevViewKey] = useState(viewKey)
+  if (viewKey !== prevViewKey) {
+    setPrevViewKey(viewKey)
     setActivePropertyType('전체')
-  }, [dongCode, activeDealType])
+  }
 
   const budget = budgets[activeDealType]
   const transactions = useMemo(

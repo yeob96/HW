@@ -13,9 +13,9 @@ type State =
 export function HealthPage() {
   const [state, setState] = useState<State>({ kind: 'loading' })
 
-  const check = useCallback(() => {
+  /** 확인만 — 결과를 받으면 상태를 바꾼다 (처음엔 이미 '확인 중'이라 바로 부른다) */
+  const load = useCallback(() => {
     const controller = new AbortController()
-    setState({ kind: 'loading' })
     fetchHealth(controller.signal)
       .then((data) => setState({ kind: 'ok', data }))
       .catch((err: unknown) => {
@@ -25,7 +25,13 @@ export function HealthPage() {
     return () => controller.abort()
   }, [])
 
-  useEffect(() => check(), [check])
+  useEffect(() => load(), [load])
+
+  /** 다시 확인 — '확인 중'으로 돌리고 부른다 */
+  const check = () => {
+    setState({ kind: 'loading' })
+    load()
+  }
 
   return (
     <div className="mx-auto w-full max-w-xl px-6 py-10">

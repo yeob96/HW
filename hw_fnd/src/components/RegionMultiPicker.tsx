@@ -22,7 +22,7 @@ function sidoRank(name: string) {
   return best === -1 ? SIDO_ORDER.length : best
 }
 
-export function sortSido(names: string[]) {
+function sortSido(names: string[]) {
   return [...names].sort((a, b) => sidoRank(a) - sidoRank(b) || a.localeCompare(b, 'ko'))
 }
 

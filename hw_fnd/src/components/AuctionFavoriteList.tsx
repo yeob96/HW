@@ -1,6 +1,6 @@
-import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { fetchOnbidItem, type OnbidItem } from '../api/client'
+import { useLoad } from '../utils/useLoad'
 
 /** 한 번에 불러올 관심 물건 수 — 물건마다 상세를 한 번씩 부르므로 너무 많으면 앞의 것만 */
 const LIMIT = 50
@@ -51,25 +51,23 @@ function closingSoon(bidEndDt: string | null) {
 
 /** 마이페이지 — 공매 목록에서 하트를 누른 물건 */
 export function AuctionFavoriteList({ ids, onRemove }: { ids: string[]; onRemove: (id: string) => void }) {
-  const [rows, setRows] = useState<Row[] | null>(null)
   const shown = ids.slice(0, LIMIT)
   const key = shown.join(',')
 
-  useEffect(() => {
-    const controller = new AbortController()
-    setRows(null)
+  // 물건마다 상세를 한 번씩 — 담은 목록이 바뀌면 다시 (받는 중에는 rows 가 null)
+  const loaded = useLoad(key, (signal) =>
     Promise.all(
       key
         .split(',')
         .filter(Boolean)
         .map((id) =>
-          fetchOnbidItem(id, controller.signal)
+          fetchOnbidItem(id, signal)
             .then((item): Row => ({ id, item, failed: false }))
             .catch((): Row => ({ id, item: null, failed: true })),
         ),
-    ).then((r) => !controller.signal.aborted && setRows(r))
-    return () => controller.abort()
-  }, [key])
+    ),
+  )
+  const rows: Row[] | null = loaded.loading ? null : (loaded.data ?? null)
 
   if (ids.length === 0) {
     return (

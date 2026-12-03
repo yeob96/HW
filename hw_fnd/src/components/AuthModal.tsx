@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { type SocialProvider, fetchSocialProviders, socialLoginUrl } from '../api/client'
 import { useAuthStore } from '../store/authStore'
 
-export const SOCIAL_LABELS: Record<SocialProvider, { label: string; className: string }> = {
+const SOCIAL_LABELS: Record<SocialProvider, { label: string; className: string }> = {
   naver: { label: '네이버로 계속하기', className: 'bg-[#03C75A] text-white hover:brightness-95' },
   kakao: { label: '카카오로 계속하기', className: 'bg-[#FEE500] text-[#191919] hover:brightness-95' },
   google: { label: 'Google로 계속하기', className: 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50' },
@@ -25,7 +25,8 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
   const signup = useAuthStore((s) => s.signup)
 
   const [mode, setMode] = useState<Mode>('login')
-  const [mounted, setMounted] = useState(false)
+  /** 닫히는 중 — 흐려지는 동안(0.2초)만 판을 남긴다. 열려 있으면 늘 띄우므로 남은 타이머가 열린 창을 내리지 못한다 */
+  const [closing, setClosing] = useState(false)
   const [visible, setVisible] = useState(false)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
@@ -41,7 +42,11 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
   const [signupPhone, setSignupPhone] = useState('')
   const [signupAddress, setSignupAddress] = useState('')
 
-  useEffect(() => {
+  // 열리고 닫히는 순간 — 그리는 중에 바로 맞춘다 (effect 에서 상태를 바꾸면 한 번 더 그린다).
+  // 열 때마다 입력을 비우고 판을 띄우며, 닫을 때는 먼저 흐리게 한 뒤 아래 effect 가 판을 내린다
+  const [prevOpen, setPrevOpen] = useState(open)
+  if (open !== prevOpen) {
+    setPrevOpen(open)
     if (open) {
       setMode('login')
       setError('')
@@ -53,22 +58,31 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
       setSignupEmail('')
       setSignupPhone('')
       setSignupAddress('')
-      fetchSocialProviders()
-        .then(setProviders)
-        .catch(() => setProviders([]))
+      setClosing(false)
+    } else {
+      setVisible(false)
+      setClosing(true)
     }
-  }, [open])
+  }
 
   useEffect(() => {
+    if (!open) return
+    fetchSocialProviders()
+      .then(setProviders)
+      .catch(() => setProviders([]))
+  }, [open])
+
+  // 띄운 다음 프레임에 보이게(서서히 나타남), 닫히면 흐려지는 시간(0.2초) 뒤에 내린다
+  useEffect(() => {
     if (open) {
-      setMounted(true)
       const raf = requestAnimationFrame(() => setVisible(true))
       return () => cancelAnimationFrame(raf)
     }
-    setVisible(false)
-    const timeout = setTimeout(() => setMounted(false), 200)
+    if (!closing) return
+    const timeout = setTimeout(() => setClosing(false), 200)
     return () => clearTimeout(timeout)
-  }, [open])
+  }, [open, closing])
+  const mounted = open || closing
 
   useEffect(() => {
     if (!open) return

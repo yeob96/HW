@@ -21,6 +21,7 @@ import { CautionBadges, LevelHint } from '../components/CautionBadges'
 import { OnbidMap } from '../components/OnbidMap'
 import { PriceRangePicker } from '../components/PriceRangePicker'
 import { StepRangePicker } from '../components/StepRangePicker'
+import { useLoad } from '../utils/useLoad'
 import { Chip, KindTabs, LabeledRange, LabeledSelect, ViewButton } from '../components/ListTemplate'
 import { priceLabel } from '../utils/priceSteps'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
@@ -379,12 +380,6 @@ function OnbidList({
     }
   })
 
-  const [items, setItems] = useState<OnbidItem[]>([])
-  const [total, setTotal] = useState(0)
-  const [totalPages, setTotalPages] = useState(0)
-  const [configured, setConfigured] = useState(true)
-  const [error, setError] = useState<unknown>(null)
-  const [loading, setLoading] = useState(false)
 
   useEffect(() => {
     // 지역(시도·시군구) 목록은 경매도 같이 쓴다 — 고르기용
@@ -396,28 +391,13 @@ function OnbidList({
 
   const search = useMemo(() => toSearch(filters, sort, page), [filters, sort, page])
 
-  useEffect(() => {
-    if (court) return // TODO(경매 데이터): 경매 검색 — 지금은 조건만 고르고 부르지 않는다
-    const controller = new AbortController()
-    setLoading(true)
-    setError(null)
-    // 검색어를 칠 때마다 부르지 않도록 잠깐 기다린다
-    const timer = setTimeout(() => {
-      fetchOnbidItems(search, controller.signal)
-        .then((res) => {
-          setItems(res.items)
-          setTotal(res.total)
-          setTotalPages(res.totalPages)
-          setConfigured(res.collectorConfigured)
-        })
-        .catch((err) => !controller.signal.aborted && setError(err))
-        .finally(() => !controller.signal.aborted && setLoading(false))
-    }, 250)
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
-    }
-  }, [search, court])
+  // 검색어를 칠 때마다 부르지 않도록 잠깐(0.25초) 기다린다. 경매는 TODO(경매 데이터) — 조건만 고르고 부르지 않는다
+  const loaded = useLoad(court ? null : JSON.stringify(search), (signal) => fetchOnbidItems(search, signal), 250)
+  const { loading, error } = loaded
+  const items = useMemo<OnbidItem[]>(() => loaded.data?.items ?? [], [loaded.data])
+  const total = loaded.data?.total ?? 0
+  const totalPages = loaded.data?.totalPages ?? 0
+  const configured = loaded.data?.collectorConfigured ?? true
 
   const update = (patch: Partial<Filters>) => {
     setFilters((f) => ({ ...f, ...patch }))

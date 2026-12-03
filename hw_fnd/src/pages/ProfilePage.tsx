@@ -209,13 +209,15 @@ export function ProfilePage() {
     if (!user) navigate('/', { replace: true })
   }, [user, navigate])
 
-  useEffect(() => {
-    if (user) {
-      setEmail(user.email ?? '')
-      setPhone(user.phone ?? '')
-      setAddress(user.address ?? '')
-    }
-  }, [user])
+  // 회원 정보가 바뀌면(처음 받을 때·저장한 뒤) 입력칸을 그 값으로 — 그리는 중에 바로 맞춘다
+  const userKey = user ? `${user.email ?? ''}|${user.phone ?? ''}|${user.address ?? ''}` : null
+  const [prevUserKey, setPrevUserKey] = useState<string | null>(null)
+  if (user && userKey !== prevUserKey) {
+    setPrevUserKey(userKey)
+    setEmail(user.email ?? '')
+    setPhone(user.phone ?? '')
+    setAddress(user.address ?? '')
+  }
 
   if (!user) return null
 

@@ -69,12 +69,13 @@ export function JevSearchPage() {
   }, [])
 
   // 직장 검색 (입력이 멈추면 부른다)
+  // 검색어가 없거나 이미 고른 직장 이름이면 목록을 숨긴다 (받아 둔 결과는 그대로 두고 보여 주지만 않는다)
+  const placeQ = placeQuery.trim()
+  const placeSearching = !!placeQ && placeQ !== workplace?.name
+  const shownPlaces = placeSearching ? places : []
   useEffect(() => {
     const q = placeQuery.trim()
-    if (!q || q === workplace?.name) {
-      setPlaces([])
-      return
-    }
+    if (!q || q === workplace?.name) return
     const controller = new AbortController()
     const timer = setTimeout(() => {
       searchPlaces(q, controller.signal)
@@ -195,9 +196,9 @@ export function JevSearchPage() {
                 setWorkplace(null)
               }}
             />
-            {places.length > 0 && (
+            {shownPlaces.length > 0 && (
               <ul className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
-                {places.map((p, i) => (
+                {shownPlaces.map((p, i) => (
                   <li key={`${p.name}-${i}`}>
                     <button
                       className="block w-full cursor-pointer px-3 py-2 text-left hover:bg-slate-50"

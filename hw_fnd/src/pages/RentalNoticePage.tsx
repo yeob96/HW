@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
 import { type OnbidSearch, type RentalNotice, fetchRentalNotices } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
@@ -20,6 +20,7 @@ import {
 import { OnbidMap } from '../components/OnbidMap'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { matchesAreas } from '../utils/regionMatch'
+import { useLoad } from '../utils/useLoad'
 import { useStoredView } from '../utils/useStoredView'
 
 /**
@@ -119,30 +120,14 @@ function RentalList({
   setFilters: (f: Filters | ((f: Filters) => Filters)) => void
 }) {
   const pub = kind === 'public'
-  const [all, setAll] = useState<RentalNotice[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<unknown>(null)
   const [showDetail, setShowDetail] = useState(false)
   const [sort, setSort] = useState<Sort>('newest')
   const [view, setView] = useStoredView('hw-rental-view')
 
   // 공공(LH) 공고를 한 번 받는다 (서버 30분 캐시). 민간은 TODO — 부르지 않는다
-  useEffect(() => {
-    if (!pub) return
-    const controller = new AbortController()
-    setLoading(true)
-    setError(null)
-    fetchRentalNotices({}, controller.signal)
-      .then((page) => setAll(page.items))
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          setAll([])
-          setError(err)
-        }
-      })
-      .finally(() => !controller.signal.aborted && setLoading(false))
-    return () => controller.abort()
-  }, [pub])
+  const loaded = useLoad(pub ? 'lh' : null, (signal) => fetchRentalNotices({}, signal))
+  const { loading, error } = loaded
+  const all = useMemo(() => (pub ? (loaded.data?.items ?? []) : []), [pub, loaded.data])
 
   const today = todayIso()
   const types = useMemo(() => [...new Set(all.map((n) => n.type).filter((v): v is string => !!v))].sort(), [all])

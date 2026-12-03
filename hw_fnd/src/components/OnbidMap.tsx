@@ -12,6 +12,7 @@ import {
   fetchOnbidSidoCounts,
 } from '../api/client'
 import { formatWon } from '../utils/format'
+import { useLoad } from '../utils/useLoad'
 import { ApiProblem } from './ApiProblem'
 import { CautionBadges } from './CautionBadges'
 import { MapScaleBar } from './MapScaleBar'
@@ -120,14 +121,14 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
   const mapReady = mapInstance != null
   const [mapFailed, setMapFailed] = useState(false)
   const [bounds, setBounds] = useState<OnbidBounds | null>(null)
-  const [result, setResult] = useState<OnbidMapResult | null>(null)
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<unknown>(null)
   const [selectedId, setSelectedId] = useState<number | null>(null)
   /** 이곳(한 건물의 여러 호실 등) 묶음을 눌렀을 때 — 목록을 그 물건들로 좁힌다 */
   const [spotIds, setSpotIds] = useState<number[] | null>(null)
   /** 마우스를 올린 구역 (넓게 볼 때는 시도) */
-  const [hoverRegion, setHoverRegion] = useState<IsoPick | null>(null)
+  /** 마우스를 올린 구역 — 시군구면 그때의 히트맵 물건 수(count)를 같이 (화면을 그릴 때 판을 직접 읽지 않게) */
+  const [hoverRegion, setHoverRegion] = useState<(IsoPick & { count?: number }) | null>(null)
+  /** 경계를 받아 판을 다 올린 구역들 — 화면을 그릴 때(시군구 물건 거르기) 쓰려고 상태로도 둔다 */
+  const [isoReady, setIsoReady] = useState<IsoRegions | null>(null)
   /** 마우스를 올린 철도 노선·역 */
   const [railHover, setRailHover] = useState<RailHover | null>(null)
   /** 철도 노선도 켜기 — 오른쪽 위 지하철 버튼. 기본은 꺼짐, 새로고침하면 다시 꺼진다 */
@@ -136,7 +137,6 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
   const [sea, setSea] = useState(false)
   const railOnRef = useRef(false)
   /** 시도별 물건 수 — 시도에 마우스를 올리면 보인다 */
-  const [sidoCounts, setSidoCounts] = useState<Record<string, number> | null>(null)
   /**
    * 눌러서 옮겨 간 시군구 — 그 시군구 물건을 모두 점으로 찍고 목록도 그 물건으로 좁힌다 (시군구 범위로 따로 불러온다).
    * 휠·끌기로 지도를 손으로 움직이거나 "범위 전체 보기"를 누르면 풀려 다시 지도 범위 안의 물건으로 검색한다
@@ -170,7 +170,8 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
         attributionControl: { compact: true, customAttribution: [ISO_ATTRIBUTION, RAIL_ATTRIBUTION] },
       })
     } catch {
-      // WebGL 을 못 쓰는 브라우저 등
+      // WebGL 을 못 쓰는 브라우저 등 — 지도를 만들어 봐야 알 수 있어 만드는 effect 안에서 알린다
+      // eslint-disable-next-line react/set-state-in-effect
       setMapFailed(true)
       return
     }
@@ -308,8 +309,11 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
     })
     map.once('load', () => {
       // 경계를 받기 전에 만든 마커는 구역을 모른다 — 받으면 다시 맞춘다
-      const iso = setupIsoRegions(map, isDark(), setHoverRegion, () => {
+      const onHover = (pick: IsoPick | null) =>
+        setHoverRegion(pick && pick.kind === 'city' ? { ...pick, count: isoRef.current?.countOf(pick.code) ?? 0 } : pick)
+      const iso = setupIsoRegions(map, isDark(), onHover, () => {
         regionOfRef.current.clear()
+        setIsoReady(isoRef.current)
         sync()
         // 노선도는 판을 다 올린 뒤에 그려야 판 위에 보인다 — 그 전에 켰으면 지금 그린다
         railRef.current?.setVisible(railOnRef.current)
@@ -413,6 +417,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
       themeWatch.disconnect()
       isoRef.current?.destroy()
       isoRef.current = null
+      setIsoReady(null)
       railRef.current?.destroy()
       railRef.current = null
       map.remove()
@@ -433,28 +438,15 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
       ? { swLng: cityFocus.bbox[0], swLat: cityFocus.bbox[1], neLng: cityFocus.bbox[2], neLat: cityFocus.bbox[3] }
       : bounds,
   )
-  /** 마지막으로 검색한 조건 — 이번 검색이 조건 변경 때문인지(그러면 잠깐 기다린다) 가른다 */
-  const lastQueryRef = useRef(queryKey)
-  useEffect(() => {
-    const fetchBounds = JSON.parse(fetchKey) as OnbidBounds | null
-    if (!fetchBounds || noData) return
-    const controller = new AbortController()
-    setLoading(true)
-    setError(null)
-    const queryChanged = lastQueryRef.current !== queryKey
-    lastQueryRef.current = queryKey
-    const run = () =>
-      fetchOnbidMap(JSON.parse(queryKey) as OnbidSearch, fetchBounds, controller.signal)
-        .then(setResult)
-        .catch((err) => !controller.signal.aborted && setError(err))
-        .finally(() => !controller.signal.aborted && setLoading(false))
-    const timer = queryChanged ? setTimeout(run, SEARCH_DEBOUNCE_MS) : undefined
-    if (!queryChanged) run()
-    return () => {
-      clearTimeout(timer)
-      controller.abort()
-    }
-  }, [fetchKey, queryKey, noData])
+  // 조건이 바뀌었을 때만(검색어를 칠 때 등) 잠깐 기다렸다가, 지도만 옮겼으면 바로 부른다 — 마지막으로 받은 조건과 견준다
+  const fetchBounds = JSON.parse(fetchKey) as OnbidBounds | null
+  const mapLoad = useLoad(
+    !fetchBounds || noData ? null : JSON.stringify([queryKey, fetchKey]),
+    (signal) => fetchOnbidMap(JSON.parse(queryKey) as OnbidSearch, fetchBounds as OnbidBounds, signal),
+    (lastKey) => (lastKey && (JSON.parse(lastKey) as [string, string])[0] !== queryKey ? SEARCH_DEBOUNCE_MS : 0),
+  )
+  const result: OnbidMapResult | null = mapLoad.data ?? null
+  const { loading, error } = mapLoad
 
   // 시군구를 고르거나 풀면 점을 다시 찍는다 (목록 마우스 강조는 새 모드에서 처음부터)
   useEffect(() => {
@@ -488,18 +480,9 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
     )
   }, [areas])
 
-  // 시도별 물건 수 — 조건이 바뀔 때만 (지도를 옮겨도 그대로다)
-  useEffect(() => {
-    if (noData) return
-    const controller = new AbortController()
-    setSidoCounts(null)
-    fetchOnbidSidoCounts(JSON.parse(queryKey) as OnbidSearch, controller.signal)
-      .then(setSidoCounts)
-      .catch(() => {
-        // 못 받으면 건수 없이 시도 이름만
-      })
-    return () => controller.abort()
-  }, [queryKey, noData])
+  // 시도별 물건 수 — 조건이 바뀔 때만 (지도를 옮겨도 그대로다). 받는 중이거나 못 받으면 건수 없이 시도 이름만
+  const sidoLoad = useLoad(noData ? null : queryKey, (signal) => fetchOnbidSidoCounts(JSON.parse(queryKey) as OnbidSearch, signal))
+  const sidoCounts = sidoLoad.loading || sidoLoad.error ? null : (sidoLoad.data ?? null)
 
   // 히트맵 — 조건에 맞는 물건 좌표 전부 (지도를 옮겨도 그대로, 조건이 바뀔 때만)
   useEffect(() => {
@@ -571,7 +554,10 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
   // 목록은 화면에 보이는 물건만 — 마우스를 올리면 지도에 자리를 찍어 줄 수 있게 (아직 못 쟀으면 받은 것 전부)
   const onScreen = visibleIds ? items.filter((i) => visibleIds.has(i.onbidCltrno)) : items
   // 시군구를 눌렀으면 목록을 그 시군구 물건 전부로 — 지도에 찍은 점과 같다 (확대해 화면 밖으로 나간 점도 목록엔 남는다)
-  const cityItems = cityFocus ? items.filter((i) => regionOfItem(i) === cityFocus.code) : null
+  const cityItems = useMemo(
+    () => (cityFocus ? items.filter((i) => isoReady?.regionAt(i.lng, i.lat) === cityFocus.code) : null),
+    [cityFocus, items, isoReady],
+  )
   const listItems = spotItems.length > 0 ? spotItems : (cityItems ?? onScreen)
 
   /**
@@ -719,7 +705,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
               <span className="text-neutral-500 dark:text-neutral-400">{hoverRegion.sido} </span>
               <span className="font-semibold text-neutral-900 dark:text-neutral-50">{hoverRegion.name}</span>
               <span className="ml-1.5 font-semibold text-orange-600 dark:text-orange-400">
-                {(isoRef.current?.countOf(hoverRegion.code) ?? 0).toLocaleString()}건
+                {(hoverRegion.count ?? 0).toLocaleString()}건
               </span>
             </p>
           )}

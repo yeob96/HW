@@ -149,6 +149,8 @@ export function AlertsPage() {
 
   useEffect(() => {
     if (!userId) return
+    // reload 는 서버 응답을 기다린 뒤에 상태를 바꾼다 (바로 바꾸지 않는다) — 린트가 함수 안까지는 보지 못한다
+    // eslint-disable-next-line react/set-state-in-effect
     reload().catch(() => setError('백엔드에 연결하지 못했습니다. 서버가 떠 있는지 확인해주세요.'))
     fetchCollectorStatus().then(setStatus).catch(() => undefined)
 

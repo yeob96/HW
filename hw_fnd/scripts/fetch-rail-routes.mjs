@@ -7,8 +7,6 @@ const OVERPASS_URLS = [
   'https://overpass.kumi.systems/api/interpreter',
   'https://overpass.private.coffee/api/interpreter',
 ]
-// 대한민국 영역 근사 사각형 — src/components/MapView.tsx의 KOREA_BOUNDS와 동일하게 맞춘다
-const BOUNDS = { south: 33.0, west: 124.5, north: 38.65, east: 131.95 }
 const ROUTE_TYPES = '^(subway|light_rail|tram)$'
 const DEFAULT_COLOR = '#6b7280'
 const OUTPUT_PATH = new URL('../public/rail-routes.geojson', import.meta.url)

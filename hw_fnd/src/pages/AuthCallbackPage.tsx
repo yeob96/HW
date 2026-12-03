@@ -26,6 +26,8 @@ export function AuthCallbackPage() {
     window.history.replaceState(null, '', window.location.pathname)
 
     if (failure) {
+      // 로그인 결과(주소 조각)는 한 번만 읽고 지우는 바깥 상태라 처음 한 번 effect 에서 받아 화면에 옮긴다
+      // eslint-disable-next-line react/set-state-in-effect
       setError(failure)
       return
     }

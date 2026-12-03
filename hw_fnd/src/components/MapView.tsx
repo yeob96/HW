@@ -270,10 +270,7 @@ export function MapView() {
       return
     }
     const query = searchQuery.trim()
-    if (!query) {
-      setSearchResults([])
-      return
-    }
+    if (!query) return
 
     const timer = setTimeout(async () => {
       const url = `${GEOCODE_SEARCH_URL}?format=jsonv2&countrycodes=kr&accept-language=ko&limit=5&addressdetails=1&q=${encodeURIComponent(query)}`
@@ -297,6 +294,9 @@ export function MapView() {
     return () => clearTimeout(timer)
   }, [searchQuery])
 
+  // 검색어를 지우면 결과를 숨긴다 (받아 둔 결과는 두고 보여 주지만 않는다)
+  const shownResults = searchQuery.trim() ? searchResults : []
+
   const selectSearchResult = (result: SearchResult) => {
     const map = mapRef.current
     if (!map) return
@@ -314,7 +314,7 @@ export function MapView() {
   }
 
   const handleSearchKeyDown = (e: KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === 'Enter' && searchResults[0]) selectSearchResult(searchResults[0])
+    if (e.key === 'Enter' && shownResults[0]) selectSearchResult(shownResults[0])
   }
 
   useEffect(() => {
@@ -841,9 +841,9 @@ export function MapView() {
               className="w-full text-sm text-slate-700 placeholder:text-slate-400 focus:outline-none"
             />
           </div>
-          {searchResults.length > 0 && (
+          {shownResults.length > 0 && (
             <ul className="absolute inset-x-4 top-full z-10 mt-1 max-h-64 overflow-y-auto rounded-lg border border-slate-200 bg-white shadow-lg">
-              {searchResults.map((result) => (
+              {shownResults.map((result) => (
                 <li key={result.id}>
                   <button
                     onClick={() => selectSearchResult(result)}

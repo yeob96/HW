@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { type RegistryExplanation, explainAnalysis } from '../api/client'
 import { ApiProblem } from './ApiProblem'
 
@@ -11,10 +11,13 @@ export function JevExplainPanel({ analysisId }: { analysisId: string }) {
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<unknown>(null)
 
-  useEffect(() => {
+  // 다른 분석으로 바뀌면 앞 설명을 비운다 — 그리는 중에 바로 맞춘다
+  const [prevId, setPrevId] = useState(analysisId)
+  if (analysisId !== prevId) {
+    setPrevId(analysisId)
     setData(null)
     setError(null)
-  }, [analysisId])
+  }
 
   const run = async (refresh = false) => {
     setLoading(true)

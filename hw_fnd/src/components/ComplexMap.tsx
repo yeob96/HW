@@ -17,7 +17,7 @@ interface ComplexMapProps {
 }
 
 /** 억 단위 짧은 가격 라벨 (예: 12.3억) */
-export function eokLabel(manwon: number): string {
+function eokLabel(manwon: number): string {
   return `${(manwon / 10000).toFixed(1)}억`
 }
 

@@ -22,6 +22,7 @@ import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { StepRangePicker } from '../components/StepRangePicker'
 import { formatManwon } from '../utils/format'
 import { matchesAreas } from '../utils/regionMatch'
+import { useLoad } from '../utils/useLoad'
 import { useStoredView } from '../utils/useStoredView'
 
 /**
@@ -106,9 +107,6 @@ function PresaleList({
   setFilters: (f: Filters | ((f: Filters) => Filters)) => void
 }) {
   const [regions, setRegions] = useState<Record<string, string[]>>({})
-  const [all, setAll] = useState<Presale[]>([])
-  const [loading, setLoading] = useState(false)
-  const [error, setError] = useState<unknown>(null)
   const [showDetail, setShowDetail] = useState(false)
   const [sort, setSort] = useState<Sort>('newest')
   const [view, setView] = useStoredView('hw-presale-view')
@@ -118,21 +116,9 @@ function PresaleList({
   }, [])
 
   // 전국 최근 6개월을 한 번 받는다 (서버 1시간 캐시) — 민간·공공·지역·상태는 아래에서 거른다
-  useEffect(() => {
-    const controller = new AbortController()
-    setLoading(true)
-    setError(null)
-    fetchPresales('', controller.signal, 500)
-      .then((page) => setAll(page.items))
-      .catch((err) => {
-        if (!controller.signal.aborted) {
-          setAll([])
-          setError(err)
-        }
-      })
-      .finally(() => !controller.signal.aborted && setLoading(false))
-    return () => controller.abort()
-  }, [])
+  const loaded = useLoad('all', (signal) => fetchPresales('', signal, 500))
+  const { loading, error } = loaded
+  const all = useMemo(() => loaded.data?.items ?? [], [loaded.data])
 
   const today = todayIso()
   // 이 탭(민간·공공)의 공고 — 상세구분을 모르는 공고는 민간에 둔다
