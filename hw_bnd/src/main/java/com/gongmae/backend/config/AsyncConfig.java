@@ -5,13 +5,11 @@ import java.util.concurrent.Executor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableAsync;
-import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
-/** MQ 대신 쓰는 분석 작업 스레드 풀, 외부 API 병렬 호출 풀, 온비드 수집 스케줄러. 설계 문서 §4.3 */
+/** MQ 대신 쓰는 분석 작업 스레드 풀, 외부 API 병렬 호출 풀. 설계 문서 §4.3 (스케줄러는 {@link SchedulingConfig}) */
 @Configuration
 @EnableAsync
-@EnableScheduling
 public class AsyncConfig {
 
 	@Bean("analysisExecutor")

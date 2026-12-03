@@ -33,7 +33,7 @@ services:
     restart: unless-stopped
     env_file: .env
     environment:
-      SPRING_PROFILES_ACTIVE: oracle
+      SPRING_PROFILES_ACTIVE: prod,oracle
       ORACLE_WALLET_DIR: /wallet
       JEV_AGENT_URL: http://ai:8001
       # 프론트와 같은 주소 — 소셜 로그인 뒤 돌아갈 곳이자 CORS 허용 주소 (.env 의 localhost 값은 무시)

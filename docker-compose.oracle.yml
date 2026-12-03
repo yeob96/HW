@@ -10,7 +10,7 @@
 services:
   backend:
     environment:
-      SPRING_PROFILES_ACTIVE: oracle
+      SPRING_PROFILES_ACTIVE: local,oracle
       ORACLE_WALLET_DIR: /wallet
     volumes:
       - ${ORACLE_WALLET_DIR:?.env 에 ORACLE_WALLET_DIR(호스트의 지갑 폴더)을 채우세요}:/wallet:ro

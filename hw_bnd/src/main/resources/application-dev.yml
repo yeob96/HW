@@ -1,0 +1,11 @@
+# 개발(시험) 서버 — 운영과 같은 설정이되 API 문서·상세 헬스를 열어 두고, 수집은 기본으로 끈다.
+#   SPRING_PROFILES_ACTIVE=dev,oracle
+#
+# 운영과 같은 DB 를 쓰면 수집이 겹치므로 꺼 둔다. 따로 DB 를 붙였다면 APP_SCHEDULING_ENABLED=true
+app:
+  scheduling:
+    enabled: ${APP_SCHEDULING_ENABLED:false}
+  # 운영처럼 주소를 꼭 받는다 (기본값 없음 → 빠뜨리면 기동 실패)
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS}
+  frontend-url: ${APP_FRONTEND_URL}

@@ -10,6 +10,8 @@
 - 저장소는 하나 그대로. 서버에서 `deploy/docker-compose.yml` 로 네 개(caddy·frontend·backend·ai)를 띄운다
 - 바깥에 열리는 건 Caddy 의 80/443 뿐. 도메인 하나라 CORS·`VITE_API_BASE_URL` 이 필요 없다
 - HTTPS: 도메인이 없으면 `공인IP.sslip.io` 로 Caddy 가 Let's Encrypt 인증서를 자동 발급·갱신
+- 백엔드는 `prod,oracle` 프로파일로 뜬다 — 수집 스케줄러는 운영 서버만 돌리고, 내 PC(`local`)는 기본으로 끈다.
+  같은 DB·같은 공공데이터 키를 쓰므로 둘 다 돌면 수집이 겹치고 하루 호출 한도를 나눠 쓴다. Swagger 는 운영에서 닫힌다
 - 비용: Always Free 한도(Ampere 합계 4 OCPU·24GB, 부트 볼륨 200GB) 안이면 0원
 
 ## 1. VM 만들기 (Oracle Cloud 콘솔 — 직접)

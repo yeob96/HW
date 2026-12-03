@@ -30,7 +30,7 @@ DB 만 Docker 로 띄우고 백엔드는 IDE/gradlew 로 돌리던 기존 방식
 
 ```bash
 docker compose up -d postgres
-cd hw_bnd && SPRING_PROFILES_ACTIVE=postgres ./gradlew bootRun
+cd hw_bnd && SPRING_PROFILES_ACTIVE=local,postgres ./gradlew bootRun
 ```
 
 이미지만 따로 만들 때 (어디에도 push 하지 않음):
