@@ -35,7 +35,7 @@ class NoticeCollectorConfig {
 			@Value("${app.onbid.bid-result.page-size:100}") int pageSize,
 			@Value("${app.onbid.bid-result.max-calls-per-run:30}") int maxCallsPerRun,
 			@Value("${app.onbid.bid-result.opening-wait:PT20H}") Duration openingWait,
-			@Value("${app.onbid.bid-result.lookback:P45D}") Duration lookback,
+			@Value("${app.onbid.bid-result.lookback:P21D}") Duration lookback,
 			@Value("${app.onbid.bid-result.recheck-after:PT24H}") Duration recheckAfter) {
 		return new BidResultCollector(client, writer, rounds,
 				new BidResultCollector.Settings(pageSize, maxCallsPerRun, openingWait, lookback, recheckAfter),

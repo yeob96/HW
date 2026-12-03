@@ -41,9 +41,9 @@ class RetentionApiTest {
 				.andExpect(jsonPath("$.policy.dryRun").value(true))
 				.andExpect(jsonPath("$.policy.chunkSize").value(Matchers.greaterThan(0)))
 				.andExpect(jsonPath("$.policy.periods.length()").value(9))
-				.andExpect(jsonPath("$.policy.periods[?(@.table=='auction_item')].days").value(Matchers.contains(180)))
+				.andExpect(jsonPath("$.policy.periods[?(@.table=='auction_item')].days").value(Matchers.contains(7)))
 				.andExpect(jsonPath("$.policy.periods[?(@.table=='auction_bid_result')].days")
-						.value(Matchers.contains(730)))
+						.value(Matchers.contains(30)))
 				.andExpect(jsonPath("$.recent").isArray());
 	}
 

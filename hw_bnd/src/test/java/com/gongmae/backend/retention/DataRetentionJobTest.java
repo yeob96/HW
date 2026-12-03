@@ -169,8 +169,8 @@ class DataRetentionJobTest {
 		AuctionItem plain = oldItem(10);
 		AuctionItem withResult = oldItem(10);
 		long pbct = 990_000_000L + withResult.getOnbidCltrno() % 1_000_000;
-		// 개찰은 마감 직후 — 물건 보존 기간(180일)은 지났지만 입찰 결과 보존 기간(2년) 안
-		String opbd = Instant.now().minus(Duration.ofDays(200)).atZone(KST).format(ONBID_DT);
+		// 개찰은 마감 직후 — 물건 보존 기간(7일)은 지났지만 입찰 결과 보존 기간(30일) 안
+		String opbd = Instant.now().minus(Duration.ofDays(16)).atZone(KST).format(ONBID_DT);
 		tx.executeWithoutResult(s -> em.createNativeQuery("""
 				insert into auction_bid_result (pbct_cdtn_no, onbid_cltrno, opbd_dt, first_seen_at, last_seen_at)
 				values (?1, ?2, ?3, current_timestamp, current_timestamp)

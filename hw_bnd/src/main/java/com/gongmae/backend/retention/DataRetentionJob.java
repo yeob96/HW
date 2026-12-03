@@ -204,13 +204,14 @@ public class DataRetentionJob {
 		rules.add(simple("실거래 수집 로그", "rtms_sync_log", "RtmsSyncLog s", "s.syncedAt < :cutoff", "s.id",
 				params("cutoff", now.minus(policy.realEstateTrade()))));
 
-		// 6) 입찰 결과 — 낙찰가율 통계의 원천이라 길게 둔다
+		// 6) 입찰 결과 — 한 달 (낙찰가율 통계·목록 요약의 30일 평균도 이 안에서 센다)
 		rules.add(simple("입찰 결과", "auction_bid_result", "AuctionBidResult r",
 				"r.opbdDt is not null and r.opbdDt < :cutoff", "r.pbctCdtnNo",
 				params("cutoff", onbidCutoff(policy.bidResult()))));
 
-		// 7) 마감이 지난 공매 물건. 관심 물건·등기분석·알림에 걸린 것은 기간과 무관하게 남긴다.
-		//    입찰 결과가 아직 보존 기간 안이면 물건도 남긴다 — 낙찰가율 통계가 물건의 지역·용도로 결과를 묶는다
+		// 7) 마감이 지난 공매 물건 — 일주일. 관심 물건·등기분석·알림에 걸린 것은 기간과 무관하게 남긴다.
+		//    입찰 결과가 아직 보존 기간(한 달) 안이면 물건도 그때까지 남긴다 — 낙찰가율 통계가 물건의 지역·용도로 결과를 묶고,
+		//    임대 물건(처분방식 0002)을 물건으로 가려내기 때문 (물건이 먼저 지워지면 그 결과가 통계에서 빠지거나 임대가 섞인다)
 		String itemKept = """
 				i.bidEndDt is not null and i.bidEndDt < :cutoff
 				and not exists (select 1 from AuctionBidResult b where b.onbidCltrno = i.onbidCltrno
