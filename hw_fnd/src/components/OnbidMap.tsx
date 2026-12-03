@@ -659,10 +659,10 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike }: Props) {
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="relative h-[58vh] min-h-[320px] overflow-hidden rounded-xl border border-neutral-200 bg-[radial-gradient(ellipse_at_50%_40%,#e7e5e4_0%,#c9c6c3_70%,#b5b1ad_100%)] lg:h-[640px] dark:border-neutral-800 dark:bg-[radial-gradient(ellipse_at_50%_40%,#2a2826_0%,#1c1b1a_70%,#141312_100%)]">
-          {/* 바다 — 숲·강을 칠할 만큼 확대하면 판 밖 빈 곳을 남색으로 (지도 밑에 깔고 서서히 바꾼다) */}
+          {/* 바다 — 숲·강을 칠할 만큼 확대하면 판 밖 빈 곳을 바다색으로: 라이트는 밝은 하늘빛, 다크는 남색 (지도 밑에 깔고 서서히 바꾼다) */}
           <div
             aria-hidden
-            className={`pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_40%,#3d5674_0%,#2c4362_70%,#22385a_100%)] transition-opacity duration-500 dark:bg-[radial-gradient(ellipse_at_50%_40%,#1d2a3d_0%,#172234_70%,#121b2b_100%)] ${
+            className={`pointer-events-none absolute inset-0 bg-[radial-gradient(ellipse_at_50%_40%,#c6d8ea_0%,#adc6de_70%,#9db9d5_100%)] transition-opacity duration-500 dark:bg-[radial-gradient(ellipse_at_50%_40%,#1d2a3d_0%,#172234_70%,#121b2b_100%)] ${
               sea ? 'opacity-100' : 'opacity-0'
             }`}
           />
