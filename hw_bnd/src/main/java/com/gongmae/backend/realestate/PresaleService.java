@@ -67,6 +67,10 @@ public class PresaleService {
 	private final String serviceKey;
 	private final Map<String, Cached> cache = new ConcurrentHashMap<>();
 
+	/** 로컬 화면 확인용 — 공공데이터 API 가 막혀 있으면 샘플을 대신 내준다 (SampleRealEstateData). 서버에서는 false */
+	@Value("${app.sample-data.enabled:false}")
+	private boolean sampleData;
+
 	public PresaleService(ObjectMapper objectMapper,
 			@Value("${app.applyhome.base-url:https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1}") String baseUrl,
 			@Value("${app.molit.service-key:}") String serviceKey) {
@@ -98,7 +102,20 @@ public class PresaleService {
 			return (PresalePage) hit.value();
 		}
 
-		JsonNode root = call(key);
+		JsonNode root;
+		try {
+			root = call(key);
+		} catch (PublicApiException e) {
+			if (!sampleData) {
+				throw e;
+			}
+			List<Presale> sample = SampleRealEstateData.presales(LocalDate.now()).stream()
+					.filter(p -> area == null || area.isBlank() || area.equals(p.area()))
+					.filter(p -> p.announceDate().compareTo(from) >= 0)
+					.limit(perPage)
+					.toList();
+			return new PresalePage(page, perPage, sample.size(), sample);
+		}
 		List<Presale> items = new ArrayList<>();
 		for (JsonNode d : root.path("data")) {
 			items.add(new Presale(s(d, "HOUSE_MANAGE_NO"), s(d, "PBLANC_NO"), s(d, "HOUSE_NM"), s(d, "HSSPLY_ADRES"),
@@ -115,6 +132,9 @@ public class PresaleService {
 	/** 주택형별 공급세대·최고 분양가 */
 	@GetMapping("/{houseManageNo}/models")
 	public List<PresaleModel> models(@PathVariable String houseManageNo) {
+		if (sampleData && houseManageNo.startsWith(SampleRealEstateData.ID_PREFIX)) {
+			return SampleRealEstateData.models(houseManageNo);
+		}
 		JsonNode root = call("/getAPTLttotPblancMdl?page=1&perPage=50&" + enc("cond[HOUSE_MANAGE_NO::EQ]") + "="
 				+ enc(houseManageNo));
 		List<PresaleModel> models = new ArrayList<>();

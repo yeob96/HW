@@ -79,6 +79,10 @@ public class RentalNoticeService {
 	private final String serviceKey;
 	private final Map<String, Cached> cache = new ConcurrentHashMap<>();
 
+	/** 로컬 화면 확인용 — 공공데이터 API 가 막혀 있으면 샘플을 대신 내준다 (SampleRealEstateData). 서버에서는 false */
+	@Value("${app.sample-data.enabled:false}")
+	private boolean sampleData;
+
 	public RentalNoticeService(ObjectMapper objectMapper,
 			@Value("${app.lh.notice-url:https://apis.data.go.kr/B552555/lhLeaseNoticeInfo1/lhLeaseNoticeInfo1}") String baseUrl,
 			@Value("${app.molit.service-key:}") String serviceKey) {
@@ -119,7 +123,15 @@ public class RentalNoticeService {
 			String query = "?PG_SZ=" + PAGE_SIZE + "&PAGE=" + page + "&UPP_AIS_TP_CD=" + RENTAL
 					+ "&PAN_NT_ST_DT=" + enc(today.minusMonths(3).format(LH_DATE))
 					+ "&CLSG_DT=" + enc(today.plusYears(1).format(LH_DATE));
-			List<RentalNotice> got = parse(call(query));
+			List<RentalNotice> got;
+			try {
+				got = parse(call(query));
+			} catch (PublicApiException e) {
+				if (!sampleData) {
+					throw e;
+				}
+				return SampleRealEstateData.rentals(today);
+			}
 			all.addAll(got);
 			if (got.size() < PAGE_SIZE) {
 				break;
