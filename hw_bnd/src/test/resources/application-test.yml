@@ -1,0 +1,49 @@
+# 테스트 전용 프로파일 (build.gradle 의 test 태스크와 config/application.yml 이 켠다).
+# 실행용 기본 DB 는 Oracle 이라, 테스트가 그대로 쓰면 실제 데이터를 건드린다.
+# 테스트는 매번 빈 H2 인메모리 DB 에서 시작한다 (H2 는 테스트 클래스패스에만 있다).
+spring:
+  datasource:
+    url: jdbc:h2:mem:gongmae-test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1
+    driver-class-name: org.h2.Driver
+    username: sa
+    password: ''
+  jpa:
+    hibernate:
+      ddl-auto: create-drop
+    open-in-view: false
+  h2:
+    console:
+      enabled: false
+
+# 테스트 중에 외부 API 를 부르거나 스케줄러가 도는 일이 없도록 비워 둔다
+app:
+  # 수집 실행 API 의 동작 자체를 시험하므로 연다 (막히는 경우는 CollectorRunGuardTest)
+  collector:
+    manual-run-enabled: true
+  # 목록 요약을 테스트마다 새로 계산한다 (운영은 1분 재사용)
+  auction:
+    summary-cache: PT0S
+  onbid:
+    service-key: ''
+    collect-initial-delay: PT24H
+    collect-interval: PT24H
+    notice:
+      collect-initial-delay: PT24H
+      collect-interval: PT24H
+    bid-result:
+      collect-initial-delay: PT24H
+      collect-interval: PT24H
+  kakao:
+    rest-api-key: ''
+    item-geocode:
+      initial-delay: PT24H
+      interval: PT24H
+  registry:
+    storage-dir: ./build/test-registry
+  alert:
+    deadline:
+      initial-delay: PT24H
+
+logging:
+  level:
+    org.hibernate.SQL: info

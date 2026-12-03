@@ -1,0 +1,15 @@
+# 프론트 이미지(hw_fnd/Dockerfile) 빌드 컨텍스트에서 뺄 것
+node_modules
+dist
+dist-ssr
+*.tsbuildinfo
+*.log
+.vite
+.env
+.env.*
+*.local
+.vscode
+.idea
+.DS_Store
+Dockerfile
+.dockerignore

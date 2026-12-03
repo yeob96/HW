@@ -1,0 +1,117 @@
+# 백엔드 테스트 (hw_bnd)
+
+노션 01/05 "서비스 단위 테스트", 01/06 "API 통합 테스트" 작업 기록.
+테스트 수를 늘리는 것보다 **아무도 확인하지 않던 규칙·오류 경로**를 잡는 데 맞췄다.
+
+## 실행
+
+```powershell
+cd hw_bnd
+./gradlew.bat test                     # 전체 (약 1분). 끝나면 커버리지 보고서도 만든다
+./gradlew.bat test --tests "*MemberServiceTest"            # 클래스 하나
+./gradlew.bat test --tests "com.gongmae.backend.realestate.*"  # 패키지 하나
+./gradlew.bat jacocoTestReport         # 보고서만 다시 만들기
+```
+
+- 커버리지 보고서: `hw_bnd/build/reports/jacoco/test/html/index.html` (사람용), `.../jacocoTestReport.xml` (CI·도구용)
+- JaCoCo 는 `0.8.14` — Java 25 클래스 파일을 읽는 첫 버전이다. `test` 가 끝나면 `jacocoTestReport` 가 자동으로 돈다.
+- 실행 진입점(`BackendApplication`)은 로직이 없어 측정에서 뺐다.
+
+### 테스트 환경
+
+- DB 는 H2 인메모리(PostgreSQL 모드), `ddl-auto=create-drop` — `src/test/resources/application-test.yml`.
+  실행용 기본 프로파일이 `oracle` 이라, 테스트는 `test` 프로파일로 고정한다 — gradle 은 `build.gradle` 의
+  `systemProperty 'spring.profiles.active', 'test'`, IDE 는 `src/test/resources/config/application.yml` 의 `spring.profiles.default: test`.
+  H2 는 `testRuntimeOnly` 라 실행용 jar 에는 들어가지 않는다.
+- 테스트 설정이 온비드·카카오 키를 비우고 수집 스케줄러를 24시간 뒤로 미룬다. 외부 API 를 부르지 않는다.
+- **주의:** `application.yml` 이 저장소 루트 `.env` 를 읽는다. 국토부(`DATA_GO_KR_SERVICE_KEY`)·ODsay 키는 테스트 설정이 비우지 않으므로,
+  `.env` 가 있는 PC 에서 그 키를 쓰는 API(실거래 단지 목록·분양 등)를 MockMvc 로 부르면 실제 호출이 나간다.
+  그래서 그런 API 는 **외부 호출 전에 끝나는 입력 검증만** MockMvc 로 보고, 클라이언트 자체는 아래 가짜 서버로 따로 본다.
+- 외부 API 클라이언트(국토부·카카오·청약홈·건축물대장·온비드 상세·JEV 에이전트)는 `realestate/FakeHttpServer`
+  (JDK 내장 HTTP 서버, 127.0.0.1 의 빈 포트)에 base-url 을 돌려 실제 HTTP 왕복으로 확인한다. 8080·5173 은 쓰지 않는다.
+- 여러 테스트가 한 스프링 컨텍스트(같은 DB)를 쓰므로 아이디·물건 키·주소에 UUID 를 붙여 서로 겹치지 않게 한다.
+
+### 작성 규칙 (기존 테스트와 같게)
+
+- `@DisplayName` 은 한국어로, 무엇을 보장하는지 한 문장으로.
+- 단언은 AssertJ, API 는 `@SpringBootTest` + `MockMvcBuilders.webAppContextSetup(context).apply(springSecurity())`.
+- 오류 응답은 `{code, message, status, path, timestamp}` 형식까지 본다 (`common/ErrorResponseTest` 참고).
+- 스케줄러가 같은 행을 건드릴 수 있는 작업(분석 복구 등)은 실제 DB 대신 Mockito 로 저장소를 흉내 낸다.
+
+## 커버리지 (JaCoCo, 라인 / 분기)
+
+테스트 161개 → 303개. 측정 2026-12-02.
+
+| 패키지 | 라인 전 | 라인 후 | 분기 전 | 분기 후 |
+|---|---:|---:|---:|---:|
+| member | 47.8% | **97.1%** | 23.6% | **93.6%** |
+| jev | 23.9% | **83.3%** | 12.8% | **76.9%** |
+| realestate | 38.0% | **83.0%** | 18.1% | **69.3%** |
+| common | 56.4% | **85.1%** | 23.8% | **95.2%** |
+| analysis | 63.2% | **78.3%** | 33.7% | **69.3%** |
+| alert | 58.0% | **81.8%** | 56.8% | **70.4%** |
+| retention | 72.9% | **87.1%** | 50.0% | **53.8%** |
+| auction | 84.7% | **90.8%** | 74.6% | **79.1%** |
+| market | 92.1% | 92.1% | 71.3% | 71.3% |
+| code | 91.8% | 91.8% | 70.0% | 70.0% |
+| registry | 88.5% | 88.5% | 76.5% | 76.1% |
+| config | 92.3% | 92.3% | 75.0% | 75.0% |
+| knowledge | 70.0% | 70.0% | 35.7% | 35.7% |
+| audit | 60.0% | 60.0% | - | - |
+| messaging | 43.2% | 43.2% | 20.0% | 20.0% |
+| health | 40.0% | 40.0% | 0.0% | 0.0% |
+| **전체** | **67.9%** (3865/5695) | **86.3%** (4916/5695) | **54.2%** (1251/2309) | **74.3%** (1716/2309) |
+
+registry 분기의 0.4%p 차이는 분석 작업자 스레드의 실행 순서에 따른 흔들림이다 (새 테스트와 무관).
+
+## 무엇을 확인하나
+
+### API 통합 테스트 (MockMvc)
+
+| 테스트 | API | 확인하는 것 |
+|---|---|---|
+| `common/ErrorResponseTest` (기존) | 전역 | 404·405·400·401·503 의 공통 오류 형식 |
+| `member/AuthFavoriteFlowTest` (기존) | `/api/auth`, `/api/favorites` | 가입·로그인·내 정보, 관심 담기·빼기 |
+| `member/MemberApiTest` | `/api/auth/me`(PATCH)·`/me/credentials`·`/me/delete`·`/social/**`·`/providers`, `/api/favorites/**` | 토큰 없으면 401 (7개 경로), 비밀번호 틀리면 403, 아이디 중복 409, 연결 안 된 소셜 해제 404, 탈퇴 뒤 같은 토큰 401, 관심 목록 종류·길이 검증 400, 한꺼번에 올리기(중복 하나로) |
+| `alert/AlertApiTest` | `/api/alerts/**` | 401, 관심조건 이름·가격 범위·조건 없음 400, 만들기→끄기→수정→지우기, 남의 조건 수정·끄기·지우기 거절, 없는 조건·알림, UUID 형식 오류 |
+| `analysis/AnalysisApiTest` | `/api/analyses/**`, `/api/analyses/{id}/explain` | targetKey 없음·빈 값·100자 초과·글자 깨짐·파일 없음·PDF 아님 400, 없는 분석 404, 진행 중이면 200 IN_PROGRESS, 등본 업로드 202 STARTED → 완료 → 결과·근거·단계 → 재요청 200 CACHED, 취소 권한(남의 분석·비로그인) |
+| `auction/CollectorApiTest` | `/api/collector/**` | 상태 API 모양, 한도 = 사용 + 남음, 키 없이 수동 실행해도 500 이 아니라 실패 이유를 남김, 실행 기록 파라미터 검증·limit 범위 |
+| `retention/RetentionApiTest` | `/api/collector/retention/**` | 9개 보존 기간 표시, 기본(표시만 함) 모드에서 수동 실행해도 삭제 0건·기록이 남음, 405 |
+| `realestate/RealEstateApiTest` | `/api/regions`, `/api/complexes/{id}`, `/api/geo/search` | 모르는 시군구·단지 400, 면적 형식 오류 400, 빈 검색어 400 (외부 호출 전) |
+| `jev/JevApiTest` | `/api/jev/search`, `/api/jev/status` | 직장 없음·시간 범위·우선순위 중복·모르는 값 400, 자차 키 없음 503 + api 이름 |
+
+### 서비스·순수 로직 단위 테스트
+
+| 테스트 | 대상 | 확인하는 것 |
+|---|---|---|
+| `member/MemberServiceTest` | 회원 규칙 | 아이디 정규화(공백·대문자)·형식, 비밀번호 7자/8자 경계, 로그인 실패를 한 메시지로, 소셜 회원의 비밀번호 없는 수정·아이디 한 번만 만들기, 연동(같은 계정 재연동·남의 계정·같은 서비스 다른 계정), 마지막 로그인 수단 해제 금지, 탈퇴 시 소셜 연동까지 삭제 |
+| `member/SocialLoginFlowTest` | 소셜 로그인 마지막 단계 | 새 회원 → 토큰 콜백·세션 폐기, 일회용 연동 코드(재사용 불가), 남의 소셜 계정 연동 거절, 식별값 없음, 실패 안내 |
+| `member/SocialProfileTest`, `JwtAndProvidersTest` | 응답 정규화·토큰·소셜 설정 | 구글·네이버(별명 없으면 이름)·카카오(숫자 id) 응답, 다른 키·만료 토큰 거절, 32바이트 미만 키 거부, id·secret 둘 다 있는 서비스만 켜기 |
+| `common/ErrorCodeTest`, `GlobalExceptionHandlerTest` | 오류 변환 | 상태코드 → 오류 코드, 외부 API 4종·온비드 한도, 409·500 에 내부 메시지를 싣지 않음, 413·415 |
+| `analysis/AnalysisRecoveryJobTest` | 복구 작업 (§11) | 재시도 시각 도래·디스패치 유실 재투입, 그사이 끝난 요청은 건드리지 않음, 낙관적 잠금 충돌 무시, 멈춘 PROCESSING → RETRYING/FAILED(시도 횟수 기준) |
+| `jev/JevServiceTest` | JEV 검색 깔때기 | 예산·좌표·직선거리·출퇴근 시간 순서로 거르기, 에이전트 결과 중 모르는 id 무시, limit 범위, 맞는 단지 없으면 에이전트 안 부름, 반경 안 시군구 없을 때 대체 |
+| `jev/AgentClientTest` | JEV 에이전트 호출 | 요청 JSON, 오류 응답, 꺼져 있을 때 안내·health DOWN |
+| `realestate/MolitClientTest` | 국토부 실거래 XML | 쉼표 금액·해제 거래·잘못된 날짜 거르기, 1,000건 쪽 나눔, 게이트웨이 봉투(30·20·22·기타), resultCode, 깨진 XML·DOCTYPE(XXE 차단)·HTTP 500, 일일 한도·한국 자정 초기화 |
+| `realestate/KakaoLocalClientTest` | 카카오 로컬 | 좌표, PNU 19자리(산 구분·자릿수 검증), 장소 → 주소 대체 검색, 429·401·깨진 JSON |
+| `realestate/PresaleServiceTest` | 청약홈 분양 | 최근 공고 순, 숫자 정리, 1시간 캐시, -4·-401 미신청, 기타 오류 |
+| `realestate/GeocodeAndCommuteTest` | 좌표·출퇴근 캐시 | 지번 → 키워드 → 실패 순서, 찾은·못 찾은 결과 모두 캐시(200자 넘는 주소 포함), 한도 초과 전파, 출퇴근 키 확인·100m 격자 캐시, 하버사인, 시군구 근접 검색 |
+| `realestate/ComplexServiceTest` | 단지 목록·상세 | 월별 중앙값(해제 제외), 면적 목록, 전월세 미신청 안내, 좌표 없을 때 법정동 좌표 |
+| `auction/BuildingRegisterClientTest`, `OnbidDetailClientTest` | 건축물대장·온비드 상세 | PNU → 쿼리, 4xx 에 실린 미등록 봉투, 상세 전용 호출 한도 |
+
+## 테스트로 찾아 고친 버그
+
+- **분석 조회 404 가 빈 본문이었다.** `GET /api/analyses/{id}`, `GET /api/analyses/by-target/{key}`,
+  `POST /api/analyses/{id}/explain` 이 `ResponseEntity.notFound().build()` 로 본문 없는 404 를 돌려줘,
+  "오류 응답은 어디서 나든 같은 형식"(노션 12/1) 약속을 어겼다. `ApiException.notFound(...)` 로 바꿔
+  `{code:"NOT_FOUND", message, status, path, timestamp}` 를 준다. 상태코드는 그대로 404 라 프론트(`fetchAnalysisByTarget` 의 404 → null)는 바뀌지 않는다.
+  (`AnalysisApiTest#notFound` 가 고치기 전에는 실패했다.)
+
+## 남은 것 / 알아 둘 것
+
+- `/api/collector/**` (수동 수집·보존 정리 실행 포함)는 로그인 없이 열려 있다. 프론트가 `POST /api/collector/run` 을 쓰므로 동작은 바꾸지 않았지만,
+  운영에서는 관리자 권한으로 막는 것이 맞다 (정리 작업을 `dry-run=false` 로 돌리면 누구나 삭제를 실행할 수 있다).
+- 남의 관심조건·분석을 건드리면 403 이 아니라 400(BAD_REQUEST), 없는 관심조건·분석 취소도 404 가 아니라 400 이다. 서비스 예외가 한 종류라서다.
+- `PUT /api/favorites/{type}/{id}` 는 식별자 앞뒤 공백을 지워 저장하지만 `DELETE` 는 지우지 않아 공백이 섞인 요청은 빠지지 않는다.
+- `POST /api/favorites/import` 는 트랜잭션이 아니라 중간에 잘못된 식별자가 있으면 400 이 나도 앞의 것은 저장된다.
+- `ErrorCode.of` 는 따로 정하지 않은 4xx(410 등)를 400 으로 바꾼다 — 응답 상태코드도 400 이 된다.
+- 아직 낮은 곳: `messaging`(아웃박스, 아직 쓰는 곳이 적다), `health`, `knowledge`, `RtmsSyncService`(실거래 동기화 70%), `CommuteService` 의 실제 길찾기 응답 해석(카카오모빌리티·ODsay 주소가 코드에 고정돼 가짜 서버로 돌릴 수 없다).

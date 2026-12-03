@@ -1,0 +1,7 @@
+# 내 PC (기본). DB 프로파일과 같이 켠다: local,oracle (기본값) 또는 local,postgres
+#
+# 운영 서버와 같은 DB·같은 공공데이터 키를 쓰므로 주기 수집은 기본으로 끈다 (SchedulingConfig).
+# 운영 서버가 아직 없거나 로컬에서 수집을 시험할 때만 .env 에 APP_SCHEDULING_ENABLED=true
+app:
+  scheduling:
+    enabled: ${APP_SCHEDULING_ENABLED:false}

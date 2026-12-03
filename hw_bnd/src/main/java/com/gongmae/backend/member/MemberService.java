@@ -1,0 +1,176 @@
+package com.gongmae.backend.member;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.regex.Pattern;
+
+import org.springframework.http.HttpStatus;
+import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+/** 회원가입·로그인·정보수정과 소셜 계정 연동 */
+@Service
+public class MemberService {
+
+	private static final Pattern LOGIN_ID = Pattern.compile("^[a-z0-9_]{4,20}$");
+
+	private final MemberRepository members;
+	private final SocialAccountRepository socials;
+	private final PasswordEncoder passwordEncoder;
+
+	public MemberService(MemberRepository members, SocialAccountRepository socials, PasswordEncoder passwordEncoder) {
+		this.members = members;
+		this.socials = socials;
+		this.passwordEncoder = passwordEncoder;
+	}
+
+	/** 사용자에게 그대로 보여줄 수 있는 거절 사유 */
+	public static class Rejected extends RuntimeException {
+
+		private final HttpStatus status;
+
+		public Rejected(HttpStatus status, String message) {
+			super(message);
+			this.status = status;
+		}
+
+		public HttpStatus status() {
+			return status;
+		}
+	}
+
+	@Transactional
+	public Member signup(String loginId, String password, String email, String phone, String address) {
+		String id = normalizeLoginId(loginId);
+		validatePassword(password);
+		if (members.existsByLoginId(id)) {
+			throw new Rejected(HttpStatus.CONFLICT, "이미 사용 중인 아이디입니다.");
+		}
+		return members.save(Member.withPassword(id, passwordEncoder.encode(password), blankToNull(email),
+				blankToNull(phone), blankToNull(address)));
+	}
+
+	@Transactional(readOnly = true)
+	public Member login(String loginId, String password) {
+		Member member = members.findByLoginId(loginId == null ? "" : loginId.trim().toLowerCase())
+				.filter(m -> m.getPasswordHash() != null && passwordEncoder.matches(password, m.getPasswordHash()))
+				.orElseThrow(() -> new Rejected(HttpStatus.UNAUTHORIZED, "아이디 또는 비밀번호가 올바르지 않습니다."));
+		return member;
+	}
+
+	@Transactional(readOnly = true)
+	public Member get(UUID memberId) {
+		return members.findById(memberId)
+				.orElseThrow(() -> new Rejected(HttpStatus.UNAUTHORIZED, "회원 정보를 찾지 못했습니다. 다시 로그인해 주세요."));
+	}
+
+	@Transactional(readOnly = true)
+	public List<SocialAccount> socialAccounts(UUID memberId) {
+		return socials.findByMemberIdOrderByLinkedAtAsc(memberId);
+	}
+
+	@Transactional
+	public Member updateProfile(UUID memberId, String currentPassword, String email, String phone, String address) {
+		Member member = get(memberId);
+		checkPassword(member, currentPassword);
+		member.updateProfile(email, phone, address);
+		return member;
+	}
+
+	/** 소셜로만 가입한 회원이 아이디·비밀번호를 새로 만든다 */
+	@Transactional
+	public Member createCredentials(UUID memberId, String loginId, String password) {
+		Member member = get(memberId);
+		if (member.getLoginId() != null) {
+			throw new Rejected(HttpStatus.CONFLICT, "이미 아이디가 있습니다.");
+		}
+		String id = normalizeLoginId(loginId);
+		validatePassword(password);
+		if (members.existsByLoginId(id)) {
+			throw new Rejected(HttpStatus.CONFLICT, "이미 사용 중인 아이디입니다.");
+		}
+		member.setCredentials(id, passwordEncoder.encode(password));
+		return member;
+	}
+
+	@Transactional
+	public void delete(UUID memberId, String currentPassword) {
+		Member member = get(memberId);
+		checkPassword(member, currentPassword);
+		socials.deleteByMemberId(memberId);
+		members.delete(member);
+	}
+
+	/** 소셜 로그인. 처음 보는 소셜 계정이면 회원을 새로 만든다 */
+	@Transactional
+	public Member socialLogin(SocialProfile profile) {
+		return socials.findByProviderAndProviderUserId(profile.provider(), profile.providerUserId())
+				.flatMap(link -> members.findById(link.getMemberId()))
+				.orElseGet(() -> {
+					Member created = members.save(Member.fromSocial(profile.nickname(), profile.email()));
+					socials.save(new SocialAccount(created.getId(), profile.provider(), profile.providerUserId(),
+							profile.email(), profile.nickname()));
+					return created;
+				});
+	}
+
+	/** 로그인한 회원에게 소셜 계정을 붙인다 */
+	@Transactional
+	public Member link(UUID memberId, SocialProfile profile) {
+		Member member = get(memberId);
+		var existing = socials.findByProviderAndProviderUserId(profile.provider(), profile.providerUserId());
+		if (existing.isPresent()) {
+			if (existing.get().getMemberId().equals(memberId)) {
+				return member;
+			}
+			throw new Rejected(HttpStatus.CONFLICT, "이 소셜 계정은 이미 다른 회원에게 연결되어 있습니다.");
+		}
+		if (socials.findByMemberIdAndProvider(memberId, profile.provider()).isPresent()) {
+			throw new Rejected(HttpStatus.CONFLICT, "같은 서비스의 다른 계정이 이미 연결되어 있습니다. 먼저 연결을 해제해 주세요.");
+		}
+		socials.save(new SocialAccount(memberId, profile.provider(), profile.providerUserId(), profile.email(),
+				profile.nickname()));
+		return member;
+	}
+
+	@Transactional
+	public void unlink(UUID memberId, String provider) {
+		Member member = get(memberId);
+		SocialAccount account = socials.findByMemberIdAndProvider(memberId, provider)
+				.orElseThrow(() -> new Rejected(HttpStatus.NOT_FOUND, "연결된 계정이 없습니다."));
+		long remaining = socials.findByMemberIdOrderByLinkedAtAsc(memberId).size() - 1;
+		if (member.getPasswordHash() == null && remaining == 0) {
+			throw new Rejected(HttpStatus.CONFLICT, "마지막 로그인 수단입니다. 아이디·비밀번호를 먼저 만들어 주세요.");
+		}
+		socials.delete(account);
+	}
+
+	private void checkPassword(Member member, String currentPassword) {
+		// 소셜로만 가입한 회원은 비밀번호가 없다 — 이미 토큰으로 본인 확인이 끝났다
+		if (member.getPasswordHash() == null) {
+			return;
+		}
+		if (currentPassword == null || !passwordEncoder.matches(currentPassword, member.getPasswordHash())) {
+			throw new Rejected(HttpStatus.FORBIDDEN, "현재 비밀번호가 올바르지 않습니다.");
+		}
+	}
+
+	private static String normalizeLoginId(String loginId) {
+		String id = loginId == null ? "" : loginId.trim().toLowerCase();
+		if (!LOGIN_ID.matcher(id).matches()) {
+			throw new Rejected(HttpStatus.BAD_REQUEST, "아이디는 영문 소문자·숫자·밑줄로 4~20자입니다.");
+		}
+		return id;
+	}
+
+	private static void validatePassword(String password) {
+		if (password == null || password.length() < 8) {
+			throw new Rejected(HttpStatus.BAD_REQUEST, "비밀번호는 8자 이상이어야 합니다.");
+		}
+	}
+
+	private static String blankToNull(String value) {
+		return value == null || value.isBlank() ? null : value.trim();
+	}
+}

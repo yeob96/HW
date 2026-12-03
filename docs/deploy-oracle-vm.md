@@ -1,0 +1,115 @@
+# 배포 — Oracle Cloud 무료 VM 한 대에 프론트·백엔드·AI
+
+```
+브라우저 ──▶ https://SITE_DOMAIN  (Oracle Cloud VM, Caddy :443)
+               ├─ /api, /oauth2, /login/oauth2, /swagger-ui ──▶ backend :8080 ──▶ ai :8001
+               │                                                   └──▶ Oracle Autonomous DB (지갑)
+               └─ 나머지 ──▶ frontend :80 (nginx, 빌드한 정적 파일)
+```
+
+- 저장소는 하나 그대로. 서버에서 `deploy/docker-compose.yml` 로 네 개(caddy·frontend·backend·ai)를 띄운다
+- 바깥에 열리는 건 Caddy 의 80/443 뿐. 도메인 하나라 CORS·`VITE_API_BASE_URL` 이 필요 없다
+- HTTPS: 도메인이 없으면 `공인IP.sslip.io` 로 Caddy 가 Let's Encrypt 인증서를 자동 발급·갱신
+- 백엔드는 `prod,oracle` 프로파일로 뜬다. Swagger·헬스 상세는 닫힌다
+- **자동 수집과 수집 실행 API 는 일단 모두 꺼진 채로 뜬다.** 같은 DB·같은 공공데이터 키를 쓰므로 수집은 한 곳에서만 돌린다.
+  서버가 자리 잡으면 `deploy/.env` 에 `APP_SCHEDULING_ENABLED=true` 를 넣고 `docker compose up -d backend`.
+  `APP_COLLECTOR_RUN_ENABLED`(손으로 돌리는 `POST /api/collector/**`)는 관리자 로그인이 생기기 전까지 켜지 않는다
+- 비용: Always Free 한도(Ampere 합계 4 OCPU·24GB, 부트 볼륨 200GB) 안이면 0원
+
+## 1. VM 만들기 (Oracle Cloud 콘솔 — 직접)
+
+DB 를 만든 같은 계정·홈 리전에서.
+
+1. ☰ → **Compute** → **Instances** → **Create instance**
+2. Image: **Canonical Ubuntu 24.04**
+3. Shape: **Ampere (VM.Standard.A1.Flex)** — OCPU 2, 메모리 12GB (Always Free 표시 확인)
+   - "Out of capacity" 가 뜨면 다른 Availability Domain 을 고르거나 시간을 두고 다시 시도
+   - AMD `VM.Standard.E2.1.Micro`(1GB)는 이 구성을 돌리기에 너무 작다
+4. Networking: 새 VCN·공개 서브넷, **Assign a public IPv4 address** 켜기
+5. SSH keys: **Generate a key pair for me** → 개인키(.key) 내려받아 보관 (깃에 넣지 않기)
+6. Create → 상태 RUNNING 이 되면 **Public IP address** 를 적어 둔다
+
+### 포트 열기 (Security List)
+
+인스턴스 상세 → Subnet 링크 → **Security Lists** → Default Security List → **Add Ingress Rules**
+
+| Source CIDR | Protocol | Destination port |
+|---|---|---|
+| `0.0.0.0/0` | TCP | `80` |
+| `0.0.0.0/0` | TCP | `443` |
+
+## 2. 서버 준비
+
+내 PC (PowerShell):
+
+```powershell
+ssh -i C:\경로\ssh-key.key ubuntu@공인IP
+```
+
+서버에서:
+
+```bash
+git clone https://github.com/yeob96/HW.git ~/HW
+cd ~/HW && git checkout main          # 배포할 브랜치
+bash deploy/setup-vm.sh               # Docker 설치, iptables 80/443 열기, 스왑 2GB
+exit                                  # docker 그룹 적용을 위해 다시 접속
+```
+
+> 저장소가 비공개면 `git clone` 때 GitHub 아이디와 **Personal Access Token**(비밀번호 대신)을 묻는다.
+
+## 3. 비밀값 올리기 (내 PC → 서버)
+
+지갑과 `.env` 는 깃에 없으므로 직접 복사한다.
+
+```powershell
+scp -i C:\경로\ssh-key.key -r C:\oracle\wallet_hwdb ubuntu@공인IP:~/wallet_hwdb
+scp -i C:\경로\ssh-key.key C:\Users\Refine\Desktop\dev\HW\.env ubuntu@공인IP:~/HW/deploy/.env
+```
+
+서버에서 `deploy/.env` 에 서버용 값을 추가한다 (`deploy/.env.example` 참고):
+
+```bash
+chmod -R o+r ~/wallet_hwdb && chmod o+x ~/wallet_hwdb   # 컨테이너 사용자가 지갑을 읽게
+nano ~/HW/deploy/.env
+```
+
+| 키 | 값 |
+|---|---|
+| `SITE_DOMAIN` | 공인 IP 의 점을 `-` 로: `152-70-1-2.sslip.io` |
+| `ORACLE_WALLET_DIR` | `/home/ubuntu/wallet_hwdb` |
+| `APP_JWT_SECRET` | 비어 있으면 `openssl rand -base64 48` 결과 |
+
+`APP_FRONTEND_URL`·`APP_CORS_ALLOWED_ORIGINS`·`JEV_AGENT_URL` 은 compose 가 정하므로 고치지 않아도 된다.
+
+## 4. 띄우기
+
+```bash
+cd ~/HW/deploy
+docker compose up -d --build      # 첫 빌드 5~10분 (Gradle·npm·pip)
+docker compose ps                 # backend 가 healthy 가 될 때까지 1~2분
+docker compose logs -f backend
+```
+
+브라우저에서 `https://152-70-1-2.sslip.io` → 사이트가 뜨면 끝.
+
+새 코드 반영: `~/HW/deploy/update.sh` (git pull → 다시 빌드·기동)
+
+## 5. Vercel 정리
+
+이제 Vercel 은 쓰지 않는다. main 에 새 구조(`hw_fnd/` 폴더)가 들어가면 기존 Vercel 프로젝트는 빌드가 실패하므로,
+Vercel 대시보드에서 프로젝트를 지우거나 **Settings → Git → Disconnect** 해 둔다.
+
+## 6. 소셜 로그인 (쓸 때만)
+
+각 콘솔에 콜백 URL 추가: `https://SITE_DOMAIN/login/oauth2/code/{naver|google|kakao}`,
+서비스 URL(사이트 도메인)은 `https://SITE_DOMAIN`. 카카오는 [플랫폼 → Web] 사이트 도메인에도 추가.
+
+## 문제 해결
+
+| 증상 | 확인 |
+|---|---|
+| 접속이 안 됨 | Security List 80/443, `sudo iptables -L INPUT -n` 에 80/443 ACCEPT 가 REJECT 보다 위인지 |
+| Caddy 로그에 인증서 실패 | 80 포트가 바깥에서 열려 있어야 발급된다 (`docker compose logs caddy`) |
+| 화면은 뜨는데 데이터가 502 | 백엔드가 아직 기동 중이거나 죽음 — `docker compose logs backend` |
+| 백엔드가 DB 에 못 붙음 | 지갑 경로·권한, ADB 가 7일 미사용으로 멈췄는지(콘솔에서 Start) |
+| 빌드 중 멈춤/죽음 | 메모리 부족 — `free -h`, 스왑 확인 |

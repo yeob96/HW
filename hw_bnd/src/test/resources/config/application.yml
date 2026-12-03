@@ -1,0 +1,5 @@
+# 테스트 클래스패스에만 있는 설정. IDE 에서 테스트를 바로 돌려도(gradle 을 거치지 않아도)
+# 기본 프로파일 oracle 대신 test(H2 인메모리)로 뜨게 한다 → application-test.yml
+spring:
+  profiles:
+    default: test

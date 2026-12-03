@@ -1,0 +1,30 @@
+# 운영 서버 (deploy/docker-compose.yml) — SPRING_PROFILES_ACTIVE=prod,oracle
+#
+# 기본값을 두지 않은 값은 빠뜨리면 기동이 실패한다 — localhost 주소나 빈 서명키로 조용히 뜨지 않게.
+app:
+  # 일단 운영도 끈 채로 연다 — 서버가 자리 잡으면 deploy/.env 에 APP_SCHEDULING_ENABLED=true 로 수집을 켠다
+  scheduling:
+    enabled: ${APP_SCHEDULING_ENABLED:false}
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS}
+  frontend-url: ${APP_FRONTEND_URL}
+  auth:
+    # 비우면 재시작마다 모두 로그아웃된다 — 운영은 반드시 채운다 (openssl rand -base64 48)
+    jwt-secret: ${APP_JWT_SECRET}
+
+management:
+  endpoint:
+    health:
+      # DB 종류·디스크 같은 내부 정보를 밖에 보이지 않는다 (상태 UP/DOWN 만)
+      show-details: never
+
+# API 문서(Swagger)는 운영에서 닫는다. 필요하면 dev 서버에서 본다
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false
+
+logging:
+  level:
+    root: info

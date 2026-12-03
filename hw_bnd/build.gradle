@@ -1,0 +1,93 @@
+plugins {
+	id 'java'
+	id 'org.springframework.boot' version '4.1.2'
+	id 'io.spring.dependency-management' version '1.1.7'
+	id 'jacoco'
+}
+
+group = 'com.gongmae'
+version = '0.0.1-SNAPSHOT'
+description = '경공매 정보 사이트 API'
+
+java {
+	toolchain {
+		languageVersion = JavaLanguageVersion.of(25)
+	}
+}
+
+repositories {
+	mavenCentral()
+}
+
+// Mockito 를 테스트 JVM 에 처음부터 에이전트로 붙인다. Java 21+ 에서 실행 중 스스로 붙는(self-attach) 방식은
+// 별도 프로세스를 띄워야 해서 메모리가 빠듯하거나 보안 설정에 따라 "Could not self-attach" 로 실패한다
+configurations {
+	mockitoAgent
+}
+
+dependencies {
+	implementation 'org.springframework.boot:spring-boot-starter-actuator'
+	implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+	implementation 'org.springframework.boot:spring-boot-starter-validation'
+	implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+	// 회원: 아이디 로그인(JWT) + 네이버·구글·카카오 계정 연동
+	implementation 'org.springframework.boot:spring-boot-starter-security'
+	implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
+	implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-resource-server'
+	// 등기부등본 PDF 텍스트 추출. 스캔 이미지 PDF는 텍스트가 없으므로 OCR 단계가 따로 필요하다.
+	implementation 'org.apache.pdfbox:pdfbox:3.0.3'
+	// API 문서 (/swagger-ui.html, /v3/api-docs). 3.2.0 이 Spring Boot 4.1.2 기준 버전이다
+	implementation 'org.springdoc:springdoc-openapi-starter-webmvc-ui:3.2.0'
+	runtimeOnly 'org.postgresql:postgresql'
+	// Oracle Autonomous Database (oracle 프로파일). oraclepki 는 전자지갑(Wallet) 접속에 필요하다
+	runtimeOnly 'com.oracle.database.jdbc:ojdbc11:23.9.0.25.07'
+	runtimeOnly 'com.oracle.database.security:oraclepki:23.9.0.25.07'
+	annotationProcessor 'org.springframework.boot:spring-boot-configuration-processor'
+	testImplementation 'org.springframework.boot:spring-boot-starter-actuator-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-data-jpa-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-validation-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
+	testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
+	// 테스트만 H2 인메모리를 쓴다 (매번 빈 DB, 비밀값 불필요). 실행용 DB 는 Oracle
+	testRuntimeOnly 'com.h2database:h2'
+	testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+	mockitoAgent('org.mockito:mockito-core') {
+		transitive = false
+	}
+}
+
+tasks.named('test') {
+	useJUnitPlatform()
+	jvmArgs "-javaagent:${configurations.mockitoAgent.asPath}"
+	// 기본 프로파일이 oracle 이라, 테스트가 실제 DB 에 붙지 않도록 test 프로파일(H2 인메모리)로 고정한다.
+	// 시스템 속성은 .env 의 SPRING_PROFILES_ACTIVE 보다 우선한다
+	systemProperty 'spring.profiles.active', 'test'
+	// 테스트가 끝나면 커버리지 보고서를 바로 만든다 (build/reports/jacoco/test/html/index.html)
+	finalizedBy tasks.named('jacocoTestReport')
+}
+
+// 테스트 커버리지 (JaCoCo). 0.8.14 부터 Java 25 클래스 파일을 읽는다
+jacoco {
+	toolVersion = '0.8.14'
+}
+
+tasks.named('jacocoTestReport') {
+	dependsOn tasks.named('test')
+	reports {
+		xml.required = true   // CI·도구용 (build/reports/jacoco/test/jacocoTestReport.xml)
+		html.required = true  // 사람이 보는 보고서
+		csv.required = false
+	}
+	// 실행 진입점은 로직이 없어 측정에서 뺀다
+	classDirectories.setFrom(files(classDirectories.files.collect {
+		fileTree(dir: it, exclude: ['com/gongmae/backend/BackendApplication.class'])
+	}))
+}
+
+// 온비드 공통코드표는 scripts/build-onbid-codes.mjs 가 docs/ 에 만든 파일 하나를 원본으로 쓴다.
+// 복사본을 저장소에 두면 둘이 어긋나므로 빌드할 때 클래스패스(onbid/codes.json)로 넣는다
+tasks.named('processResources') {
+	from('../docs/api-samples/onbid/codes.json') {
+		into 'onbid'
+	}
+}

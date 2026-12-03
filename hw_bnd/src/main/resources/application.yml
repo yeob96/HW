@@ -1,0 +1,197 @@
+spring:
+  # 저장소 루트의 .env 를 설정 소스로 읽는다 (없으면 그냥 넘어간다).
+  # 운영에서는 환경변수로 주고, 로컬에서는 .env 하나로 프론트·백엔드가 같은 키를 쓴다.
+  config:
+    import:
+      - optional:file:../.env[.properties]
+      - optional:file:./.env[.properties]
+  application:
+    name: gongmae-api
+  profiles:
+    # 환경(local·dev·prod) + DB(oracle·postgres) 두 가지를 같이 켠다.
+    #   내 PC    : 아무것도 안 주면 local,oracle  (수집 스케줄러 꺼짐 — application-local.yml)
+    #   개발 서버 : SPRING_PROFILES_ACTIVE=dev,oracle
+    #   운영 서버 : SPRING_PROFILES_ACTIVE=prod,oracle  (deploy/docker-compose.yml)
+    #   Docker PostgreSQL : SPRING_PROFILES_ACTIVE=local,postgres
+    default: local,oracle
+  servlet:
+    multipart:
+      # 등기부등본 PDF는 보통 1MB 안쪽이지만 여러 장짜리 스캔본을 감안한다
+      max-file-size: 20MB
+      max-request-size: 25MB
+  jpa:
+    properties:
+      hibernate:
+        # INSERT·UPDATE 를 100건씩 묶어 한 번에 보낸다. 클라우드 DB(Oracle ADB)는 왕복이 30ms 쯤이라
+        # 한 건씩 보내면 물건목록 한 페이지(5000건)에만 몇 분이 걸린다
+        jdbc:
+          batch_size: 100
+        order_inserts: true
+        order_updates: true
+
+server:
+  port: 8080
+  # JSON 응답을 gzip 으로 — 지도 마커 500개가 260KB 쯤 된다 (주의 문장이 길다). SSE(text/event-stream)는 넣지 않는다
+  compression:
+    enabled: true
+    mime-types: application/json
+    min-response-size: 2KB
+  servlet:
+    encoding:
+      # 멀티파트 폼 필드(사건번호 등)에 한글이 들어온다. force 를 켜지 않으면
+      # 요청 파라미터가 ISO-8859-1 로 해석돼 "2025타경" 같은 값이 깨진다
+      charset: UTF-8
+      force: true
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      show-details: always
+
+app:
+  # 주기 작업(수집·알림·정리)을 돌릴지 (SchedulingConfig). 지금은 어디서든 기본으로 끈다 — 켤 때 APP_SCHEDULING_ENABLED=true
+  scheduling:
+    enabled: ${APP_SCHEDULING_ENABLED:false}
+  # 수집·정리를 손으로 돌리는 POST /api/collector/** (CollectorRunGuard). 관리자 로그인이 없어 기본으로 막는다
+  collector:
+    manual-run-enabled: ${APP_COLLECTOR_RUN_ENABLED:false}
+  # Vite 개발 서버
+  cors:
+    allowed-origins: ${APP_CORS_ALLOWED_ORIGINS:http://localhost:5173}
+  # 소셜 로그인이 끝나면 돌려보낼 프론트 주소
+  frontend-url: ${APP_FRONTEND_URL:http://localhost:5173}
+  auth:
+    # 32바이트 이상 무작위 문자열. 비우면 재시작마다 로그인이 풀린다
+    jwt-secret: ${APP_JWT_SECRET:}
+    token-ttl: P7D
+  # 네이버·구글·카카오 로그인. 키를 채운 서비스만 켜진다 (docs/setup-keys.md)
+  oauth:
+    google:
+      client-id: ${GOOGLE_CLIENT_ID:}
+      client-secret: ${GOOGLE_CLIENT_SECRET:}
+    naver:
+      client-id: ${NAVER_CLIENT_ID:}
+      client-secret: ${NAVER_CLIENT_SECRET:}
+    kakao:
+      # 카카오 앱의 REST API 키와 [보안] 메뉴의 Client Secret
+      client-id: ${KAKAO_LOGIN_CLIENT_ID:}
+      client-secret: ${KAKAO_LOGIN_CLIENT_SECRET:}
+  # JEV 에이전트 (hw_ai/ 폴더, FastAPI + LangGraph)
+  agent:
+    base-url: ${JEV_AGENT_URL:http://localhost:8001}
+  # ODsay LAB 대중교통 길찾기 키 (docs/setup-keys.md)
+  odsay:
+    api-key: ${ODSAY_API_KEY:}
+  analysis:
+    # 분석 결과를 재사용하는 기간. 이 시간이 지난 뒤 다시 요청하면 수집부터 새로 돈다
+    cache-ttl: PT24H
+  registry:
+    # 등본 원문 보관 위치. 원문은 공유 대상이 아니라 분석에만 쓰인다
+    storage-dir: ./data/registry
+  # 온비드 공매 API (공공데이터포털). 기관코드 B010003
+  # 실호출로 확인: 서비스명·오퍼레이션명 양쪽에 접미사 2 가 붙는다
+  onbid:
+    base-url: https://apis.data.go.kr/B010003
+    service-key: ${DATA_GO_KR_SERVICE_KEY:}
+    # 한 번에 받아오는 행 수. 5000까지 정상 동작을 확인했다
+    page-size: 5000
+    # 하루 호출 상한 — 개발계정 1,000회보다 조금 낮게. 물건목록·공고·입찰결과 수집기가 함께 쓴다
+    # 최대치 기준 배분: 물건 20회×24 + 공고 30회×8 + 입찰결과 30회×4 = 840회 (물건 증분은 보통 실행당 2회)
+    daily-limit: 950
+    # 네트워크 오류·5xx 만 다시 부른다 (온비드 오류 코드는 다시 불러도 같다). 대기는 2초, 4초…
+    retry:
+      max-attempts: 3
+      backoff: PT2S
+    # 개발계정 일일 호출 한도가 있어 한 번의 수집에서 쓰는 호출 수를 묶어 둔다
+    max-calls-per-run: 20
+    # 수집 주기. 전량 수집은 처음 한 번만 하고 이후에는 최종수정일 기준 증분으로 돈다
+    collect-interval: PT1H
+    # 애플리케이션이 뜰 때 바로 한 번 돌릴지. 끄면 POST /api/collector/run 으로 직접 돌린다
+    collect-on-startup: false
+    # 공고목록 → 공고상세(회차별 물건 정보). 수동 실행: POST /api/collector/notices/run
+    notice:
+      page-size: 1000
+      # 물건목록(시간당 최대 20회)과 일일 한도 1,000회를 나눠 쓴다. 30회 × 하루 8번 = 240회
+      max-calls-per-run: 30
+      collect-interval: PT3H
+      collect-initial-delay: PT5M
+      # 개찰일이 어제 ~ 이 일수 뒤인 공고만 받는다
+      window-days: 30
+      # 회차를 받은 공고도 이 시간이 지나면 다시 받는다 (유찰 → 다음 회차 반영)
+      resync-after: PT24H
+      # TODO(실호출 확인): 공고목록에 재산유형을 쉼표로 여러 개 넘겨도 되는지 아직 확인 못 했다 (샘플은 0007 하나).
+      #   안 되면 lastRun.error 에 파라미터 오류가 뜬다 → 0007 처럼 하나만 남긴다
+      property-divisions: '0001,0002,0003,0004,0005,0006,0007,0008,0009,0010'
+    # 입찰이 끝난 회차의 결과(낙찰가·낙찰가율·유찰 사유). 수동 실행: POST /api/collector/bid-results/run
+    bid-result:
+      page-size: 100
+      max-calls-per-run: 30
+      collect-interval: PT6H
+      collect-initial-delay: PT20M
+      # 입찰 마감 뒤 개찰(보통 다음 날 오전)까지 기다린다
+      opening-wait: PT20H
+      # 이보다 오래전에 끝난 회차는 더 묻지 않는다. 입찰결과 보존 기간(app.retention.bid-result, 한 달)보다 짧아야 한다 —
+      # 길면 정리로 지운 결과를 "결과 없음"으로 보고 다시 불러 호출 한도를 쓴다
+      lookback: P21D
+      # 결과가 아직 없던 물건은 하루 뒤 다시 묻는다
+      recheck-after: PT24H
+    # 물건상세(임대차·등기·점유·유의사항) → 목록의 주의 "!" (압류재산만). 별도 활용신청
+    # (한국자산관리공사_차세대 온비드 부동산 물건상세 조회서비스). 서비스마다 하루 1,000회라 한도를 따로 센다.
+    # 수동 실행: POST /api/collector/caution/run
+    detail:
+      daily-limit: 900
+      batch-size: 60
+      interval: PT10M
+      initial-delay: PT4M
+  # 관심 물건 입찰 마감 알림 (노션 12/27). 관심 물건으로 담은 공매 물건의 마감이 기준 시간 안으로 들어오면 알림함·SSE 로 알린다
+  alert:
+    deadline:
+      enabled: true
+      # 회원마다 하루 한 건 "오늘 마감인 관심 물건이 N건 있습니다". 자정 직후에 울리지 않게 이 시각 뒤에만 보낸다
+      send-from: '08:00'
+      interval: PT30M
+      initial-delay: PT2M
+  # 국토교통부 실거래가 API (공공데이터포털)
+  # 건축물대장 표제부 — 공매 물건의 건물 연식(사용승인일). 같은 공공데이터포털 키, 별도 활용신청
+  # (국토교통부_건축HUB_건축물대장정보 서비스). 수동 실행: POST /api/collector/building/run
+  building:
+    base-url: https://apis.data.go.kr/1613000/BldRgstHubService
+    batch-size: 200
+    interval: PT10M
+    initial-delay: PT3M
+  molit:
+    base-url: https://apis.data.go.kr/1613000
+    service-key: ${DATA_GO_KR_SERVICE_KEY:}
+    # 받아 두는 기간(개월). 1년 시세 상승률을 보려면 15개월 이상이 필요하다
+    months: 16
+    # 서비스(아파트 매매·전월세·오피스텔·연립다세대)마다 하루 호출 상한. 개발계정은 1,000회 (MolitQuota)
+    daily-limit: 900
+  # 청약홈 분양정보 (같은 공공데이터포털 키, 별도 활용신청)
+  applyhome:
+    base-url: https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1
+  # 카카오 로컬 API (주소 → 좌표 · 법정동코드)
+  kakao:
+    rest-api-key: ${KAKAO_REST_API_KEY:}
+    local-base-url: https://dapi.kakao.com/v2/local
+    # 공매 물건 좌표 (지번 주소 → 좌표). 수동 실행: POST /api/collector/geocode/run
+    item-geocode:
+      batch-size: 200
+      interval: PT10M
+      initial-delay: PT2M
+
+# API 문서 (노션 12/6) — 화면 /swagger-ui.html, 원본 /v3/api-docs
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html
+    # 태그는 이름 순, 태그 안의 API 는 경로 순
+    operations-sorter: alpha
+    tags-sorter: alpha
+    try-it-out-enabled: true
+    persist-authorization: true
+  default-produces-media-type: application/json

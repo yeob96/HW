@@ -1,0 +1,1144 @@
+/**
+ * 백엔드(Spring Boot) 호출용 얇은 클라이언트.
+ *
+ * 개발 중에는 VITE_API_BASE_URL을 비워 두고 Vite 프록시(/api → localhost:8080)를 쓴다.
+ * 배포 환경처럼 백엔드가 다른 도메인에 있으면 .env에 VITE_API_BASE_URL을 채운다.
+ */
+const BASE_URL = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
+
+export class ApiError extends Error {
+  readonly status: number
+  /** 백엔드가 준 오류 코드 (NOT_REGISTERED, NOT_CONFIGURED …) */
+  code: string | null = null
+
+  constructor(message: string, status: number) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+/** 백엔드 주소(소셜 로그인처럼 브라우저가 직접 이동해야 할 때). 개발 중에는 Spring 8080 으로 바로 간다 */
+export const BACKEND_ORIGIN = BASE_URL || (import.meta.env.DEV ? 'http://localhost:8080' : '')
+
+let tokenProvider: () => string | null = () => null
+let onUnauthorized: () => void = () => {}
+
+/** authStore 가 등록한다. 요청마다 최신 토큰을 싣고, 토큰이 거절되면 로그아웃시킨다 */
+export function setAuthTokenProvider(provider: () => string | null, unauthorized: () => void) {
+  tokenProvider = provider
+  onUnauthorized = unauthorized
+}
+
+function authHeaders(): Record<string, string> {
+  const token = tokenProvider()
+  return token ? { Authorization: `Bearer ${token}` } : {}
+}
+
+/** 응답 본문의 message 를 꺼내 ApiError 로 만든다 */
+async function toError(res: Response): Promise<ApiError> {
+  const body = await res
+    .json()
+    .catch(() => null) as { message?: string; code?: string } | null
+  if (res.status === 401 && tokenProvider()) onUnauthorized()
+  const error = new ApiError(body?.message ?? `${res.status} ${res.statusText}`, res.status)
+  error.code = body?.code ?? null
+  return error
+}
+
+export async function apiGet<T>(path: string, init?: RequestInit): Promise<T> {
+  const url = `${BASE_URL}${path.startsWith('/') ? path : `/${path}`}`
+  const res = await fetch(url, {
+    ...init,
+    headers: { Accept: 'application/json', ...authHeaders(), ...init?.headers },
+  })
+  if (!res.ok) {
+    throw await toError(res)
+  }
+  return (await res.json()) as T
+}
+
+export interface HealthResponse {
+  status: string
+  name: string
+  profiles: string[]
+  time: string
+}
+
+/** 프론트 ↔ 백엔드 연결 확인 */
+export function fetchHealth(signal?: AbortSignal): Promise<HealthResponse> {
+  return apiGet<HealthResponse>('/api/health', { signal })
+}
+
+// ───────────────────────── 등기 분석 ─────────────────────────
+
+/** READY → QUEUED → PROCESSING ⇄ RETRYING → COMPLETED / FAILED / CANCELLED */
+export type AnalysisStatus = 'READY' | 'QUEUED' | 'PROCESSING' | 'RETRYING' | 'COMPLETED' | 'FAILED' | 'CANCELLED'
+
+export const ANALYSIS_RUNNING: AnalysisStatus[] = ['READY', 'QUEUED', 'PROCESSING', 'RETRYING']
+export const ANALYSIS_TERMINAL: AnalysisStatus[] = ['COMPLETED', 'FAILED', 'CANCELLED']
+
+/** 분석 워크플로 단계 하나의 실행 기록 */
+export interface AnalysisStepView {
+  step: string
+  label: string
+  attempt: number
+  status: 'RUNNING' | 'SUCCESS' | 'FAILED' | 'SKIPPED'
+  /** 수집 실패(COLLECTION)·문서 해석 실패(PARSE)·규칙·LLM·저장 실패를 구분한다 */
+  failureKind: 'COLLECTION' | 'PARSE' | 'RULE' | 'LLM' | 'SAVE' | 'UNEXPECTED' | null
+  errorCode: string | null
+  summary: string | null
+  startedAt: string
+  endedAt: string | null
+}
+
+/** 결과가 무엇으로, 언제 기준으로 만들어졌는지 */
+export interface AnalysisProvenance {
+  completeness: 'FULL' | 'PARTIAL'
+  missingItems: string[]
+  /** 등기부 발급·열람일 */
+  dataAsOf: string | null
+  ruleVersion: string | null
+  parserVersion: string | null
+  resultSchemaVersion: string | null
+  llmProvider: string | null
+  llmModel: string | null
+  promptVersion: string | null
+  ragIndexVersion: string | null
+}
+/** STARTED: 새로 분석 시작 · CACHED: 24시간 캐시 재사용 · IN_PROGRESS: 진행 중인 분석에 연결 */
+export type AnalysisOrigin = 'STARTED' | 'CACHED' | 'IN_PROGRESS'
+export type Verdict = '소멸' | '인수' | '판단보류' | '해당없음'
+export type RiskLevel = 'LOW' | 'MEDIUM' | 'HIGH' | 'UNKNOWN'
+
+export interface AnalysisTicket {
+  analysisId: string
+  targetKey: string
+  status: AnalysisStatus
+  origin: AnalysisOrigin
+  cachedUntil: string | null
+  message: string
+}
+
+export interface RightVerdict {
+  rankNo: string
+  section: string
+  kind: string
+  purpose: string
+  receivedOn: string | null
+  holder: string | null
+  amount: number | null
+  cancelled: boolean
+  confidence: number
+  verdict: Verdict
+  reason: string
+}
+
+export interface AnalysisPayload {
+  propertyDescription: string | null
+  document: {
+    originalFilename: string | null
+    pageCount: number | null
+    textExtracted: boolean
+    parseVersion: string
+    rightCount: number
+  }
+  baseRight: {
+    found: boolean
+    rankNo: string | null
+    section: string | null
+    kind: string | null
+    receivedOn: string | null
+    reason: string
+  }
+  rights: RightVerdict[]
+  tenancy: {
+    verdict: Verdict
+    registeredLeases: string[]
+    reason: string
+    requiredDocuments: string[]
+  }
+  assumed: {
+    knownAmount: number
+    hasUnknownAmount: boolean
+    assumedRightCount: number
+    note: string
+  }
+  openQuestions: string[]
+  warnings: string[]
+  disclaimer: string
+}
+
+export interface AnalysisView {
+  analysisId: string
+  targetKey: string
+  /** 수집한 온비드 물건과 연결되면 물건번호 */
+  auctionId: number | null
+  status: AnalysisStatus
+  currentStep: string | null
+  currentStepLabel: string | null
+  retryCount: number
+  nextRetryAt: string | null
+  provenance: AnalysisProvenance | null
+  steps: AnalysisStepView[]
+  requestedAt: string | null
+  startedAt: string | null
+  completedAt: string | null
+  errorCode: string | null
+  errorSummary: string | null
+  riskLevel: RiskLevel | null
+  headline: string | null
+  cachedUntil: string | null
+  result: AnalysisPayload | null
+}
+
+/**
+ * 분석 요청. 24시간 캐시가 살아 있으면 파일 없이도 결과를 받는다.
+ * 캐시가 없거나 만료됐으면 등기부등본 PDF 가 필요하다.
+ */
+export async function requestAnalysis(targetKey: string, file?: File | null): Promise<AnalysisTicket> {
+  // targetKey 는 쿼리 파라미터로 보낸다. 사건번호의 한글("타경")을 멀티파트 폼 필드로 보내면
+  // Tomcat 이 ISO-8859-1 로 디코딩해 글자가 깨진다(복구 불가).
+  const form = new FormData()
+  if (file) form.append('file', file)
+
+  const url = `${BASE_URL}/api/analyses?targetKey=${encodeURIComponent(targetKey)}`
+  // 로그인했으면 토큰을 실어 요청한 회원으로 남긴다 (비로그인도 분석할 수 있다)
+  const res = await fetch(url, { method: 'POST', body: form, headers: authHeaders() })
+  if (!res.ok) {
+    const message = await res
+      .json()
+      .then((body: { message?: string }) => body.message)
+      .catch(() => null)
+    throw new ApiError(message ?? `${res.status} ${res.statusText}`, res.status)
+  }
+  return (await res.json()) as AnalysisTicket
+}
+
+export function fetchAnalysis(analysisId: string, signal?: AbortSignal): Promise<AnalysisView> {
+  return apiGet<AnalysisView>(`/api/analyses/${analysisId}`, { signal })
+}
+
+/** 물건 기준 조회. 캐시가 없으면 null */
+export async function fetchAnalysisByTarget(targetKey: string, signal?: AbortSignal): Promise<AnalysisView | null> {
+  try {
+    return await apiGet<AnalysisView>(`/api/analyses/by-target/${encodeURIComponent(targetKey)}`, { signal })
+  } catch (err) {
+    if (err instanceof ApiError && err.status === 404) return null
+    throw err
+  }
+}
+
+/**
+ * 상태 변경 스트림. 결과 본문은 오지 않으므로, 완료 이벤트를 받으면 fetchAnalysis 로 결과를 가져온다.
+ * 연결이 끊겨 이벤트를 놓쳐도 fetchAnalysis 로 현재 상태를 다시 확인할 수 있다.
+ */
+/** SSE 상태 이벤트 — 결과 본문은 없고 상태·현재 단계만 온다 */
+export interface AnalysisStatusEvent {
+  analysisId: string
+  status: AnalysisStatus
+  currentStep: string | null
+  currentStepLabel: string | null
+  retryCount: number
+  nextRetryAt: string | null
+  errorCode: string | null
+  errorSummary: string | null
+}
+
+export function subscribeAnalysis(
+  analysisId: string,
+  onStatus: (event: AnalysisStatusEvent) => void,
+  onError?: () => void,
+): () => void {
+  const source = new EventSource(`${BASE_URL}/api/analyses/${analysisId}/events`)
+
+  source.addEventListener('status', (event) => {
+    try {
+      const data = JSON.parse((event as MessageEvent<string>).data) as AnalysisStatusEvent
+      onStatus(data)
+    } catch {
+      /* 이벤트가 깨져도 폴링으로 복구한다 */
+    }
+  })
+  source.onerror = () => {
+    source.close()
+    onError?.()
+  }
+
+  return () => source.close()
+}
+
+// ───────────────────────── 신규 물건 알림 ─────────────────────────
+
+export interface AlertSubscription {
+  id: string
+  name: string
+  enabled: boolean
+  sdNm: string | null
+  sggNm: string | null
+  usgMclsIds: string | null
+  prptDivCds: string | null
+  minPrice: number | null
+  maxPrice: number | null
+  maxLowstRatio: number | null
+  minUsbdNft: number | null
+  createdAt: string
+}
+
+export type SubscriptionInput = Omit<AlertSubscription, 'id' | 'enabled' | 'createdAt'> & {
+  id?: string
+}
+
+export interface AlertNotification {
+  id: string
+  subscriptionName: string
+  onbidCltrno: number
+  cltrMngNo: string | null
+  title: string
+  body: string
+  createdAt: string
+  readAt: string | null
+  /** NEW_ITEM: 관심조건 신규 물건 · DEADLINE: 관심 물건 마감 임박 */
+  kind: 'NEW_ITEM' | 'DEADLINE'
+  /** 마감 임박 알림의 기준 시간 (24 = 마감 24시간 전) */
+  deadlineHours: number | null
+}
+
+export interface Inbox {
+  unreadCount: number
+  notifications: AlertNotification[]
+}
+
+export interface CollectorStatus {
+  configured: boolean
+  totalItems: number
+  pendingAlert: number
+  lastRunAt: string | null
+  lastRunBaseline: boolean | null
+  lastRunCalls: number | null
+  lastRunCreated: number | null
+  lastRunUpdated: number | null
+  lastRunNotifications: number | null
+  lastRunDurationMs: number | null
+  lastRunError: string | null
+}
+
+async function apiSend<T>(path: string, method: string, body?: unknown): Promise<T | null> {
+  const res = await fetch(`${BASE_URL}${path}`, {
+    method,
+    headers: {
+      ...authHeaders(),
+      ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  })
+  if (!res.ok) {
+    throw await toError(res)
+  }
+  if (res.status === 204) return null
+  return (await res.json()) as T
+}
+
+export function fetchSubscriptions(): Promise<AlertSubscription[]> {
+  return apiGet<AlertSubscription[]>('/api/alerts/subscriptions')
+}
+
+export function saveSubscription(input: SubscriptionInput): Promise<AlertSubscription> {
+  return apiSend<AlertSubscription>('/api/alerts/subscriptions', 'POST', input) as Promise<AlertSubscription>
+}
+
+export function setSubscriptionEnabled(id: string, enabled: boolean): Promise<null> {
+  return apiSend<null>(`/api/alerts/subscriptions/${id}/enabled?enabled=${enabled}`, 'POST') as Promise<null>
+}
+
+export function deleteSubscription(id: string): Promise<null> {
+  return apiSend<null>(`/api/alerts/subscriptions/${id}`, 'DELETE') as Promise<null>
+}
+
+export function fetchInbox(): Promise<Inbox> {
+  return apiGet<Inbox>('/api/alerts/notifications')
+}
+
+export function markNotificationRead(id: string): Promise<null> {
+  return apiSend<null>(`/api/alerts/notifications/${id}/read`, 'POST') as Promise<null>
+}
+
+export function markAllNotificationsRead(): Promise<null> {
+  return apiSend<null>('/api/alerts/notifications/read-all', 'POST') as Promise<null>
+}
+
+export function fetchCollectorStatus(): Promise<CollectorStatus> {
+  return apiGet<CollectorStatus>('/api/collector/status')
+}
+
+export function runCollector(): Promise<CollectorStatus> {
+  return apiSend<CollectorStatus>('/api/collector/run', 'POST') as Promise<CollectorStatus>
+}
+
+/** 새 알림 스트림. 개수만 오므로 받으면 목록을 다시 부른다. EventSource 는 헤더를 못 실어 토큰을 쿼리로 보낸다 */
+export function subscribeAlerts(onAlert: () => void): () => void {
+  const token = tokenProvider() ?? ''
+  const source = new EventSource(`${BASE_URL}/api/alerts/stream?access_token=${encodeURIComponent(token)}`)
+  source.addEventListener('alert', () => onAlert())
+  source.onerror = () => source.close()
+  return () => source.close()
+}
+
+// ───────────────────────── 회원 ─────────────────────────
+
+export type SocialProvider = 'naver' | 'google' | 'kakao'
+
+export interface MeView {
+  id: string
+  loginId: string | null
+  displayName: string
+  email: string | null
+  phone: string | null
+  address: string | null
+  hasPassword: boolean
+  socialAccounts: { provider: SocialProvider; email: string | null; nickname: string | null; linkedAt: string }[]
+}
+
+export interface TokenResponse {
+  token: string
+  me: MeView
+}
+
+export function signup(body: {
+  loginId: string
+  password: string
+  email: string
+  phone: string
+  address: string
+}): Promise<TokenResponse> {
+  return apiSend<TokenResponse>('/api/auth/signup', 'POST', body) as Promise<TokenResponse>
+}
+
+export function login(body: { loginId: string; password: string }): Promise<TokenResponse> {
+  return apiSend<TokenResponse>('/api/auth/login', 'POST', body) as Promise<TokenResponse>
+}
+
+export function fetchMe(): Promise<MeView> {
+  return apiGet<MeView>('/api/auth/me')
+}
+
+export function updateMe(body: {
+  currentPassword: string
+  email?: string | null
+  phone?: string | null
+  address?: string | null
+}): Promise<MeView> {
+  return apiSend<MeView>('/api/auth/me', 'PATCH', body) as Promise<MeView>
+}
+
+export function createCredentials(body: { loginId: string; password: string }): Promise<TokenResponse> {
+  return apiSend<TokenResponse>('/api/auth/me/credentials', 'POST', body) as Promise<TokenResponse>
+}
+
+export function deleteMe(currentPassword: string): Promise<null> {
+  return apiSend<null>('/api/auth/me/delete', 'POST', { currentPassword }) as Promise<null>
+}
+
+/** 백엔드에 키가 설정된 소셜 로그인 */
+export function fetchSocialProviders(): Promise<SocialProvider[]> {
+  return apiGet<SocialProvider[]>('/api/auth/providers')
+}
+
+/** 소셜 로그인 시작 주소 — 브라우저가 백엔드로 이동한다 */
+export function socialLoginUrl(provider: SocialProvider, linkCode?: string): string {
+  const query = linkCode ? `?link=${encodeURIComponent(linkCode)}` : ''
+  return `${BACKEND_ORIGIN}/oauth2/authorization/${provider}${query}`
+}
+
+/** 로그인한 계정에 소셜 계정 연결 — 일회용 코드를 받아 소셜 로그인 화면으로 이동한다 */
+export async function startSocialLink(provider: SocialProvider): Promise<void> {
+  const res = (await apiSend<{ linkCode: string }>('/api/auth/social/link-start', 'POST')) as { linkCode: string }
+  window.location.href = socialLoginUrl(provider, res.linkCode)
+}
+
+export function unlinkSocial(provider: string): Promise<MeView> {
+  return apiSend<MeView>(`/api/auth/social/${provider}`, 'DELETE') as Promise<MeView>
+}
+
+// ───────────────────────── 아파트 단지 · 실거래 ─────────────────────────
+
+export interface Sigungu {
+  code: string
+  sido: string
+  name: string
+  lat: number
+  lng: number
+}
+
+export interface ComplexStats {
+  /** 최근 6개월 실거래 중앙값(만원) */
+  price: number
+  area: number
+  pricePerM2: number
+  tradeCount12m: number
+  growthPct: number | null
+  lastDealDate: string
+  lastDealPrice: number
+}
+
+export interface ComplexSummary {
+  id: string
+  aptNm: string
+  lawdCd: string
+  sggName: string
+  umdNm: string
+  jibun: string | null
+  buildYear: number | null
+  lat: number | null
+  lng: number | null
+  approximateLocation: boolean
+  stats: ComplexStats
+}
+
+export interface ComplexDetail {
+  complex: ComplexSummary
+  areas: number[]
+  monthly: { month: string; medianPrice: number; medianPricePerM2: number; count: number }[]
+  trades: {
+    dealDate: string
+    area: number
+    floor: number | null
+    price: number
+    cancelled: boolean
+    dealingType: string | null
+  }[]
+  rentStatus: { available: boolean; message: string | null }
+  rents: {
+    dealDate: string
+    area: number
+    floor: number | null
+    deposit: number
+    monthlyRent: number
+    contractType: string | null
+  }[]
+  sourceNote: string
+}
+
+export interface Place {
+  name: string
+  address: string
+  lat: number
+  lng: number
+}
+
+export function fetchRegions(): Promise<Sigungu[]> {
+  return apiGet<Sigungu[]>('/api/regions')
+}
+
+export function fetchComplexes(lawdCd: string, signal?: AbortSignal): Promise<ComplexSummary[]> {
+  return apiGet<ComplexSummary[]>(`/api/regions/${lawdCd}/complexes`, { signal })
+}
+
+export function fetchComplex(id: string, signal?: AbortSignal): Promise<ComplexDetail> {
+  return apiGet<ComplexDetail>(`/api/complexes/${id}`, { signal })
+}
+
+export function searchPlaces(q: string, signal?: AbortSignal): Promise<Place[]> {
+  return apiGet<Place[]>(`/api/geo/search?q=${encodeURIComponent(q)}`, { signal })
+}
+
+// ───────────────────────── 분양 ─────────────────────────
+
+export interface Presale {
+  houseManageNo: string | null
+  pblancNo: string | null
+  houseName: string | null
+  address: string | null
+  area: string | null
+  houseType: string | null
+  /** 주택상세구분 — 민영(민간 분양) · 국민(공공 분양) */
+  supplyKind: string | null
+  totalHouseholds: number | null
+  announceDate: string | null
+  receiptStart: string | null
+  receiptEnd: string | null
+  winnerDate: string | null
+  moveInMonth: string | null
+  builder: string | null
+  homepage: string | null
+  pblancUrl: string | null
+}
+
+export interface PresaleModel {
+  houseType: string | null
+  supplyArea: string | null
+  households: number | null
+  specialHouseholds: number | null
+  topAmount: number | null
+}
+
+export interface PresalePage {
+  page: number
+  perPage: number
+  totalCount: number
+  items: Presale[]
+}
+
+/** 청약홈 분양 공고 — area 를 비우면 전국. perPage 는 한 번에 받을 공고 수 (서버 상한 500) */
+export function fetchPresales(area: string, signal?: AbortSignal, perPage?: number): Promise<PresalePage> {
+  const params = new URLSearchParams()
+  if (area) params.set('area', area)
+  if (perPage) params.set('perPage', String(perPage))
+  const query = params.size > 0 ? `?${params}` : ''
+  return apiGet<PresalePage>(`/api/presales${query}`, { signal })
+}
+
+/** LH 임대주택 모집공고 하나 */
+export interface RentalNotice {
+  name: string
+  /** 공고세부유형 (행복주택·국민임대·영구임대·매입임대 …) */
+  type: string | null
+  /** 지역명 (서울특별시·경기도·전국 …) */
+  region: string | null
+  /** 공고상태 (공고중·접수중·접수마감·정정공고중 …) */
+  status: string | null
+  /** 공고게시일 yyyy-MM-dd */
+  postedDate: string | null
+  /** 마감일 yyyy-MM-dd */
+  closeDate: string | null
+  /** LH 청약플러스 공고 상세 */
+  url: string | null
+}
+
+export interface RentalNoticePage {
+  total: number
+  items: RentalNotice[]
+}
+
+/** LH 임대주택 모집공고 (최근 석 달) — 지역·상태·검색어로 거른다 */
+export function fetchRentalNotices(
+  filter: { area?: string; status?: string; q?: string },
+  signal?: AbortSignal,
+): Promise<RentalNoticePage> {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries(filter)) if (v) params.set(k, v)
+  const query = params.size > 0 ? `?${params}` : ''
+  return apiGet<RentalNoticePage>(`/api/rental-notices${query}`, { signal })
+}
+
+export function fetchPresaleModels(houseManageNo: string): Promise<PresaleModel[]> {
+  return apiGet<PresaleModel[]>(`/api/presales/${encodeURIComponent(houseManageNo)}/models`)
+}
+
+// ───────────────────────── JEV 검색 ─────────────────────────
+
+export type JevFactor = 'COMMUTE' | 'PRICE' | 'NEWNESS' | 'SIZE' | 'LIQUIDITY' | 'GROWTH'
+export type JevPurpose = 'INVEST' | 'LIVE'
+export type JevMode = 'CAR' | 'TRANSIT'
+
+export interface JevRequest {
+  workplace: { name: string; lat: number; lng: number }
+  mode: JevMode
+  maxMinutes: number
+  purpose: JevPurpose
+  budgetMin: number | null
+  budgetMax: number | null
+  areaMin: number | null
+  areaMax: number | null
+  priorities: JevFactor[]
+  limit?: number
+}
+
+export interface LlmInfo {
+  used: boolean
+  provider: string | null
+  model: string | null
+  note: string | null
+}
+
+export interface JevResult {
+  rank: number
+  score: number
+  factors: Record<JevFactor, number>
+  reason: string
+  commuteMinutes: number
+  complex: ComplexSummary
+}
+
+export interface JevResponse {
+  results: JevResult[]
+  weights: Partial<Record<JevFactor, number>>
+  funnel: { regions: string[]; complexes: number; withinBudget: number; commuteChecked: number; matched: number }
+  llm: LlmInfo
+  dataNote: string
+}
+
+export function jevSearch(body: JevRequest): Promise<JevResponse> {
+  return apiSend<JevResponse>('/api/jev/search', 'POST', body) as Promise<JevResponse>
+}
+
+export interface JevStatus {
+  status: string
+  message?: string
+  llm?: {
+    provider: string
+    model: string | null
+    configured: boolean
+    note: string
+    /** 오늘 LLM 호출 수와 상한. blockedUntil 이 있으면 무료 한도 소진으로 막힌 상태 */
+    usage?: { date: string; used: number; dailyLimit: number; blockedUntil: string | null }
+  }
+}
+
+export function fetchJevStatus(): Promise<JevStatus> {
+  return apiGet<JevStatus>('/api/jev/status')
+}
+
+// ───────────────────────── 공매(온비드) 물건 ─────────────────────────
+
+export interface OnbidItem {
+  onbidCltrno: number
+  cltrMngNo: string | null
+  pbctCdtnNo: string | null
+  cltrNm: string | null
+  prptDivNm: string | null
+  dspsMthodNm: string | null
+  usgMclsId: string | null
+  usgMclsNm: string | null
+  usgSclsNm: string | null
+  sdNm: string | null
+  sggNm: string | null
+  emdNm: string | null
+  ltnoPnu: string | null
+  /** 원 */
+  apslEvlAmt: number | null
+  /** 원 */
+  lowstBidPrc: number | null
+  lowstRatio: number | null
+  usbdNft: number | null
+  pbctStatNm: string | null
+  bidBgngDt: string | null
+  bidEndDt: string | null
+  firstSeenAt: string
+  lastSeenAt: string
+  /** 법정동코드 10자리 (앞 5자리 = 시군구) */
+  bjdCd: string | null
+  /** PNU 로 만든 지번 주소 */
+  address: string | null
+  lat: number | null
+  lng: number | null
+  /** OK 지번 · APPROX 읍면동 중심 · FAILED · PENDING 아직 */
+  geoStatus: 'PENDING' | 'OK' | 'APPROX' | 'FAILED' | null
+  /** 처분기관 — 한국자산관리공사·신탁회사 등 (법원경매의 "법원") */
+  orgNm: string | null
+  /** 온비드 대표 사진 */
+  thumbnailUrl: string | null
+  /** 건물 사용승인일 yyyyMMdd (연식). 토지거나 건축물대장을 아직 못 봤으면 null */
+  useAprDay: string | null
+  /** 토지·건물 면적 ㎡ (온비드). 집합건물이면 그 호실 면적 */
+  landSqms: number | null
+  bldSqms: number | null
+  /** 입찰 전에 확인할 것 — 대항력 있는 임차인·선순위 임차권·지분 등. 없으면 빈 배열 */
+  cautions: OnbidCaution[]
+  /** 물건상세(압류재산의 임대차·등기·점유)를 봤는지. false 면 cautions 는 물건명·지분만 본 것 */
+  cautionChecked: boolean
+}
+
+export type OnbidSort = 'endAsc' | 'endDesc' | 'ratioAsc' | 'priceAsc' | 'priceDesc' | 'usbdDesc' | 'newest'
+
+/** GET /api/auction-items 조건. 쉼표로 여러 값을 줄 수 있는 것: sdNm · sggNm · emdNm · areas · usgMclsId · usgSclsNm · prptDivCd · orgNm */
+export interface OnbidSearch {
+  sdNm?: string
+  sggNm?: string
+  emdNm?: string
+  /** 지역 경로 여러 곳 (OR) — "시도", "시도>시군구", "시도>시군구>읍면동" 을 쉼표로 */
+  areas?: string
+  /** 용도 소분류 이름 (아파트, 다세대주택 …) */
+  usgSclsNm?: string
+  /** 0001 입찰준비중 · 0002 입찰진행중 */
+  pbctStatCd?: string
+  /** 처분기관 */
+  orgNm?: string
+  usgMclsId?: string
+  /** 재산유형 (/api/codes/prpt-div) */
+  prptDivCd?: string
+  /** 0001 매각 · 0002 임대 */
+  dspsMthodCd?: string
+  q?: string
+  /** 최저입찰가(원) */
+  minPrice?: number
+  maxPrice?: number
+  /** 감정가 대비 최저가율(%) */
+  minRatio?: number
+  maxRatio?: number
+  minUsbdNft?: number
+  maxUsbdNft?: number
+  /** 입찰 마감일 yyyy-MM-dd (그날 포함) */
+  endFrom?: string
+  endTo?: string
+  onlyOpen?: boolean
+  /** 주의(확인 필요 — 지분·명도 책임 등) 물건 빼기 */
+  excludeCaution?: boolean
+  /** 경고(인수 위험 — 대항력 있는 임차인·선순위 임차권 등) 물건 빼기 */
+  excludeWarning?: boolean
+  /** 건물 연식(년) 범위 — 하나라도 주면 연식을 아는 건물만 나온다 */
+  minAge?: number
+  maxAge?: number
+  sort?: OnbidSort
+  page?: number
+  size?: number
+}
+
+export interface OnbidCaution {
+  code: string
+  message: string
+  /** WARNING 경고(인수·추가 부담 위험) · CAUTION 주의(확인 필요) */
+  level: 'WARNING' | 'CAUTION'
+}
+
+export interface OnbidPage {
+  items: OnbidItem[]
+  total: number
+  page: number
+  size: number
+  totalPages: number
+  hasNext: boolean
+  /** 실제로 적용한 정렬 */
+  sort: OnbidSort
+  collectorConfigured: boolean
+}
+
+export function fetchOnbidItems(search: OnbidSearch, signal?: AbortSignal): Promise<OnbidPage> {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries(search)) {
+    if (v !== undefined && v !== null && v !== '') params.set(k, String(v))
+  }
+  return apiGet<OnbidPage>(`/api/auction-items?${params}`, { signal })
+}
+
+/** 상세 — 목록 항목에 화면용 값을 더한 것 */
+export interface OnbidItemDetail extends OnbidItem {
+  /** 지번 주소, 없으면 물건명 앞의 주소, 그것도 없으면 읍면동까지 */
+  displayAddress: string | null
+  /** 건축물대장을 봤는지. true 인데 useAprDay 가 null 이면 대장에 사용승인일이 없는 것 */
+  buildingChecked: boolean
+  /** 물건상세(임대차·점유)를 본 시각 */
+  cautionCheckedAt: string | null
+}
+
+export function fetchOnbidItem(id: string | number, signal?: AbortSignal): Promise<OnbidItemDetail> {
+  return apiGet<OnbidItemDetail>(`/api/auction-items/${id}`, { signal })
+}
+
+/** 회차 한 줄 — 유찰될 때마다 최저가가 내려간 기록 */
+export interface OnbidRound {
+  pbctCdtnNo: number
+  pbancMngNo: string | null
+  /** 공매 회차 (예: 035) */
+  pbctNsq: string | null
+  /** 차수 */
+  pbctsn: string | null
+  usbdNft: number | null
+  bidBgngDt: string | null
+  bidEndDt: string | null
+  apslEvlAmt: number | null
+  lowstBidPrc: number | null
+  lowstRatio: number | null
+  feeRate: number | null
+  pbctStatNm: string | null
+}
+
+/** 회차의 입찰 결과 */
+export interface OnbidBidResult {
+  pbctCdtnNo: number
+  pbancMngNo: string | null
+  pbctNsq: string | null
+  /** 개찰 일시 yyyyMMddHHmm */
+  opbdDt: string | null
+  pbctStatNm: string | null
+  sold: boolean
+  apslEvlAmt: number | null
+  lowstBidPrc: number | null
+  /** 낙찰가 (원) */
+  scfbAmt: number | null
+  /** 감정가 대비 낙찰가율 % */
+  apslScfbRatio: number | null
+  lowstScfbRatio: number | null
+  /** 유효 입찰자 수 */
+  vldBddrNope: number | null
+  /** 유찰·취소 사유 */
+  rtrcnRsn: string | null
+}
+
+export function fetchOnbidRounds(id: string | number, signal?: AbortSignal): Promise<OnbidRound[]> {
+  return apiGet<OnbidRound[]>(`/api/auction-items/${id}/rounds`, { signal })
+}
+
+export function fetchOnbidBidResults(id: string | number, signal?: AbortSignal): Promise<OnbidBidResult[]> {
+  return apiGet<OnbidBidResult[]>(`/api/auction-items/${id}/bid-results`, { signal })
+}
+
+export function fetchOnbidRegions(): Promise<Record<string, string[]>> {
+  return apiGet<Record<string, string[]>>('/api/auction-items/regions')
+}
+
+export function fetchOnbidEmds(sdNm: string, sggNm: string): Promise<string[]> {
+  const params = new URLSearchParams({ sdNm, sggNm })
+  return apiGet<string[]>(`/api/auction-items/regions/emd?${params}`)
+}
+
+export interface OnbidOrg {
+  orgNm: string
+  /** 입찰 중인 물건 수 */
+  count: number
+}
+
+export function fetchOnbidOrgs(): Promise<OnbidOrg[]> {
+  return apiGet<OnbidOrg[]>('/api/auction-items/orgs')
+}
+
+/** 목록 위 요약 */
+export interface OnbidSummary {
+  /** yyyyMMdd */
+  today: string
+  openCount: number
+  closingToday: number
+  orgsClosingToday: number
+  newThisWeek: number
+  /** 낙찰이 있었던 가장 최근 개찰일 yyyyMMdd */
+  latestSoldDate: string | null
+  soldOnLatest: number
+  /** 감정가 대비 % */
+  avgRatioOnLatest: number | null
+  avgRatio30d: number | null
+}
+
+export function fetchOnbidSummary(): Promise<OnbidSummary> {
+  return apiGet<OnbidSummary>('/api/auction-items/summary')
+}
+
+// ───────────────────────── JEV 등기 설명 ─────────────────────────
+
+export interface RegistryExplanation {
+  summary: string
+  keyPoints: string[]
+  checklist: string[]
+  llm: LlmInfo
+}
+
+export function explainAnalysis(analysisId: string, refresh = false): Promise<RegistryExplanation> {
+  const query = refresh ? '?refresh=true' : ''
+  return apiSend<RegistryExplanation>(`/api/analyses/${analysisId}/explain${query}`, 'POST') as Promise<RegistryExplanation>
+}
+
+/** 분석 취소 — 다음 단계에 들어가기 전에 멈춘다 */
+export function cancelAnalysis(analysisId: string): Promise<AnalysisView> {
+  return apiSend<AnalysisView>(`/api/analyses/${analysisId}/cancel`, 'POST') as Promise<AnalysisView>
+}
+
+// ───────────────────────── 관심 단지·물건 ─────────────────────────
+
+export type FavoriteType = 'COMPLEX' | 'AUCTION'
+
+export interface FavoriteView {
+  targetType: FavoriteType
+  targetId: string
+  createdAt: string
+}
+
+export function fetchFavorites(): Promise<FavoriteView[]> {
+  return apiGet<FavoriteView[]>('/api/favorites')
+}
+
+export function addFavorite(type: FavoriteType, targetId: string): Promise<FavoriteView> {
+  return apiSend<FavoriteView>(`/api/favorites/${type}/${encodeURIComponent(targetId)}`, 'PUT') as Promise<FavoriteView>
+}
+
+export function removeFavorite(type: FavoriteType, targetId: string): Promise<null> {
+  return apiSend<null>(`/api/favorites/${type}/${encodeURIComponent(targetId)}`, 'DELETE') as Promise<null>
+}
+
+/** 브라우저에만 있던 관심 목록을 서버로 옮긴다 */
+export function importFavorites(complexIds: string[], auctionIds: string[]): Promise<FavoriteView[]> {
+  return apiSend<FavoriteView[]>('/api/favorites/import', 'POST', { complexIds, auctionIds }) as Promise<
+    FavoriteView[]
+  >
+}
+
+// ───────────────────────── 공매 시세 비교·낙찰가율 통계 ─────────────────────────
+
+/** 시세 비교를 못 하는 사유 */
+export type MarketReasonCode =
+  | 'NOT_APPLICABLE'
+  | 'NO_AREA'
+  | 'NO_REGION'
+  | 'INSUFFICIENT'
+  | 'NOT_CONFIGURED'
+  | 'NOT_REGISTERED'
+  | 'QUOTA_EXCEEDED'
+  | 'UPSTREAM_ERROR'
+
+/** 비교에 쓴 실거래. 금액은 원 */
+export interface MarketComparable {
+  /** yyyy-MM-dd */
+  dealDate: string
+  name: string | null
+  umdNm: string | null
+  area: number
+  floor: number | null
+  price: number
+}
+
+/** 유사 면적 실거래가 대비 최저가·감정가. 금액은 모두 원 */
+export interface MarketCompare {
+  onbidCltrno: number
+  available: boolean
+  reasonCode: MarketReasonCode | null
+  reason: string | null
+  propertyType: 'APT' | 'OFFI' | 'RH' | null
+  propertyTypeLabel: string | null
+  lawdCd: string | null
+  /** COMPLEX(같은 단지·건물) · DONG(같은 법정동) · SIGUNGU(같은 시군구) */
+  scope: 'COMPLEX' | 'DONG' | 'SIGUNGU' | null
+  scopeLabel: string | null
+  targetArea: number | null
+  areaMin: number | null
+  areaMax: number | null
+  periodMonths: number | null
+  /** yyyy-MM-dd */
+  periodFrom: string | null
+  periodTo: string | null
+  sampleCount: number
+  /** 유사 면적 실거래가 중앙값 = 시세 */
+  medianPrice: number | null
+  medianPricePerM2: number | null
+  lowestBidPrice: number | null
+  appraisalPrice: number | null
+  /** 최저입찰가 ÷ 시세 (%) */
+  lowestToMarketPct: number | null
+  /** 감정가 ÷ 시세 (%) */
+  appraisalToMarketPct: number | null
+  comparables: MarketComparable[]
+  notes: string[]
+  source: string | null
+}
+
+/** 시세 비교. 그 시군구를 처음 부르면 실거래가를 받아 오느라 몇 초 걸릴 수 있다 */
+export function fetchMarketCompare(onbidCltrno: string | number, signal?: AbortSignal): Promise<MarketCompare> {
+  return apiGet<MarketCompare>(`/api/auction-items/${encodeURIComponent(String(onbidCltrno))}/market`, { signal })
+}
+
+export type BidRateGroupBy = 'region' | 'usage'
+
+export interface BidRateGroup {
+  /** 시도·시군구 또는 용도 소분류 */
+  key: string
+  soldCount: number
+  resultCount: number
+  /** 낙찰률 (%) */
+  sellRatePct: number | null
+  /** 평균 낙찰가율 (감정가 대비 %) */
+  avgRatePct: number | null
+  medianRatePct: number | null
+  /** 낙찰까지 평균 유찰 횟수 */
+  avgFailedCount: number | null
+}
+
+export interface BidRateStats {
+  groupBy: BidRateGroupBy
+  sdNm: string | null
+  months: number
+  from: string
+  to: string
+  basis: string
+  overall: BidRateGroup
+  groups: BidRateGroup[]
+}
+
+export interface BidRateQuery {
+  groupBy?: BidRateGroupBy
+  /** 시도를 주면 그 시도의 시군구별 */
+  sdNm?: string
+  /** 개찰일 기준 최근 N개월 (기본 6) */
+  months?: number
+  limit?: number
+}
+
+/** 지역·용도별 낙찰가율 */
+export function fetchBidRateStats(query: BidRateQuery = {}, signal?: AbortSignal): Promise<BidRateStats> {
+  const params = new URLSearchParams()
+  if (query.groupBy) params.set('groupBy', query.groupBy)
+  if (query.sdNm) params.set('sdNm', query.sdNm)
+  if (query.months) params.set('months', String(query.months))
+  if (query.limit) params.set('limit', String(query.limit))
+  const qs = params.toString()
+  return apiGet<BidRateStats>(`/api/auction-items/stats/bid-rate${qs ? `?${qs}` : ''}`, { signal })
+}
+
+// ───────────────────────── 공매 지도 ─────────────────────────
+
+/** 지도에 보이는 범위 — 남서(sw)·북동(ne) 꼭짓점 */
+export interface OnbidBounds {
+  swLat: number
+  swLng: number
+  neLat: number
+  neLng: number
+}
+
+/** 지도 마커 하나 (GET /api/auction-items/map) */
+export interface OnbidMapMarker {
+  onbidCltrno: number
+  cltrNm: string | null
+  lat: number
+  lng: number
+  /** OK 지번 주소로 찾음 · APPROX 읍면동 중심(대략적 위치) */
+  geoStatus: 'OK' | 'APPROX'
+  /** 감정가(원) */
+  apslEvlAmt: number | null
+  /** 최저입찰가(원) */
+  lowstBidPrc: number | null
+  /** 감정가 대비 최저가율(%) */
+  lowstRatio: number | null
+  usbdNft: number | null
+  usgMclsNm: string | null
+  usgSclsNm: string | null
+  bidEndDt: string | null
+  /** 주의 물건인지 */
+  caution: boolean
+  cautions: OnbidCaution[]
+}
+
+export interface OnbidMapResult {
+  items: OnbidMapMarker[]
+  /** 범위 안에서 조건에 맞는 (좌표 있는) 물건 수 */
+  total: number
+  limit: number
+  /** total 이 limit 보다 많아 정렬 순으로 앞의 일부만 왔는지 — 확대하면 더 보인다 */
+  truncated: boolean
+  sort: OnbidSort
+}
+
+/** 시도별 물건 수 — 목록과 같은 조건이되 지역 조건은 서버가 뺀다. { "경기도": 120, ... } */
+export function fetchOnbidSidoCounts(search: OnbidSearch, signal?: AbortSignal): Promise<Record<string, number>> {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries({ ...search, page: undefined, size: undefined, sort: undefined })) {
+    if (v !== undefined && v !== null && v !== '') params.set(k, String(v))
+  }
+  return apiGet<Record<string, number>>(`/api/auction-items/map/sido-counts?${params}`, { signal })
+}
+
+/** 히트맵 좌표 — 목록과 같은 조건(지역 포함)의 물건 좌표 [경도, 위도] 전부 */
+export function fetchOnbidPoints(
+  search: OnbidSearch,
+  signal?: AbortSignal,
+): Promise<{ points: [number, number][]; truncated: boolean }> {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries({ ...search, page: undefined, size: undefined, sort: undefined })) {
+    if (v !== undefined && v !== null && v !== '') params.set(k, String(v))
+  }
+  return apiGet(`/api/auction-items/map/points?${params}`, { signal })
+}
+
+/** 지도 범위 검색 — 목록과 같은 조건에 범위를 더한다 (page·size 는 쓰지 않는다) */
+export function fetchOnbidMap(search: OnbidSearch, bounds: OnbidBounds, signal?: AbortSignal): Promise<OnbidMapResult> {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries({ ...search, page: undefined, size: undefined, ...bounds })) {
+    if (v !== undefined && v !== null && v !== '') params.set(k, String(v))
+  }
+  return apiGet<OnbidMapResult>(`/api/auction-items/map?${params}`, { signal })
+}
