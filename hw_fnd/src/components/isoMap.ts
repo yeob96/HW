@@ -55,6 +55,14 @@ interface Palette {
   shadow: string
   /** 히트맵 — 물건이 가장 많은 시의 윗면 (없는 시는 top 그대로) */
   heat: string
+  /** 가까이 확대했을 때(히트맵 대신) 땅 덮개 — 숲·산지 */
+  wood: string
+  /** 풀밭·공원·습지 — 숲보다 옅게 */
+  grass: string
+  /** 호수·강·저수지 면 */
+  water: string
+  /** 강·하천·개천 선 */
+  waterway: string
 }
 
 const LIGHT: Palette = {
@@ -69,6 +77,10 @@ const LIGHT: Palette = {
   // 바닥 그림자 없이 — 흐린 선 그림자가 섬마다 지저분한 줄무늬로 번진다
   shadow: 'rgba(0, 0, 0, 0)',
   heat: '#ea580c',
+  wood: '#d3e4c5',
+  grass: '#e2eed6',
+  water: '#bcd8ec',
+  waterway: '#a6cbe6',
 }
 
 const DARK: Palette = {
@@ -82,12 +94,23 @@ const DARK: Palette = {
   lineHover: '#fb923c',
   shadow: 'rgba(0, 0, 0, 0)', // 다크 모드도 바닥 그림자 없이
   heat: '#f97316',
+  wood: '#3e4c37',
+  grass: '#3e473a',
+  water: '#2f3e4b',
+  waterway: '#3a5164',
 }
 
 /** 윗면 색 — 물건이 많을수록(heat 0~1) 짙은 주황, 없으면 빈 땅 색 */
 function topColor(base: string, heat: string): ExpressionSpecification {
   return ['interpolate', ['linear'], ['coalesce', ['feature-state', 'heat'], 0], 0, base, 1, heat]
 }
+
+/**
+ * 땅 덮개(숲·풀밭·물) — OpenFreeMap 벡터 타일 (OpenMapTiles 스키마, OSM). 가까이 확대했을 때(축척 1km/2km 이하)만 받아 판 윗면에 칠한다.
+ * 출처 표기는 타일 정보(TileJSON)에 들어 있어 지도 오른쪽 아래에 저절로 붙는다
+ */
+const NATURE_TILES_URL = 'https://tiles.openfreemap.org/planet'
+const NATURE_LAYERS = ['iso-nature-wood', 'iso-nature-water', 'iso-nature-waterway'] as const
 
 /** 위도 36.5° (남한 가운데)에서 줌 0 의 화면 1px 가 몇 m 인지 — 지구 둘레 × cos(위도) ÷ 512 */
 const METERS_PER_PX_Z0 = (40_075_016.686 * Math.cos((36.5 * Math.PI) / 180)) / 512
@@ -303,7 +326,7 @@ export function setupIsoRegions(
       type: 'fill-extrusion',
       source: 'iso-city',
       paint: {
-        'fill-extrusion-color': topColor(palette.top, palette.heat),
+        'fill-extrusion-color': topPaint(palette.top),
         'fill-extrusion-height': heightAt(['case', HOVER, 0, SLAB]),
         'fill-extrusion-base': heightAt(['case', HOVER, 0, ['-', SLAB, CAP_PX]]),
         'fill-extrusion-vertical-gradient': false,
@@ -349,7 +372,7 @@ export function setupIsoRegions(
       type: 'fill-extrusion',
       source: 'iso-city',
       paint: {
-        'fill-extrusion-color': topColor(palette.topHover, palette.heat),
+        'fill-extrusion-color': topPaint(palette.topHover),
         'fill-extrusion-height': heightAt(['case', HOVER, SLAB, 0]),
         'fill-extrusion-base': heightAt(['case', HOVER, ['-', SLAB, CAP_PX], 0]),
         'fill-extrusion-vertical-gradient': false,
@@ -380,6 +403,64 @@ export function setupIsoRegions(
         'line-translate-anchor': 'viewport',
       },
     })
+  }
+
+  /** 윗면 색 — 평소는 히트맵, 가까이 확대하면 히트맵 없이 빈 땅 색 (그 위에 숲·물을 칠한다) */
+  const topPaint = (base: string): ExpressionSpecification | string => (near ? base : topColor(base, palette.heat))
+  const natureColor = (): ExpressionSpecification => ['match', ['get', 'class'], 'wood', palette.wood, palette.grass]
+
+  /**
+   * 숲·풀밭·물을 판 윗면에 칠한다 — 처음이면 타일 소스와 층을 만든다. 읍면동·시 경계선 아래, 판 윗면 위에.
+   * 바다(ocean)는 칠하지 않는다 — 바다는 판 밖이라 컨테이너 배경이 비친다
+   */
+  const showNature = () => {
+    if (map.getLayer('iso-nature-wood')) {
+      for (const id of NATURE_LAYERS) map.setLayoutProperty(id, 'visibility', 'visible')
+      return
+    }
+    if (!map.getLayer('iso-line')) return
+    if (!map.getSource('iso-nature')) map.addSource('iso-nature', { type: 'vector', url: NATURE_TILES_URL })
+    const before = map.getLayer('iso-emd-line') ? 'iso-emd-line' : 'iso-line'
+    const shift = { translate: lineShift(SLAB_PX), anchor: 'viewport' as const }
+    map.addLayer(
+      {
+        id: 'iso-nature-wood',
+        type: 'fill',
+        source: 'iso-nature',
+        'source-layer': 'landcover',
+        filter: ['match', ['get', 'class'], ['wood', 'grass', 'wetland'], true, false],
+        paint: { 'fill-color': natureColor(), 'fill-translate': shift.translate, 'fill-translate-anchor': shift.anchor },
+      },
+      before,
+    )
+    map.addLayer(
+      {
+        id: 'iso-nature-water',
+        type: 'fill',
+        source: 'iso-nature',
+        'source-layer': 'water',
+        filter: ['!=', ['get', 'class'], 'ocean'],
+        paint: { 'fill-color': palette.water, 'fill-translate': shift.translate, 'fill-translate-anchor': shift.anchor },
+      },
+      before,
+    )
+    map.addLayer(
+      {
+        id: 'iso-nature-waterway',
+        type: 'line',
+        source: 'iso-nature',
+        'source-layer': 'waterway',
+        layout: { 'line-cap': 'round', 'line-join': 'round' },
+        paint: {
+          'line-color': palette.waterway,
+          // 강은 굵게, 하천·개천은 가늘게
+          'line-width': ['match', ['get', 'class'], 'river', 2.2, 'canal', 1.6, 1],
+          'line-translate': shift.translate,
+          'line-translate-anchor': shift.anchor,
+        },
+      },
+      before,
+    )
   }
 
   /** 읍면동 경계선을 보인다 — 처음이면 받아서 층을 만든다 (시 경계선 아래에 — 시 경계가 그 위로 진하게 보이게) */
@@ -418,8 +499,13 @@ export function setupIsoRegions(
     map.setPaintProperty('iso-shadow', 'line-color', palette.shadow)
     map.setPaintProperty('iso-side', 'fill-extrusion-color', palette.side)
     map.setPaintProperty('iso-hover-side', 'fill-extrusion-color', palette.side)
-    map.setPaintProperty('iso-top', 'fill-extrusion-color', topColor(palette.top, palette.heat))
-    map.setPaintProperty('iso-hover-top', 'fill-extrusion-color', topColor(palette.topHover, palette.heat))
+    map.setPaintProperty('iso-top', 'fill-extrusion-color', topPaint(palette.top))
+    map.setPaintProperty('iso-hover-top', 'fill-extrusion-color', topPaint(palette.topHover))
+    if (map.getLayer('iso-nature-wood')) {
+      map.setPaintProperty('iso-nature-wood', 'fill-color', natureColor())
+      map.setPaintProperty('iso-nature-water', 'fill-color', palette.water)
+      map.setPaintProperty('iso-nature-waterway', 'line-color', palette.waterway)
+    }
     map.setPaintProperty('iso-line', 'line-color', near ? palette.cityNear : palette.line)
     if (map.getLayer('iso-emd-line')) map.setPaintProperty('iso-emd-line', 'line-color', palette.emd)
     map.setPaintProperty('iso-sido', 'line-color', palette.sido)
@@ -579,7 +665,10 @@ export function setupIsoRegions(
         }
       }
       addLayers(city, sido, outline, sidoArea)
-      if (near) showEmd()
+      if (near) {
+        showEmd()
+        showNature()
+      }
       if (pendingHeat) applyHeat(pendingHeat)
       pendingHeat = null
       map.on('mousemove', onMove)
@@ -642,11 +731,16 @@ export function setupIsoRegions(
       if (!map.getLayer('iso-line')) return // 경계를 아직 못 받았으면 addLayers 가 near 를 보고 그린다
       map.setPaintProperty('iso-line', 'line-color', near ? palette.cityNear : palette.line)
       map.setPaintProperty('iso-line', 'line-width', near ? CITY_NEAR_LINE_WIDTH : CITY_LINE_WIDTH)
+      // 가까이서는 히트맵을 끄고 숲·물을 칠한다
+      map.setPaintProperty('iso-top', 'fill-extrusion-color', topPaint(palette.top))
+      map.setPaintProperty('iso-hover-top', 'fill-extrusion-color', topPaint(palette.topHover))
       if (!near) {
         if (map.getLayer('iso-emd-line')) map.setLayoutProperty('iso-emd-line', 'visibility', 'none')
+        for (const id of NATURE_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none')
         return
       }
       showEmd()
+      showNature()
     },
     destroy() {
       destroyed = true

@@ -1,5 +1,6 @@
 import type { ExpressionSpecification, Map as MapLibreMap, MapLayerMouseEvent } from 'maplibre-gl'
 import { slabShift } from './isoMap'
+import { showsRailStations } from './mapScale'
 
 /**
  * 아이소메트릭 지도 위 철도 노선도 — 지하철·경전철·광역철도(GTX·경의중앙·수인분당 …)·KTX 를 노선 색으로 긋고, 역은 작은 점으로.
@@ -146,8 +147,6 @@ function stationPoints(fc: GeoJSON.FeatureCollection): GeoJSON.FeatureCollection
 const LINE_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 7, 0.8, 11, 1.8, 14, 3, 17, 5]
 const CASING_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 7, 1.6, 11, 3.6, 14, 5, 17, 7.5]
 const STATION_RADIUS: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 10, 1.8, 14, 3.6, 17, 5]
-/** 역 점은 이 줌부터 — 더 넓게 보면 점이 노선을 덮어 지저분하다 */
-const STATION_MIN_ZOOM = 10
 
 /** 선 바깥 테두리 · 역 점 — 판 윗면 위에서 노선 색이 또렷하게 */
 const THEME = {
@@ -203,8 +202,7 @@ export function setupIsoRail(map: MapLibreMap, dark: boolean, onHover: (hover: R
       id: STATION_LAYER,
       type: 'circle',
       source: 'rail-stations',
-      minzoom: STATION_MIN_ZOOM,
-      layout: { visibility },
+      layout: { visibility: stationVisibility() },
       paint: {
         'circle-radius': STATION_RADIUS,
         'circle-color': theme.station,
@@ -230,6 +228,12 @@ export function setupIsoRail(map: MapLibreMap, dark: boolean, onHover: (hover: R
       })
   }
 
+  /** 역 점 — 축척 5km/10km 이상으로 넓게 보면 점이 노선을 덮어 숨긴다 (그때 마우스를 올리면 노선 이름만) */
+  const stationVisibility = () => (visible && showsRailStations(map) ? 'visible' : 'none')
+  const updateStations = () => {
+    if (map.getLayer(STATION_LAYER)) map.setLayoutProperty(STATION_LAYER, 'visibility', stationVisibility())
+  }
+
   const clearHover = () => {
     if (!hovering) return
     hovering = false
@@ -245,7 +249,8 @@ export function setupIsoRail(map: MapLibreMap, dark: boolean, onHover: (hover: R
       [x - HIT_PX, y - HIT_PX],
       [x + HIT_PX, y + HIT_PX],
     ]
-    const station = map.queryRenderedFeatures(box, { layers: [STATION_LAYER] })[0]
+    // 역 점을 숨겼으면(넓게 볼 때) 노선만 찾는다
+    const station = showsRailStations(map) ? map.queryRenderedFeatures(box, { layers: [STATION_LAYER] })[0] : undefined
     const s = station ? stations[(station.properties as { i: number }).i] : undefined
     if (s) {
       hovering = true
@@ -266,15 +271,17 @@ export function setupIsoRail(map: MapLibreMap, dark: boolean, onHover: (hover: R
   map.on('mousemove', onMove)
   map.on('mouseout', clearHover)
   map.on('movestart', clearHover)
+  map.on('zoomend', updateStations)
 
   return {
     setVisible(next) {
       visible = next
       if (next) ensureLayers()
       else clearHover()
-      for (const id of [CASING_LAYER, LINE_LAYER, STATION_LAYER]) {
+      for (const id of [CASING_LAYER, LINE_LAYER]) {
         if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', next ? 'visible' : 'none')
       }
+      updateStations()
     },
     setDark(next) {
       theme = next ? THEME.dark : THEME.light
@@ -288,6 +295,7 @@ export function setupIsoRail(map: MapLibreMap, dark: boolean, onHover: (hover: R
       map.off('mousemove', onMove)
       map.off('mouseout', clearHover)
       map.off('movestart', clearHover)
+      map.off('zoomend', updateStations)
     },
   }
 }
