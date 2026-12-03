@@ -21,6 +21,7 @@ import { CautionBadges, LevelHint } from '../components/CautionBadges'
 import { OnbidMap } from '../components/OnbidMap'
 import { PriceRangePicker } from '../components/PriceRangePicker'
 import { StepRangePicker } from '../components/StepRangePicker'
+import { Chip, KindTabs, LabeledRange, LabeledSelect, ViewButton } from '../components/ListTemplate'
 import { priceLabel } from '../utils/priceSteps'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
@@ -170,32 +171,16 @@ export function OnbidListPage() {
   return (
     <div className="min-h-[calc(100vh-57px)] bg-white text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100">
       <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">
-        <div className="flex flex-wrap items-end justify-between gap-3">
-          <div role="tablist" aria-label="물건 종류" className="flex gap-6 border-b border-neutral-200 dark:border-neutral-800">
-            {(
-              [
-                ['onbid', '공매'],
-                ['court', '경매'],
-              ] as const
-            ).map(([value, label]) => (
-              <button
-                key={value}
-                role="tab"
-                aria-selected={kind === value}
-                onClick={() => setParams(value === 'onbid' ? {} : { kind: value })}
-                className={[
-                  '-mb-px cursor-pointer border-b-2 px-1 pb-2 text-lg font-bold transition-colors',
-                  kind === value
-                    ? 'border-orange-600 text-neutral-900 dark:border-orange-400 dark:text-neutral-50'
-                    : 'border-transparent text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200',
-                ].join(' ')}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-          {kind === 'onbid' && <AlertBell filters={filters} />}
-        </div>
+        <KindTabs
+          label="물건 종류"
+          tabs={[
+            ['onbid', '공매'],
+            ['court', '경매'],
+          ]}
+          value={kind}
+          onChange={(value) => setParams(value === 'onbid' ? {} : { kind: value })}
+          aside={kind === 'onbid' && <AlertBell filters={filters} />}
+        />
 
         {kind === 'onbid' ? (
           <OnbidList kind="onbid" filters={filters} setFilters={setFilters} />
@@ -757,16 +742,6 @@ function DetailFilters({
   )
 }
 
-/** 상세검색 칸 — 위에 이름, 아래에 범위 버튼 (LabeledSelect 와 같은 모양) */
-function LabeledRange({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div className="flex min-w-0 flex-col gap-1">
-      <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">{label}</span>
-      {children}
-    </div>
-  )
-}
-
 /** 건물 연식 슬라이더 끝 칸 — "30년 넘어도 (제한 없음)" */
 const AGE_LAST = 30
 /** 유찰 슬라이더 끝 칸 — "10회 이상 (제한 없음)" */
@@ -827,47 +802,6 @@ function UsbdRangePicker({ min, max, onChange }: { min: string; max: string; onC
       labelMax="최대 유찰 횟수"
       onApply={(lo, hi) => onChange(lo > 0 ? String(lo) : '', hi < USBD_LAST ? String(hi) : '')}
     />
-  )
-}
-
-function LabeledSelect({
-  label,
-  value,
-  onChange,
-  inline,
-  children,
-}: {
-  label: string
-  value: string
-  onChange: (v: string) => void
-  inline?: boolean
-  children: React.ReactNode
-}) {
-  return (
-    <label className={inline ? 'flex items-center gap-2' : 'flex min-w-0 flex-col gap-1'}>
-      <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">{label}</span>
-      <select className={`${fieldClass} h-9 min-w-0 ${inline ? '' : 'w-full'}`} value={value} onChange={(e) => onChange(e.target.value)}>
-        {children}
-      </select>
-    </label>
-  )
-}
-
-function Chip({ active, onClick, children }: { active: boolean; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-pressed={active}
-      className={[
-        'cursor-pointer rounded-full border px-3 py-1 text-xs',
-        active
-          ? 'btn-accent border-transparent font-semibold'
-          : 'border-neutral-200 bg-white text-neutral-600 transition-colors hover:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:border-neutral-500',
-      ].join(' ')}
-    >
-      {children}
-    </button>
   )
 }
 
@@ -1080,28 +1014,6 @@ function LikeButton({ liked, onClick, small }: { liked: boolean; onClick: () => 
     >
       <svg width="18" height="18" viewBox="0 0 24 24" fill={liked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
         <path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5c-2.2 4.6-9.2 9-9.2 9z" />
-      </svg>
-    </button>
-  )
-}
-
-function ViewButton({ active, label, onClick, children }: { active: boolean; label: string; onClick: () => void; children: React.ReactNode }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={label}
-      aria-pressed={active}
-      title={label}
-      className={[
-        'cursor-pointer rounded-md p-1.5',
-        active
-          ? 'bg-neutral-900 text-white dark:bg-neutral-100 dark:text-neutral-900'
-          : 'text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200',
-      ].join(' ')}
-    >
-      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-        {children}
       </svg>
     </button>
   )

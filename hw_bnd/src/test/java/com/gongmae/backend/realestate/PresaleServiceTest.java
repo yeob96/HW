@@ -19,7 +19,7 @@ class PresaleServiceTest {
 
 	private static final String LIST = """
 			{"page":1,"perPage":30,"matchCount":2,"data":[
-			 {"HOUSE_MANAGE_NO":"2026000001","PBLANC_NO":"2026000001","HOUSE_NM":"옛 단지","SUBSCRPT_AREA_CODE_NM":"서울",
+			 {"HOUSE_MANAGE_NO":"2026000001","PBLANC_NO":"2026000001","HOUSE_NM":"옛 단지","SUBSCRPT_AREA_CODE_NM":"서울","HOUSE_DTL_SECD_NM":"국민",
 			  "TOT_SUPLY_HSHLDCO":"1,200","RCRIT_PBLANC_DE":"2026-09-01","HMPG_ADRES":"  "},
 			 {"HOUSE_MANAGE_NO":"2026000002","HOUSE_NM":"새 단지","SUBSCRPT_AREA_CODE_NM":"서울",
 			  "TOT_SUPLY_HSHLDCO":"많음","RCRIT_PBLANC_DE":"2026-11-15","HMPG_ADRES":null}]}
@@ -38,6 +38,8 @@ class PresaleServiceTest {
 			assertThat(page.items().get(0).totalHouseholds()).isNull();
 			assertThat(page.items().get(1).homepage()).isNull();
 			assertThat(page.items().get(1).pblancNo()).isEqualTo("2026000001");
+			assertThat(page.items().get(1).supplyKind()).as("민영·국민 — 민간/공공 탭").isEqualTo("국민");
+			assertThat(page.items().get(0).supplyKind()).isNull();
 			assertThat(server.requests.get(0)).startsWith("/getAPTLttotPblancDetail?page=1&perPage=30")
 					.contains("cond[RCRIT_PBLANC_DE::GTE]=2026-06-01", "cond[SUBSCRPT_AREA_CODE_NM::EQ]=서울");
 

@@ -551,6 +551,8 @@ export interface Presale {
   address: string | null
   area: string | null
   houseType: string | null
+  /** 주택상세구분 — 민영(민간 분양) · 국민(공공 분양) */
+  supplyKind: string | null
   totalHouseholds: number | null
   announceDate: string | null
   receiptStart: string | null
@@ -577,8 +579,12 @@ export interface PresalePage {
   items: Presale[]
 }
 
-export function fetchPresales(area: string, signal?: AbortSignal): Promise<PresalePage> {
-  const query = area ? `?area=${encodeURIComponent(area)}` : ''
+/** 청약홈 분양 공고 — area 를 비우면 전국. perPage 는 한 번에 받을 공고 수 (서버 상한 500) */
+export function fetchPresales(area: string, signal?: AbortSignal, perPage?: number): Promise<PresalePage> {
+  const params = new URLSearchParams()
+  if (area) params.set('area', area)
+  if (perPage) params.set('perPage', String(perPage))
+  const query = params.size > 0 ? `?${params}` : ''
   return apiGet<PresalePage>(`/api/presales${query}`, { signal })
 }
 

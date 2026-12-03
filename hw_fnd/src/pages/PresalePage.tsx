@@ -1,141 +1,542 @@
-import { useEffect, useState } from 'react'
-import { type Presale, type PresaleModel, fetchPresaleModels, fetchPresales } from '../api/client'
+import { useEffect, useMemo, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
+import { type OnbidSearch, type Presale, type PresaleModel, fetchOnbidRegions, fetchPresaleModels, fetchPresales } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
+import {
+  Chip,
+  ChipGroup,
+  EmptyResult,
+  KindTabs,
+  LabeledRange,
+  LabeledSelect,
+  ListPage,
+  NotReadyNotice,
+  ResultHeader,
+  SearchPanel,
+  SummaryBadge,
+  SummaryCell,
+  SummaryGrid,
+} from '../components/ListTemplate'
+import { OnbidMap } from '../components/OnbidMap'
+import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
+import { StepRangePicker } from '../components/StepRangePicker'
 import { formatManwon } from '../utils/format'
+import { matchesAreas } from '../utils/regionMatch'
+import { useStoredView } from '../utils/useStoredView'
 
-const AREAS = ['서울', '경기', '인천', '부산', '대구', '광주', '대전', '울산', '세종', '강원', '충북', '충남', '전북', '전남', '경북', '경남', '제주']
+/**
+ * 분양 — 청약홈(한국부동산원) 아파트 분양 모집공고, 최근 6개월. 공매 목록과 같은 틀(ListTemplate)에 민간·공공 탭.
+ * 민간 = 주택상세구분 "민영", 공공 = "국민"(공공분양). 전국을 한 번 받아 지역·상태·조건은 화면에서 거른다.
+ *
+ * TODO(분양 확장):
+ *  - 공공 분양에 LH·SH·GH 분양 공고(LH 분양임대공고문의 분양주택 유형 등)도 더하기 — 지금은 청약홈의 국민(공공분양)만
+ *  - 지도로 보기 — 공고 단지 좌표(주소 → 카카오 좌표)를 받아 공매 지도처럼 점·히트맵으로. 지금은 지도만 띄우고 "준비 중"
+ *  - 분양가 범위로 거르기 — 분양가는 주택형(models)마다 따로라 목록에서 바로 거르지 못한다
+ */
 
-/** 청약홈 아파트 분양정보 (최근 6개월 모집공고) */
+type Kind = 'private' | 'public'
+
+/** 청약 진행 — 접수 시작 전 · 접수 중 · 접수 끝 */
+type Stage = 'upcoming' | 'open' | 'closed' | 'unknown'
+const STAGE_LABEL: Record<Stage, string> = { upcoming: '접수 예정', open: '청약 접수중', closed: '접수 마감', unknown: '일정 미정' }
+
+type Sort = 'newest' | 'receiptSoon' | 'households'
+const SORTS: { value: Sort; label: string }[] = [
+  { value: 'newest', label: '최근 공고순' },
+  { value: 'receiptSoon', label: '접수 마감 임박순' },
+  { value: 'households', label: '세대수 많은 순' },
+]
+
+interface Filters {
+  areas: string[]
+  /** '' 전체 · upcoming · open · closed */
+  stage: '' | Exclude<Stage, 'unknown'>
+  q: string
+  /** 주택 구분 (APT · 오피스텔 …) — 비우면 전체 */
+  houseTypes: string[]
+  /** 세대수 범위 칸 (HOUSEHOLD_STEPS) */
+  minHh: number
+  maxHh: number
+  /** 공고 시기 — '' 6개월 전체, '1' · '3' 개월 이내 */
+  announcedWithin: string
+  /** 입주 예정 — '' 전체, '12' · '24' 개월 이내, 'later' 2년 넘어 */
+  moveIn: string
+}
+
+/** 세대수 슬라이더 칸 — 맨 끝은 "3,000세대 이상 (제한 없음)" */
+const HOUSEHOLD_STEPS = [0, 50, 100, 200, 300, 500, 700, 1000, 1500, 2000, 3000]
+const HH_LAST = HOUSEHOLD_STEPS.length - 1
+
+const EMPTY: Filters = { areas: [], stage: '', q: '', houseTypes: [], minHh: 0, maxHh: HH_LAST, announcedWithin: '', moveIn: '' }
+
 export function PresalePage() {
-  const [area, setArea] = useState('서울')
-  const [items, setItems] = useState<Presale[]>([])
+  const [params, setParams] = useSearchParams()
+  const kind: Kind = params.get('kind') === 'public' ? 'public' : 'private'
+  // 탭마다 조건을 따로 기억한다
+  const [filters, setFilters] = useState<Record<Kind, Filters>>({ private: EMPTY, public: EMPTY })
+
+  return (
+    <ListPage>
+      <KindTabs
+        label="분양 종류"
+        tabs={[
+          ['private', '민간 분양'],
+          ['public', '공공 분양'],
+        ]}
+        value={kind}
+        onChange={(k) => setParams(k === 'private' ? {} : { kind: k })}
+      />
+      <PresaleList
+        key={kind}
+        kind={kind}
+        filters={filters[kind]}
+        setFilters={(f) => setFilters((all) => ({ ...all, [kind]: typeof f === 'function' ? f(all[kind]) : f }))}
+      />
+    </ListPage>
+  )
+}
+
+function PresaleList({
+  kind,
+  filters,
+  setFilters,
+}: {
+  kind: Kind
+  filters: Filters
+  setFilters: (f: Filters | ((f: Filters) => Filters)) => void
+}) {
+  const [regions, setRegions] = useState<Record<string, string[]>>({})
+  const [all, setAll] = useState<Presale[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<unknown>(null)
-  const [openNo, setOpenNo] = useState<string | null>(null)
-  const [models, setModels] = useState<Record<string, PresaleModel[] | 'loading' | 'error'>>({})
+  const [showDetail, setShowDetail] = useState(false)
+  const [sort, setSort] = useState<Sort>('newest')
+  const [view, setView] = useStoredView('hw-presale-view')
 
+  useEffect(() => {
+    fetchOnbidRegions().then(setRegions).catch(() => setRegions({}))
+  }, [])
+
+  // 전국 최근 6개월을 한 번 받는다 (서버 1시간 캐시) — 민간·공공·지역·상태는 아래에서 거른다
   useEffect(() => {
     const controller = new AbortController()
     setLoading(true)
     setError(null)
-    fetchPresales(area, controller.signal)
-      .then((page) => setItems(page.items))
+    fetchPresales('', controller.signal, 500)
+      .then((page) => setAll(page.items))
       .catch((err) => {
         if (!controller.signal.aborted) {
-          setItems([])
+          setAll([])
           setError(err)
         }
       })
       .finally(() => !controller.signal.aborted && setLoading(false))
     return () => controller.abort()
-  }, [area])
+  }, [])
 
-  const toggle = (no: string | null) => {
-    if (!no) return
-    setOpenNo((prev) => (prev === no ? null : no))
-    if (!models[no]) {
-      setModels((m) => ({ ...m, [no]: 'loading' }))
-      fetchPresaleModels(no)
-        .then((list) => setModels((m) => ({ ...m, [no]: list })))
-        .catch(() => setModels((m) => ({ ...m, [no]: 'error' })))
+  const today = todayIso()
+  // 이 탭(민간·공공)의 공고 — 상세구분을 모르는 공고는 민간에 둔다
+  const mine = useMemo(() => all.filter((p) => (p.supplyKind === '국민' ? 'public' : 'private') === kind), [all, kind])
+  const houseTypes = useMemo(() => [...new Set(mine.map((p) => p.houseType).filter((v): v is string => !!v))].sort(), [mine])
+
+  const items = useMemo(() => {
+    const q = filters.q.trim()
+    const list = mine.filter((p) => {
+      if (!matchesAreas(filters.areas, p.area, p.address)) return false
+      if (filters.stage && stageOf(p, today) !== filters.stage) return false
+      if (q && ![p.houseName, p.address, p.builder].some((v) => v?.includes(q))) return false
+      if (filters.houseTypes.length > 0 && !(p.houseType && filters.houseTypes.includes(p.houseType))) return false
+      const hh = p.totalHouseholds
+      if (filters.minHh > 0 && (hh == null || hh < HOUSEHOLD_STEPS[filters.minHh])) return false
+      if (filters.maxHh < HH_LAST && (hh == null || hh > HOUSEHOLD_STEPS[filters.maxHh])) return false
+      if (filters.announcedWithin && (!p.announceDate || p.announceDate < monthsAgo(Number(filters.announcedWithin)))) return false
+      if (filters.moveIn && !moveInMatches(p.moveInMonth, filters.moveIn)) return false
+      return true
+    })
+    const by: Record<Sort, (a: Presale, b: Presale) => number> = {
+      newest: (a, b) => (b.announceDate ?? '').localeCompare(a.announceDate ?? ''),
+      // 접수가 남은 것 중 끝나는 날이 가까운 순, 끝난 것은 뒤로
+      receiptSoon: (a, b) => receiptKey(a, today).localeCompare(receiptKey(b, today)),
+      households: (a, b) => (b.totalHouseholds ?? -1) - (a.totalHouseholds ?? -1),
     }
-  }
+    return list.sort(by[sort])
+  }, [mine, filters, sort, today])
 
-  const today = new Date().toISOString().slice(0, 10)
+  const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
+  const detailCount = [
+    filters.houseTypes.length > 0,
+    filters.minHh > 0 || filters.maxHh < HH_LAST,
+    filters.announcedWithin,
+    filters.moveIn,
+  ].filter(Boolean).length
+
+  const open = mine.filter((p) => stageOf(p, today) === 'open').length
+  const startingThisWeek = mine.filter((p) => p.receiptStart && p.receiptStart >= today && p.receiptStart <= addDaysIso(today, 7)).length
+  const latest = mine.reduce<string | null>((m, p) => (p.announceDate && (!m || p.announceDate > m) ? p.announceDate : m), null)
+  const recent30 = mine.filter((p) => p.announceDate && p.announceDate >= addDaysIso(today, -30)).length
 
   return (
-    <div className="mx-auto max-w-4xl px-6 py-8">
-      <h1 className="text-xl font-bold text-slate-900">아파트 분양</h1>
-      <p className="mt-1 text-sm text-slate-500">청약홈(한국부동산원) 모집공고 기준 · 최근 6개월</p>
+    <>
+      <SummaryGrid>
+        <SummaryCell>
+          <SummaryBadge solid>오늘</SummaryBadge>
+          <span className="text-neutral-500 dark:text-neutral-400">청약 접수중</span>
+          {/* 못 받았으면 0 대신 — */}
+          <span className="text-lg font-bold">{error != null ? '—' : open.toLocaleString()}건</span>
+          <span className="ml-auto text-neutral-500 dark:text-neutral-400">7일 안 접수 시작 {error != null ? '—' : startingThisWeek.toLocaleString()}건</span>
+        </SummaryCell>
+        <SummaryCell>
+          <SummaryBadge>최근 공고</SummaryBadge>
+          {latest ? (
+            <>
+              <span className="text-neutral-500 dark:text-neutral-400">{latest}</span>
+              <span className="text-neutral-500 dark:text-neutral-400">
+                최근 30일 <span className="font-semibold text-neutral-900 dark:text-neutral-100">{recent30.toLocaleString()}건</span>
+              </span>
+            </>
+          ) : (
+            <span className="text-neutral-400">{loading ? '불러오는 중…' : '받은 공고가 없어요'}</span>
+          )}
+        </SummaryCell>
+      </SummaryGrid>
 
-      <div className="mt-4 flex flex-wrap gap-1.5">
-        {AREAS.map((a) => (
-          <button
-            key={a}
-            onClick={() => setArea(a)}
-            className={[
-              'cursor-pointer rounded-full border px-3 py-1 text-xs',
-              area === a ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-slate-200 text-slate-500',
-            ].join(' ')}
+      <SearchPanel
+        label="분양 공고 검색"
+        region={<RegionMultiPicker regions={regions} value={filters.areas} onChange={(areas) => update({ areas })} />}
+        second={
+          <select
+            className={`${fieldClass} w-full min-w-0 ${filters.stage ? 'border-orange-500 dark:border-orange-400' : ''}`}
+            value={filters.stage}
+            onChange={(e) => update({ stage: e.target.value as Filters['stage'] })}
+            aria-label="청약 상태"
           >
-            {a}
-          </button>
-        ))}
-      </div>
-
-      <div className="mt-6 space-y-3">
-        {error != null && <ApiProblem error={error} />}
-        {loading && <p className="text-sm text-slate-400">불러오는 중…</p>}
-        {!loading && !error && items.length === 0 && <p className="text-sm text-slate-400">모집공고가 없어요.</p>}
-        {items.map((p) => {
-          const open = openNo === p.houseManageNo
-          const receiving = p.receiptStart && p.receiptEnd && p.receiptStart <= today && today <= p.receiptEnd
-          const m = p.houseManageNo ? models[p.houseManageNo] : undefined
-          return (
-            <div key={`${p.houseManageNo}-${p.pblancNo}`} className="rounded-xl border border-slate-200 p-4">
-              <button onClick={() => toggle(p.houseManageNo)} className="block w-full cursor-pointer text-left">
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className="font-semibold text-slate-900">
-                      {p.houseName}
-                      {receiving && (
-                        <span className="ml-2 rounded bg-rose-100 px-1.5 py-0.5 text-xs text-rose-600">청약 접수중</span>
-                      )}
-                    </p>
-                    <p className="text-xs text-slate-500">{p.address}</p>
-                  </div>
-                  <span className="shrink-0 text-xs text-slate-400">{p.houseType}</span>
-                </div>
-                <p className="mt-2 text-xs text-slate-600">
-                  공고 {p.announceDate ?? '-'} · 접수 {p.receiptStart ?? '-'} ~ {p.receiptEnd ?? '-'} · 발표{' '}
-                  {p.winnerDate ?? '-'} · 입주 {p.moveInMonth ?? '-'} · {p.totalHouseholds?.toLocaleString() ?? '-'}세대
-                  {p.builder && ` · ${p.builder}`}
-                </p>
-              </button>
-              {open && (
-                <div className="mt-3 border-t border-slate-100 pt-3 text-sm">
-                  {m === 'loading' && <p className="text-xs text-slate-400">주택형 불러오는 중…</p>}
-                  {m === 'error' && <p className="text-xs text-red-500">주택형 정보를 불러오지 못했어요.</p>}
-                  {Array.isArray(m) && (
-                    <table className="w-full text-xs">
-                      <thead className="text-left text-slate-400">
-                        <tr>
-                          <th className="py-1">주택형</th>
-                          <th>공급면적</th>
-                          <th>일반/특별</th>
-                          <th className="text-right">최고 분양가</th>
-                        </tr>
-                      </thead>
-                      <tbody>
-                        {m.map((row, i) => (
-                          <tr key={i} className="border-t border-slate-50">
-                            <td className="py-1">{row.houseType}</td>
-                            <td>{row.supplyArea}㎡</td>
-                            <td>
-                              {row.households ?? '-'} / {row.specialHouseholds ?? '-'}
-                            </td>
-                            <td className="text-right">{row.topAmount != null ? formatManwon(row.topAmount) : '-'}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
-                  {p.pblancUrl && (
-                    <a
-                      href={p.pblancUrl}
-                      target="_blank"
-                      rel="noreferrer"
-                      className="mt-2 inline-block text-xs text-emerald-700 hover:underline"
-                    >
-                      청약홈 공고 보기 ↗
-                    </a>
-                  )}
-                </div>
-              )}
+            <option value="">청약 상태 전체</option>
+            <option value="open">청약 접수중</option>
+            <option value="upcoming">접수 예정</option>
+            <option value="closed">접수 마감</option>
+          </select>
+        }
+        query={filters.q}
+        onQuery={(q) => update({ q })}
+        placeholder="단지명·주소·시공사"
+        detailCount={detailCount}
+        detailOpen={showDetail}
+        onDetailToggle={() => setShowDetail((v) => !v)}
+        onReset={() => setFilters(EMPTY)}
+        detail={
+          <div className="space-y-3">
+            <ChipGroup label="주택 구분">
+              <Chip active={filters.houseTypes.length === 0} onClick={() => update({ houseTypes: [] })}>
+                전체
+              </Chip>
+              {houseTypes.map((t) => (
+                <Chip
+                  key={t}
+                  active={filters.houseTypes.includes(t)}
+                  onClick={() =>
+                    update({ houseTypes: filters.houseTypes.includes(t) ? filters.houseTypes.filter((x) => x !== t) : [...filters.houseTypes, t] })
+                  }
+                >
+                  {t}
+                </Chip>
+              ))}
+            </ChipGroup>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+              <LabeledRange label="공급 세대수">
+                <StepRangePicker
+                  title="공급 세대수"
+                  className="h-9"
+                  lo={filters.minHh}
+                  hi={filters.maxHh}
+                  last={HH_LAST}
+                  ticks={[0, 2, 5, 7, 9, HH_LAST]}
+                  formatTick={(i) => (i >= HH_LAST ? '3천+' : HOUSEHOLD_STEPS[i].toLocaleString())}
+                  rangeLabel={householdLabel}
+                  minText={(lo) => (lo > 0 ? `최소 ${HOUSEHOLD_STEPS[lo].toLocaleString()}세대` : '최소 없음')}
+                  maxText={(hi) => (hi < HH_LAST ? `최대 ${HOUSEHOLD_STEPS[hi].toLocaleString()}세대` : '최대 없음 (3,000세대 넘어도)')}
+                  labelMin="최소 세대수"
+                  labelMax="최대 세대수"
+                  onApply={(minHh, maxHh) => update({ minHh, maxHh })}
+                />
+              </LabeledRange>
+              <LabeledSelect label="공고 시기" value={filters.announcedWithin} onChange={(v) => update({ announcedWithin: v })}>
+                <option value="">최근 6개월</option>
+                <option value="1">1개월 이내</option>
+                <option value="3">3개월 이내</option>
+              </LabeledSelect>
+              <LabeledSelect label="입주 예정" value={filters.moveIn} onChange={(v) => update({ moveIn: v })}>
+                <option value="">전체</option>
+                <option value="12">1년 이내</option>
+                <option value="24">2년 이내</option>
+                <option value="later">2년 넘어</option>
+              </LabeledSelect>
             </div>
-          )
-        })}
+          </div>
+        }
+      />
+
+      <ResultHeader
+        count={
+          <>
+            총 <span className="font-semibold text-neutral-900 dark:text-neutral-100">{items.length.toLocaleString()}</span>건
+          </>
+        }
+        sorts={SORTS}
+        sort={sort}
+        onSort={setSort}
+        view={view}
+        onView={setView}
+      />
+
+      {view === 'map' ? (
+        <div className="mt-3">
+          <OnbidMap
+            search={{ areas: filters.areas.join(',') || undefined } as OnbidSearch}
+            onClearAreas={() => update({ areas: [] })}
+            noData="분양 단지 위치는 아직 준비 중이에요"
+          />
+        </div>
+      ) : (
+        <div className="mt-3">
+          {error != null && <ApiProblem error={error} />}
+          {loading && <p className="py-10 text-center text-sm text-neutral-400">불러오는 중…</p>}
+          {!loading && error == null && mine.length === 0 && kind === 'public' && all.length > 0 && (
+            <NotReadyNotice title="공공 분양 공고가 없어요">
+              청약홈 공고 중 국민(공공분양)으로 표시된 것이 없어요. LH·SH 등 공공 분양 공고 연결은 준비 중이에요.
+            </NotReadyNotice>
+          )}
+          {!loading && error == null && mine.length > 0 && items.length === 0 && <EmptyResult>조건에 맞는 공고가 없어요.</EmptyResult>}
+          {view === 'card' ? (
+            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+              {items.map((p) => (
+                <PresaleCard key={`${p.houseManageNo}-${p.pblancNo}`} p={p} today={today} />
+              ))}
+            </ul>
+          ) : (
+            items.length > 0 && <PresaleTable items={items} today={today} />
+          )}
+        </div>
+      )}
+    </>
+  )
+}
+
+function householdLabel(lo: number, hi: number) {
+  if (lo === 0 && hi >= HH_LAST) return '전체'
+  const n = (i: number) => `${HOUSEHOLD_STEPS[i].toLocaleString()}`
+  if (lo === 0) return `${n(hi)}세대 이하`
+  if (hi >= HH_LAST) return `${n(lo)}세대 이상`
+  return `${n(lo)}~${n(hi)}세대`
+}
+
+/** 카드 — 누르면 주택형별 공급 세대·최고 분양가를 펼친다 */
+function PresaleCard({ p, today }: { p: Presale; today: string }) {
+  const [open, setOpen] = useState(false)
+  const stage = stageOf(p, today)
+  return (
+    <li className="flex flex-col rounded-xl border border-neutral-200 p-4 transition-colors hover:border-orange-300 dark:border-neutral-800 dark:hover:border-orange-500/40">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {p.houseType && <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">{p.houseType}</span>}
+        <StageBadge stage={stage} />
+        <DDay p={p} stage={stage} today={today} />
+        <span className="ml-auto text-xs text-neutral-500 dark:text-neutral-400">{p.area ?? ''}</span>
       </div>
+      <p className="mt-2 font-semibold text-neutral-900 dark:text-neutral-50">{p.houseName ?? '단지명 없음'}</p>
+      <p className="mt-0.5 line-clamp-1 text-xs text-neutral-500 dark:text-neutral-400">{p.address ?? '-'}</p>
+      <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+        <dt className="text-neutral-400">세대수</dt>
+        <dd>{p.totalHouseholds != null ? `${p.totalHouseholds.toLocaleString()}세대` : '-'}</dd>
+        <dt className="text-neutral-400">접수</dt>
+        <dd>
+          {p.receiptStart ?? '-'} ~ {p.receiptEnd ?? '-'}
+        </dd>
+        <dt className="text-neutral-400">발표 · 입주</dt>
+        <dd>
+          {p.winnerDate ?? '-'} · {formatMoveIn(p.moveInMonth)}
+        </dd>
+        {p.builder && (
+          <>
+            <dt className="text-neutral-400">시공</dt>
+            <dd className="truncate">{p.builder}</dd>
+          </>
+        )}
+      </dl>
+      <div className="mt-auto flex items-center justify-between gap-2 pt-3">
+        <button
+          type="button"
+          onClick={() => setOpen((v) => !v)}
+          aria-expanded={open}
+          className="cursor-pointer text-xs font-medium text-neutral-600 hover:text-orange-600 dark:text-neutral-300 dark:hover:text-orange-400"
+        >
+          주택형·분양가 {open ? '접기' : '보기'}
+        </button>
+        {p.pblancUrl && (
+          <a href={p.pblancUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-orange-600 hover:underline dark:text-orange-400">
+            청약홈 공고 ↗
+          </a>
+        )}
+      </div>
+      {open && p.houseManageNo && <Models houseManageNo={p.houseManageNo} />}
+    </li>
+  )
+}
+
+/** 주택형별 공급 세대·최고 분양가 — 펼칠 때 한 번 부른다 */
+function Models({ houseManageNo }: { houseManageNo: string }) {
+  const [models, setModels] = useState<PresaleModel[] | 'loading' | 'error'>('loading')
+  useEffect(() => {
+    let alive = true
+    fetchPresaleModels(houseManageNo)
+      .then((list) => alive && setModels(list))
+      .catch(() => alive && setModels('error'))
+    return () => {
+      alive = false
+    }
+  }, [houseManageNo])
+  if (models === 'loading') return <p className="mt-2 text-xs text-neutral-400">주택형 불러오는 중…</p>
+  if (models === 'error') return <p className="mt-2 text-xs text-red-500">주택형 정보를 불러오지 못했어요.</p>
+  return (
+    <table className="mt-2 w-full border-t border-neutral-100 pt-2 text-xs dark:border-neutral-800">
+      <thead className="text-left text-neutral-400">
+        <tr>
+          <th className="py-1 font-medium">주택형</th>
+          <th className="font-medium">공급면적</th>
+          <th className="font-medium">일반/특별</th>
+          <th className="text-right font-medium">최고 분양가</th>
+        </tr>
+      </thead>
+      <tbody>
+        {models.map((row, i) => (
+          <tr key={i} className="border-t border-neutral-50 dark:border-neutral-800/60">
+            <td className="py-1">{row.houseType}</td>
+            <td>{row.supplyArea ? `${row.supplyArea}㎡` : '-'}</td>
+            <td>
+              {row.households ?? '-'} / {row.specialHouseholds ?? '-'}
+            </td>
+            <td className="text-right">{row.topAmount != null ? formatManwon(row.topAmount) : '-'}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  )
+}
+
+/** 목록 보기 — 한 줄에 한 공고 */
+function PresaleTable({ items, today }: { items: Presale[]; today: string }) {
+  return (
+    <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
+      <table className="w-full min-w-[760px] text-sm">
+        <thead className="bg-neutral-50 text-left text-xs text-neutral-500 dark:bg-neutral-800/60 dark:text-neutral-400">
+          <tr>
+            <th className="px-3 py-2 font-medium">단지</th>
+            <th className="px-3 py-2 font-medium">구분</th>
+            <th className="px-3 py-2 text-right font-medium">세대수</th>
+            <th className="px-3 py-2 font-medium">공고</th>
+            <th className="px-3 py-2 font-medium">접수</th>
+            <th className="px-3 py-2 font-medium">입주</th>
+            <th className="px-3 py-2 font-medium">상태</th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
+          {items.map((p) => {
+            const stage = stageOf(p, today)
+            return (
+              <tr key={`${p.houseManageNo}-${p.pblancNo}`} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40">
+                <td className="max-w-80 px-3 py-2">
+                  {p.pblancUrl ? (
+                    <a href={p.pblancUrl} target="_blank" rel="noopener noreferrer" className="font-medium hover:text-orange-600 hover:underline dark:hover:text-orange-400">
+                      {p.houseName ?? '단지명 없음'}
+                    </a>
+                  ) : (
+                    <span className="font-medium">{p.houseName ?? '단지명 없음'}</span>
+                  )}
+                  <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">{p.address ?? '-'}</p>
+                </td>
+                <td className="px-3 py-2 text-xs">{p.houseType ?? '-'}</td>
+                <td className="px-3 py-2 text-right text-xs">{p.totalHouseholds?.toLocaleString() ?? '-'}</td>
+                <td className="px-3 py-2 text-xs whitespace-nowrap">{p.announceDate ?? '-'}</td>
+                <td className="px-3 py-2 text-xs whitespace-nowrap">
+                  {p.receiptStart ?? '-'} ~ {p.receiptEnd?.slice(5) ?? '-'}
+                </td>
+                <td className="px-3 py-2 text-xs whitespace-nowrap">{formatMoveIn(p.moveInMonth)}</td>
+                <td className="px-3 py-2 whitespace-nowrap">
+                  <StageBadge stage={stage} /> <DDay p={p} stage={stage} today={today} />
+                </td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
     </div>
   )
+}
+
+function StageBadge({ stage }: { stage: Stage }) {
+  const tone =
+    stage === 'open'
+      ? 'bg-orange-600 text-white dark:bg-orange-500'
+      : stage === 'upcoming'
+        ? 'border border-orange-300 text-orange-700 dark:border-orange-500/50 dark:text-orange-400'
+        : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400'
+  return <span className={`rounded-md px-1.5 py-0.5 text-xs font-medium ${tone}`}>{STAGE_LABEL[stage]}</span>
+}
+
+/** 접수 중이면 마감까지, 예정이면 시작까지 남은 날 */
+function DDay({ p, stage, today }: { p: Presale; stage: Stage; today: string }) {
+  const target = stage === 'open' ? p.receiptEnd : stage === 'upcoming' ? p.receiptStart : null
+  if (!target) return null
+  const left = daysBetween(today, target)
+  const text = stage === 'open' ? (left === 0 ? '오늘 마감' : `마감 D-${left}`) : left === 0 ? '오늘 시작' : `시작 D-${left}`
+  return <span className={`text-xs font-semibold ${stage === 'open' && left <= 3 ? 'text-orange-600 dark:text-orange-400' : 'text-neutral-500 dark:text-neutral-400'}`}>{text}</span>
+}
+
+function stageOf(p: Presale, today: string): Stage {
+  if (!p.receiptStart || !p.receiptEnd) return 'unknown'
+  if (today < p.receiptStart) return 'upcoming'
+  if (today > p.receiptEnd) return 'closed'
+  return 'open'
+}
+
+/** 접수 마감 임박순 — 접수 중(끝나는 날) → 접수 예정(시작하는 날) → 마감·미정 */
+function receiptKey(p: Presale, today: string): string {
+  const s = stageOf(p, today)
+  if (s === 'open') return `0${p.receiptEnd}`
+  if (s === 'upcoming') return `1${p.receiptStart}`
+  return `2${p.receiptEnd ?? ''}`
+}
+
+/** 입주 예정 (yyyyMM) 이 조건에 맞는지 */
+function moveInMatches(month: string | null, cond: string): boolean {
+  if (!month || month.length < 6) return false
+  const ym = Number(month.slice(0, 4)) * 12 + Number(month.slice(4, 6)) - 1
+  const now = new Date()
+  const diff = ym - (now.getFullYear() * 12 + now.getMonth())
+  if (cond === 'later') return diff > 24
+  return diff <= Number(cond)
+}
+
+function formatMoveIn(month: string | null): string {
+  if (!month || month.length < 6) return '-'
+  return `${month.slice(0, 4)}.${month.slice(4, 6)}`
+}
+
+function todayIso(): string {
+  const d = new Date()
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function addDaysIso(iso: string, days: number): string {
+  const d = new Date(`${iso}T00:00:00`)
+  d.setDate(d.getDate() + days)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function monthsAgo(months: number): string {
+  const d = new Date()
+  d.setMonth(d.getMonth() - months)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+function daysBetween(from: string, to: string): number {
+  return Math.round((new Date(`${to}T00:00:00`).getTime() - new Date(`${from}T00:00:00`).getTime()) / 86_400_000)
 }

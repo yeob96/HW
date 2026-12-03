@@ -40,9 +40,15 @@ public class PresaleService {
 	public static final String API = "청약홈 분양정보 조회 서비스";
 	private static final Duration CACHE_TTL = Duration.ofHours(1);
 
+	/**
+	 * 분양 공고 하나.
+	 *
+	 * @param houseType  주택구분 (APT · 오피스텔 …, HOUSE_SECD_NM)
+	 * @param supplyKind 주택상세구분 — 민영(민간 분양) · 국민(공공 분양) (HOUSE_DTL_SECD_NM). 화면의 민간/공공 탭이 이걸로 가른다
+	 */
 	public record Presale(String houseManageNo, String pblancNo, String houseName, String address, String area,
-			String houseType, Integer totalHouseholds, String announceDate, String receiptStart, String receiptEnd,
-			String winnerDate, String moveInMonth, String builder, String homepage, String pblancUrl) {
+			String houseType, String supplyKind, Integer totalHouseholds, String announceDate, String receiptStart,
+			String receiptEnd, String winnerDate, String moveInMonth, String builder, String homepage, String pblancUrl) {
 	}
 
 	public record PresaleModel(String houseType, String supplyArea, Integer households, Integer specialHouseholds,
@@ -78,6 +84,8 @@ public class PresaleService {
 			@RequestParam(required = false) String fromDate,
 			@RequestParam(defaultValue = "1") int page,
 			@RequestParam(defaultValue = "30") int perPage) {
+		// 화면은 전국을 한 번에 받아 지역·민간/공공을 거른다 — 한 번에 너무 많이 부르지 않게 상한
+		perPage = Math.max(1, Math.min(perPage, 500));
 		String from = fromDate == null || fromDate.isBlank() ? LocalDate.now().minusMonths(6).toString() : fromDate;
 		StringBuilder query = new StringBuilder("/getAPTLttotPblancDetail?page=" + page + "&perPage=" + perPage
 				+ "&" + enc("cond[RCRIT_PBLANC_DE::GTE]") + "=" + enc(from));
@@ -94,7 +102,7 @@ public class PresaleService {
 		List<Presale> items = new ArrayList<>();
 		for (JsonNode d : root.path("data")) {
 			items.add(new Presale(s(d, "HOUSE_MANAGE_NO"), s(d, "PBLANC_NO"), s(d, "HOUSE_NM"), s(d, "HSSPLY_ADRES"),
-					s(d, "SUBSCRPT_AREA_CODE_NM"), s(d, "HOUSE_SECD_NM"), i(d, "TOT_SUPLY_HSHLDCO"),
+					s(d, "SUBSCRPT_AREA_CODE_NM"), s(d, "HOUSE_SECD_NM"), s(d, "HOUSE_DTL_SECD_NM"), i(d, "TOT_SUPLY_HSHLDCO"),
 					s(d, "RCRIT_PBLANC_DE"), s(d, "RCEPT_BGNDE"), s(d, "RCEPT_ENDDE"), s(d, "PRZWNER_PRESNATN_DE"),
 					s(d, "MVN_PREARNGE_YM"), s(d, "CNSTRCT_ENTRPS_NM"), s(d, "HMPG_ADRES"), s(d, "PBLANC_URL")));
 		}
