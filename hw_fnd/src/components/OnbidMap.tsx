@@ -64,6 +64,11 @@ interface Props {
   likedIds?: readonly string[]
   /** 하트를 누르면 (로그인하지 않았으면 부모가 로그인 창을 연다) */
   onLike?: (id: string) => void
+  /**
+   * 아직 데이터가 없는 화면(법원 경매) — 이 안내만 띄우고 물건·히트맵·시도 건수를 부르지 않는다. 지도·검색줄 조작은 그대로.
+   * TODO(경매 데이터): 경매 지도 API 를 이으면 이걸 빼고 그 검색을 부르게
+   */
+  noData?: string
 }
 
 /**
@@ -77,7 +82,7 @@ interface Props {
  * 넓게 본 지도(축척 50km 이상)에서는 시도 단위로 고른다 — 마우스를 올리면 마커를 숨기고 시도가 통째로 떠오르며
  * 그 시도의 물건 수를 보이고, 누르면 시도 전체가 화면에 들어오게 옮긴다. 검색 조건은 바꾸지 않아 지도에 보이는 물건이 다 나온다.
  */
-export function OnbidMap({ search, onClearAreas, likedIds, onLike }: Props) {
+export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
@@ -432,7 +437,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike }: Props) {
   const lastQueryRef = useRef(queryKey)
   useEffect(() => {
     const fetchBounds = JSON.parse(fetchKey) as OnbidBounds | null
-    if (!fetchBounds) return
+    if (!fetchBounds || noData) return
     const controller = new AbortController()
     setLoading(true)
     setError(null)
@@ -449,7 +454,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike }: Props) {
       clearTimeout(timer)
       controller.abort()
     }
-  }, [fetchKey, queryKey])
+  }, [fetchKey, queryKey, noData])
 
   // 시군구를 고르거나 풀면 점을 다시 찍는다 (목록 마우스 강조는 새 모드에서 처음부터)
   useEffect(() => {
@@ -485,6 +490,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike }: Props) {
 
   // 시도별 물건 수 — 조건이 바뀔 때만 (지도를 옮겨도 그대로다)
   useEffect(() => {
+    if (noData) return
     const controller = new AbortController()
     setSidoCounts(null)
     fetchOnbidSidoCounts(JSON.parse(queryKey) as OnbidSearch, controller.signal)
@@ -493,10 +499,11 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike }: Props) {
         // 못 받으면 건수 없이 시도 이름만
       })
     return () => controller.abort()
-  }, [queryKey])
+  }, [queryKey, noData])
 
   // 히트맵 — 조건에 맞는 물건 좌표 전부 (지도를 옮겨도 그대로, 조건이 바뀔 때만)
   useEffect(() => {
+    if (noData) return
     const controller = new AbortController()
     fetchOnbidPoints(JSON.parse(queryKey) as OnbidSearch, controller.signal)
       .then(({ points }) => {
@@ -507,14 +514,14 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike }: Props) {
         // 못 받으면 히트맵 없이 — 판은 빈 땅 색
       })
     return () => controller.abort()
-  }, [queryKey])
+  }, [queryKey, noData])
 
   // 시군구를 눌렀을 때 지도 화면 범위의 물건도 따로 받는다 — 시군구 밖 주변 물건을 흐린 점으로 남기려고.
   // 시군구 범위와 한 번에 받으면 500건 상한에서 시군구 물건이 잘릴 수 있어 나눠 받는다
   const [around, setAround] = useState<OnbidMapMarker[]>([])
   const aroundKey = cityFocus && bounds ? JSON.stringify(bounds) : ''
   useEffect(() => {
-    if (!aroundKey) return
+    if (!aroundKey || noData) return
     const controller = new AbortController()
     fetchOnbidMap(JSON.parse(queryKey) as OnbidSearch, JSON.parse(aroundKey) as OnbidBounds, controller.signal)
       .then((r) => setAround(r.items))
@@ -522,7 +529,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike }: Props) {
         // 주변 물건을 못 받으면 시군구 물건만
       })
     return () => controller.abort()
-  }, [aroundKey, queryKey])
+  }, [aroundKey, queryKey, noData])
 
   // 받은 물건을 지도 데이터로 (시군구를 눌렀으면 주변 물건을 겹치지 않게 덧붙인다)
   const items = useMemo(() => {
@@ -692,9 +699,9 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike }: Props) {
           {/* 불러오는 중 — 지도를 옅은 회색으로 덮고 가운데에 주황 링. 지도 조작은 막지 않는다 */}
           {mapReady && !mapFailed && <MapLoading show={loading} />}
 
-          {empty && !mapFailed && (
+          {(empty || noData) && !mapFailed && (
             <p className="pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full bg-white/95 px-3 py-1.5 text-xs font-medium whitespace-nowrap text-neutral-600 shadow dark:bg-neutral-800/95 dark:text-neutral-300">
-              이 범위에 물건이 없어요
+              {noData ?? '이 범위에 물건이 없어요'}
             </p>
           )}
 
@@ -815,7 +822,8 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike }: Props) {
           )}
           {listItems.length === 0 ? (
             <p className="px-3 py-10 text-center text-sm text-neutral-400">
-              {loading || !result ? '불러오는 중…' : cityFocus ? `${cityFocus.name}에 물건이 없어요` : '이 범위에 물건이 없어요'}
+              {noData ??
+                (loading || !result ? '불러오는 중…' : cityFocus ? `${cityFocus.name}에 물건이 없어요` : '이 범위에 물건이 없어요')}
             </p>
           ) : (
             <ul ref={listRef} className="relative min-h-0 flex-1 divide-y divide-neutral-100 overflow-y-auto dark:divide-neutral-800">

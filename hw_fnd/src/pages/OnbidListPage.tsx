@@ -156,11 +156,16 @@ function toSearch(f: Filters, sort: OnbidSort, page: number): OnbidSearch {
   }
 }
 
-/** 공매·경매 목록. 공매는 온비드에서 수집한 실제 물건, 경매(법원)는 공개 API 가 없어 아직 없다 */
+/**
+ * 공매·경매 목록. 공매는 온비드에서 수집한 실제 물건, 경매(법원)는 공개 API 가 없어 아직 없다 —
+ * 경매 탭은 공매와 같은 화면(검색줄·상세검색·카드/목록/지도)을 데이터 없이 보여 준다 (OnbidList kind="court").
+ * 검색 조건은 탭마다 따로 기억한다
+ */
 export function OnbidListPage() {
   const [params, setParams] = useSearchParams()
   const kind = params.get('kind') === 'court' ? 'court' : 'onbid'
   const [filters, setFilters] = useState<Filters>(EMPTY)
+  const [courtFilters, setCourtFilters] = useState<Filters>(EMPTY)
 
   return (
     <div className="min-h-[calc(100vh-57px)] bg-white text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100">
@@ -192,7 +197,11 @@ export function OnbidListPage() {
           {kind === 'onbid' && <AlertBell filters={filters} />}
         </div>
 
-        {kind === 'onbid' ? <OnbidList filters={filters} setFilters={setFilters} /> : <CourtNotice />}
+        {kind === 'onbid' ? (
+          <OnbidList kind="onbid" filters={filters} setFilters={setFilters} />
+        ) : (
+          <OnbidList key="court" kind="court" filters={courtFilters} setFilters={setCourtFilters} />
+        )}
       </div>
     </div>
   )
@@ -312,13 +321,36 @@ function subscriptionFrom(f: Filters): SubscriptionInput {
   }
 }
 
+/** 경매 결과 자리 — 데이터를 잇기 전까지 (카드·목록 보기) */
 function CourtNotice() {
   return (
-    <div className="mt-8 rounded-xl border border-neutral-200 bg-neutral-50 px-6 py-10 text-center dark:border-neutral-800 dark:bg-neutral-800/40">
+    <div className="mt-3 rounded-xl border border-dashed border-neutral-300 bg-neutral-50 px-6 py-12 text-center dark:border-neutral-700 dark:bg-neutral-800/40">
       <p className="text-base font-semibold">법원 경매 물건은 아직 준비 중이에요</p>
       <p className="mt-2 text-sm text-neutral-500 dark:text-neutral-400">
-        법원 경매 물건은 공식 공개 API 가 없어 바로 연결할 수 없어요. 지금은 온비드 공매 물건을 볼 수 있어요.
+        검색 조건은 미리 골라 볼 수 있지만, 경매 데이터를 연결하기 전이라 결과는 아직 없어요. 지금은 공매 탭에서 온비드 물건을 볼 수 있어요.
       </p>
+    </div>
+  )
+}
+
+/** 경매 요약 자리 — 공매의 오늘 마감·최근 낙찰과 같은 모양, 값은 데이터를 이으면 채운다 */
+function CourtSummaryBar() {
+  // TODO(경매 데이터): 오늘 마감 매각기일 건수·법원 수·진행 중 건수, 최근 매각 결과와 평균 매각가율
+  const cell = 'flex flex-wrap items-baseline gap-x-3 gap-y-1 bg-white px-4 py-3 dark:bg-neutral-900'
+  return (
+    <div className="mt-4 grid gap-px overflow-hidden rounded-xl border border-neutral-200 bg-neutral-200 text-sm sm:grid-cols-2 dark:border-neutral-800 dark:bg-neutral-800">
+      <div className={cell}>
+        <span className="rounded-full bg-orange-600 px-2 py-0.5 text-xs font-semibold text-white">오늘</span>
+        <span className="text-neutral-500 dark:text-neutral-400">매각기일</span>
+        <span className="text-lg font-bold text-neutral-300 dark:text-neutral-600">—건</span>
+        <span className="ml-auto text-neutral-500 dark:text-neutral-400">진행 중 —건</span>
+      </div>
+      <div className={cell}>
+        <span className="rounded-full border border-neutral-300 px-2 py-0.5 text-xs font-semibold text-neutral-600 dark:border-neutral-600 dark:text-neutral-300">
+          최근 매각
+        </span>
+        <span className="text-neutral-400">경매 데이터를 연결하면 보여요</span>
+      </div>
     </div>
   )
 }
@@ -326,13 +358,22 @@ function CourtNotice() {
 /** 카드 · 목록 · 지도 보기 */
 type View = 'card' | 'list' | 'map'
 
+/**
+ * 물건 목록 화면 — 요약·검색줄·상세검색·결과(카드/목록/지도).
+ * kind="court"(법원 경매)는 같은 화면을 데이터 없이 띄운다: 지역 목록만 받고(고르기용), 검색·요약·처분기관은 부르지 않는다.
+ * TODO(경매 데이터): 경매 API(또는 수집)를 이으면 court 일 때도 toSearch → 경매 검색을 부르고, 결과를 ItemCard/ItemTable/지도에 넣는다.
+ * 그때 상세검색의 공매 전용 칸(재산 종류·처분 방식)과 정렬은 경매에 맞게 바꾼다
+ */
 function OnbidList({
+  kind,
   filters,
   setFilters,
 }: {
+  kind: 'onbid' | 'court'
   filters: Filters
   setFilters: React.Dispatch<React.SetStateAction<Filters>>
 }) {
+  const court = kind === 'court'
   const user = useCurrentUser()
   const toggleLikeAuction = useAuthStore((s) => s.toggleLikeAuction)
   const openAuthModal = useUiStore((s) => s.openAuthModal)
@@ -361,14 +402,17 @@ function OnbidList({
   const [loading, setLoading] = useState(false)
 
   useEffect(() => {
+    // 지역(시도·시군구) 목록은 경매도 같이 쓴다 — 고르기용
     fetchOnbidRegions().then(setRegions).catch(() => setRegions({}))
+    if (court) return // TODO(경매 데이터): 법원 목록·경매 요약
     fetchOnbidOrgs().then(setOrgs).catch(() => setOrgs([]))
     fetchOnbidSummary().then(setSummary).catch(() => setSummary(null))
-  }, [])
+  }, [court])
 
   const search = useMemo(() => toSearch(filters, sort, page), [filters, sort, page])
 
   useEffect(() => {
+    if (court) return // TODO(경매 데이터): 경매 검색 — 지금은 조건만 고르고 부르지 않는다
     const controller = new AbortController()
     setLoading(true)
     setError(null)
@@ -388,7 +432,7 @@ function OnbidList({
       clearTimeout(timer)
       controller.abort()
     }
-  }, [search])
+  }, [search, court])
 
   const update = (patch: Partial<Filters>) => {
     setFilters((f) => ({ ...f, ...patch }))
@@ -407,9 +451,9 @@ function OnbidList({
 
   return (
     <>
-      {summary && <SummaryBar summary={summary} />}
+      {court ? <CourtSummaryBar /> : summary && <SummaryBar summary={summary} />}
 
-      {!configured && (
+      {!court && !configured && (
         <p className="mt-3 rounded-lg border border-neutral-200 px-3 py-2 text-xs text-neutral-500 dark:border-neutral-700">
           DATA_GO_KR_SERVICE_KEY 가 없어 새 물건을 수집하지 않고 있어요. 지금 보이는 건 이전에 모은 것입니다.
         </p>
@@ -478,7 +522,7 @@ function OnbidList({
           </div>
         </div>
 
-        {showDetail && <DetailFilters filters={filters} update={update} orgs={orgs} />}
+        {showDetail && <DetailFilters filters={filters} update={update} orgs={orgs} court={court} />}
       </section>
 
       {/* 결과 머리 */}
@@ -516,8 +560,16 @@ function OnbidList({
       {view === 'map' ? (
         <div className="mt-3">
           {/* 지도에서 시도·시군구를 누르면 고른 지역을 풀고 지도에 보이는 범위로 */}
-          <OnbidMap search={search} onClearAreas={() => update({ areas: [] })} likedIds={user?.likedAuctionIds} onLike={like} />
+          <OnbidMap
+            search={search}
+            onClearAreas={() => update({ areas: [] })}
+            likedIds={user?.likedAuctionIds}
+            onLike={like}
+            noData={court ? '법원 경매 물건은 아직 준비 중이에요' : undefined}
+          />
         </div>
+      ) : court ? (
+        <CourtNotice />
       ) : (
         <div className="mt-3">
           {error != null && <ApiProblem error={error} />}
@@ -590,10 +642,13 @@ function DetailFilters({
   filters,
   update,
   orgs,
+  court,
 }: {
   filters: Filters
   update: (patch: Partial<Filters>) => void
   orgs: OnbidOrg[]
+  /** 법원 경매 — 처분기관 대신 법원 (목록은 데이터를 이으면) */
+  court?: boolean
 }) {
   const toggleUsage = (u: string) =>
     update({ usages: filters.usages.includes(u) ? filters.usages.filter((x) => x !== u) : [...filters.usages, u] })
@@ -613,8 +668,8 @@ function DetailFilters({
 
       <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
         <div className="col-span-2 sm:col-span-3 lg:col-span-2">
-          <LabeledSelect label="처분기관" value={filters.orgNm} onChange={(v) => update({ orgNm: v })}>
-            <option value="">전체 (법원 경매의 법원에 해당)</option>
+          <LabeledSelect label={court ? '법원' : '처분기관'} value={filters.orgNm} onChange={(v) => update({ orgNm: v })}>
+            <option value="">{court ? '전체' : '전체 (법원 경매의 법원에 해당)'}</option>
             {orgs.map((o) => (
               <option key={o.orgNm} value={o.orgNm}>
                 {o.orgNm} ({o.count.toLocaleString()})
