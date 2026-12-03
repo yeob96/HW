@@ -1,7 +1,7 @@
 # Docker 실행 · CI · 배포 준비
 
 노션 12/29 "Dockerfile 작성", 01/03 "GitHub Actions CI" 작업 결과를 정리한 문서입니다.
-실제 배포(백엔드·AI → Oracle Cloud 무료 VM, 프론트 → Vercel)는 [`deploy-oracle-vm.md`](deploy-oracle-vm.md) 를 보세요. 이 문서는 로컬에서 이미지를 만들어 띄우는 방법과 CI 입니다.
+실제 배포(Oracle Cloud 무료 VM 한 대에 프론트·백엔드·AI)는 [`deploy-oracle-vm.md`](deploy-oracle-vm.md) 를 보세요. 이 문서는 로컬에서 이미지를 만들어 띄우는 방법과 CI 입니다.
 
 ## 1. 구성
 
@@ -92,7 +92,7 @@ Docker 로 띄우면 콜백도 프론트 주소를 거칩니다 (nginx → 백�
 
 ## 5. 아직 정하지 않은 것 (배포 전에 결정)
 
-- [x] **배포 대상** — 백엔드·AI 는 Oracle Cloud Always Free VM(`deploy/`), 프론트는 Vercel ([deploy-oracle-vm.md](deploy-oracle-vm.md)). 이미지 레지스트리·CI 배포 단계는 아직 없음 (서버에서 `deploy/update.sh` 로 빌드). 원래 메모: 어느 클라우드/서버에 올릴지 (컨테이너 실행 환경, 이미지 레지스트리). 정해지면 CI 에 이미지 빌드·push·배포 단계를 붙인다
+- [x] **배포 대상** — Oracle Cloud Always Free VM 한 대에 Caddy·프론트·백엔드·AI (`deploy/`, [deploy-oracle-vm.md](deploy-oracle-vm.md)). 이미지 레지스트리·CI 배포 단계는 아직 없음 (서버에서 `deploy/update.sh` 로 빌드). 원래 메모: 어느 클라우드/서버에 올릴지 (컨테이너 실행 환경, 이미지 레지스트리). 정해지면 CI 에 이미지 빌드·push·배포 단계를 붙인다
 - [ ] **DB** — 운영 DB 를 Oracle Autonomous DB 로 갈지 PostgreSQL 로 갈지. 스키마는 지금 `ddl-auto: update` 라 운영 전에 Flyway 등 마이그레이션으로 옮긴다
 - [ ] **도메인 · HTTPS** — 도메인을 사고 TLS 를 어디서 끊을지 (로드밸런서/리버스 프록시). TLS 를 앞단에서 끊으면 nginx 가 `X-Forwarded-Proto` 를 앞단 값 그대로 넘기도록 바꾼다
 - [ ] **소셜 로그인 콘솔 등록** — 정한 도메인으로 네이버·구글·카카오 콜백 URL(`https://도메인/login/oauth2/code/{naver|google|kakao}`)과 서비스 URL 을 등록. 카카오는 [플랫폼 → Web] 사이트 도메인에도 추가

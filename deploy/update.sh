@@ -17,5 +17,7 @@ docker compose up -d --build
 docker image prune -f > /dev/null
 
 docker compose ps
+domain=$(grep '^SITE_DOMAIN=' .env | cut -d= -f2)
 echo
-echo '백엔드 첫 기동은 1~2분 걸린다. 확인: curl -s https://$API_DOMAIN/api/health'
+echo "백엔드 첫 기동은 1~2분 걸린다. 확인: curl -s https://$domain/api/health"
+echo "사이트: https://$domain"
