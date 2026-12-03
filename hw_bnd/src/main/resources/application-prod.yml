@@ -2,8 +2,9 @@
 #
 # 기본값을 두지 않은 값은 빠뜨리면 기동이 실패한다 — localhost 주소나 빈 서명키로 조용히 뜨지 않게.
 app:
+  # 일단 운영도 끈 채로 연다 — 서버가 자리 잡으면 deploy/.env 에 APP_SCHEDULING_ENABLED=true 로 수집을 켠다
   scheduling:
-    enabled: ${APP_SCHEDULING_ENABLED:true}
+    enabled: ${APP_SCHEDULING_ENABLED:false}
   cors:
     allowed-origins: ${APP_CORS_ALLOWED_ORIGINS}
   frontend-url: ${APP_FRONTEND_URL}

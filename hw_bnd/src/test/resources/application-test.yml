@@ -17,6 +17,9 @@ spring:
 
 # 테스트 중에 외부 API 를 부르거나 스케줄러가 도는 일이 없도록 비워 둔다
 app:
+  # 수집 실행 API 의 동작 자체를 시험하므로 연다 (막히는 경우는 CollectorRunGuardTest)
+  collector:
+    manual-run-enabled: true
   # 목록 요약을 테스트마다 새로 계산한다 (운영은 1분 재사용)
   auction:
     summary-cache: PT0S
