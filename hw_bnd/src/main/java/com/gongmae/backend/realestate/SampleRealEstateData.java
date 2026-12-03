@@ -34,15 +34,24 @@ final class SampleRealEstateData {
 	private SampleRealEstateData() {
 	}
 
+	/** 공고는 평일에만 — 토·일이면 다음 월요일로 */
+	private static LocalDate weekday(LocalDate d) {
+		return switch (d.getDayOfWeek()) {
+			case SATURDAY -> d.plusDays(2);
+			case SUNDAY -> d.plusDays(1);
+			default -> d;
+		};
+	}
+
 	/** 분양 40건 — 모집공고가 두 달 전부터 한 달 반 뒤까지, 공고 7일 뒤 2~3일 접수, 접수 끝나고 7일 뒤 발표 */
 	static List<Presale> presales(LocalDate today) {
 		List<Presale> list = new ArrayList<>();
 		for (int i = 0; i < 40; i++) {
 			String[] place = PLACES[i % PLACES.length];
-			LocalDate announce = today.plusDays(-60 + (i * 37 % 105));
-			LocalDate start = announce.plusDays(7);
-			LocalDate end = start.plusDays(1 + i % 3);
-			LocalDate winner = end.plusDays(7);
+			LocalDate announce = weekday(today.plusDays(-60 + (i * 37 % 105)));
+			LocalDate start = weekday(announce.plusDays(7));
+			LocalDate end = weekday(start.plusDays(1 + i % 3));
+			LocalDate winner = weekday(end.plusDays(7));
 			String name = PREFIX + BRANDS[i % BRANDS.length] + " " + place[1].split(" ")[1].replaceAll("[시구군]$", "") + " "
 					+ SUFFIX[i % SUFFIX.length];
 			boolean officetel = i % 9 == 4;
@@ -75,8 +84,8 @@ final class SampleRealEstateData {
 		for (int i = 0; i < 30; i++) {
 			String type = RENTAL_TYPES[i % RENTAL_TYPES.length];
 			String region = SIDOS[i % SIDOS.length];
-			LocalDate posted = today.plusDays(-85 + (i * 29 % 106));
-			LocalDate close = posted.plusDays(7 + (i * 11 % 36));
+			LocalDate posted = weekday(today.plusDays(-85 + (i * 29 % 106)));
+			LocalDate close = weekday(posted.plusDays(7 + (i * 11 % 36)));
 			LocalDate receiptFrom = posted.plusDays(5);
 			String status = today.isAfter(close) ? "접수마감" : today.isBefore(receiptFrom) ? (i % 7 == 3 ? "정정공고중" : "공고중") : "접수중";
 			String area = region.equals("전국") ? "전국" : region.substring(0, 2);

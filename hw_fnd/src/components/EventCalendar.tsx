@@ -48,7 +48,8 @@ const TONE: Record<CalTone, { bar: string; badge: string }> = {
   },
 }
 
-const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
+/** 공고는 평일에만 올라오고 마감된다 — 주말 칸은 두지 않는다 */
+const WEEKDAYS = ['월', '화', '수', '목', '금']
 
 export function EventCalendar<T>({
   events,
@@ -127,9 +128,9 @@ export function EventCalendar<T>({
         ))}
       </div>
 
-      <div className="grid grid-cols-7 border-b border-neutral-200 text-center text-xs font-medium dark:border-neutral-800">
-        {WEEKDAYS.map((w, i) => (
-          <div key={w} className={`py-1.5 ${i === 0 ? 'text-red-500' : i === 6 ? 'text-sky-600 dark:text-sky-400' : 'text-neutral-500 dark:text-neutral-400'}`}>
+      <div className="grid grid-cols-5 border-b border-neutral-200 text-center text-xs font-medium dark:border-neutral-800">
+        {WEEKDAYS.map((w) => (
+          <div key={w} className="py-1.5 text-neutral-500 dark:text-neutral-400">
             {w}
           </div>
         ))}
@@ -138,7 +139,7 @@ export function EventCalendar<T>({
       {weeks.map((w) => (
         <div
           key={w.days[0]}
-          className="grid grid-cols-7 gap-y-0.5 border-b border-neutral-100 pb-1 last:border-b-0 dark:border-neutral-800/70"
+          className="grid grid-cols-5 gap-y-0.5 border-b border-neutral-100 pb-1 last:border-b-0 dark:border-neutral-800/70"
           style={{ gridTemplateRows: `1.75rem repeat(${maxLanes}, 1.375rem) 1.125rem` }}
         >
           {w.days.map((d, i) => {
@@ -165,9 +166,7 @@ export function EventCalendar<T>({
               <span
                 key={`n-${d}`}
                 style={{ gridColumn: i + 1, gridRow: 1 }}
-                className={`pointer-events-none px-1.5 pt-1 text-xs ${inMonth ? '' : 'opacity-40'} ${
-                  i === 0 ? 'text-red-500' : i === 6 ? 'text-sky-600 dark:text-sky-400' : 'text-neutral-700 dark:text-neutral-300'
-                }`}
+                className={`pointer-events-none px-1.5 pt-1 text-xs text-neutral-700 dark:text-neutral-300 ${inMonth ? '' : 'opacity-40'}`}
               >
                 <span className={isToday ? 'inline-flex size-5 items-center justify-center rounded-full bg-orange-500 font-bold text-white' : ''}>
                   {Number(d.slice(8))}
@@ -245,11 +244,14 @@ interface Seg<T> {
   cutRight: boolean
 }
 
-/** 달 칸 만들기 — 주마다 그 주에 걸친 일정을 잘라 줄(lane)에 겹치지 않게 앉힌다 */
+/** 달 칸 만들기 (월~금) — 주마다 그 주에 걸친 일정을 잘라 줄(lane)에 겹치지 않게 앉힌다.
+ *  주말을 사이에 둔 긴 일정(금 → 월)은 다음 줄에서 이어진다. 주말에만 걸친 일정은 칸이 없어 안 보인다 */
 function buildWeeks<T>(month: string, events: CalEvent<T>[], maxLanes: number) {
   const first = new Date(`${month}-01T00:00:00Z`)
+  // 1일이 주말이면 첫 줄은 다음 월요일부터 (앞 달 평일만 있는 줄을 만들지 않게)
+  const dow = first.getUTCDay()
   const start = new Date(first)
-  start.setUTCDate(1 - first.getUTCDay())
+  start.setUTCDate(dow === 0 ? 2 : dow === 6 ? 3 : 2 - dow)
   const nextMonth = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 1))
 
   // 긴 일정을 먼저 앉혀야 띠가 끊기지 않는다
@@ -257,20 +259,25 @@ function buildWeeks<T>(month: string, events: CalEvent<T>[], maxLanes: number) {
 
   const weeks: { days: string[]; segs: Seg<T>[]; more: number[] }[] = []
   for (const cur = new Date(start); cur < nextMonth; cur.setUTCDate(cur.getUTCDate() + 7)) {
-    const days = Array.from({ length: 7 }, (_, i) => {
+    const day = (offset: number) => {
       const d = new Date(cur)
-      d.setUTCDate(d.getUTCDate() + i)
+      d.setUTCDate(d.getUTCDate() + offset)
       return d.toISOString().slice(0, 10)
-    })
+    }
+    const days = [0, 1, 2, 3, 4].map(day)
     const ws = days[0]
-    const we = days[6]
+    const we = days[4]
+    // 지난주 금요일 이전 · 다음 주 월요일 이후까지 걸쳐야 "이어지는" 띠 (주말에 시작·끝난 건 이어짐이 아니다)
+    const prevSat = day(-2)
+    const nextSun = day(6)
     const laneEnds: number[] = []
     const segs: Seg<T>[] = []
-    const more = [0, 0, 0, 0, 0, 0, 0]
+    const more = [0, 0, 0, 0, 0]
     for (const ev of sorted) {
       if (ev.end < ws || ev.start > we) continue
-      const from = ev.start < ws ? 0 : days.indexOf(ev.start)
-      const to = ev.end > we ? 6 : days.indexOf(ev.end)
+      const from = ev.start <= ws ? 0 : days.indexOf(ev.start)
+      const to = ev.end >= we ? 4 : days.indexOf(ev.end)
+      if (from < 0 || to < 0 || from > to) continue
       let lane = laneEnds.findIndex((end) => end < from)
       if (lane < 0) {
         lane = laneEnds.length
@@ -280,7 +287,7 @@ function buildWeeks<T>(month: string, events: CalEvent<T>[], maxLanes: number) {
         for (let i = from; i <= to; i++) more[i]++
         continue
       }
-      segs.push({ key: `${ev.id}-${ws}`, ev, from, to, lane, cutLeft: ev.start < ws, cutRight: ev.end > we })
+      segs.push({ key: `${ev.id}-${ws}`, ev, from, to, lane, cutLeft: ev.start < prevSat, cutRight: ev.end > nextSun })
     }
     weeks.push({ days, segs, more })
   }
