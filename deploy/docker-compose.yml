@@ -1,0 +1,71 @@
+# 서버(Oracle Cloud VM)용 — 백엔드 + JEV 에이전트 + Caddy(HTTPS). 프론트는 Vercel 에 따로 있다 (docs/deploy-oracle-vm.md)
+#
+#   cd ~/HW/deploy
+#   cp .env.example .env              # 처음 한 번 — 값 채우기 (비밀값은 이 서버의 .env 에만)
+#   docker compose up -d --build      # 백엔드 첫 기동은 1~2분
+#   docker compose logs -f backend
+#   ./update.sh                       # 새 코드 받아서 다시 띄우기
+#
+# 바깥에 열리는 건 Caddy 의 80/443 뿐이다. Caddy 가 https://API_DOMAIN → backend:8080 으로 넘기고,
+# 백엔드는 같은 네트워크의 ai:8001 을 부른다.
+
+name: hw
+
+services:
+  backend:
+    build:
+      # codes.json(docs/)을 빌드에 넣으므로 컨텍스트는 저장소 루트
+      context: ..
+      dockerfile: hw_bnd/Dockerfile
+    image: hw-api:latest
+    restart: unless-stopped
+    env_file: .env
+    environment:
+      SPRING_PROFILES_ACTIVE: oracle
+      ORACLE_WALLET_DIR: /wallet
+      JEV_AGENT_URL: http://ai:8001
+      # Caddy 의 X-Forwarded-* 를 믿는다 (소셜 로그인 redirect_uri 를 https://API_DOMAIN 으로 만든다)
+      SERVER_FORWARD_HEADERS_STRATEGY: framework
+    mem_limit: ${BACKEND_MEM_LIMIT:-3g}
+    volumes:
+      - ${ORACLE_WALLET_DIR:?deploy/.env 에 ORACLE_WALLET_DIR(서버의 지갑 폴더)을 채우세요}:/wallet:ro
+      # 업로드한 등기부등본 원문
+      - backend-data:/app/data
+    expose:
+      - '8080'
+    depends_on:
+      - ai
+
+  ai:
+    build: ../hw_ai
+    image: hw-ai:latest
+    restart: unless-stopped
+    env_file: .env
+    mem_limit: ${AI_MEM_LIMIT:-1g}
+    volumes:
+      - ai-data:/app/data
+    expose:
+      - '8001'
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      API_DOMAIN: ${API_DOMAIN:?deploy/.env 에 API_DOMAIN(예 1-2-3-4.sslip.io)을 채우세요}
+    ports:
+      - '80:80'
+      - '443:443'
+      - '443:443/udp'
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      # 발급받은 인증서 — 지우면 다시 발급받는다
+      - caddy-data:/data
+      - caddy-config:/config
+    depends_on:
+      - backend
+
+volumes:
+  backend-data:
+  ai-data:
+  caddy-data:
+  caddy-config:

@@ -1,7 +1,7 @@
 # Docker 실행 · CI · 배포 준비
 
 노션 12/29 "Dockerfile 작성", 01/03 "GitHub Actions CI" 작업 결과를 정리한 문서입니다.
-**배포 대상(클라우드)은 아직 정하지 않았습니다.** 지금 있는 것은 로컬에서 이미지를 만들어 띄우는 방법과 CI 까지입니다.
+실제 배포(백엔드·AI → Oracle Cloud 무료 VM, 프론트 → Vercel)는 [`deploy-oracle-vm.md`](deploy-oracle-vm.md) 를 보세요. 이 문서는 로컬에서 이미지를 만들어 띄우는 방법과 CI 입니다.
 
 ## 1. 구성
 
@@ -92,7 +92,7 @@ Docker 로 띄우면 콜백도 프론트 주소를 거칩니다 (nginx → 백�
 
 ## 5. 아직 정하지 않은 것 (배포 전에 결정)
 
-- [ ] **배포 대상** — 어느 클라우드/서버에 올릴지 (컨테이너 실행 환경, 이미지 레지스트리). 정해지면 CI 에 이미지 빌드·push·배포 단계를 붙인다
+- [x] **배포 대상** — 백엔드·AI 는 Oracle Cloud Always Free VM(`deploy/`), 프론트는 Vercel ([deploy-oracle-vm.md](deploy-oracle-vm.md)). 이미지 레지스트리·CI 배포 단계는 아직 없음 (서버에서 `deploy/update.sh` 로 빌드). 원래 메모: 어느 클라우드/서버에 올릴지 (컨테이너 실행 환경, 이미지 레지스트리). 정해지면 CI 에 이미지 빌드·push·배포 단계를 붙인다
 - [ ] **DB** — 운영 DB 를 Oracle Autonomous DB 로 갈지 PostgreSQL 로 갈지. 스키마는 지금 `ddl-auto: update` 라 운영 전에 Flyway 등 마이그레이션으로 옮긴다
 - [ ] **도메인 · HTTPS** — 도메인을 사고 TLS 를 어디서 끊을지 (로드밸런서/리버스 프록시). TLS 를 앞단에서 끊으면 nginx 가 `X-Forwarded-Proto` 를 앞단 값 그대로 넘기도록 바꾼다
 - [ ] **소셜 로그인 콘솔 등록** — 정한 도메인으로 네이버·구글·카카오 콜백 URL(`https://도메인/login/oauth2/code/{naver|google|kakao}`)과 서비스 URL 을 등록. 카카오는 [플랫폼 → Web] 사이트 도메인에도 추가
@@ -100,5 +100,5 @@ Docker 로 띄우면 콜백도 프론트 주소를 거칩니다 (nginx → 백�
 - [ ] **나머지 비밀값 보관 위치** — 공공데이터포털·카카오·ODsay·Gemini 키, DB 비밀번호, Oracle 지갑을 배포 환경에 어떻게 넣을지
 - [ ] **`APP_FRONTEND_URL` / `APP_CORS_ALLOWED_ORIGINS`** — 운영 도메인으로
 - [ ] **업로드 파일 보관** — 등기부등본 원문(`/app/data/registry`)을 볼륨으로 둘지 오브젝트 스토리지로 옮길지
-- [ ] **JEV 에이전트(hw_ai) 이미지** — 아직 Dockerfile 이 없다
+- [x] **JEV 에이전트(hw_ai) 이미지** — `hw_ai/Dockerfile`
 - [ ] **스케줄러 중복 실행** — 수집 배치가 앱 안에서 돌기 때문에 백엔드를 여러 대로 늘리면 같은 수집이 겹친다. 한 대로 두거나 분산 락이 필요

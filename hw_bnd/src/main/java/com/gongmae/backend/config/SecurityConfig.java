@@ -92,7 +92,8 @@ public class SecurityConfig {
 	public CorsConfigurationSource corsConfigurationSource(
 			@Value("${app.cors.allowed-origins}") String[] allowedOrigins) {
 		CorsConfiguration config = new CorsConfiguration();
-		config.setAllowedOrigins(Arrays.asList(allowedOrigins));
+		// 패턴도 받는다 — Vercel 미리보기 주소(https://프로젝트-*.vercel.app)처럼 바뀌는 주소를 열 때
+		config.setAllowedOriginPatterns(Arrays.stream(allowedOrigins).map(String::trim).toList());
 		config.setAllowedMethods(List.of("GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"));
 		config.setAllowedHeaders(List.of("*"));
 		config.setMaxAge(3600L);

@@ -1,0 +1,19 @@
+# https://API_DOMAIN 으로 오는 요청을 전부 백엔드로 넘긴다. 인증서(Let's Encrypt)는 Caddy 가 알아서 받고 갱신한다.
+# X-Forwarded-For/Proto/Host 는 Caddy 가 기본으로 붙인다.
+
+{$API_DOMAIN} {
+	encode zstd gzip
+
+	# 등기부등본 PDF 업로드 (스프링 max-request-size 25MB 와 맞춘다)
+	request_body {
+		max_size 25MB
+	}
+
+	reverse_proxy backend:8080 {
+		# 분석·JEV 요청은 LLM 호출 때문에 오래 걸릴 수 있다
+		transport http {
+			read_timeout 120s
+			write_timeout 120s
+		}
+	}
+}
