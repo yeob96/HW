@@ -50,6 +50,7 @@ export function RegionMultiPicker({
   const [emds, setEmds] = useState<Record<string, string[]>>({})
   const ref = useRef<HTMLDivElement>(null)
 
+  // 고른 지역은 누를 때마다 바로 반영되므로 어떻게 닫히든 그대로 닫기만
   const close = useCallback(() => setOpen(false), [])
   useDismiss(open, ref, close)
 
