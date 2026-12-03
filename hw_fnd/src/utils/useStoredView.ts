@@ -1,7 +1,7 @@
 import { useState } from 'react'
 
-/** 카드 · 목록 · 지도 보기 */
-export type View = 'card' | 'list' | 'map'
+/** 카드 · 갤러리(달력) · 목록 · 지도 보기 */
+export type View = 'card' | 'calendar' | 'list' | 'map'
 
 /** 보기 방식을 브라우저에 기억한다 (화면마다 key 를 따로) */
 export function useStoredView(key: string, allowed: readonly View[] = ['card', 'list', 'map']): [View, (v: View) => void] {

@@ -1,0 +1,288 @@
+import { type ReactNode, useMemo, useState } from 'react'
+import { EmptyResult } from './ListTemplate'
+
+/**
+ * 갤러리(달력) 보기 — 청약홈 "갤러리보기" 처럼 한 달을 칸으로 펼치고 날마다 일정을 띠로 얹는다.
+ *  - 하루짜리 일정(분양 공고·접수일·발표)은 그날 칸에 짧은 띠
+ *  - 여러 날 일정(임대 공고 게시~마감)은 시작일부터 끝날까지 이어지는 긴 띠 (주가 바뀌면 다음 줄로 이어짐)
+ * 한 주에 띠가 많으면 maxLanes 줄까지만 보이고 나머지는 날마다 "+N" — 칸을 누르면 그날 일정을 아래에 펼친다(onSelect).
+ */
+
+export type CalTone = 'gray' | 'blue' | 'green' | 'orange' | 'violet'
+
+export interface CalEvent<T> {
+  id: string
+  /** YYYY-MM-DD */
+  start: string
+  /** YYYY-MM-DD (하루짜리면 start 와 같게) */
+  end: string
+  label: string
+  /** 띠 앞의 한 글자 표시 (공·접·발 …) */
+  badge?: string
+  tone: CalTone
+  href?: string | null
+  title?: string
+  item: T
+}
+
+const TONE: Record<CalTone, { bar: string; badge: string }> = {
+  gray: {
+    bar: 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700',
+    badge: 'bg-neutral-500 text-white',
+  },
+  blue: {
+    bar: 'bg-sky-50 text-sky-800 hover:bg-sky-100',
+    badge: 'bg-sky-600 text-white',
+  },
+  green: {
+    bar: 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100',
+    badge: 'bg-emerald-600 text-white',
+  },
+  orange: {
+    bar: 'bg-orange-50 text-orange-800 hover:bg-orange-100',
+    badge: 'bg-orange-500 text-white',
+  },
+  violet: {
+    bar: 'bg-violet-50 text-violet-800 hover:bg-violet-100',
+    badge: 'bg-violet-600 text-white',
+  },
+}
+
+const WEEKDAYS = ['일', '월', '화', '수', '목', '금', '토']
+
+export function EventCalendar<T>({
+  events,
+  today,
+  selected,
+  onSelect,
+  legend,
+  maxLanes = 4,
+}: {
+  events: CalEvent<T>[]
+  today: string
+  selected: string | null
+  onSelect: (day: string | null) => void
+  legend?: { tone: CalTone; badge?: string; label: string }[]
+  maxLanes?: number
+}) {
+  const [month, setMonth] = useState(today.slice(0, 7))
+  const year = Number(month.slice(0, 4))
+  const mon = Number(month.slice(5, 7))
+
+  const weeks = useMemo(() => buildWeeks(month, events, maxLanes), [month, events, maxLanes])
+
+  const go = (y: number, m: number) => {
+    const d = new Date(Date.UTC(y, m - 1, 1))
+    setMonth(d.toISOString().slice(0, 7))
+  }
+
+  return (
+    <section aria-label="갤러리(달력) 보기" className="rounded-xl border border-neutral-200 dark:border-neutral-800">
+      <div className="flex flex-wrap items-center gap-2 border-b border-neutral-200 px-3 py-2.5 dark:border-neutral-800">
+        <button type="button" className={navBtn} aria-label="이전 달" onClick={() => go(year, mon - 1)}>
+          ◀
+        </button>
+        <h3 className="min-w-28 text-center text-base font-bold text-neutral-900 dark:text-neutral-50">
+          {year}년 {mon}월
+        </h3>
+        <button type="button" className={navBtn} aria-label="다음 달" onClick={() => go(year, mon + 1)}>
+          ▶
+        </button>
+        <button
+          type="button"
+          className="rounded-md border border-neutral-200 px-2.5 py-1 text-xs font-medium text-neutral-700 hover:border-orange-400 dark:border-neutral-700 dark:text-neutral-200"
+          onClick={() => {
+            setMonth(today.slice(0, 7))
+            onSelect(today)
+          }}
+        >
+          오늘
+        </button>
+        {legend && (
+          <ul className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-600 dark:text-neutral-300">
+            {legend.map((l) => (
+              <li key={l.label} className="flex items-center gap-1">
+                <Badge tone={l.tone}>{l.badge ?? ''}</Badge>
+                {l.label}
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {/* 1~12월 바로 가기 */}
+      <div className="flex gap-1 overflow-x-auto border-b border-neutral-200 px-3 py-1.5 dark:border-neutral-800">
+        {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
+          <button
+            key={m}
+            type="button"
+            onClick={() => go(year, m)}
+            aria-current={m === mon ? 'true' : undefined}
+            className={`shrink-0 rounded-md px-2 py-0.5 text-xs ${
+              m === mon ? 'bg-orange-500 font-semibold text-white' : 'text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'
+            }`}
+          >
+            {m}월
+          </button>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-7 border-b border-neutral-200 text-center text-xs font-medium dark:border-neutral-800">
+        {WEEKDAYS.map((w, i) => (
+          <div key={w} className={`py-1.5 ${i === 0 ? 'text-red-500' : i === 6 ? 'text-sky-600 dark:text-sky-400' : 'text-neutral-500 dark:text-neutral-400'}`}>
+            {w}
+          </div>
+        ))}
+      </div>
+
+      {weeks.map((w) => (
+        <div
+          key={w.days[0]}
+          className="grid grid-cols-7 gap-y-0.5 border-b border-neutral-100 pb-1 last:border-b-0 dark:border-neutral-800/70"
+          style={{ gridTemplateRows: `1.75rem repeat(${maxLanes}, 1.375rem) 1.125rem` }}
+        >
+          {w.days.map((d, i) => {
+            const inMonth = d.startsWith(month)
+            const isSel = d === selected
+            return (
+              <button
+                key={`bg-${d}`}
+                type="button"
+                aria-label={`${Number(d.slice(5, 7))}월 ${Number(d.slice(8))}일 일정 보기`}
+                aria-pressed={isSel}
+                onClick={() => onSelect(isSel ? null : d)}
+                style={{ gridColumn: i + 1, gridRow: '1 / -1' }}
+                className={`border-l border-neutral-100 first:border-l-0 dark:border-neutral-800/70 ${
+                  isSel ? 'bg-orange-50/80 ring-2 ring-inset ring-orange-400 dark:bg-orange-500/10' : inMonth ? 'hover:bg-neutral-50 dark:hover:bg-neutral-900' : 'bg-neutral-50/70 dark:bg-neutral-900/50'
+                }`}
+              />
+            )
+          })}
+          {w.days.map((d, i) => {
+            const inMonth = d.startsWith(month)
+            const isToday = d === today
+            return (
+              <span
+                key={`n-${d}`}
+                style={{ gridColumn: i + 1, gridRow: 1 }}
+                className={`pointer-events-none px-1.5 pt-1 text-xs ${inMonth ? '' : 'opacity-40'} ${
+                  i === 0 ? 'text-red-500' : i === 6 ? 'text-sky-600 dark:text-sky-400' : 'text-neutral-700 dark:text-neutral-300'
+                }`}
+              >
+                <span className={isToday ? 'inline-flex size-5 items-center justify-center rounded-full bg-orange-500 font-bold text-white' : ''}>
+                  {Number(d.slice(8))}
+                </span>
+              </span>
+            )
+          })}
+          {w.segs.map((s) => {
+            const tone = TONE[s.ev.tone]
+            const shape = `${s.cutLeft ? 'rounded-l-none' : 'ml-0.5 rounded-l-md'} ${s.cutRight ? 'rounded-r-none' : 'mr-0.5 rounded-r-md'}`
+            const cls = `relative flex min-w-0 items-center gap-1 overflow-hidden px-1 text-[11px] leading-none ${tone.bar} ${shape}`
+            const body = (
+              <>
+                {s.ev.badge && !s.cutLeft && <Badge tone={s.ev.tone}>{s.ev.badge}</Badge>}
+                <span className="truncate">{s.ev.label}</span>
+              </>
+            )
+            const style = { gridColumn: `${s.from + 1} / ${s.to + 2}`, gridRow: s.lane + 2 }
+            const title = s.ev.title ?? s.ev.label
+            return s.ev.href ? (
+              <a key={s.key} href={s.ev.href} target="_blank" rel="noreferrer" title={title} style={style} className={cls}>
+                {body}
+              </a>
+            ) : (
+              <button key={s.key} type="button" title={title} style={style} className={cls} onClick={() => onSelect(w.days[s.from])}>
+                {body}
+              </button>
+            )
+          })}
+          {w.more.map((n, i) =>
+            n > 0 ? (
+              <button
+                key={`m-${w.days[i]}`}
+                type="button"
+                onClick={() => onSelect(w.days[i])}
+                style={{ gridColumn: i + 1, gridRow: maxLanes + 2 }}
+                className="relative px-1.5 text-left text-[11px] font-medium text-neutral-500 hover:text-orange-600 dark:text-neutral-400"
+              >
+                +{n}건
+              </button>
+            ) : null,
+          )}
+        </div>
+      ))}
+    </section>
+  )
+}
+
+/** 달력에서 고른 날의 카드 목록 (children 은 <li> 들) */
+export function DayCards({ day, children }: { day: string; children: ReactNode[] }) {
+  return (
+    <div className="mt-4">
+      <p className="mb-2 text-sm font-semibold text-neutral-900 dark:text-neutral-50">
+        {Number(day.slice(5, 7))}월 {Number(day.slice(8))}일 일정 <span className="font-normal text-neutral-500">{children.length}건</span>
+      </p>
+      {children.length > 0 ? <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{children}</ul> : <EmptyResult>이날은 일정이 없어요.</EmptyResult>}
+    </div>
+  )
+}
+
+const navBtn = 'rounded-md px-2 py-1 text-sm text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100'
+
+function Badge({ tone, children }: { tone: CalTone; children: string }) {
+  if (!children) return <span className={`inline-block size-2.5 shrink-0 rounded-sm ${TONE[tone].badge}`} />
+  return <span className={`inline-flex size-3.5 shrink-0 items-center justify-center rounded-sm text-[9px] font-bold leading-none ${TONE[tone].badge}`}>{children}</span>
+}
+
+interface Seg<T> {
+  key: string
+  ev: CalEvent<T>
+  from: number
+  to: number
+  lane: number
+  cutLeft: boolean
+  cutRight: boolean
+}
+
+/** 달 칸 만들기 — 주마다 그 주에 걸친 일정을 잘라 줄(lane)에 겹치지 않게 앉힌다 */
+function buildWeeks<T>(month: string, events: CalEvent<T>[], maxLanes: number) {
+  const first = new Date(`${month}-01T00:00:00Z`)
+  const start = new Date(first)
+  start.setUTCDate(1 - first.getUTCDay())
+  const nextMonth = new Date(Date.UTC(first.getUTCFullYear(), first.getUTCMonth() + 1, 1))
+
+  // 긴 일정을 먼저 앉혀야 띠가 끊기지 않는다
+  const sorted = [...events].sort((a, b) => a.start.localeCompare(b.start) || b.end.localeCompare(a.end) || a.id.localeCompare(b.id))
+
+  const weeks: { days: string[]; segs: Seg<T>[]; more: number[] }[] = []
+  for (const cur = new Date(start); cur < nextMonth; cur.setUTCDate(cur.getUTCDate() + 7)) {
+    const days = Array.from({ length: 7 }, (_, i) => {
+      const d = new Date(cur)
+      d.setUTCDate(d.getUTCDate() + i)
+      return d.toISOString().slice(0, 10)
+    })
+    const ws = days[0]
+    const we = days[6]
+    const laneEnds: number[] = []
+    const segs: Seg<T>[] = []
+    const more = [0, 0, 0, 0, 0, 0, 0]
+    for (const ev of sorted) {
+      if (ev.end < ws || ev.start > we) continue
+      const from = ev.start < ws ? 0 : days.indexOf(ev.start)
+      const to = ev.end > we ? 6 : days.indexOf(ev.end)
+      let lane = laneEnds.findIndex((end) => end < from)
+      if (lane < 0) {
+        lane = laneEnds.length
+        laneEnds.push(to)
+      } else laneEnds[lane] = to
+      if (lane >= maxLanes) {
+        for (let i = from; i <= to; i++) more[i]++
+        continue
+      }
+      segs.push({ key: `${ev.id}-${ws}`, ev, from, to, lane, cutLeft: ev.start < ws, cutRight: ev.end > we })
+    }
+    weeks.push({ days, segs, more })
+  }
+  return weeks
+}

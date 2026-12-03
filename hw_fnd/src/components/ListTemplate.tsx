@@ -230,6 +230,11 @@ export function ViewToggle({ view, onView, views = ['card', 'list', 'map'] }: { 
           <path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />
         </ViewButton>
       )}
+      {views.includes('calendar') && (
+        <ViewButton active={view === 'calendar'} label="갤러리로 보기 (달력)" onClick={() => onView('calendar')}>
+          <path d="M4 6h16v14H4zM4 10h16M8 3v4M16 3v4M8 14h2M14 14h2M8 17h2" />
+        </ViewButton>
+      )}
       {views.includes('list') && (
         <ViewButton active={view === 'list'} label="목록으로 보기" onClick={() => onView('list')}>
           <path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />

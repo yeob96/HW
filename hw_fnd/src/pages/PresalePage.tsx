@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { type OnbidSearch, type Presale, type PresaleModel, fetchOnbidRegions, fetchPresaleModels, fetchPresales } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
+import { type CalEvent, DayCards, EventCalendar } from '../components/EventCalendar'
 import {
+  CheckOption,
   Chip,
   ChipGroup,
   EmptyResult,
-  KindTabs,
   LabeledRange,
   LabeledSelect,
   ListPage,
@@ -21,12 +21,14 @@ import { OnbidMap } from '../components/OnbidMap'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { StepRangePicker } from '../components/StepRangePicker'
 import { formatManwon } from '../utils/format'
+import { itemsOn } from '../utils/calendarItems'
 import { matchesAreas } from '../utils/regionMatch'
 import { useLoad } from '../utils/useLoad'
 import { useStoredView } from '../utils/useStoredView'
 
 /**
- * 분양 — 청약홈(한국부동산원) 아파트 분양 모집공고, 최근 6개월. 공매 목록과 같은 틀(ListTemplate)에 민간·공공 탭.
+ * 분양 — 청약홈(한국부동산원) 아파트 분양 모집공고, 최근 6개월. 공매 목록과 같은 틀(ListTemplate).
+ * 민간·공공은 탭 대신 상세 검색 체크박스(기본 둘 다). 보기는 갤러리(달력 — 공고·접수일·발표가 날마다)·목록·지도.
  * 민간 = 주택상세구분 "민영", 공공 = "국민"(공공분양). 전국을 한 번 받아 지역·상태·조건은 화면에서 거른다.
  *
  * TODO(분양 확장):
@@ -34,8 +36,6 @@ import { useStoredView } from '../utils/useStoredView'
  *  - 지도로 보기 — 공고 단지 좌표(주소 → 카카오 좌표)를 받아 공매 지도처럼 점·히트맵으로. 지금은 지도만 띄우고 "준비 중"
  *  - 분양가 범위로 거르기 — 분양가는 주택형(models)마다 따로라 목록에서 바로 거르지 못한다
  */
-
-type Kind = 'private' | 'public'
 
 /** 청약 진행 — 접수 시작 전 · 접수 중 · 접수 끝 */
 type Stage = 'upcoming' | 'open' | 'closed' | 'unknown'
@@ -49,6 +49,8 @@ const SORTS: { value: Sort; label: string }[] = [
 ]
 
 interface Filters {
+  /** 공급 주체 — 민간(민영)·공공(국민) */
+  kinds: { private: boolean; public: boolean }
   areas: string[]
   /** '' 전체 · upcoming · open · closed */
   stage: '' | Exclude<Stage, 'unknown'>
@@ -68,48 +70,31 @@ interface Filters {
 const HOUSEHOLD_STEPS = [0, 50, 100, 200, 300, 500, 700, 1000, 1500, 2000, 3000]
 const HH_LAST = HOUSEHOLD_STEPS.length - 1
 
-const EMPTY: Filters = { areas: [], stage: '', q: '', houseTypes: [], minHh: 0, maxHh: HH_LAST, announcedWithin: '', moveIn: '' }
+const EMPTY: Filters = { kinds: { private: true, public: true }, areas: [], stage: '', q: '', houseTypes: [], minHh: 0, maxHh: HH_LAST, announcedWithin: '', moveIn: '' }
+
+const VIEWS = ['calendar', 'list', 'map'] as const
+
+const LEGEND = [
+  { tone: 'blue', badge: '접', label: '청약 접수' },
+  { tone: 'gray', badge: '공', label: '모집공고' },
+  { tone: 'green', badge: '발', label: '당첨 발표' },
+] as const
 
 export function PresalePage() {
-  const [params, setParams] = useSearchParams()
-  const kind: Kind = params.get('kind') === 'public' ? 'public' : 'private'
-  // 탭마다 조건을 따로 기억한다
-  const [filters, setFilters] = useState<Record<Kind, Filters>>({ private: EMPTY, public: EMPTY })
-
+  const [filters, setFilters] = useState<Filters>(EMPTY)
   return (
     <ListPage>
-      <KindTabs
-        label="분양 종류"
-        tabs={[
-          ['private', '민간 분양'],
-          ['public', '공공 분양'],
-        ]}
-        value={kind}
-        onChange={(k) => setParams(k === 'private' ? {} : { kind: k })}
-      />
-      <PresaleList
-        key={kind}
-        kind={kind}
-        filters={filters[kind]}
-        setFilters={(f) => setFilters((all) => ({ ...all, [kind]: typeof f === 'function' ? f(all[kind]) : f }))}
-      />
+      <PresaleList filters={filters} setFilters={setFilters} />
     </ListPage>
   )
 }
 
-function PresaleList({
-  kind,
-  filters,
-  setFilters,
-}: {
-  kind: Kind
-  filters: Filters
-  setFilters: (f: Filters | ((f: Filters) => Filters)) => void
-}) {
+function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f: Filters | ((f: Filters) => Filters)) => void }) {
   const [regions, setRegions] = useState<Record<string, string[]>>({})
   const [showDetail, setShowDetail] = useState(false)
   const [sort, setSort] = useState<Sort>('newest')
-  const [view, setView] = useStoredView('hw-presale-view')
+  const [view, setView] = useStoredView('hw-presale-view', VIEWS)
+  const [day, setDay] = useState<string | null>(null)
 
   useEffect(() => {
     fetchOnbidRegions().then(setRegions).catch(() => setRegions({}))
@@ -121,8 +106,9 @@ function PresaleList({
   const all = useMemo(() => loaded.data?.items ?? [], [loaded.data])
 
   const today = todayIso()
-  // 이 탭(민간·공공)의 공고 — 상세구분을 모르는 공고는 민간에 둔다
-  const mine = useMemo(() => all.filter((p) => (p.supplyKind === '국민' ? 'public' : 'private') === kind), [all, kind])
+  // 고른 공급 주체(민간·공공)의 공고 — 상세구분을 모르는 공고는 민간에 둔다
+  const { kinds } = filters
+  const mine = useMemo(() => all.filter((p) => kinds[p.supplyKind === '국민' ? 'public' : 'private']), [all, kinds])
   const houseTypes = useMemo(() => [...new Set(mine.map((p) => p.houseType).filter((v): v is string => !!v))].sort(), [mine])
 
   const items = useMemo(() => {
@@ -147,9 +133,11 @@ function PresaleList({
     }
     return list.sort(by[sort])
   }, [mine, filters, sort, today])
+  const events = useMemo(() => items.flatMap(presaleEvents), [items])
 
   const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
   const detailCount = [
+    !(kinds.private && kinds.public),
     filters.houseTypes.length > 0,
     filters.minHh > 0 || filters.maxHh < HH_LAST,
     filters.announcedWithin,
@@ -211,6 +199,15 @@ function PresaleList({
         onReset={() => setFilters(EMPTY)}
         detail={
           <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">공급 주체</span>
+              <CheckOption checked={kinds.private} onChange={(v) => update({ kinds: { ...kinds, private: v } })}>
+                민간 분양
+              </CheckOption>
+              <CheckOption checked={kinds.public} onChange={(v) => update({ kinds: { ...kinds, public: v } })}>
+                공공 분양
+              </CheckOption>
+            </div>
             <ChipGroup label="주택 구분">
               <Chip active={filters.houseTypes.length === 0} onClick={() => update({ houseTypes: [] })}>
                 전체
@@ -272,6 +269,7 @@ function PresaleList({
         onSort={setSort}
         view={view}
         onView={setView}
+        views={VIEWS}
       />
 
       {view === 'map' ? (
@@ -286,18 +284,27 @@ function PresaleList({
         <div className="mt-3">
           {error != null && <ApiProblem error={error} />}
           {loading && <p className="py-10 text-center text-sm text-neutral-400">불러오는 중…</p>}
-          {!loading && error == null && mine.length === 0 && kind === 'public' && all.length > 0 && (
+          {!loading && error == null && !kinds.private && !kinds.public && <EmptyResult>상세 검색에서 민간·공공 분양 중 하나 이상 골라 주세요.</EmptyResult>}
+          {!loading && error == null && mine.length === 0 && kinds.public && !kinds.private && all.length > 0 && (
             <NotReadyNotice title="공공 분양 공고가 없어요">
               청약홈 공고 중 국민(공공분양)으로 표시된 것이 없어요. LH·SH 등 공공 분양 공고 연결은 준비 중이에요.
             </NotReadyNotice>
           )}
           {!loading && error == null && mine.length > 0 && items.length === 0 && <EmptyResult>조건에 맞는 공고가 없어요.</EmptyResult>}
-          {view === 'card' ? (
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {items.map((p) => (
-                <PresaleCard key={`${p.houseManageNo}-${p.pblancNo}`} p={p} today={today} />
-              ))}
-            </ul>
+          {view === 'calendar' ? (
+            !loading &&
+            error == null && (
+              <>
+                <EventCalendar events={events} today={today} selected={day} onSelect={setDay} legend={[...LEGEND]} />
+                {day && (
+                  <DayCards day={day}>
+                    {itemsOn(events, day).map((p) => (
+                      <PresaleCard key={`${p.houseManageNo}-${p.pblancNo}`} p={p} today={today} />
+                    ))}
+                  </DayCards>
+                )}
+              </>
+            )
           ) : (
             items.length > 0 && <PresaleTable items={items} today={today} />
           )}
@@ -305,6 +312,33 @@ function PresaleList({
       )}
     </>
   )
+}
+
+/** 달력에 얹을 일정 — 청약홈 갤러리보기처럼 하루 단위: 모집공고일, 접수 기간의 날마다, 당첨 발표일 */
+function presaleEvents(p: Presale): CalEvent<Presale>[] {
+  const id = `${p.houseManageNo}-${p.pblancNo}`
+  const name = p.houseName ?? '단지명 없음'
+  const href = p.pblancUrl ?? p.homepage ?? null
+  const one = (key: string, date: string, badge: string, tone: CalEvent<Presale>['tone'], what: string): CalEvent<Presale> => ({
+    id: `${key}-${id}`,
+    start: date,
+    end: date,
+    label: name,
+    badge,
+    tone,
+    href,
+    title: `[${what}] ${name}${p.area ? ` · ${p.area}` : ''}`,
+    item: p,
+  })
+  const out: CalEvent<Presale>[] = []
+  if (p.receiptStart) {
+    const last = p.receiptEnd && p.receiptEnd >= p.receiptStart ? p.receiptEnd : p.receiptStart
+    // 접수는 보통 2~4일 (특별공급·1순위·2순위) — 날마다 따로 얹는다
+    for (let d = p.receiptStart, i = 0; d <= last && i < 14; d = addDaysIso(d, 1), i++) out.push(one(`1r${i}`, d, '접', 'blue', '청약 접수'))
+  }
+  if (p.announceDate) out.push(one('2a', p.announceDate, '공', 'gray', '모집공고'))
+  if (p.winnerDate) out.push(one('3w', p.winnerDate, '발', 'green', '당첨 발표'))
+  return out
 }
 
 function householdLabel(lo: number, hi: number) {

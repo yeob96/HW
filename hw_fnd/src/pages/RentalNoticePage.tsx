@@ -1,13 +1,12 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
 import { type OnbidSearch, type RentalNotice, fetchRentalNotices } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
+import { type CalEvent, DayCards, EventCalendar } from '../components/EventCalendar'
 import {
   CheckOption,
   Chip,
   ChipGroup,
   EmptyResult,
-  KindTabs,
   LabeledSelect,
   ListPage,
   NotReadyNotice,
@@ -19,12 +18,14 @@ import {
 } from '../components/ListTemplate'
 import { OnbidMap } from '../components/OnbidMap'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
+import { itemsOn } from '../utils/calendarItems'
 import { matchesAreas } from '../utils/regionMatch'
 import { useLoad } from '../utils/useLoad'
 import { useStoredView } from '../utils/useStoredView'
 
 /**
- * 임대주택 공고 — 공매 목록과 같은 틀(ListTemplate)에 민간·공공 탭.
+ * 임대주택 공고 — 공매 목록과 같은 틀(ListTemplate). 민간·공공은 탭 대신 상세 검색 체크박스(기본 둘 다).
+ * 보기는 갤러리(달력 — 공고마다 게시일~마감일을 긴 띠로)·목록·지도.
  *  - 공공 임대: LH 임대주택 모집공고 (최근 석 달, 한국토지주택공사_분양임대공고문 조회 서비스 — 공공데이터포털 활용신청 필요).
  *    전부 한 번 받아 지역(여러 곳)·상태·유형·마감은 화면에서 거른다. 공고를 누르면 LH 청약플러스 공고가 새 탭으로.
  *  - 민간 임대: 같은 화면을 데이터 없이 (경매 탭처럼).
@@ -35,8 +36,6 @@ import { useStoredView } from '../utils/useStoredView'
  *  - 유형 전부: 국민임대·행복주택·영구임대·장기전세·매입임대·전세임대 … (지금 유형 칩은 받은 공고에 있는 유형만)
  *  - 지도로 보기 — 공고 단지 위치를 받아 공매 지도처럼 점·히트맵으로, 목록과 연동. 지금은 지도만 띄우고 "준비 중"
  */
-
-type Kind = 'private' | 'public'
 
 type Sort = 'newest' | 'closeSoon'
 const SORTS: { value: Sort; label: string }[] = [
@@ -67,6 +66,8 @@ const SIDOS = [
 const SIDO_ONLY: Record<string, string[]> = Object.fromEntries(SIDOS.map((s) => [s, []]))
 
 interface Filters {
+  /** 공급 주체 — 민간(준비 중)·공공(LH) */
+  kinds: { private: boolean; public: boolean }
   areas: string[]
   /** '' 전체 · 공고중 · 접수중 · 접수마감 */
   status: string
@@ -81,51 +82,35 @@ interface Filters {
   hideClosed: boolean
 }
 
-const EMPTY: Filters = { areas: [], status: '', q: '', types: [], closeWithin: '', postedWithin: '', hideClosed: false }
+const EMPTY: Filters = { kinds: { private: true, public: true }, areas: [], status: '', q: '', types: [], closeWithin: '', postedWithin: '', hideClosed: false }
+
+const VIEWS = ['calendar', 'list', 'map'] as const
+
+const LEGEND = [
+  { tone: 'blue', label: '접수중' },
+  { tone: 'orange', label: '공고중' },
+  { tone: 'gray', label: '마감' },
+] as const
 
 export function RentalNoticePage() {
-  const [params, setParams] = useSearchParams()
-  // 공공(LH)이 먼저 데이터가 있어 기본으로 연다
-  const kind: Kind = params.get('kind') === 'private' ? 'private' : 'public'
-  const [filters, setFilters] = useState<Record<Kind, Filters>>({ private: EMPTY, public: EMPTY })
-
+  const [filters, setFilters] = useState<Filters>(EMPTY)
   return (
     <ListPage>
-      <KindTabs
-        label="임대주택 종류"
-        tabs={[
-          ['private', '민간 임대'],
-          ['public', '공공 임대'],
-        ]}
-        value={kind}
-        onChange={(k) => setParams(k === 'public' ? {} : { kind: k })}
-      />
-      <RentalList
-        key={kind}
-        kind={kind}
-        filters={filters[kind]}
-        setFilters={(f) => setFilters((all) => ({ ...all, [kind]: typeof f === 'function' ? f(all[kind]) : f }))}
-      />
+      <RentalList filters={filters} setFilters={setFilters} />
     </ListPage>
   )
 }
 
-function RentalList({
-  kind,
-  filters,
-  setFilters,
-}: {
-  kind: Kind
-  filters: Filters
-  setFilters: (f: Filters | ((f: Filters) => Filters)) => void
-}) {
-  const pub = kind === 'public'
+function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f: Filters | ((f: Filters) => Filters)) => void }) {
+  const { kinds } = filters
+  const pub = kinds.public
   const [showDetail, setShowDetail] = useState(false)
   const [sort, setSort] = useState<Sort>('newest')
-  const [view, setView] = useStoredView('hw-rental-view')
+  const [view, setView] = useStoredView('hw-rental-view', VIEWS)
+  const [day, setDay] = useState<string | null>(null)
 
-  // 공공(LH) 공고를 한 번 받는다 (서버 30분 캐시). 민간은 TODO — 부르지 않는다
-  const loaded = useLoad(pub ? 'lh' : null, (signal) => fetchRentalNotices({}, signal))
+  // 공공(LH) 공고를 한 번 받는다 (서버 30분 캐시). 민간은 TODO — 데이터 없음
+  const loaded = useLoad('lh', (signal) => fetchRentalNotices({}, signal))
   const { loading, error } = loaded
   const all = useMemo(() => (pub ? (loaded.data?.items ?? []) : []), [pub, loaded.data])
 
@@ -154,9 +139,10 @@ function RentalList({
     }
     return list.sort(by[sort])
   }, [all, filters, sort, today])
+  const events = useMemo(() => items.flatMap((n, i) => rentalEvent(n, i, today)), [items, today])
 
   const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
-  const detailCount = [filters.types.length > 0, filters.closeWithin, filters.postedWithin, filters.hideClosed].filter(Boolean).length
+  const detailCount = [!(kinds.private && kinds.public), filters.types.length > 0, filters.closeWithin, filters.postedWithin, filters.hideClosed].filter(Boolean).length
 
   const known = pub && error == null
   const receiving = all.filter((n) => n.status === '접수중').length
@@ -213,6 +199,15 @@ function RentalList({
         onReset={() => setFilters(EMPTY)}
         detail={
           <div className="space-y-3">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+              <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">공급 주체</span>
+              <CheckOption checked={kinds.private} onChange={(v) => update({ kinds: { ...kinds, private: v } })}>
+                민간 임대 <span className="text-xs text-neutral-400">(준비 중)</span>
+              </CheckOption>
+              <CheckOption checked={kinds.public} onChange={(v) => update({ kinds: { ...kinds, public: v } })}>
+                공공 임대
+              </CheckOption>
+            </div>
             <ChipGroup label="공급 유형">
               <Chip active={filters.types.length === 0} onClick={() => update({ types: [] })}>
                 전체
@@ -257,6 +252,7 @@ function RentalList({
         onSort={setSort}
         view={view}
         onView={setView}
+        views={VIEWS}
       />
 
       {view === 'map' ? (
@@ -264,26 +260,38 @@ function RentalList({
           <OnbidMap
             search={{ areas: filters.areas.join(',') || undefined } as OnbidSearch}
             onClearAreas={() => update({ areas: [] })}
-            noData={pub ? '임대주택 단지 위치는 아직 준비 중이에요' : '민간 임대 공고는 아직 준비 중이에요'}
+            noData="임대주택 단지 위치는 아직 준비 중이에요"
           />
         </div>
       ) : !pub ? (
-        <NotReadyNotice title="민간 임대 공고는 아직 준비 중이에요">
-          검색 조건은 미리 골라 볼 수 있지만, 민간 임대(공공지원민간임대 등) 데이터를 연결하기 전이라 결과는 아직 없어요. 지금은 공공 임대 탭에서 LH 공고를 볼 수 있어요.
-        </NotReadyNotice>
+        kinds.private ? (
+          <NotReadyNotice title="민간 임대 공고는 아직 준비 중이에요">
+            검색 조건은 미리 골라 볼 수 있지만, 민간 임대(공공지원민간임대 등) 데이터를 연결하기 전이라 결과는 아직 없어요. 상세 검색에서 공공 임대를 켜면 LH 공고를 볼 수 있어요.
+          </NotReadyNotice>
+        ) : (
+          <EmptyResult>상세 검색에서 민간·공공 임대 중 하나 이상 골라 주세요.</EmptyResult>
+        )
       ) : (
         <div className="mt-3">
           {error != null && <ApiProblem error={error} />}
           {loading && <p className="py-10 text-center text-sm text-neutral-400">불러오는 중…</p>}
           {!loading && error == null && items.length === 0 && <EmptyResult>조건에 맞는 공고가 없어요.</EmptyResult>}
-          {view === 'card' ? (
-            <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-              {items.map((n, i) => (
-                <li key={`${n.url ?? n.name}-${i}`}>
-                  <NoticeCard notice={n} today={today} />
-                </li>
-              ))}
-            </ul>
+          {view === 'calendar' ? (
+            !loading &&
+            error == null && (
+              <>
+                <EventCalendar events={events} today={today} selected={day} onSelect={setDay} legend={[...LEGEND]} maxLanes={5} />
+                {day && (
+                  <DayCards day={day}>
+                    {itemsOn(events, day).map((n, i) => (
+                      <li key={`${n.url ?? n.name}-${i}`}>
+                        <NoticeCard notice={n} today={today} />
+                      </li>
+                    ))}
+                  </DayCards>
+                )}
+              </>
+            )
           ) : (
             items.length > 0 && <NoticeTable items={items} today={today} />
           )}
@@ -291,6 +299,31 @@ function RentalList({
       )}
     </>
   )
+}
+
+/**
+ * 달력에 얹을 일정 — 임대 공고는 신청 기간이 길어 게시일부터 마감일까지 한 줄로 이어 그린다.
+ * 마감일이 없으면 게시일 하루, 게시일이 없으면 마감일 하루. 띠 앞 글자는 유형 첫 글자(행복주택 → 행).
+ */
+function rentalEvent(n: RentalNotice, i: number, today: string): CalEvent<RentalNotice>[] {
+  const start = n.postedDate ?? n.closeDate
+  if (!start) return []
+  const end = n.closeDate && n.closeDate >= start ? n.closeDate : start
+  const tone = isClosed(n, today) ? 'gray' : n.status === '접수중' ? 'blue' : 'orange'
+  const period = n.postedDate && n.closeDate ? ` · ${n.postedDate} ~ ${n.closeDate}` : ''
+  return [
+    {
+      id: `${start}-${i}`,
+      start,
+      end,
+      label: n.name,
+      badge: n.type?.slice(0, 1) || '임',
+      tone,
+      href: n.url,
+      title: `[${n.type ?? '임대'} · ${n.status}] ${n.name}${n.region ? ` · ${n.region}` : ''}${period}`,
+      item: n,
+    },
+  ]
 }
 
 /** 카드 — 유형·상태 배지, 공고명, 지역, 게시일~마감일 (마감까지 며칠). 누르면 LH 청약플러스 공고가 새 탭으로 */
