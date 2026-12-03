@@ -113,6 +113,11 @@ function lineShift(px: number): [number, number] {
   return [0, -px / COS]
 }
 
+/** 바닥 좌표에 그리는 선·점을 판 윗면에 맞추는 옮김 (line-translate·circle-translate, viewport 기준) — 판이 떠 있지 않을 때 */
+export function slabShift(): [number, number] {
+  return lineShift(SLAB_PX)
+}
+
 /** 아이소메트릭 지도 스타일 — 바탕 타일 없이 비어 있다 (바다는 컨테이너 배경이 비친다) */
 export function isoStyle(): StyleSpecification {
   return { version: 8, sources: {}, layers: [] }

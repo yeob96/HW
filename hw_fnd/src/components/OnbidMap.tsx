@@ -16,6 +16,7 @@ import { ApiProblem } from './ApiProblem'
 import { CautionBadges } from './CautionBadges'
 import { MapScaleBar } from './MapScaleBar'
 import { isEmdMap, isNearMap } from './mapScale'
+import { RAIL_ATTRIBUTION, type IsoRail, type RailHover, setupIsoRail } from './isoRail'
 import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, SLAB_PX, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
 
 /**
@@ -93,6 +94,8 @@ export function OnbidMap({ search, onClearAreas }: Props) {
   /** 지금 점을 찍는 시군구 (지도 효과 안에서 지금 값을 보려고 ref 로도 둔다) */
   const cityFocusRef = useRef<IsoPick | null>(null)
   const isoRef = useRef<IsoRegions | null>(null)
+  /** 철도 노선도 — 축척 1km/2km 이하에서만 보인다 */
+  const railRef = useRef<IsoRail | null>(null)
   /** 물건 → 든 구역 코드 (판이 떠오르면 그 안의 마커도 같이 올린다) */
   const regionOfRef = useRef(new Map<number, string | null>())
   /** 히트맵 좌표 — 지도가 늦게 뜨면 뜬 뒤에 칠한다 */
@@ -116,6 +119,8 @@ export function OnbidMap({ search, onClearAreas }: Props) {
   const [spotIds, setSpotIds] = useState<number[] | null>(null)
   /** 마우스를 올린 구역 (넓게 볼 때는 시도) */
   const [hoverRegion, setHoverRegion] = useState<IsoPick | null>(null)
+  /** 마우스를 올린 철도 노선·역 */
+  const [railHover, setRailHover] = useState<RailHover | null>(null)
   /** 시도별 물건 수 — 시도에 마우스를 올리면 보인다 */
   const [sidoCounts, setSidoCounts] = useState<Record<string, number> | null>(null)
   /**
@@ -148,7 +153,7 @@ export function OnbidMap({ search, onClearAreas }: Props) {
         dragRotate: false,
         pitchWithRotate: false,
         touchPitch: false,
-        attributionControl: { compact: true, customAttribution: ISO_ATTRIBUTION },
+        attributionControl: { compact: true, customAttribution: [ISO_ATTRIBUTION, RAIL_ATTRIBUTION] },
       })
     } catch {
       // WebGL 을 못 쓰는 브라우저 등
@@ -292,7 +297,10 @@ export function OnbidMap({ search, onClearAreas }: Props) {
       const iso = setupIsoRegions(map, isDark(), setHoverRegion, () => {
         regionOfRef.current.clear()
         sync()
+        // 노선도는 판을 다 올린 뒤에 그려야 판 위에 보인다
+        railRef.current?.setVisible(isEmdMap(map))
       })
+      railRef.current = setupIsoRail(map, isDark(), setRailHover)
       isoRef.current = iso
       if (heatRef.current) iso.setHeat(heatRef.current)
       // 축척 1km/2km 이하로 가까이 보면 읍면동 경계를 긋고 시군구 경계를 진하게
@@ -313,6 +321,8 @@ export function OnbidMap({ search, onClearAreas }: Props) {
     })
     map.on('moveend', () => {
       isoRef.current?.setNear(isEmdMap(map))
+      // 축척 1km/2km 이하로 가까이 보면 철도 노선도 (판을 올린 뒤에만 — 그 전이면 판을 올릴 때 켠다)
+      if (map.getLayer('iso-top')) railRef.current?.setVisible(isEmdMap(map))
       sync()
       // 확대·이동이 멈추면 기다리지 않고 바로 그 범위로 찾는다 (moveend 는 움직임이 끝날 때 한 번 — 연달아 오면 앞 요청은 취소된다).
       // 시군구 점 모드는 시군구 범위로 불러와 두었으므로 지도를 옮겨도 다시 부르지 않는다. 범위가 그대로여도(제자리 맞추기 등) 안 부른다
@@ -374,13 +384,18 @@ export function OnbidMap({ search, onClearAreas }: Props) {
     readBounds()
 
     // 다크 모드는 <html class="dark"> — 바뀌면 판 색을 바꾼다
-    const themeWatch = new MutationObserver(() => isoRef.current?.setDark(isDark()))
+    const themeWatch = new MutationObserver(() => {
+      isoRef.current?.setDark(isDark())
+      railRef.current?.setDark(isDark())
+    })
     themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
 
     return () => {
       themeWatch.disconnect()
       isoRef.current?.destroy()
       isoRef.current = null
+      railRef.current?.destroy()
+      railRef.current = null
       map.remove()
       mapRef.current = null
       syncRef.current = () => {}
@@ -679,6 +694,32 @@ export function OnbidMap({ search, onClearAreas }: Props) {
                 {(isoRef.current?.countOf(hoverRegion.code) ?? 0).toLocaleString()}건
               </span>
             </p>
+          )}
+
+          {/* 철도 — 마우스를 올린 노선(역이면 역 이름과 지나는 노선들). 커서 옆에, 오른쪽 끝 가까이면 왼쪽에 */}
+          {railHover && (
+            <div
+              className="pointer-events-none absolute z-40 max-w-60 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs shadow dark:bg-neutral-900/95"
+              style={
+                railHover.flip
+                  ? { right: `calc(100% - ${railHover.x - 14}px)`, top: railHover.y + 14 }
+                  : { left: railHover.x + 14, top: railHover.y + 14 }
+              }
+            >
+              {railHover.station && (
+                <p className="mb-1 font-semibold text-neutral-900 dark:text-neutral-50">
+                  {railHover.station.endsWith('역') ? railHover.station : `${railHover.station}역`}
+                </p>
+              )}
+              <ul className="flex flex-wrap gap-1">
+                {railHover.lines.map((l) => (
+                  <li key={l.name} className="flex items-center gap-1 whitespace-nowrap text-neutral-700 dark:text-neutral-200">
+                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: l.color }} />
+                    {l.name}
+                  </li>
+                ))}
+              </ul>
+            </div>
           )}
 
           {/* 거리 축척 — 물건 카드가 열리면 그 자리를 내준다 */}
