@@ -1,4 +1,5 @@
-import { type ReactNode, useEffect, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useRef, useState } from 'react'
+import { useDismiss } from '../utils/useDismiss'
 import { RangeSlider } from './RangeSlider'
 import { fieldClass } from './RegionMultiPicker'
 
@@ -9,6 +10,7 @@ const PANEL_PX = 380
  * 범위 고르기 — 버튼을 누르면 창이 열리고, 슬라이더 하나의 두 손잡이로 최소·최대 칸을 고른다 (공매 목록의 가격·건물 연식·유찰).
  * 칸은 0 ~ last 의 정수. 0 은 "최소 없음", last 는 "최대 없음(그 이상 포함)"으로 본다.
  * 끌 때마다 검색하지 않도록 창 안에서 고른 값은 "적용"을 눌러야 반영된다. 창이 화면 오른쪽 밖으로 나가면 버튼 오른쪽에 맞춰 연다.
+ * 창은 살짝 비친다(뒤가 아주 조금 보이게). 바깥을 누르거나 Esc·마우스 휠·스크롤이면 닫힌다 (useDismiss).
  */
 export function StepRangePicker({
   title,
@@ -54,17 +56,8 @@ export function StepRangePicker({
   const [alignRight, setAlignRight] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    if (!open) return
-    const onClick = (e: MouseEvent) => ref.current && !ref.current.contains(e.target as Node) && setOpen(false)
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    window.addEventListener('mousedown', onClick)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('mousedown', onClick)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open])
+  const close = useCallback(() => setOpen(false), [])
+  useDismiss(open, ref, close)
 
   const toggle = () => {
     if (!open) {
@@ -108,7 +101,7 @@ export function StepRangePicker({
           role="dialog"
           aria-label={title}
           style={{ width: `min(${PANEL_PX}px, calc(100vw - 2rem))` }}
-          className={`absolute z-40 mt-1 rounded-xl border border-neutral-200 bg-white p-4 shadow-xl dark:border-neutral-700 dark:bg-neutral-900 ${
+          className={`absolute z-40 mt-1 rounded-xl border border-neutral-200 bg-white/90 p-4 shadow-xl backdrop-blur-sm dark:border-neutral-700 dark:bg-neutral-900/90 ${
             alignRight ? 'right-0' : 'left-0'
           }`}
         >

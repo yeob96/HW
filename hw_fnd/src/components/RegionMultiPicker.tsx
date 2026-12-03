@@ -1,5 +1,6 @@
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchOnbidEmds } from '../api/client'
+import { useDismiss } from '../utils/useDismiss'
 
 /**
  * 시도를 찾는 사람이 많은 순서로 — 수도권(서울·경기·인천) → 광역시·세종 → 도(북쪽부터) → 제주.
@@ -30,6 +31,8 @@ export function sortSido(names: string[]) {
  *
  * 값은 "시도", "시도>시군구", "시도>시군구>읍면동" 경로 목록이다 (시군구 이름은 시도마다 겹친다: 중구·동구).
  * 상위 지역을 고르면 그 안의 하위 선택은 지운다 — 상위가 이미 모두 포함한다.
+ * 시도·시군구 이름을 한 번 누르면 그 아래 목록을 열고, 이미 열린 것을 한 번 더 누르면 통째로 체크(다시 누르면 해제)한다.
+ * 창은 뒤가 비치게(75%) 띄우고, 바깥을 누르거나 Esc·마우스 휠·스크롤이면 닫힌다 (useDismiss).
  */
 export function RegionMultiPicker({
   regions,
@@ -47,19 +50,8 @@ export function RegionMultiPicker({
   const [emds, setEmds] = useState<Record<string, string[]>>({})
   const ref = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
-    if (!open) return
-    const onClick = (e: MouseEvent) => {
-      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
-    }
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    window.addEventListener('mousedown', onClick)
-    window.addEventListener('keydown', onKey)
-    return () => {
-      window.removeEventListener('mousedown', onClick)
-      window.removeEventListener('keydown', onKey)
-    }
-  }, [open])
+  const close = useCallback(() => setOpen(false), [])
+  useDismiss(open, ref, close)
 
   // 시군구를 열면 그 읍면동을 한 번만 불러 둔다
   useEffect(() => {
@@ -109,7 +101,7 @@ export function RegionMultiPicker({
       </button>
 
       {open && (
-        <div className="absolute left-0 z-40 mt-1 w-[min(640px,calc(100vw-3.5rem))] overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-xl dark:border-neutral-700 dark:bg-neutral-900">
+        <div className="absolute left-0 z-40 mt-1 w-[min(640px,calc(100vw-3.5rem))] overflow-hidden rounded-xl border border-neutral-200 bg-white/75 shadow-xl backdrop-blur-sm dark:border-neutral-700 dark:bg-neutral-900/75">
           <div className="grid grid-cols-3 divide-x divide-neutral-100 text-sm dark:divide-neutral-800">
             <Column title="시도">
               {sdList.map((name) => (
@@ -121,7 +113,8 @@ export function RegionMultiPicker({
                   active={sd === name}
                   hasChildren
                   onCheck={() => toggle(name)}
-                  onOpen={() => (setSd(name), setSgg(null))}
+                  // 열린 시도를 한 번 더 누르면 시도 전체 체크
+                  onOpen={() => (sd === name ? toggle(name) : (setSd(name), setSgg(null)))}
                 />
               ))}
             </Column>
@@ -138,7 +131,8 @@ export function RegionMultiPicker({
                     active={sgg === name}
                     hasChildren
                     onCheck={() => toggle(path)}
-                    onOpen={() => setSgg(name)}
+                    // 열린 시군구를 한 번 더 누르면 시군구 전체 체크 (시도 전체가 이미 체크돼 있으면 그대로)
+                    onOpen={() => (sgg !== name ? setSgg(name) : !coveredByAncestor(path) && toggle(path))}
                   />
                 )
               })}
@@ -235,7 +229,8 @@ function Row({
     <div
       className={[
         'flex items-center gap-2 px-3 py-1.5',
-        active ? 'bg-neutral-100 dark:bg-neutral-800' : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/60',
+        // 창이 비치므로 줄 배경도 반투명으로
+        active ? 'bg-neutral-500/15 dark:bg-white/10' : 'hover:bg-neutral-500/10 dark:hover:bg-white/5',
       ].join(' ')}
     >
       <input

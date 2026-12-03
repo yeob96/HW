@@ -227,7 +227,9 @@ html.dark body {
       padding: 4px;
       border: 1px solid #e5e5e5;
       border-radius: 0.6rem;
-      background: #ffffff;
+      /* 살짝 비치게 — 범위·지역 고르기 창과 같이 */
+      background: rgb(255 255 255 / 0.9);
+      backdrop-filter: blur(4px);
       box-shadow:
         0 10px 24px -8px rgb(0 0 0 / 0.18),
         0 2px 6px -2px rgb(0 0 0 / 0.08);
@@ -259,7 +261,7 @@ html.dark body {
 
     .dark ::picker(select) {
       border-color: #404040;
-      background: #262626;
+      background: rgb(38 38 38 / 0.9);
       box-shadow: 0 10px 24px -8px rgb(0 0 0 / 0.6);
     }
     .dark select option {
