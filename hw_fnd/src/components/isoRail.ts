@@ -143,9 +143,14 @@ function stationPoints(fc: GeoJSON.FeatureCollection): GeoJSON.FeatureCollection
   }
 }
 
-/** 전국을 볼 때는 가늘게, 가까이 갈수록 굵게 */
-const LINE_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 7, 0.8, 11, 1.8, 14, 3, 17, 5]
-const CASING_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 7, 1.6, 11, 3.6, 14, 5, 17, 7.5]
+/**
+ * 노선 굵기 3단계 — 확대할수록 가늘게 (가까이서는 지도 위 길·동네가 보여야 하므로 노선이 덮지 않게).
+ * 줌 10 은 축척 2.5km/5km, 11.5 는 축척 1km/2km 즈음
+ */
+const LINE_STEP_ZOOMS = [10, 11.5] as const
+const LINE_WIDTH: ExpressionSpecification = ['step', ['zoom'], 2.6, LINE_STEP_ZOOMS[0], 2, LINE_STEP_ZOOMS[1], 1.4]
+/** 바깥 테두리 — 노선보다 양쪽 0.8px 씩 */
+const CASING_WIDTH: ExpressionSpecification = ['step', ['zoom'], 4.2, LINE_STEP_ZOOMS[0], 3.6, LINE_STEP_ZOOMS[1], 3]
 const STATION_RADIUS: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 10, 1.8, 14, 3.6, 17, 5]
 
 /** 선 바깥 테두리 · 역 점 — 판 윗면 위에서 노선 색이 또렷하게 */
