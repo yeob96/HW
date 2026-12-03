@@ -509,7 +509,7 @@ function OnbidList({
       {view === 'map' ? (
         <div className="mt-3">
           {/* 지도에서 시도·시군구를 누르면 고른 지역을 풀고 지도에 보이는 범위로 */}
-          <OnbidMap search={search} onClearAreas={() => update({ areas: [] })} />
+          <OnbidMap search={search} onClearAreas={() => update({ areas: [] })} likedIds={user?.likedAuctionIds} onLike={like} />
         </div>
       ) : (
         <div className="mt-3">

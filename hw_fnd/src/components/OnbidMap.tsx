@@ -60,6 +60,10 @@ interface Props {
   search: OnbidSearch
   /** 검색줄에서 지역을 골라 둔 채 지도에서 시도·시군구를 누르면 — 지역 조건을 풀어 지도에 보이는 범위로 검색하게 */
   onClearAreas?: () => void
+  /** 관심 물건(하트)에 담은 물건 번호 — 옆 목록의 하트를 채운다 */
+  likedIds?: readonly string[]
+  /** 하트를 누르면 (로그인하지 않았으면 부모가 로그인 창을 연다) */
+  onLike?: (id: string) => void
 }
 
 /**
@@ -73,7 +77,7 @@ interface Props {
  * 넓게 본 지도(축척 50km 이상)에서는 시도 단위로 고른다 — 마우스를 올리면 마커를 숨기고 시도가 통째로 떠오르며
  * 그 시도의 물건 수를 보이고, 누르면 시도 전체가 화면에 들어오게 옮긴다. 검색 조건은 바꾸지 않아 지도에 보이는 물건이 다 나온다.
  */
-export function OnbidMap({ search, onClearAreas }: Props) {
+export function OnbidMap({ search, onClearAreas, likedIds, onLike }: Props) {
   const containerRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
@@ -813,6 +817,8 @@ export function OnbidMap({ search, onClearAreas }: Props) {
                     focus(i)
                   }}
                   onPreview={preview}
+                  liked={likedIds?.includes(String(i.onbidCltrno)) ?? false}
+                  onLike={onLike}
                 />
               ))}
             </ul>
@@ -828,29 +834,33 @@ function ListRow({
   active,
   onClick,
   onPreview,
+  liked,
+  onLike,
 }: {
   item: OnbidMapMarker
   active: boolean
   onClick: () => void
   /** 마우스를 올리거나(키보드로 고르면) 지도에 그 자리를 핀으로 — 떠나면 null */
   onPreview: (item: OnbidMapMarker | null) => void
+  liked: boolean
+  onLike?: (id: string) => void
 }) {
-  // 상세로 가는 링크 — 새 탭에서 열고, 이 탭의 지도는 그 시군구로 옮긴다(onClick)
+  // 상세로 가는 링크 — 새 탭에서 열고, 이 탭의 지도는 그 시군구로 옮긴다(onClick).
+  // 하트는 링크 안에 둘 수 없어(버튼 안 버튼) 줄 오른쪽에 겹쳐 띄운다. 핀은 줄(li)에 마우스를 올린 동안 — 하트 위에서도 남는다
   return (
-    <li data-id={i.onbidCltrno}>
+    <li data-id={i.onbidCltrno} className="relative" onMouseEnter={() => onPreview(i)} onMouseLeave={() => onPreview(null)}>
       <Link
         to={`/auction/${i.onbidCltrno}`}
         target="_blank"
         rel="noopener"
         onClick={onClick}
-        onMouseEnter={() => onPreview(i)}
-        onMouseLeave={() => onPreview(null)}
         onFocus={() => onPreview(i)}
         onBlur={() => onPreview(null)}
         aria-current={active ? 'true' : undefined}
         title="새 탭에서 상세 보기"
         className={[
-          'block w-full cursor-pointer px-3 py-2.5 text-left transition-colors',
+          'block w-full cursor-pointer py-2.5 pl-3 text-left transition-colors',
+          onLike ? 'pr-11' : 'pr-3',
           active ? 'bg-orange-50 dark:bg-orange-500/10' : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/60',
         ].join(' ')}
       >
@@ -868,6 +878,25 @@ function ListRow({
           {i.geoStatus === 'APPROX' && <ApproxTag />}
         </span>
       </Link>
+      {onLike && (
+        <button
+          type="button"
+          onClick={() => onLike(String(i.onbidCltrno))}
+          aria-label={liked ? '관심 물건에서 빼기' : '관심 물건에 담기'}
+          aria-pressed={liked}
+          title={liked ? '관심 물건에서 빼기' : '관심 물건에 담기'}
+          className={[
+            'absolute top-1/2 right-2 flex h-8 w-8 -translate-y-1/2 cursor-pointer items-center justify-center rounded-lg transition-colors',
+            liked
+              ? 'text-orange-600 hover:bg-orange-50 dark:text-orange-400 dark:hover:bg-orange-500/10'
+              : 'text-neutral-400 hover:bg-neutral-100 hover:text-orange-500 dark:text-neutral-500 dark:hover:bg-neutral-800 dark:hover:text-orange-400',
+          ].join(' ')}
+        >
+          <svg width="17" height="17" viewBox="0 0 24 24" fill={liked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
+            <path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5c-2.2 4.6-9.2 9-9.2 9z" />
+          </svg>
+        </button>
+      )}
     </li>
   )
 }
