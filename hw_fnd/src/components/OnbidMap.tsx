@@ -309,6 +309,8 @@ export function OnbidMap({ search, onClearAreas }: Props) {
       if (heatRef.current) iso.setHeat(heatRef.current)
       // 축척 1km/2km 이하로 가까이 보면 읍면동 경계를 긋고 시군구 경계를 진하게
       iso.setNear(isEmdMap(map))
+      // 축척 2.5km/5km 이하면 주황 히트맵 대신 숲·풀밭·강·호수
+      iso.setNature(isNearMap(map))
       // 아이소메트릭 설정이 시야각(FOV)을 바꿔 화면에 찍히는 자리가 달라진다 — 그 뒤에 대한민국 전체로 다시 맞춘다
       if (fitOnLoad && !touched) {
         map.resize()
@@ -325,6 +327,7 @@ export function OnbidMap({ search, onClearAreas }: Props) {
     })
     map.on('moveend', () => {
       isoRef.current?.setNear(isEmdMap(map))
+      isoRef.current?.setNature(isNearMap(map))
       sync()
       // 확대·이동이 멈추면 기다리지 않고 바로 그 범위로 찾는다 (moveend 는 움직임이 끝날 때 한 번 — 연달아 오면 앞 요청은 취소된다).
       // 시군구 점 모드는 시군구 범위로 불러와 두었으므로 지도를 옮겨도 다시 부르지 않는다. 범위가 그대로여도(제자리 맞추기 등) 안 부른다

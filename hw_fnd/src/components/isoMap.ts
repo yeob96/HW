@@ -55,7 +55,7 @@ interface Palette {
   shadow: string
   /** 히트맵 — 물건이 가장 많은 시의 윗면 (없는 시는 top 그대로) */
   heat: string
-  /** 가까이 확대했을 때(히트맵 대신) 땅 덮개 — 숲·산지 */
+  /** 확대했을 때(축척 2.5km/5km 이하, 히트맵 대신) 땅 덮개 — 숲·산지 */
   wood: string
   /** 풀밭·공원·습지 — 숲보다 옅게 */
   grass: string
@@ -106,7 +106,7 @@ function topColor(base: string, heat: string): ExpressionSpecification {
 }
 
 /**
- * 땅 덮개(숲·풀밭·물) — OpenFreeMap 벡터 타일 (OpenMapTiles 스키마, OSM). 가까이 확대했을 때(축척 1km/2km 이하)만 받아 판 윗면에 칠한다.
+ * 땅 덮개(숲·풀밭·물) — OpenFreeMap 벡터 타일 (OpenMapTiles 스키마, OSM). 확대했을 때(축척 2.5km/5km 이하)만 받아 판 윗면에 칠한다.
  * 출처 표기는 타일 정보(TileJSON)에 들어 있어 지도 오른쪽 아래에 저절로 붙는다
  */
 const NATURE_TILES_URL = 'https://tiles.openfreemap.org/planet'
@@ -208,6 +208,11 @@ export interface IsoRegions {
   setNear(near: boolean): void
   /** 판을 띄우지 않기 — 철도 노선도를 켰을 때. 노선은 바닥 높이에 그려 떠오른 판과 어긋나므로 테두리만 강조한다 */
   setFlat(flat: boolean): void
+  /**
+   * 땅 덮개 — 확대했을 때(축척 2.5km/5km 이하) 주황 히트맵 대신 숲·풀밭·강·호수를 칠한다.
+   * 칠한 것은 바닥 높이에 그려 떠오른 판과 어긋나므로 이때도 판은 띄우지 않고 테두리만 강조한다
+   */
+  setNature(nature: boolean): void
   destroy(): void
 }
 
@@ -280,6 +285,8 @@ export function setupIsoRegions(
   let near = false
   /** 판을 띄우지 않는지 — 철도 노선도를 켰을 때 */
   let flat = false
+  /** 히트맵 대신 숲·물을 칠하는지 */
+  let nature = false
 
   map.setVerticalFieldOfView(ISO_FOV)
   map.setLight({ anchor: 'viewport', color: '#ffffff', intensity: 0.28, position: [1.2, 200, 40] })
@@ -405,8 +412,8 @@ export function setupIsoRegions(
     })
   }
 
-  /** 윗면 색 — 평소는 히트맵, 가까이 확대하면 히트맵 없이 빈 땅 색 (그 위에 숲·물을 칠한다) */
-  const topPaint = (base: string): ExpressionSpecification | string => (near ? base : topColor(base, palette.heat))
+  /** 윗면 색 — 평소는 히트맵, 확대하면(nature) 히트맵 없이 빈 땅 색 (그 위에 숲·물을 칠한다) */
+  const topPaint = (base: string): ExpressionSpecification | string => (nature ? base : topColor(base, palette.heat))
   const natureColor = (): ExpressionSpecification => ['match', ['get', 'class'], 'wood', palette.wood, palette.grass]
 
   /**
@@ -568,7 +575,7 @@ export function setupIsoRegions(
       const sido = key.startsWith('s:')
       for (const code of citiesOf(key)) {
         // 가까이 확대했을 때는 띄우지 않고 테두리만 — 떠오른 판이 바닥에 그린 읍면동 경계를 덮는다. 노선도를 켰을 때도 (노선이 판과 어긋난다)
-        if (near || flat) {
+        if (near || flat || nature) {
           map.setFeatureState({ source: 'iso-city', id: code }, { hover: false, outline: !sido })
           continue
         }
@@ -665,10 +672,8 @@ export function setupIsoRegions(
         }
       }
       addLayers(city, sido, outline, sidoArea)
-      if (near) {
-        showEmd()
-        showNature()
-      }
+      if (near) showEmd()
+      if (nature) showNature()
       if (pendingHeat) applyHeat(pendingHeat)
       pendingHeat = null
       map.on('mousemove', onMove)
@@ -731,16 +736,24 @@ export function setupIsoRegions(
       if (!map.getLayer('iso-line')) return // 경계를 아직 못 받았으면 addLayers 가 near 를 보고 그린다
       map.setPaintProperty('iso-line', 'line-color', near ? palette.cityNear : palette.line)
       map.setPaintProperty('iso-line', 'line-width', near ? CITY_NEAR_LINE_WIDTH : CITY_LINE_WIDTH)
-      // 가까이서는 히트맵을 끄고 숲·물을 칠한다
-      map.setPaintProperty('iso-top', 'fill-extrusion-color', topPaint(palette.top))
-      map.setPaintProperty('iso-hover-top', 'fill-extrusion-color', topPaint(palette.topHover))
       if (!near) {
         if (map.getLayer('iso-emd-line')) map.setLayoutProperty('iso-emd-line', 'visibility', 'none')
-        for (const id of NATURE_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none')
         return
       }
       showEmd()
-      showNature()
+    },
+    setNature(next) {
+      if (next === nature) return
+      nature = next
+      // 떠 있던 구역을 내려놓고 다시 고른다 (칠하는 동안은 띄우지 않는다)
+      const was = hovered
+      setHovered(null)
+      if (was) setHovered(was)
+      if (!map.getLayer('iso-top')) return // 경계를 아직 못 받았으면 addLayers·load 가 nature 를 보고 그린다
+      map.setPaintProperty('iso-top', 'fill-extrusion-color', topPaint(palette.top))
+      map.setPaintProperty('iso-hover-top', 'fill-extrusion-color', topPaint(palette.topHover))
+      if (nature) showNature()
+      else for (const id of NATURE_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', 'none')
     },
     destroy() {
       destroyed = true
