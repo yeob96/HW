@@ -3,11 +3,12 @@ import { slabShift } from './isoMap'
 
 /**
  * 아이소메트릭 지도 위 철도 노선도 — 지하철·경전철·광역철도(GTX·경의중앙·수인분당 …)·KTX 를 노선 색으로 긋고, 역은 작은 점으로.
- * 가까이 확대했을 때(축척 1km/2km 이하)만 보인다. 마우스를 올리면 그 노선 이름(역이면 역 이름과 지나는 노선들)을 알려 준다.
+ * 지도 오른쪽 위 지하철 버튼으로 켜고 끈다 (기본은 꺼짐). 마우스를 올리면 그 노선 이름(역이면 역 이름과 지나는 노선들)을 알려 준다.
+ * 노선은 바닥 높이(판 윗면)에 그리므로 켜 두는 동안 판은 띄우지 않는다 (IsoRegions.setFlat).
  *
  * 데이터: public/rail-routes.geojson · public/rail-stations.geojson (scripts/fetch-rail-routes.mjs · fetch-rail-stations.mjs, OpenStreetMap ODbL).
  * 노선에는 ref(호선 번호·노선 약칭)와 색만 있어 부산 1호선·대구 1호선처럼 ref 가 같은 노선은 색으로 가른다 → {@link railLineName}.
- * 처음 가까이 확대할 때 한 번만 받는다 (약 3MB).
+ * 처음 켤 때 한 번만 받는다 (약 3MB).
  */
 
 const ROUTES_URL = '/rail-routes.geojson'
@@ -141,9 +142,12 @@ function stationPoints(fc: GeoJSON.FeatureCollection): GeoJSON.FeatureCollection
   }
 }
 
-const LINE_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 11, 1.8, 14, 3, 17, 5]
-const CASING_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 11, 3.6, 14, 5, 17, 7.5]
-const STATION_RADIUS: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 11, 2.4, 14, 3.6, 17, 5]
+/** 전국을 볼 때는 가늘게, 가까이 갈수록 굵게 */
+const LINE_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 7, 0.8, 11, 1.8, 14, 3, 17, 5]
+const CASING_WIDTH: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 7, 1.6, 11, 3.6, 14, 5, 17, 7.5]
+const STATION_RADIUS: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 10, 1.8, 14, 3.6, 17, 5]
+/** 역 점은 이 줌부터 — 더 넓게 보면 점이 노선을 덮어 지저분하다 */
+const STATION_MIN_ZOOM = 10
 
 /** 선 바깥 테두리 · 역 점 — 판 윗면 위에서 노선 색이 또렷하게 */
 const THEME = {
@@ -199,6 +203,7 @@ export function setupIsoRail(map: MapLibreMap, dark: boolean, onHover: (hover: R
       id: STATION_LAYER,
       type: 'circle',
       source: 'rail-stations',
+      minzoom: STATION_MIN_ZOOM,
       layout: { visibility },
       paint: {
         'circle-radius': STATION_RADIUS,

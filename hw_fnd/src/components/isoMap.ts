@@ -183,6 +183,8 @@ export interface IsoRegions {
    * 이때는 마우스를 올린 시를 띄우지 않는다 (떠오른 판이 바닥의 읍면동 선을 덮으므로) — 테두리만 강조
    */
   setNear(near: boolean): void
+  /** 판을 띄우지 않기 — 철도 노선도를 켰을 때. 노선은 바닥 높이에 그려 떠오른 판과 어긋나므로 테두리만 강조한다 */
+  setFlat(flat: boolean): void
   destroy(): void
 }
 
@@ -253,6 +255,8 @@ export function setupIsoRegions(
   let destroyed = false
   /** 가까이 확대했는지 — 읍면동 경계를 긋고 시 경계를 진하게, 마우스를 올린 시는 띄우지 않는다 */
   let near = false
+  /** 판을 띄우지 않는지 — 철도 노선도를 켰을 때 */
+  let flat = false
 
   map.setVerticalFieldOfView(ISO_FOV)
   map.setLight({ anchor: 'viewport', color: '#ffffff', intensity: 0.28, position: [1.2, 200, 40] })
@@ -477,8 +481,8 @@ export function setupIsoRegions(
     if (key) {
       const sido = key.startsWith('s:')
       for (const code of citiesOf(key)) {
-        // 가까이 확대했을 때는 띄우지 않고 테두리만 — 떠오른 판이 바닥에 그린 읍면동 경계를 덮는다
-        if (near) {
+        // 가까이 확대했을 때는 띄우지 않고 테두리만 — 떠오른 판이 바닥에 그린 읍면동 경계를 덮는다. 노선도를 켰을 때도 (노선이 판과 어긋난다)
+        if (near || flat) {
           map.setFeatureState({ source: 'iso-city', id: code }, { hover: false, outline: !sido })
           continue
         }
@@ -619,6 +623,14 @@ export function setupIsoRegions(
         else boxes.push(sido.bbox) // 이름이 바뀐 시군구 등 — 시도로라도
       }
       return boxes.length > 0 ? unionBox(boxes.map((bbox) => ({ bbox }))) : null
+    },
+    setFlat(next) {
+      if (next === flat) return
+      flat = next
+      // 떠 있던 구역을 내려놓고 다시 고른다
+      const was = hovered
+      setHovered(null)
+      if (was) setHovered(was)
     },
     setNear(next) {
       if (next === near) return

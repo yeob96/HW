@@ -121,6 +121,9 @@ export function OnbidMap({ search, onClearAreas }: Props) {
   const [hoverRegion, setHoverRegion] = useState<IsoPick | null>(null)
   /** 마우스를 올린 철도 노선·역 */
   const [railHover, setRailHover] = useState<RailHover | null>(null)
+  /** 철도 노선도 켜기 — 오른쪽 위 지하철 버튼. 기본은 꺼짐, 새로고침하면 다시 꺼진다 */
+  const [railOn, setRailOn] = useState(false)
+  const railOnRef = useRef(false)
   /** 시도별 물건 수 — 시도에 마우스를 올리면 보인다 */
   const [sidoCounts, setSidoCounts] = useState<Record<string, number> | null>(null)
   /**
@@ -297,8 +300,9 @@ export function OnbidMap({ search, onClearAreas }: Props) {
       const iso = setupIsoRegions(map, isDark(), setHoverRegion, () => {
         regionOfRef.current.clear()
         sync()
-        // 노선도는 판을 다 올린 뒤에 그려야 판 위에 보인다
-        railRef.current?.setVisible(isEmdMap(map))
+        // 노선도는 판을 다 올린 뒤에 그려야 판 위에 보인다 — 그 전에 켰으면 지금 그린다
+        railRef.current?.setVisible(railOnRef.current)
+        isoRef.current?.setFlat(railOnRef.current)
       })
       railRef.current = setupIsoRail(map, isDark(), setRailHover)
       isoRef.current = iso
@@ -321,8 +325,6 @@ export function OnbidMap({ search, onClearAreas }: Props) {
     })
     map.on('moveend', () => {
       isoRef.current?.setNear(isEmdMap(map))
-      // 축척 1km/2km 이하로 가까이 보면 철도 노선도 (판을 올린 뒤에만 — 그 전이면 판을 올릴 때 켠다)
-      if (map.getLayer('iso-top')) railRef.current?.setVisible(isEmdMap(map))
       sync()
       // 확대·이동이 멈추면 기다리지 않고 바로 그 범위로 찾는다 (moveend 는 움직임이 끝날 때 한 번 — 연달아 오면 앞 요청은 취소된다).
       // 시군구 점 모드는 시군구 범위로 불러와 두었으므로 지도를 옮겨도 다시 부르지 않는다. 범위가 그대로여도(제자리 맞추기 등) 안 부른다
@@ -720,6 +722,29 @@ export function OnbidMap({ search, onClearAreas }: Props) {
                 ))}
               </ul>
             </div>
+          )}
+
+          {/* 철도 노선도 켜고 끄기 — 확대·축소 버튼 왼쪽. 기본은 꺼짐 */}
+          {mapReady && !mapFailed && (
+            <button
+              type="button"
+              onClick={() => {
+                const next = !railOn
+                railOnRef.current = next
+                setRailOn(next)
+                // 판을 다 올렸으면 바로, 아직이면 판을 올릴 때(onReady) 켠다
+                if (mapInstance.getLayer('iso-top')) railRef.current?.setVisible(next)
+                isoRef.current?.setFlat(next)
+              }}
+              aria-pressed={railOn}
+              aria-label={railOn ? '철도 노선도 끄기' : '철도 노선도 켜기'}
+              title={railOn ? '철도 노선도 끄기' : '철도 노선도 켜기'}
+              className={`absolute top-[10px] right-[45px] z-40 flex h-[29px] w-[29px] cursor-pointer items-center justify-center rounded-[4px] shadow-[0_0_0_2px_rgba(0,0,0,0.1)] transition-colors ${
+                railOn ? 'bg-orange-500 text-white hover:bg-orange-600' : 'bg-white text-neutral-700 hover:bg-neutral-100'
+              }`}
+            >
+              <SubwayIcon />
+            </button>
           )}
 
           {/* 거리 축척 — 물건 카드가 열리면 그 자리를 내준다 */}
@@ -1143,6 +1168,18 @@ function fitKorea(map: MapLibreMap) {
     const mid = map.unproject([(minX + maxX) / 2, (minY + maxY) / 2])
     map.jumpTo({ center: mid, zoom: map.getZoom() + Math.log2(scale) })
   }
+}
+
+/** 지하철 — 앞에서 본 전동차 */
+function SubwayIcon() {
+  return (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <rect x="5" y="3" width="14" height="14" rx="3" />
+      <path d="M5 10h14" />
+      <path d="M9 14h.01M15 14h.01" />
+      <path d="m8 21 1.5-4M16 21l-1.5-4" />
+    </svg>
+  )
 }
 
 function isDark(): boolean {
