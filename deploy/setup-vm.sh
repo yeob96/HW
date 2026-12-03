@@ -8,7 +8,7 @@ set -euo pipefail
 
 echo '== 패키지 설치 (Docker, Compose, git)'
 sudo apt-get update -y
-sudo apt-get install -y docker.io docker-compose-v2 git iptables-persistent
+sudo DEBIAN_FRONTEND=noninteractive apt-get install -y docker.io docker-compose-v2 git curl nano iptables-persistent
 sudo systemctl enable --now docker
 sudo usermod -aG docker "$USER"
 
