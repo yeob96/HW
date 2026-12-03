@@ -20,6 +20,7 @@ import { ApiProblem } from '../components/ApiProblem'
 import { CautionBadges, LevelHint } from '../components/CautionBadges'
 import { OnbidMap } from '../components/OnbidMap'
 import { PriceRangePicker } from '../components/PriceRangePicker'
+import { StepRangePicker } from '../components/StepRangePicker'
 import { priceLabel } from '../utils/priceSteps'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
@@ -68,7 +69,9 @@ interface Filters {
   usages: string[]
   minPrice: string
   maxRatio: string
-  usbd: '' | 'new' | '1' | '3'
+  /** 유찰 횟수 범위 — '' 는 제한 없음. 최대 '0' 이면 신건만 */
+  minUsbd: string
+  maxUsbd: string
   endWithin: string
   dspsMthodCd: string
   pbctStatCd: string
@@ -76,8 +79,9 @@ interface Filters {
   onlyOpen: boolean
   excludeCaution: boolean
   excludeWarning: boolean
-  /** 건물 연식 — '' 전체, '5'·'10'·'20'·'30' 은 N년 이내, '30+' 는 30년 넘음 */
-  age: string
+  /** 건물 연식 범위 (년) — '' 는 제한 없음 */
+  minAge: string
+  maxAge: string
 }
 
 /** 처음 열었을 때·초기화했을 때 골라 두는 용도 — 사람이 사는 집 위주 */
@@ -93,7 +97,8 @@ const EMPTY: Filters = {
   usages: DEFAULT_USAGES,
   minPrice: '',
   maxRatio: '',
-  usbd: '',
+  minUsbd: '',
+  maxUsbd: '',
   endWithin: '',
   dspsMthodCd: '',
   pbctStatCd: '',
@@ -101,7 +106,8 @@ const EMPTY: Filters = {
   onlyOpen: true,
   excludeCaution: false,
   excludeWarning: false,
-  age: '',
+  minAge: '',
+  maxAge: '',
 }
 
 /** 상세검색에 값이 몇 개 들어 있는지 — 접혀 있어도 알 수 있게 */
@@ -110,7 +116,7 @@ function detailCount(f: Filters): number {
     !sameSet(f.usages, DEFAULT_USAGES),
     f.orgNm,
     f.maxRatio,
-    f.usbd,
+    f.minUsbd || f.maxUsbd,
     f.endWithin,
     f.dspsMthodCd,
     f.pbctStatCd,
@@ -118,7 +124,7 @@ function detailCount(f: Filters): number {
     !f.onlyOpen,
     f.excludeCaution,
     f.excludeWarning,
-    f.age,
+    f.minAge || f.maxAge,
   ].filter(Boolean).length
 }
 
@@ -132,8 +138,8 @@ function toSearch(f: Filters, sort: OnbidSort, page: number): OnbidSearch {
     q: f.q.trim() || undefined,
     usgSclsNm: f.usages.join(',') || undefined,
     maxRatio: f.maxRatio ? Number(f.maxRatio) : undefined,
-    minUsbdNft: f.usbd === '1' ? 1 : f.usbd === '3' ? 3 : undefined,
-    maxUsbdNft: f.usbd === 'new' ? 0 : undefined,
+    minUsbdNft: f.minUsbd ? Number(f.minUsbd) : undefined,
+    maxUsbdNft: f.maxUsbd ? Number(f.maxUsbd) : undefined,
     endTo,
     dspsMthodCd: f.dspsMthodCd || undefined,
     pbctStatCd: f.pbctStatCd || undefined,
@@ -142,8 +148,8 @@ function toSearch(f: Filters, sort: OnbidSort, page: number): OnbidSearch {
     excludeCaution: f.excludeCaution || undefined,
     excludeWarning: f.excludeWarning || undefined,
     // 연식을 고르면 서버가 연식을 아는 건물만 준다 — 용도를 따로 고르지 않아도 토지는 빠진다
-    minAge: f.age === '30+' ? 30 : undefined,
-    maxAge: f.age && f.age !== '30+' ? Number(f.age) : undefined,
+    minAge: f.minAge ? Number(f.minAge) : undefined,
+    maxAge: f.maxAge ? Number(f.maxAge) : undefined,
     sort,
     page,
     size: PAGE_SIZE,
@@ -301,7 +307,8 @@ function subscriptionFrom(f: Filters): SubscriptionInput {
     minPrice: f.minPrice ? Number(f.minPrice) : null,
     maxPrice: f.maxPrice ? Number(f.maxPrice) : null,
     maxLowstRatio: f.maxRatio ? Number(f.maxRatio) : null,
-    minUsbdNft: f.usbd === '1' ? 1 : f.usbd === '3' ? 3 : null,
+    // 관심조건은 유찰 하한만 받는다
+    minUsbdNft: f.minUsbd ? Number(f.minUsbd) : null,
   }
 }
 
@@ -622,20 +629,12 @@ function DetailFilters({
           <option value="50">50% 이하</option>
           <option value="30">30% 이하</option>
         </LabeledSelect>
-        <LabeledSelect label="건물 연식" value={filters.age} onChange={(v) => update({ age: v })}>
-          <option value="">전체</option>
-          <option value="5">5년 이내 (신축)</option>
-          <option value="10">10년 이내</option>
-          <option value="20">20년 이내</option>
-          <option value="30">30년 이내</option>
-          <option value="30+">30년 넘음</option>
-        </LabeledSelect>
-        <LabeledSelect label="유찰" value={filters.usbd} onChange={(v) => update({ usbd: v as Filters['usbd'] })}>
-          <option value="">전체</option>
-          <option value="new">신건 (유찰 없음)</option>
-          <option value="1">1회 이상</option>
-          <option value="3">3회 이상</option>
-        </LabeledSelect>
+        <LabeledRange label="건물 연식">
+          <AgeRangePicker min={filters.minAge} max={filters.maxAge} onChange={(minAge, maxAge) => update({ minAge, maxAge })} />
+        </LabeledRange>
+        <LabeledRange label="유찰">
+          <UsbdRangePicker min={filters.minUsbd} max={filters.maxUsbd} onChange={(minUsbd, maxUsbd) => update({ minUsbd, maxUsbd })} />
+        </LabeledRange>
         <LabeledSelect label="입찰 마감" value={filters.endWithin} onChange={(v) => update({ endWithin: v })}>
           <option value="">전체</option>
           <option value="0">오늘</option>
@@ -700,6 +699,79 @@ function DetailFilters({
         </span>
       </div>
     </div>
+  )
+}
+
+/** 상세검색 칸 — 위에 이름, 아래에 범위 버튼 (LabeledSelect 와 같은 모양) */
+function LabeledRange({ label, children }: { label: string; children: React.ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-1">
+      <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">{label}</span>
+      {children}
+    </div>
+  )
+}
+
+/** 건물 연식 슬라이더 끝 칸 — "30년 넘어도 (제한 없음)" */
+const AGE_LAST = 30
+/** 유찰 슬라이더 끝 칸 — "10회 이상 (제한 없음)" */
+const USBD_LAST = 10
+
+/** 문자열 조건 → 슬라이더 칸 (빈 값은 empty 칸) */
+const stepOf = (v: string, empty: number, last: number) => (v === '' ? empty : Math.min(last, Math.max(0, Number(v))))
+
+/** 건물 연식 (년) — 0 ~ 30년+. 사용승인일을 모르는 건물(토지 등)은 조건을 걸면 빠진다 */
+function AgeRangePicker({ min, max, onChange }: { min: string; max: string; onChange: (min: string, max: string) => void }) {
+  const label = (lo: number, hi: number) => {
+    if (lo === 0 && hi >= AGE_LAST) return '전체'
+    if (lo === 0) return `${hi}년 이내`
+    if (hi >= AGE_LAST) return `${lo}년 이상`
+    return lo === hi ? `${lo}년` : `${lo}~${hi}년`
+  }
+  return (
+    <StepRangePicker
+      title="건물 연식"
+      className="h-9"
+      lo={stepOf(min, 0, AGE_LAST)}
+      hi={stepOf(max, AGE_LAST, AGE_LAST)}
+      last={AGE_LAST}
+      ticks={[0, 5, 10, 15, 20, 25, 30]}
+      formatTick={(i) => (i >= AGE_LAST ? '30년+' : `${i}년`)}
+      rangeLabel={label}
+      minText={(lo) => (lo > 0 ? `최소 ${lo}년` : '최소 없음 (신축부터)')}
+      maxText={(hi) => (hi < AGE_LAST ? `최대 ${hi}년` : '최대 없음 (30년 넘어도)')}
+      labelMin="최소 연식"
+      labelMax="최대 연식"
+      onApply={(lo, hi) => onChange(lo > 0 ? String(lo) : '', hi < AGE_LAST ? String(hi) : '')}
+    />
+  )
+}
+
+/** 유찰 횟수 — 0(신건) ~ 10회+ */
+function UsbdRangePicker({ min, max, onChange }: { min: string; max: string; onChange: (min: string, max: string) => void }) {
+  const label = (lo: number, hi: number) => {
+    if (lo === 0 && hi >= USBD_LAST) return '전체'
+    if (hi === 0) return '신건 (유찰 없음)'
+    if (lo === 0) return `${hi}회 이하`
+    if (hi >= USBD_LAST) return `${lo}회 이상`
+    return lo === hi ? `${lo}회` : `${lo}~${hi}회`
+  }
+  return (
+    <StepRangePicker
+      title="유찰 횟수"
+      className="h-9"
+      lo={stepOf(min, 0, USBD_LAST)}
+      hi={stepOf(max, USBD_LAST, USBD_LAST)}
+      last={USBD_LAST}
+      ticks={[0, 2, 4, 6, 8, 10]}
+      formatTick={(i) => (i === 0 ? '신건' : i >= USBD_LAST ? '10회+' : `${i}회`)}
+      rangeLabel={label}
+      minText={(lo) => (lo > 0 ? `최소 ${lo}회` : '최소 없음 (신건부터)')}
+      maxText={(hi) => (hi < USBD_LAST ? `최대 ${hi}회` : '최대 없음 (10회 넘어도)')}
+      labelMin="최소 유찰 횟수"
+      labelMax="최대 유찰 횟수"
+      onApply={(lo, hi) => onChange(lo > 0 ? String(lo) : '', hi < USBD_LAST ? String(hi) : '')}
+    />
   )
 }
 
