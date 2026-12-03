@@ -11,7 +11,7 @@ const PANEL_PX = 380
  * 칸은 0 ~ last 의 정수. 0 은 "최소 없음", last 는 "최대 없음(그 이상 포함)"으로 본다.
  * 끌 때마다 검색하지 않도록 창 안에서 고른 값은 "적용"을 눌러야 반영된다. 창이 화면 오른쪽 밖으로 나가면 버튼 오른쪽에 맞춰 연다.
  * 창은 살짝 비친다(뒤가 아주 조금 보이게). 바깥을 누르거나 Esc·마우스 휠·스크롤이면 닫힌다 (useDismiss) —
- * 휠·스크롤로 닫힐 때는 고르던 값을 적용하고 닫는다 (바깥 누르기·Esc 는 고르던 값을 버린다).
+ * 휠·스크롤·바깥 누르기로 닫힐 때는 고르던 값을 적용하고 닫는다 (Esc 만 고르던 값을 버린다).
  */
 export function StepRangePicker({
   title,
@@ -57,7 +57,7 @@ export function StepRangePicker({
   const [alignRight, setAlignRight] = useState(false)
   const ref = useRef<HTMLDivElement>(null)
 
-  // 휠·스크롤로 닫힐 때 적용할 값 — 닫기 함수는 한 번만 만들므로 최신 값은 ref 로 읽는다
+  // 휠·스크롤·바깥 누르기로 닫힐 때 적용할 값 — 닫기 함수는 한 번만 만들므로 최신 값은 ref 로 읽는다
   const latest = useRef({ lo, hi, appliedLo, appliedHi, onApply })
   useEffect(() => {
     latest.current = { lo, hi, appliedLo, appliedHi, onApply }
@@ -65,7 +65,7 @@ export function StepRangePicker({
   const close = useCallback((reason: DismissReason) => {
     const d = latest.current
     // 휠과 스크롤이 한꺼번에 와도 한 번만 적용한다 (적용한 값을 기억해 같은 값이면 건너뛴다)
-    if (reason === 'scroll' && (d.lo !== d.appliedLo || d.hi !== d.appliedHi)) {
+    if (reason !== 'escape' && (d.lo !== d.appliedLo || d.hi !== d.appliedHi)) {
       d.onApply(d.lo, d.hi)
       d.appliedLo = d.lo
       d.appliedHi = d.hi
@@ -75,14 +75,14 @@ export function StepRangePicker({
   useDismiss(open, ref, close)
 
   const toggle = () => {
-    if (!open) {
-      // 열 때마다 지금 걸린 조건에서 시작한다
-      setLo(appliedLo)
-      setHi(appliedHi)
-      const box = ref.current?.getBoundingClientRect()
-      setAlignRight(box != null && box.left + Math.min(PANEL_PX, window.innerWidth - 32) > window.innerWidth - 16)
-    }
-    setOpen((v) => !v)
+    // 열린 채 버튼을 다시 누르면 바깥을 누른 것처럼 — 고르던 값을 적용하고 닫는다
+    if (open) return close('outside')
+    // 열 때마다 지금 걸린 조건에서 시작한다
+    setLo(appliedLo)
+    setHi(appliedHi)
+    const box = ref.current?.getBoundingClientRect()
+    setAlignRight(box != null && box.left + Math.min(PANEL_PX, window.innerWidth - 32) > window.innerWidth - 16)
+    setOpen(true)
   }
   const apply = () => {
     onApply(lo, hi)

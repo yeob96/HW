@@ -3,7 +3,7 @@ import { type RefObject, useEffect } from 'react'
 /**
  * 열린 창(드롭다운·범위 고르기·지역 고르기)을 닫는 공통 규칙 — 바깥을 누르거나, Esc, 바깥에서 마우스 휠을 굴리거나 화면이 스크롤되면 닫는다.
  * 창 안의 목록을 스크롤하는 것은 닫지 않는다 (ref 안에서 일어난 휠·스크롤).
- * close 는 왜 닫는지를 받는다 — 스크롤로 닫힐 때 고르던 값을 적용하는 창이 있다 (StepRangePicker).
+ * close 는 왜 닫는지를 받는다 — Esc 가 아니면 고르던 값을 적용하는 창이 있다 (StepRangePicker).
  */
 export type DismissReason = 'outside' | 'escape' | 'scroll'
 
