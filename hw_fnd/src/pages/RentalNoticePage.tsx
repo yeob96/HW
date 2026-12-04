@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { type OnbidSearch, type RentalNotice, fetchRentalNotices } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
-import { type CalEvent, DayCards, EventCalendar, ToneDot } from '../components/EventCalendar'
+import { type CalEvent, DayCards, EventCalendar, ToneChip } from '../components/EventCalendar'
 import {
   CheckOption,
   Chip,
@@ -28,7 +28,7 @@ import { useStoredView } from '../utils/useStoredView'
 /**
  * 임대주택 공고 — 공매 목록과 같은 틀(ListTemplate). 민간·공공은 탭 대신 상세 검색 체크박스(기본 둘 다).
  * 보기는 갤러리(달력 — 청약 접수 기간만 긴 띠로, 색은 공급 유형, 앞 동그라미는 민·공)·목록·지도.
- * 공급 유형 체크박스는 검색 칸 첫 줄 아래에 늘 보이고, 체크박스의 색 점이 갤러리 띠 색과 같다 (utils/rentalTone.ts).
+ * 공급 유형 칩은 검색 칸 첫 줄 아래에 늘 보이고, 고른 칩은 갤러리 띠와 같은 색으로 칠해진다 (utils/rentalTone.ts).
  *  - 공공 임대: 마이홈포털 공공주택 모집공고 (LH·지방 공사, 청약 접수 기간·임대료까지). 안 되면 LH 분양임대공고문(최근 석 달)으로.
  *    전부 한 번 받아 지역(여러 곳)·상태·유형·마감은 화면에서 거른다. 공고를 누르면 LH 청약플러스 공고가 새 탭으로.
  *  - 민간 임대: 같은 화면을 데이터 없이 (경매 탭처럼).
@@ -210,17 +210,21 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
         onReset={() => setFilters(EMPTY)}
         always={
           types.length > 0 && (
-            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5" role="group" aria-label="공급 유형">
-              <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">공급 유형</span>
+            <ChipGroup label="공급 유형">
+              <Chip active={filters.types.length === 0} onClick={() => update({ types: [] })}>
+                전체
+              </Chip>
               {types.map((t) => (
-                <CheckOption key={t} checked={typeOn(filters.types, t)} onChange={(on) => update({ types: toggleType(filters.types, types, t, on) })}>
-                  <span className="inline-flex items-center gap-1">
-                    <ToneDot tone={rentalTypeTone(t)} />
-                    {t}
-                  </span>
-                </CheckOption>
+                <ToneChip
+                  key={t}
+                  tone={rentalTypeTone(t)}
+                  active={filters.types.includes(t)}
+                  onClick={() => update({ types: filters.types.includes(t) ? filters.types.filter((x) => x !== t) : [...filters.types, t] })}
+                >
+                  {t}
+                </ToneChip>
               ))}
-            </div>
+            </ChipGroup>
           )
         }
         detail={
@@ -384,19 +388,6 @@ function rentalEvent(n: RentalNotice, i: number): CalEvent<RentalNotice>[] {
       item: n,
     },
   ]
-}
-
-/** 유형 체크 — 비어 있으면 전부 켜진 것 */
-function typeOn(selected: string[], t: string): boolean {
-  return selected.length === 0 || selected.includes(t)
-}
-
-/** 유형 하나 켜고 끄기 — 다 켜지면 [](전체), 다 끄면 아무것도 안 맞는 표시('∅') */
-function toggleType(selected: string[], all: string[], t: string, on: boolean): string[] {
-  const base = selected.length === 0 ? all : selected.filter((x) => x !== '∅')
-  const next = on ? [...new Set([...base, t])] : base.filter((x) => x !== t)
-  if (next.length === 0) return ['∅']
-  return all.every((x) => next.includes(x)) ? [] : next
 }
 
 /** 상시·수시 모집 — 청약 접수 기간이 60일을 넘는다 (정례·상시 모집은 몇 달~몇 년) */

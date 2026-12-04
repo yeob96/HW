@@ -26,19 +26,19 @@ export interface CalEvent<T> {
 }
 
 /** 띠(옅은 바탕·진한 글씨)와 점(진한 바탕) — 다크 모드는 dark-palette.css 가 색 변수를 바꿔 끼운다 */
-const TONE: Record<CalTone, { bar: string; dot: string }> = {
-  gray: { bar: 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700', dot: 'bg-neutral-500 text-white' },
-  blue: { bar: 'bg-sky-50 text-sky-800 hover:bg-sky-100', dot: 'bg-sky-600 text-white' },
-  green: { bar: 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100', dot: 'bg-emerald-600 text-white' },
-  orange: { bar: 'bg-orange-50 text-orange-800 hover:bg-orange-100', dot: 'bg-orange-500 text-white' },
-  violet: { bar: 'bg-violet-50 text-violet-800 hover:bg-violet-100', dot: 'bg-violet-600 text-white' },
-  amber: { bar: 'bg-amber-50 text-amber-800 hover:bg-amber-100', dot: 'bg-amber-500 text-white' },
-  rose: { bar: 'bg-rose-50 text-rose-800 hover:bg-rose-100', dot: 'bg-rose-600 text-white' },
-  teal: { bar: 'bg-teal-50 text-teal-800 hover:bg-teal-100', dot: 'bg-teal-600 text-white' },
-  indigo: { bar: 'bg-indigo-50 text-indigo-800 hover:bg-indigo-100', dot: 'bg-indigo-600 text-white' },
-  cyan: { bar: 'bg-cyan-50 text-cyan-800 hover:bg-cyan-100', dot: 'bg-cyan-600 text-white' },
-  fuchsia: { bar: 'bg-fuchsia-50 text-fuchsia-800 hover:bg-fuchsia-100', dot: 'bg-fuchsia-600 text-white' },
-  lime: { bar: 'bg-lime-50 text-lime-800 hover:bg-lime-100', dot: 'bg-lime-500 text-white' },
+const TONE: Record<CalTone, { bar: string; dot: string; chip: string }> = {
+  gray: { bar: 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700', dot: 'bg-neutral-500 text-white', chip: 'border-neutral-400 bg-neutral-100 text-neutral-800 dark:bg-neutral-800 dark:text-neutral-200' },
+  blue: { bar: 'bg-sky-50 text-sky-800 hover:bg-sky-100', dot: 'bg-sky-600 text-white', chip: 'border-sky-400 bg-sky-50 text-sky-800' },
+  green: { bar: 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100', dot: 'bg-emerald-600 text-white', chip: 'border-emerald-400 bg-emerald-50 text-emerald-800' },
+  orange: { bar: 'bg-orange-50 text-orange-800 hover:bg-orange-100', dot: 'bg-orange-500 text-white', chip: 'border-orange-400 bg-orange-50 text-orange-800' },
+  violet: { bar: 'bg-violet-50 text-violet-800 hover:bg-violet-100', dot: 'bg-violet-600 text-white', chip: 'border-violet-400 bg-violet-50 text-violet-800' },
+  amber: { bar: 'bg-amber-50 text-amber-800 hover:bg-amber-100', dot: 'bg-amber-500 text-white', chip: 'border-amber-400 bg-amber-50 text-amber-800' },
+  rose: { bar: 'bg-rose-50 text-rose-800 hover:bg-rose-100', dot: 'bg-rose-600 text-white', chip: 'border-rose-400 bg-rose-50 text-rose-800' },
+  teal: { bar: 'bg-teal-50 text-teal-800 hover:bg-teal-100', dot: 'bg-teal-600 text-white', chip: 'border-teal-400 bg-teal-50 text-teal-800' },
+  indigo: { bar: 'bg-indigo-50 text-indigo-800 hover:bg-indigo-100', dot: 'bg-indigo-600 text-white', chip: 'border-indigo-400 bg-indigo-50 text-indigo-800' },
+  cyan: { bar: 'bg-cyan-50 text-cyan-800 hover:bg-cyan-100', dot: 'bg-cyan-600 text-white', chip: 'border-cyan-400 bg-cyan-50 text-cyan-800' },
+  fuchsia: { bar: 'bg-fuchsia-50 text-fuchsia-800 hover:bg-fuchsia-100', dot: 'bg-fuchsia-600 text-white', chip: 'border-fuchsia-400 bg-fuchsia-50 text-fuchsia-800' },
+  lime: { bar: 'bg-lime-50 text-lime-800 hover:bg-lime-100', dot: 'bg-lime-500 text-white', chip: 'border-lime-400 bg-lime-50 text-lime-800' },
 }
 
 const WEEKDAYS = ['월', '화', '수', '목', '금']
@@ -220,6 +220,25 @@ export function DayCards({ day, children }: { day: string; children: ReactNode[]
 }
 
 const navBtn = 'rounded-md px-2 py-1 text-sm text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100'
+
+/** 색 칩 — 고르면 갤러리 띠와 같은 색으로 칠해진다 (임대 공급 유형 고르기) */
+export function ToneChip({ tone, active, onClick, children }: { tone: CalTone; active: boolean; onClick: () => void; children: ReactNode }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={active}
+      className={`inline-flex cursor-pointer items-center gap-1 rounded-full border px-3 py-1 text-xs transition-colors ${
+        active
+          ? `${TONE[tone].chip} font-semibold`
+          : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:border-neutral-500'
+      }`}
+    >
+      {active && <span aria-hidden className={`inline-block size-2 shrink-0 rounded-full ${TONE[tone].dot}`} />}
+      {children}
+    </button>
+  )
+}
 
 /** 색 점 — 글자가 있으면 동그라미 안에 (민·공), 없으면 작은 점. 체크박스 옆 색 표시에도 쓴다 */
 export function ToneDot({ tone, children }: { tone: CalTone; children?: string }) {
