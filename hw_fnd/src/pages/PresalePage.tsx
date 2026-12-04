@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { type OnbidSearch, type Presale, type PresaleModel, fetchOnbidRegions, fetchPresaleModels, fetchPresales } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
+import { EligibilityFilter, VerdictBadge } from '../components/EligibilityFilter'
 import { type CalEvent, DayCards, EventCalendar } from '../components/EventCalendar'
 import {
   CheckOption,
@@ -22,7 +23,9 @@ import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { StepRangePicker } from '../components/StepRangePicker'
 import { formatManwon } from '../utils/format'
 import { itemsOn } from '../utils/calendarItems'
+import { type Judgement, judgePresale } from '../utils/eligibility'
 import { matchesAreas } from '../utils/regionMatch'
+import { useEligibility } from '../utils/useEligibility'
 import { useLoad } from '../utils/useLoad'
 import { useStoredView } from '../utils/useStoredView'
 
@@ -104,6 +107,8 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
   const { kinds } = filters
   const mine = useMemo(() => all.filter((p) => kinds[p.supplyKind === '국민' ? 'public' : 'private']), [all, kinds])
   const houseTypes = useMemo(() => [...new Set(mine.map((p) => p.houseType).filter((v): v is string => !!v))].sort(), [mine])
+  // 신청 가능한 공고만 — 로그인 + 켰을 때만 판정 (조건은 저장 안 함)
+  const { keep, verdicts, counts: verdictCounts } = useEligibility(mine, judgePresale)
 
   const items = useMemo(() => {
     const q = filters.q.trim()
@@ -117,6 +122,7 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
       if (filters.maxHh < HH_LAST && (hh == null || hh > HOUSEHOLD_STEPS[filters.maxHh])) return false
       if (filters.announcedWithin && (!p.announceDate || p.announceDate < monthsAgo(Number(filters.announcedWithin)))) return false
       if (filters.moveIn && !moveInMatches(p.moveInMonth, filters.moveIn)) return false
+      if (!keep(p)) return false
       return true
     })
     const by: Record<Sort, (a: Presale, b: Presale) => number> = {
@@ -126,8 +132,8 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
       households: (a, b) => (b.totalHouseholds ?? -1) - (a.totalHouseholds ?? -1),
     }
     return list.sort(by[sort])
-  }, [mine, filters, sort, today])
-  const events = useMemo(() => items.flatMap(presaleEvents), [items])
+  }, [mine, filters, sort, today, keep])
+  const events = useMemo(() => items.flatMap((p) => presaleEvents(p, verdicts?.get(p))), [items, verdicts])
 
   const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
   const detailCount = [
@@ -191,6 +197,7 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
         detailOpen={showDetail}
         onDetailToggle={() => setShowDetail((v) => !v)}
         onReset={() => setFilters(EMPTY)}
+        always={<EligibilityFilter counts={verdictCounts} />}
         detail={
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -293,14 +300,14 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
                 {day && (
                   <DayCards day={day}>
                     {itemsOn(events, day).map((p) => (
-                      <PresaleCard key={`${p.houseManageNo}-${p.pblancNo}`} p={p} today={today} />
+                      <PresaleCard key={`${p.houseManageNo}-${p.pblancNo}`} p={p} today={today} verdict={verdicts?.get(p)} />
                     ))}
                   </DayCards>
                 )}
               </>
             )
           ) : (
-            items.length > 0 && <PresaleTable items={items} today={today} />
+            items.length > 0 && <PresaleTable items={items} today={today} verdicts={verdicts} />
           )}
         </div>
       )}
@@ -315,7 +322,7 @@ function presaleHref(p: Presale): string | null {
 }
 
 /** 달력에 얹을 일정 — 청약홈 갤러리보기처럼 청약 접수일만 하루 단위로. 앞 동그라미는 민간(민)·공공(공) */
-function presaleEvents(p: Presale): CalEvent<Presale>[] {
+function presaleEvents(p: Presale, verdict?: Judgement): CalEvent<Presale>[] {
   if (!p.receiptStart) return []
   const id = `${p.houseManageNo}-${p.pblancNo}`
   const name = p.houseName ?? '단지명 없음'
@@ -335,7 +342,7 @@ function presaleEvents(p: Presale): CalEvent<Presale>[] {
       // 공매 매물처럼 우리 상세 화면을 새 탭으로 — 청약홈 원문은 상세에서
       href: presaleHref(p),
       title: `[청약 접수 · ${pub ? '공공' : '민간'}] ${name}${p.area ? ` · ${p.area}` : ''}
-접수 ${p.receiptStart} ~ ${last}`,
+접수 ${p.receiptStart} ~ ${last}${verdict ? `\n내 판정: ${verdict.verdict}` : ''}`,
       item: p,
     })
   }
@@ -351,7 +358,7 @@ function householdLabel(lo: number, hi: number) {
 }
 
 /** 카드 — 누르면 주택형별 공급 세대·최고 분양가를 펼친다 */
-function PresaleCard({ p, today }: { p: Presale; today: string }) {
+function PresaleCard({ p, today, verdict }: { p: Presale; today: string; verdict?: Judgement }) {
   const [open, setOpen] = useState(false)
   const stage = stageOf(p, today)
   return (
@@ -360,6 +367,7 @@ function PresaleCard({ p, today }: { p: Presale; today: string }) {
         {p.houseType && <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">{p.houseType}</span>}
         <StageBadge stage={stage} />
         <DDay p={p} stage={stage} today={today} />
+        <VerdictBadge judgement={verdict} />
         <span className="ml-auto text-xs text-neutral-500 dark:text-neutral-400">{p.area ?? ''}</span>
       </div>
       {presaleHref(p) ? (
@@ -449,7 +457,7 @@ export function Models({ houseManageNo }: { houseManageNo: string }) {
 }
 
 /** 목록 보기 — 한 줄에 한 공고 */
-function PresaleTable({ items, today }: { items: Presale[]; today: string }) {
+function PresaleTable({ items, today, verdicts }: { items: Presale[]; today: string; verdicts: Map<Presale, Judgement> | null }) {
   return (
     <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
       <table className="w-full min-w-[760px] text-sm">
@@ -487,7 +495,7 @@ function PresaleTable({ items, today }: { items: Presale[]; today: string }) {
                 </td>
                 <td className="px-3 py-2 text-xs whitespace-nowrap">{formatMoveIn(p.moveInMonth)}</td>
                 <td className="px-3 py-2 whitespace-nowrap">
-                  <StageBadge stage={stage} /> <DDay p={p} stage={stage} today={today} />
+                  <StageBadge stage={stage} /> <DDay p={p} stage={stage} today={today} /> <VerdictBadge judgement={verdicts?.get(p)} />
                 </td>
               </tr>
             )

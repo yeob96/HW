@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { type OnbidSearch, type RentalNotice, fetchRentalNotices } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
+import { EligibilityFilter, VerdictBadge } from '../components/EligibilityFilter'
 import { type CalEvent, DayCards, EventCalendar, ToneChip } from '../components/EventCalendar'
 import {
   CheckOption,
@@ -19,9 +20,11 @@ import {
 import { OnbidMap } from '../components/OnbidMap'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { itemsOn } from '../utils/calendarItems'
+import { type Judgement, judgeRental } from '../utils/eligibility'
 import { formatWon } from '../utils/format'
 import { rentalTypeTone } from '../utils/rentalTone'
 import { matchesAreas } from '../utils/regionMatch'
+import { useEligibility } from '../utils/useEligibility'
 import { useLoad } from '../utils/useLoad'
 import { useStoredView } from '../utils/useStoredView'
 
@@ -122,6 +125,8 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
   const today = todayIso()
   const types = useMemo(() => [...new Set(all.map((n) => n.type).filter((v): v is string => !!v))].sort(), [all])
   const suppliers = useMemo(() => [...new Set(all.map((n) => n.supplier).filter((v): v is string => !!v))].sort(), [all])
+  // 신청 가능한 공고만 — 로그인 + 켰을 때만 판정 (조건은 저장 안 함)
+  const { keep, verdicts, counts: verdictCounts } = useEligibility(all, judgeRental)
 
   const items = useMemo(() => {
     const q = filters.q.trim()
@@ -133,6 +138,7 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
       if (filters.suppliers.length > 0 && !(n.supplier && filters.suppliers.includes(n.supplier))) return false
       if (filters.hideClosed && isClosed(n, today)) return false
       if (filters.hideOngoing && isOngoing(n)) return false
+      if (!keep(n)) return false
       if (filters.closeWithin) {
         const left = n.closeDate ? daysBetween(today, n.closeDate) : null
         if (left == null || left < 0 || left > Number(filters.closeWithin)) return false
@@ -146,10 +152,10 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
       closeSoon: (a, b) => closeKey(a, today).localeCompare(closeKey(b, today)),
     }
     return list.sort(by[sort])
-  }, [all, filters, sort, today])
+  }, [all, filters, sort, today, keep])
   // 상시·수시 모집(접수 기간이 두 달 넘게)은 달력 칸을 다 덮으니 달력에서 빼고 위에 따로 모은다
   const ongoing = useMemo(() => items.filter(isOngoing), [items])
-  const events = useMemo(() => items.filter((n) => !isOngoing(n)).flatMap((n, i) => rentalEvent(n, i)), [items])
+  const events = useMemo(() => items.filter((n) => !isOngoing(n)).flatMap((n, i) => rentalEvent(n, i, verdicts?.get(n))), [items, verdicts])
   const [showOngoing, setShowOngoing] = useState(false)
 
   const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
@@ -209,23 +215,26 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
         onDetailToggle={() => setShowDetail((v) => !v)}
         onReset={() => setFilters(EMPTY)}
         always={
-          types.length > 0 && (
-            <ChipGroup label="공급 유형">
-              <Chip active={filters.types.length === 0} onClick={() => update({ types: [] })}>
-                전체
-              </Chip>
-              {types.map((t) => (
-                <ToneChip
-                  key={t}
-                  tone={rentalTypeTone(t)}
-                  active={filters.types.includes(t)}
-                  onClick={() => update({ types: filters.types.includes(t) ? filters.types.filter((x) => x !== t) : [...filters.types, t] })}
-                >
-                  {t}
-                </ToneChip>
-              ))}
-            </ChipGroup>
-          )
+          <div className="space-y-2.5">
+            <EligibilityFilter counts={verdictCounts} />
+            {types.length > 0 && (
+              <ChipGroup label="공급 유형">
+                <Chip active={filters.types.length === 0} onClick={() => update({ types: [] })}>
+                  전체
+                </Chip>
+                {types.map((t) => (
+                  <ToneChip
+                    key={t}
+                    tone={rentalTypeTone(t)}
+                    active={filters.types.includes(t)}
+                    onClick={() => update({ types: filters.types.includes(t) ? filters.types.filter((x) => x !== t) : [...filters.types, t] })}
+                  >
+                    {t}
+                  </ToneChip>
+                ))}
+              </ChipGroup>
+            )}
+          </div>
         }
         detail={
           <div className="space-y-3">
@@ -336,7 +345,7 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
                       <ul className="grid gap-3 border-t border-neutral-200 p-3 sm:grid-cols-2 lg:grid-cols-3 dark:border-neutral-800">
                         {ongoing.map((n, i) => (
                           <li key={`${n.url ?? n.name}-${i}`}>
-                            <NoticeCard notice={n} today={today} />
+                            <NoticeCard notice={n} today={today} verdict={verdicts?.get(n)} />
                           </li>
                         ))}
                       </ul>
@@ -348,7 +357,7 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
                   <DayCards day={day}>
                     {itemsOn(events, day).map((n, i) => (
                       <li key={`${n.url ?? n.name}-${i}`}>
-                        <NoticeCard notice={n} today={today} />
+                        <NoticeCard notice={n} today={today} verdict={verdicts?.get(n)} />
                       </li>
                     ))}
                   </DayCards>
@@ -356,7 +365,7 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
               </>
             )
           ) : (
-            items.length > 0 && <NoticeTable items={items} today={today} />
+            items.length > 0 && <NoticeTable items={items} today={today} verdicts={verdicts} />
           )}
         </div>
       )}
@@ -368,7 +377,7 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
  * 달력에 얹을 일정 — 임대 공고는 신청 기간이 길어 시작일부터 끝날까지 한 줄로 이어 그린다.
  * 청약 접수 기간(마이홈)이 있으면 그 기간, 없으면(LH 공고문) 게시일~마감일. 색은 공급 유형, 앞 동그라미는 민·공.
  */
-function rentalEvent(n: RentalNotice, i: number): CalEvent<RentalNotice>[] {
+function rentalEvent(n: RentalNotice, i: number, verdict?: Judgement): CalEvent<RentalNotice>[] {
   const start = n.receiptStart ?? n.postedDate ?? n.closeDate
   if (!start) return []
   const last = n.receiptEnd ?? n.closeDate
@@ -385,7 +394,16 @@ function rentalEvent(n: RentalNotice, i: number): CalEvent<RentalNotice>[] {
       tone: rentalTypeTone(n.type),
       // 공매 매물처럼 우리 상세 화면을 새 탭으로 — 원문은 상세에서
       href: rentalHref(n),
-      title: [`[${n.type ?? '임대'} · ${n.status}] ${n.name}`, n.supplier, n.region, period, n.winnerDate && `발표 ${n.winnerDate}`].filter(Boolean).join('\n'),
+      title: [
+        `[${n.type ?? '임대'} · ${n.status}] ${n.name}`,
+        n.supplier,
+        n.region,
+        period,
+        n.winnerDate && `발표 ${n.winnerDate}`,
+        verdict && `내 판정: ${verdict.verdict}${verdict.via.length ? ` (${verdict.via.join(', ')})` : ''}`,
+      ]
+        .filter(Boolean)
+        .join('\n'),
       item: n,
     },
   ]
@@ -408,13 +426,14 @@ function rentText(n: RentalNotice): string | null {
 }
 
 /** 카드 — 유형·상태 배지, 공고명, 주소, 접수 기간·발표, 임대료, 공급기관·호수. 누르면 공급기관 공고가 새 탭으로 */
-function NoticeCard({ notice: n, today }: { notice: RentalNotice; today: string }) {
+function NoticeCard({ notice: n, today, verdict }: { notice: RentalNotice; today: string; verdict?: Judgement }) {
   const body = (
     <>
       <div className="flex flex-wrap items-center gap-1.5">
         {n.type && <span className="rounded-md bg-neutral-100 px-1.5 py-0.5 text-xs font-medium text-neutral-700 dark:bg-neutral-800 dark:text-neutral-200">{n.type}</span>}
         {n.status && <StatusBadge status={n.status} />}
         <CloseDDay notice={n} today={today} />
+        <VerdictBadge judgement={verdict} />
         <span className="ml-auto text-xs text-neutral-500 dark:text-neutral-400">{n.region ?? '-'}</span>
       </div>
       <p className="mt-2 line-clamp-2 text-sm font-semibold text-neutral-900 group-hover:underline dark:text-neutral-50">{n.name}</p>
@@ -466,7 +485,7 @@ function NoticeCard({ notice: n, today }: { notice: RentalNotice; today: string 
 }
 
 /** 목록 보기 — 한 줄에 한 공고 */
-function NoticeTable({ items, today }: { items: RentalNotice[]; today: string }) {
+function NoticeTable({ items, today, verdicts }: { items: RentalNotice[]; today: string; verdicts: Map<RentalNotice, Judgement> | null }) {
   return (
     <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
       <table className="w-full min-w-[720px] text-sm">
@@ -499,7 +518,7 @@ function NoticeTable({ items, today }: { items: RentalNotice[]; today: string })
               <td className="px-3 py-2 text-xs whitespace-nowrap">{n.postedDate ?? '-'}</td>
               <td className="px-3 py-2 text-xs whitespace-nowrap">{n.receiptStart ? `${n.receiptStart} ~ ${n.receiptEnd ?? ''}` : (n.closeDate ?? '-')}</td>
               <td className="px-3 py-2 whitespace-nowrap">
-                {n.status && <StatusBadge status={n.status} />} <CloseDDay notice={n} today={today} />
+                {n.status && <StatusBadge status={n.status} />} <CloseDDay notice={n} today={today} /> <VerdictBadge judgement={verdicts?.get(n)} />
               </td>
             </tr>
           ))}
