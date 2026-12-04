@@ -6,6 +6,7 @@ import java.util.List;
 
 import com.gongmae.backend.realestate.PresaleService.Presale;
 import com.gongmae.backend.realestate.PresaleService.PresaleModel;
+import com.gongmae.backend.realestate.RentalNoticeService.RentalComplex;
 import com.gongmae.backend.realestate.RentalNoticeService.RentalNotice;
 
 /**
@@ -93,7 +94,11 @@ final class SampleRealEstateData {
 			list.add(new RentalNotice(PREFIX + area + " " + type + " " + (i + 1) + "차 입주자 모집", type, region, status,
 					posted.toString(), close.toString(), null, i % 5 == 4 ? "경기주택도시공사" : "LH", weekday(receiptFrom).toString(),
 					receiptEnd.toString(), weekday(receiptEnd.plusDays(40)).toString(), region + " 샘플로 " + (10 + i),
-					20 + i * 7 % 300, type.equals("매입임대") ? 0L : 10_000_000L + i * 1_300_000L, 90_000L + i * 7_000L));
+					20 + i * 7 % 300, type.equals("매입임대") ? 0L : 10_000_000L + i * 1_300_000L, 90_000L + i * 7_000L,
+					ID_PREFIX + "-R" + i, "샘플 문의처 1600-0000", null,
+					List.of(new RentalComplex(PREFIX + area + " " + type + " " + (i + 1) + "단지", region + " 샘플로 " + (10 + i),
+							"아파트", 20 + i * 7 % 300, "개별난방", 10_000_000L + i * 1_300_000L, 90_000L + i * 7_000L,
+							1_000_000L, 0L, 9_000_000L + i * 1_300_000L))));
 		}
 		list.sort((a, b) -> b.postedDate().compareTo(a.postedDate()));
 		return list;

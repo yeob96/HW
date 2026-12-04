@@ -383,7 +383,8 @@ function rentalEvent(n: RentalNotice, i: number): CalEvent<RentalNotice>[] {
       // 지금은 공공 임대(마이홈·LH)뿐 — 민간 임대를 이으면 그 공고는 '민'
       badge: '공',
       tone: rentalTypeTone(n.type),
-      href: n.url,
+      // 공매 매물처럼 우리 상세 화면을 새 탭으로 — 원문은 상세에서
+      href: rentalHref(n),
       title: [`[${n.type ?? '임대'} · ${n.status}] ${n.name}`, n.supplier, n.region, period, n.winnerDate && `발표 ${n.winnerDate}`].filter(Boolean).join('\n'),
       item: n,
     },
@@ -393,6 +394,11 @@ function rentalEvent(n: RentalNotice, i: number): CalEvent<RentalNotice>[] {
 /** 상시·수시 모집 — 청약 접수 기간이 60일을 넘는다 (정례·상시 모집은 몇 달~몇 년) */
 function isOngoing(n: RentalNotice): boolean {
   return !!n.receiptStart && !!n.receiptEnd && daysBetween(n.receiptStart, n.receiptEnd) > 60
+}
+
+/** 공고 상세 화면 주소 */
+function rentalHref(n: RentalNotice): string {
+  return `/rental/${encodeURIComponent(n.id)}`
 }
 
 /** 보증금 · 월세 한 줄 (없으면 null) */
@@ -449,12 +455,10 @@ function NoticeCard({ notice: n, today }: { notice: RentalNotice; today: string 
     </>
   )
   const box = 'group flex h-full flex-col rounded-xl border border-neutral-200 p-4 transition-colors dark:border-neutral-800'
-  return n.url ? (
-    <a href={n.url} target="_blank" rel="noopener noreferrer" className={`${box} hover:border-orange-300 hover:bg-orange-50/40 dark:hover:border-orange-500/40 dark:hover:bg-orange-500/5`}>
+  return (
+    <a href={rentalHref(n)} target="_blank" rel="noopener" className={`${box} hover:border-orange-300 hover:bg-orange-50/40 dark:hover:border-orange-500/40 dark:hover:bg-orange-500/5`}>
       {body}
     </a>
-  ) : (
-    <div className={box}>{body}</div>
   )
 }
 
@@ -478,13 +482,9 @@ function NoticeTable({ items, today }: { items: RentalNotice[]; today: string })
           {items.map((n, i) => (
             <tr key={`${n.url ?? n.name}-${i}`} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40">
               <td className="max-w-96 px-3 py-2">
-                {n.url ? (
-                  <a href={n.url} target="_blank" rel="noopener noreferrer" className="line-clamp-1 font-medium hover:text-orange-600 hover:underline dark:hover:text-orange-400">
-                    {n.name}
-                  </a>
-                ) : (
-                  <span className="line-clamp-1 font-medium">{n.name}</span>
-                )}
+                <a href={rentalHref(n)} target="_blank" rel="noopener" className="line-clamp-1 font-medium hover:text-orange-600 hover:underline dark:hover:text-orange-400">
+                  {n.name}
+                </a>
               </td>
               <td className="px-3 py-2 text-xs whitespace-nowrap">{n.type ?? '-'}</td>
               <td className="px-3 py-2 text-xs whitespace-nowrap">{n.region ?? '-'}</td>
@@ -502,7 +502,7 @@ function NoticeTable({ items, today }: { items: RentalNotice[]; today: string })
   )
 }
 
-function StatusBadge({ status }: { status: string }) {
+export function StatusBadge({ status }: { status: string }) {
   const tone =
     status === '접수중'
       ? 'bg-orange-600 text-white dark:bg-orange-500'

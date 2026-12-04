@@ -14,6 +14,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+import com.gongmae.backend.common.ApiException;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -127,6 +128,15 @@ public class PresaleService {
 		PresalePage result = new PresalePage(page, perPage, root.path("matchCount").asInt(items.size()), items);
 		cache.put(key, new Cached(result, Instant.now()));
 		return result;
+	}
+
+	/** 공고 하나 — 목록(전국 최근 6개월, 1시간 캐시)에서 주택관리번호로 찾는다 */
+	@GetMapping("/{houseManageNo}")
+	public Presale one(@PathVariable String houseManageNo, @RequestParam(required = false) String pblancNo) {
+		return list(null, null, 1, 500).items().stream()
+				.filter(p -> houseManageNo.equals(p.houseManageNo()) && (pblancNo == null || pblancNo.equals(p.pblancNo())))
+				.findFirst()
+				.orElseThrow(() -> ApiException.notFound("분양 공고를 찾지 못했습니다: " + houseManageNo));
 	}
 
 	/** 주택형별 공급세대·최고 분양가 */

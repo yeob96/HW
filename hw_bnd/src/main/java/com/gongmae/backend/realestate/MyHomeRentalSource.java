@@ -16,6 +16,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 
+import com.gongmae.backend.realestate.RentalNoticeService.RentalComplex;
 import com.gongmae.backend.realestate.RentalNoticeService.RentalNotice;
 
 import tools.jackson.databind.JsonNode;
@@ -98,15 +99,31 @@ public class MyHomeRentalSource {
 			int households = g.stream().mapToInt(r -> r.path("sumSuplyCo").asInt(0)).sum();
 			Long deposit = minPositive(g, "rentGtn");
 			Long rent = minPositive(g, "mtRntchrg");
-			String url = s(f, "url") != null ? s(f, "url") : s(f, "pcUrl");
+			String myhome = s(f, "pcUrl") == null ? null : s(f, "pcUrl").replaceAll("&houseSn=\\d+", "");
+			String url = s(f, "url") != null ? s(f, "url") : myhome;
+			List<RentalComplex> complexes = g.stream()
+					.map(r -> new RentalComplex(s(r, "hsmpNm"), s(r, "fullAdres"), s(r, "houseTyNm"), posInt(r, "sumSuplyCo"),
+							s(r, "heatMthdNm"), posLong(r, "rentGtn"), posLong(r, "mtRntchrg"), posLong(r, "enty"),
+							posLong(r, "prtpay"), posLong(r, "surlus")))
+					.toList();
 
 			notices.add(new RentalNotice(s(f, "pblancNm"), s(f, "suplyTyNm"), region, status,
 					RentalNoticeService.date(s(f, "rcritPblancDe")), end, url, s(f, "suplyInsttNm"), begin, end,
 					RentalNoticeService.date(s(f, "przwnerPresnatnDe")), address, households > 0 ? households : null,
-					deposit, rent));
+					deposit, rent, "MH" + s(f, "pblancId"), s(f, "refrnc"), myhome, complexes));
 		}
 		notices.sort(Comparator.comparing((RentalNotice n) -> n.postedDate() == null ? "" : n.postedDate()).reversed());
 		return notices;
+	}
+
+	private static Integer posInt(JsonNode r, String field) {
+		int v = r.path(field).asInt(0);
+		return v > 0 ? v : null;
+	}
+
+	private static Long posLong(JsonNode r, String field) {
+		long v = r.path(field).asLong(0);
+		return v > 0 ? v : null;
 	}
 
 	private static Long minPositive(List<JsonNode> g, String field) {

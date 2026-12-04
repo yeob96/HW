@@ -15,7 +15,9 @@ import { InputPage } from './pages/InputPage'
 import { JevSearchPage } from './pages/JevSearchPage'
 import { OnbidDetailPage } from './pages/OnbidDetailPage'
 import { OnbidListPage } from './pages/OnbidListPage'
+import { PresaleDetailPage } from './pages/PresaleDetailPage'
 import { PresalePage } from './pages/PresalePage'
+import { RentalDetailPage } from './pages/RentalDetailPage'
 import { RentalNoticePage } from './pages/RentalNoticePage'
 import { ProfilePage } from './pages/ProfilePage'
 import { RegionDetailPage } from './pages/RegionDetailPage'
@@ -170,7 +172,9 @@ function App() {
         <Route path="/apt/:id" element={<ComplexDetailPage />} />
         <Route path="/jev" element={<JevSearchPage />} />
         <Route path="/rental" element={<RentalNoticePage />} />
+        <Route path="/rental/:id" element={<RentalDetailPage />} />
         <Route path="/presale" element={<PresalePage />} />
+        <Route path="/presale/:id" element={<PresaleDetailPage />} />
         <Route path="/auction" element={<OnbidListPage />} />
         <Route path="/auction/:id" element={<OnbidDetailPage />} />
         <Route path="/auth/callback" element={<AuthCallbackPage />} />

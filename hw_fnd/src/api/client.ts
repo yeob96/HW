@@ -617,6 +617,29 @@ export interface RentalNotice {
   /** 임대보증금 · 월 임대료 최저 (원) */
   deposit: number | null
   monthlyRent: number | null
+  /** 상세 화면 주소용 id (/rental/:id) */
+  id: string
+  /** 문의처 */
+  contact: string | null
+  /** 마이홈포털 공고 상세 */
+  myhomeUrl: string | null
+  /** 단지별 공급 내역 (마이홈 공고만) */
+  complexes: RentalComplex[]
+}
+
+/** 임대 공고 안의 단지 하나 — 금액은 원 */
+export interface RentalComplex {
+  name: string | null
+  address: string | null
+  houseType: string | null
+  households: number | null
+  heating: string | null
+  deposit: number | null
+  monthlyRent: number | null
+  /** 보증금을 나눠 내는 계약금 · 중도금 · 잔금 */
+  contractPay: number | null
+  middlePay: number | null
+  balance: number | null
 }
 
 export interface RentalNoticePage {
@@ -633,6 +656,17 @@ export function fetchRentalNotices(
   for (const [k, v] of Object.entries(filter)) if (v) params.set(k, v)
   const query = params.size > 0 ? `?${params}` : ''
   return apiGet<RentalNoticePage>(`/api/rental-notices${query}`, { signal })
+}
+
+/** 임대 공고 하나 (상세 화면) */
+export function fetchRentalNotice(id: string, signal?: AbortSignal): Promise<RentalNotice> {
+  return apiGet<RentalNotice>(`/api/rental-notices/${encodeURIComponent(id)}`, { signal })
+}
+
+/** 분양 공고 하나 (상세 화면) */
+export function fetchPresale(houseManageNo: string, pblancNo: string | null, signal?: AbortSignal): Promise<Presale> {
+  const query = pblancNo ? `?pblancNo=${encodeURIComponent(pblancNo)}` : ''
+  return apiGet<Presale>(`/api/presales/${encodeURIComponent(houseManageNo)}${query}`, { signal })
 }
 
 export function fetchPresaleModels(houseManageNo: string): Promise<PresaleModel[]> {

@@ -16,11 +16,14 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
+
+import com.gongmae.backend.common.ApiException;
 
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -73,17 +76,32 @@ public class RentalNoticeService {
 	 * @param households   공급 호수 합계
 	 * @param deposit      임대보증금 최저 (원, 0 은 비움)
 	 * @param monthlyRent  월 임대료 최저 (원)
+	 * @param id           상세 화면 주소용 (마이홈 MH공고번호 · LH 공고번호 · 샘플)
+	 * @param contact      문의처 (마이홈)
+	 * @param myhomeUrl    마이홈포털 공고 상세
+	 * @param complexes    단지별 공급 내역 (마이홈만, 목록·상세 같이)
 	 */
 	public record RentalNotice(String name, String type, String region, String status, String postedDate,
 			String closeDate, String url, String supplier, String receiptStart, String receiptEnd, String winnerDate,
-			String address, Integer households, Long deposit, Long monthlyRent) {
+			String address, Integer households, Long deposit, Long monthlyRent, String id, String contact,
+			String myhomeUrl, List<RentalComplex> complexes) {
 
 		/** LH 공고문 API 처럼 접수 기간·단지 정보가 없는 공고 */
-		static RentalNotice basic(String name, String type, String region, String status, String postedDate,
+		static RentalNotice basic(String id, String name, String type, String region, String status, String postedDate,
 				String closeDate, String url, String supplier) {
 			return new RentalNotice(name, type, region, status, postedDate, closeDate, url, supplier, null, null, null,
-					null, null, null, null);
+					null, null, null, null, id, null, null, List.of());
 		}
+	}
+
+	/**
+	 * 공고 안의 단지 하나.
+	 *
+	 * @param deposit     임대보증금 (원) — 계약금(contractPay)·중도금(middlePay)·잔금(balance) 으로 나눠 낸다
+	 * @param monthlyRent 월 임대료 (원)
+	 */
+	public record RentalComplex(String name, String address, String houseType, Integer households, String heating,
+			Long deposit, Long monthlyRent, Long contractPay, Long middlePay, Long balance) {
 	}
 
 	public record RentalNoticePage(int total, List<RentalNotice> items) {
@@ -131,6 +149,14 @@ public class RentalNoticeService {
 				.filter(n -> blank(q) || (n.name() != null && n.name().contains(q.trim())))
 				.toList();
 		return new RentalNoticePage(filtered.size(), filtered);
+	}
+
+	/** 공고 하나 — 목록에서 받은 것(30분 캐시) 중에서 찾는다. 공고가 내려가면 404 */
+	@Operation(summary = "임대주택 공고 상세", description = "단지별 공급 내역·임대료·일정. 목록의 id 로 찾는다.")
+	@GetMapping("/{id}")
+	public RentalNotice one(@PathVariable String id) {
+		return recent().stream().filter(n -> id.equals(n.id())).findFirst()
+				.orElseThrow(() -> ApiException.notFound("공고를 찾지 못했습니다. 모집이 끝나 내려갔을 수 있어요: " + id));
 	}
 
 	/** 최근 석 달 임대 공고 전부 (30분 캐시) */
@@ -188,7 +214,11 @@ public class RentalNoticeService {
 			if (name == null) {
 				continue;
 			}
-			items.add(RentalNotice.basic(name, s(d, "AIS_TP_CD_NM"), s(d, "CNP_CD_NM"), s(d, "PAN_SS"),
+			String detailUrl = s(d, "DTL_URL");
+			java.util.regex.Matcher pan = detailUrl == null ? null : java.util.regex.Pattern.compile("panId=([0-9A-Za-z]+)").matcher(detailUrl);
+			String id = pan != null && pan.find() ? "LH" + pan.group(1)
+					: "LH" + Integer.toHexString((name + s(d, "PAN_NT_ST_DT")).hashCode());
+			items.add(RentalNotice.basic(id, name, s(d, "AIS_TP_CD_NM"), s(d, "CNP_CD_NM"), s(d, "PAN_SS"),
 					date(s(d, "PAN_NT_ST_DT")), date(s(d, "CLSG_DT")), s(d, "DTL_URL"), "LH"));
 		}
 		return items;

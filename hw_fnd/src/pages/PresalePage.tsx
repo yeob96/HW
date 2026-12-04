@@ -308,6 +308,12 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
   )
 }
 
+/** 공고 상세 화면 주소 */
+function presaleHref(p: Presale): string | null {
+  if (!p.houseManageNo) return null
+  return `/presale/${encodeURIComponent(p.houseManageNo)}${p.pblancNo ? `?pblancNo=${encodeURIComponent(p.pblancNo)}` : ''}`
+}
+
 /** 달력에 얹을 일정 — 청약홈 갤러리보기처럼 청약 접수일만 하루 단위로. 앞 동그라미는 민간(민)·공공(공) */
 function presaleEvents(p: Presale): CalEvent<Presale>[] {
   if (!p.receiptStart) return []
@@ -326,7 +332,8 @@ function presaleEvents(p: Presale): CalEvent<Presale>[] {
       label: name,
       badge: pub ? '공' : '민',
       tone: pub ? 'green' : 'blue',
-      href: p.pblancUrl ?? p.homepage ?? null,
+      // 공매 매물처럼 우리 상세 화면을 새 탭으로 — 청약홈 원문은 상세에서
+      href: presaleHref(p),
       title: `[청약 접수 · ${pub ? '공공' : '민간'}] ${name}${p.area ? ` · ${p.area}` : ''}
 접수 ${p.receiptStart} ~ ${last}`,
       item: p,
@@ -355,7 +362,13 @@ function PresaleCard({ p, today }: { p: Presale; today: string }) {
         <DDay p={p} stage={stage} today={today} />
         <span className="ml-auto text-xs text-neutral-500 dark:text-neutral-400">{p.area ?? ''}</span>
       </div>
-      <p className="mt-2 font-semibold text-neutral-900 dark:text-neutral-50">{p.houseName ?? '단지명 없음'}</p>
+      {presaleHref(p) ? (
+        <a href={presaleHref(p)!} target="_blank" rel="noopener" className="mt-2 font-semibold text-neutral-900 hover:text-orange-600 hover:underline dark:text-neutral-50 dark:hover:text-orange-400">
+          {p.houseName ?? '단지명 없음'}
+        </a>
+      ) : (
+        <p className="mt-2 font-semibold text-neutral-900 dark:text-neutral-50">{p.houseName ?? '단지명 없음'}</p>
+      )}
       <p className="mt-0.5 line-clamp-1 text-xs text-neutral-500 dark:text-neutral-400">{p.address ?? '-'}</p>
       <dl className="mt-3 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
         <dt className="text-neutral-400">세대수</dt>
@@ -396,7 +409,7 @@ function PresaleCard({ p, today }: { p: Presale; today: string }) {
 }
 
 /** 주택형별 공급 세대·최고 분양가 — 펼칠 때 한 번 부른다 */
-function Models({ houseManageNo }: { houseManageNo: string }) {
+export function Models({ houseManageNo }: { houseManageNo: string }) {
   const [models, setModels] = useState<PresaleModel[] | 'loading' | 'error'>('loading')
   useEffect(() => {
     let alive = true
@@ -457,8 +470,8 @@ function PresaleTable({ items, today }: { items: Presale[]; today: string }) {
             return (
               <tr key={`${p.houseManageNo}-${p.pblancNo}`} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40">
                 <td className="max-w-80 px-3 py-2">
-                  {p.pblancUrl ? (
-                    <a href={p.pblancUrl} target="_blank" rel="noopener noreferrer" className="font-medium hover:text-orange-600 hover:underline dark:hover:text-orange-400">
+                  {presaleHref(p) ? (
+                    <a href={presaleHref(p)!} target="_blank" rel="noopener" className="font-medium hover:text-orange-600 hover:underline dark:hover:text-orange-400">
                       {p.houseName ?? '단지명 없음'}
                     </a>
                   ) : (
