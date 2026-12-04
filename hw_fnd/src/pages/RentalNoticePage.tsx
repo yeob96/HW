@@ -89,9 +89,11 @@ interface Filters {
   postedWithin: string
   /** 마감된 공고 빼기 */
   hideClosed: boolean
+  /** 상시·수시 모집(접수 기간 60일 넘게) 빼기 — 기본 켬 */
+  hideOngoing: boolean
 }
 
-const EMPTY: Filters = { kinds: { private: true, public: true }, areas: [], status: '', q: '', types: [], suppliers: [], closeWithin: '', postedWithin: '', hideClosed: false }
+const EMPTY: Filters = { kinds: { private: true, public: true }, areas: [], status: '', q: '', types: [], suppliers: [], closeWithin: '', postedWithin: '', hideClosed: false, hideOngoing: true }
 
 const VIEWS = ['calendar', 'list', 'map'] as const
 
@@ -130,6 +132,7 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
       if (filters.types.length > 0 && !(n.type && filters.types.includes(n.type))) return false
       if (filters.suppliers.length > 0 && !(n.supplier && filters.suppliers.includes(n.supplier))) return false
       if (filters.hideClosed && isClosed(n, today)) return false
+      if (filters.hideOngoing && isOngoing(n)) return false
       if (filters.closeWithin) {
         const left = n.closeDate ? daysBetween(today, n.closeDate) : null
         if (left == null || left < 0 || left > Number(filters.closeWithin)) return false
@@ -150,7 +153,7 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
   const [showOngoing, setShowOngoing] = useState(false)
 
   const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
-  const detailCount = [!(kinds.private && kinds.public), filters.suppliers.length > 0, filters.closeWithin, filters.postedWithin, filters.hideClosed].filter(Boolean).length
+  const detailCount = [!(kinds.private && kinds.public), filters.suppliers.length > 0, filters.closeWithin, filters.postedWithin, filters.hideClosed, !filters.hideOngoing].filter(Boolean).length
 
   const known = pub && error == null
   const receiving = all.filter((n) => n.status === '접수중').length
@@ -262,9 +265,14 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
                 <option value="30">30일 이내</option>
               </LabeledSelect>
             </div>
-            <CheckOption checked={filters.hideClosed} onChange={(hideClosed) => update({ hideClosed })}>
-              마감된 공고 빼기
-            </CheckOption>
+            <div className="flex flex-wrap gap-x-4 gap-y-2">
+              <CheckOption checked={filters.hideClosed} onChange={(hideClosed) => update({ hideClosed })}>
+                마감된 공고 빼기
+              </CheckOption>
+              <CheckOption checked={filters.hideOngoing} onChange={(hideOngoing) => update({ hideOngoing })}>
+                상시·수시 모집 제외 <span className="text-xs text-neutral-400">(접수 기간 두 달 넘게)</span>
+              </CheckOption>
+            </div>
           </div>
         }
       />
