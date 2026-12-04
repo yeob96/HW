@@ -396,9 +396,9 @@ function isOngoing(n: RentalNotice): boolean {
   return !!n.receiptStart && !!n.receiptEnd && daysBetween(n.receiptStart, n.receiptEnd) > 60
 }
 
-/** 공고 상세 화면 주소 */
-function rentalHref(n: RentalNotice): string {
-  return `/rental/${encodeURIComponent(n.id)}`
+/** 공고 상세 화면 주소 — id 가 없으면(서버가 id 를 주기 전에 받아 둔 목록) 원문으로, 그것도 없으면 null */
+function rentalHref(n: RentalNotice): string | null {
+  return n.id ? `/rental/${encodeURIComponent(n.id)}` : n.url
 }
 
 /** 보증금 · 월세 한 줄 (없으면 null) */
@@ -455,10 +455,13 @@ function NoticeCard({ notice: n, today }: { notice: RentalNotice; today: string 
     </>
   )
   const box = 'group flex h-full flex-col rounded-xl border border-neutral-200 p-4 transition-colors dark:border-neutral-800'
-  return (
-    <a href={rentalHref(n)} target="_blank" rel="noopener" className={`${box} hover:border-orange-300 hover:bg-orange-50/40 dark:hover:border-orange-500/40 dark:hover:bg-orange-500/5`}>
+  const href = rentalHref(n)
+  return href ? (
+    <a href={href} target="_blank" rel="noopener" className={`${box} hover:border-orange-300 hover:bg-orange-50/40 dark:hover:border-orange-500/40 dark:hover:bg-orange-500/5`}>
       {body}
     </a>
+  ) : (
+    <div className={box}>{body}</div>
   )
 }
 
@@ -482,9 +485,13 @@ function NoticeTable({ items, today }: { items: RentalNotice[]; today: string })
           {items.map((n, i) => (
             <tr key={`${n.url ?? n.name}-${i}`} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40">
               <td className="max-w-96 px-3 py-2">
-                <a href={rentalHref(n)} target="_blank" rel="noopener" className="line-clamp-1 font-medium hover:text-orange-600 hover:underline dark:hover:text-orange-400">
-                  {n.name}
-                </a>
+                {rentalHref(n) ? (
+                  <a href={rentalHref(n)!} target="_blank" rel="noopener" className="line-clamp-1 font-medium hover:text-orange-600 hover:underline dark:hover:text-orange-400">
+                    {n.name}
+                  </a>
+                ) : (
+                  <span className="line-clamp-1 font-medium">{n.name}</span>
+                )}
               </td>
               <td className="px-3 py-2 text-xs whitespace-nowrap">{n.type ?? '-'}</td>
               <td className="px-3 py-2 text-xs whitespace-nowrap">{n.region ?? '-'}</td>
