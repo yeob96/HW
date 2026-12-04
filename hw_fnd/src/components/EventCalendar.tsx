@@ -12,6 +12,8 @@ export type CalTone = 'gray' | 'blue' | 'green' | 'orange' | 'violet' | 'amber' 
 
 export interface CalEvent<T> {
   id: string
+  /** 같은 공고의 여러 일정(분양 접수일들)을 묶는 키 — 하나에 마우스를 올리면 함께 밝힌다. 없으면 id */
+  group?: string
   /** YYYY-MM-DD */
   start: string
   /** YYYY-MM-DD (하루짜리면 start 와 같게) */
@@ -25,20 +27,20 @@ export interface CalEvent<T> {
   item: T
 }
 
-/** 띠(옅은 바탕·진한 글씨)와 점(진한 바탕) — 다크 모드는 dark-palette.css 가 색 변수를 바꿔 끼운다 */
-const TONE: Record<CalTone, { bar: string; dot: string }> = {
-  gray: { bar: 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700', dot: 'bg-neutral-500 text-white' },
-  blue: { bar: 'bg-sky-50 text-sky-800 hover:bg-sky-100', dot: 'bg-sky-600 text-white' },
-  green: { bar: 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100', dot: 'bg-emerald-600 text-white' },
-  orange: { bar: 'bg-orange-50 text-orange-800 hover:bg-orange-100', dot: 'bg-orange-500 text-white' },
-  violet: { bar: 'bg-violet-50 text-violet-800 hover:bg-violet-100', dot: 'bg-violet-600 text-white' },
-  amber: { bar: 'bg-amber-50 text-amber-800 hover:bg-amber-100', dot: 'bg-amber-500 text-white' },
-  rose: { bar: 'bg-rose-50 text-rose-800 hover:bg-rose-100', dot: 'bg-rose-600 text-white' },
-  teal: { bar: 'bg-teal-50 text-teal-800 hover:bg-teal-100', dot: 'bg-teal-600 text-white' },
-  indigo: { bar: 'bg-indigo-50 text-indigo-800 hover:bg-indigo-100', dot: 'bg-indigo-600 text-white' },
-  cyan: { bar: 'bg-cyan-50 text-cyan-800 hover:bg-cyan-100', dot: 'bg-cyan-600 text-white' },
-  fuchsia: { bar: 'bg-fuchsia-50 text-fuchsia-800 hover:bg-fuchsia-100', dot: 'bg-fuchsia-600 text-white' },
-  lime: { bar: 'bg-lime-50 text-lime-800 hover:bg-lime-100', dot: 'bg-lime-500 text-white' },
+/** 띠(옅은 바탕·진한 글씨), 마우스를 올린 띠(hot — 한 단계 진한 바탕), 점(진한 바탕) — 다크 모드는 dark-palette.css 가 색 변수를 바꿔 끼운다 */
+const TONE: Record<CalTone, { bar: string; hot: string; dot: string }> = {
+  gray: { bar: 'bg-neutral-100 text-neutral-700 dark:bg-neutral-800 dark:text-neutral-300', hot: 'bg-neutral-300 text-neutral-900 dark:bg-neutral-600 dark:text-white', dot: 'bg-neutral-500 text-white' },
+  blue: { bar: 'bg-sky-50 text-sky-800', hot: 'bg-sky-200 text-sky-900', dot: 'bg-sky-600 text-white' },
+  green: { bar: 'bg-emerald-50 text-emerald-800', hot: 'bg-emerald-200 text-emerald-900', dot: 'bg-emerald-600 text-white' },
+  orange: { bar: 'bg-orange-50 text-orange-800', hot: 'bg-orange-200 text-orange-900', dot: 'bg-orange-500 text-white' },
+  violet: { bar: 'bg-violet-50 text-violet-800', hot: 'bg-violet-200 text-violet-900', dot: 'bg-violet-600 text-white' },
+  amber: { bar: 'bg-amber-50 text-amber-800', hot: 'bg-amber-200 text-amber-900', dot: 'bg-amber-500 text-white' },
+  rose: { bar: 'bg-rose-50 text-rose-800', hot: 'bg-rose-200 text-rose-900', dot: 'bg-rose-600 text-white' },
+  teal: { bar: 'bg-teal-50 text-teal-800', hot: 'bg-teal-200 text-teal-900', dot: 'bg-teal-600 text-white' },
+  indigo: { bar: 'bg-indigo-50 text-indigo-800', hot: 'bg-indigo-200 text-indigo-900', dot: 'bg-indigo-600 text-white' },
+  cyan: { bar: 'bg-cyan-50 text-cyan-800', hot: 'bg-cyan-200 text-cyan-900', dot: 'bg-cyan-600 text-white' },
+  fuchsia: { bar: 'bg-fuchsia-50 text-fuchsia-800', hot: 'bg-fuchsia-200 text-fuchsia-900', dot: 'bg-fuchsia-600 text-white' },
+  lime: { bar: 'bg-lime-50 text-lime-800', hot: 'bg-lime-200 text-lime-900', dot: 'bg-lime-500 text-white' },
 }
 
 const WEEKDAYS = ['월', '화', '수', '목', '금']
@@ -59,6 +61,8 @@ export function EventCalendar<T>({
   maxLanes?: number
 }) {
   const [month, setMonth] = useState(today.slice(0, 7))
+  // 마우스를 올린 일정 — 주를 넘어 이어진 같은 공고의 띠를 함께 밝힌다
+  const [hot, setHot] = useState<string | null>(null)
   const year = Number(month.slice(0, 4))
   const mon = Number(month.slice(5, 7))
 
@@ -169,7 +173,17 @@ export function EventCalendar<T>({
           {w.segs.map((s) => {
             const tone = TONE[s.ev.tone]
             const shape = `${s.cutLeft ? 'rounded-l-none' : 'ml-0.5 rounded-l-md'} ${s.cutRight ? 'rounded-r-none' : 'mr-0.5 rounded-r-md'}`
-            const cls = `relative flex min-w-0 items-center gap-1 overflow-hidden px-1 text-[11px] leading-none ${tone.bar} ${shape}`
+            const key = s.ev.group ?? s.ev.id
+            const isHot = hot === key
+            const cls = `relative flex min-w-0 items-center gap-1 overflow-hidden px-1 text-[11px] leading-none transition-[background-color,box-shadow] duration-100 ${shape} ${
+              isHot ? `${tone.hot} z-10 font-semibold shadow-md ring-2 ring-current ring-inset` : tone.bar
+            }`
+            const hover = {
+              onMouseEnter: () => setHot(key),
+              onMouseLeave: () => setHot((h) => (h === key ? null : h)),
+              onFocus: () => setHot(key),
+              onBlur: () => setHot((h) => (h === key ? null : h)),
+            }
             const body = (
               <>
                 {s.ev.badge && !s.cutLeft && <ToneDot tone={s.ev.tone}>{s.ev.badge}</ToneDot>}
@@ -179,11 +193,11 @@ export function EventCalendar<T>({
             const style = { gridColumn: `${s.from + 1} / ${s.to + 2}`, gridRow: s.lane + 2 }
             const title = s.ev.title ?? s.ev.label
             return s.ev.href ? (
-              <a key={s.key} href={s.ev.href} target="_blank" rel="noreferrer" title={title} style={style} className={cls}>
+              <a key={s.key} href={s.ev.href} target="_blank" rel="noreferrer" title={title} style={style} className={cls} {...hover}>
                 {body}
               </a>
             ) : (
-              <button key={s.key} type="button" title={title} style={style} className={cls} onClick={() => onSelect(w.days[s.from])}>
+              <button key={s.key} type="button" title={title} style={style} className={cls} onClick={() => onSelect(w.days[s.from])} {...hover}>
                 {body}
               </button>
             )

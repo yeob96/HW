@@ -320,6 +320,7 @@ function presaleEvents(p: Presale): CalEvent<Presale>[] {
   for (let d = p.receiptStart, i = 0; d <= last && i < 14; d = addDaysIso(d, 1), i++) {
     out.push({
       id: `${id}-${i}`,
+      group: id,
       start: d,
       end: d,
       label: name,
