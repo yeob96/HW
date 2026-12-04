@@ -89,8 +89,11 @@ final class SampleRealEstateData {
 			LocalDate receiptFrom = posted.plusDays(5);
 			String status = today.isAfter(close) ? "접수마감" : today.isBefore(receiptFrom) ? (i % 7 == 3 ? "정정공고중" : "공고중") : "접수중";
 			String area = region.equals("전국") ? "전국" : region.substring(0, 2);
+			LocalDate receiptEnd = weekday(receiptFrom.plusDays(1 + i % 4));
 			list.add(new RentalNotice(PREFIX + area + " " + type + " " + (i + 1) + "차 입주자 모집", type, region, status,
-					posted.toString(), close.toString(), null));
+					posted.toString(), close.toString(), null, i % 5 == 4 ? "경기주택도시공사" : "LH", weekday(receiptFrom).toString(),
+					receiptEnd.toString(), weekday(receiptEnd.plusDays(40)).toString(), region + " 샘플로 " + (10 + i),
+					20 + i * 7 % 300, type.equals("매입임대") ? 0L : 10_000_000L + i * 1_300_000L, 90_000L + i * 7_000L));
 		}
 		list.sort((a, b) -> b.postedDate().compareTo(a.postedDate()));
 		return list;

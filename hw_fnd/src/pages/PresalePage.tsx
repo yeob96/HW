@@ -28,7 +28,7 @@ import { useStoredView } from '../utils/useStoredView'
 
 /**
  * 분양 — 청약홈(한국부동산원) 아파트 분양 모집공고, 최근 6개월. 공매 목록과 같은 틀(ListTemplate).
- * 민간·공공은 탭 대신 상세 검색 체크박스(기본 둘 다). 보기는 갤러리(달력 — 공고·접수일·발표가 날마다)·목록·지도.
+ * 민간·공공은 탭 대신 상세 검색 체크박스(기본 둘 다). 보기는 갤러리(달력 — 청약 접수일만 날마다, 앞 동그라미는 민·공)·목록·지도.
  * 민간 = 주택상세구분 "민영", 공공 = "국민"(공공분양). 전국을 한 번 받아 지역·상태·조건은 화면에서 거른다.
  *
  * TODO(분양 확장):
@@ -73,12 +73,6 @@ const HH_LAST = HOUSEHOLD_STEPS.length - 1
 const EMPTY: Filters = { kinds: { private: true, public: true }, areas: [], stage: '', q: '', houseTypes: [], minHh: 0, maxHh: HH_LAST, announcedWithin: '', moveIn: '' }
 
 const VIEWS = ['calendar', 'list', 'map'] as const
-
-const LEGEND = [
-  { tone: 'blue', badge: '접', label: '청약 접수' },
-  { tone: 'gray', badge: '공', label: '모집공고' },
-  { tone: 'green', badge: '발', label: '당첨 발표' },
-] as const
 
 export function PresalePage() {
   const [filters, setFilters] = useState<Filters>(EMPTY)
@@ -295,7 +289,7 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
             !loading &&
             error == null && (
               <>
-                <EventCalendar events={events} today={today} selected={day} onSelect={setDay} legend={[...LEGEND]} />
+                <EventCalendar events={events} today={today} selected={day} onSelect={setDay} />
                 {day && (
                   <DayCards day={day}>
                     {itemsOn(events, day).map((p) => (
@@ -314,30 +308,29 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
   )
 }
 
-/** 달력에 얹을 일정 — 청약홈 갤러리보기처럼 하루 단위: 모집공고일, 접수 기간의 날마다, 당첨 발표일 */
+/** 달력에 얹을 일정 — 청약홈 갤러리보기처럼 청약 접수일만 하루 단위로. 앞 동그라미는 민간(민)·공공(공) */
 function presaleEvents(p: Presale): CalEvent<Presale>[] {
+  if (!p.receiptStart) return []
   const id = `${p.houseManageNo}-${p.pblancNo}`
   const name = p.houseName ?? '단지명 없음'
-  const href = p.pblancUrl ?? p.homepage ?? null
-  const one = (key: string, date: string, badge: string, tone: CalEvent<Presale>['tone'], what: string): CalEvent<Presale> => ({
-    id: `${key}-${id}`,
-    start: date,
-    end: date,
-    label: name,
-    badge,
-    tone,
-    href,
-    title: `[${what}] ${name}${p.area ? ` · ${p.area}` : ''}`,
-    item: p,
-  })
+  const pub = p.supplyKind === '국민'
+  const last = p.receiptEnd && p.receiptEnd >= p.receiptStart ? p.receiptEnd : p.receiptStart
   const out: CalEvent<Presale>[] = []
-  if (p.receiptStart) {
-    const last = p.receiptEnd && p.receiptEnd >= p.receiptStart ? p.receiptEnd : p.receiptStart
-    // 접수는 보통 2~4일 (특별공급·1순위·2순위) — 날마다 따로 얹는다
-    for (let d = p.receiptStart, i = 0; d <= last && i < 14; d = addDaysIso(d, 1), i++) out.push(one(`1r${i}`, d, '접', 'blue', '청약 접수'))
+  // 접수는 보통 2~4일 (특별공급·1순위·2순위) — 날마다 따로 얹는다
+  for (let d = p.receiptStart, i = 0; d <= last && i < 14; d = addDaysIso(d, 1), i++) {
+    out.push({
+      id: `${id}-${i}`,
+      start: d,
+      end: d,
+      label: name,
+      badge: pub ? '공' : '민',
+      tone: pub ? 'green' : 'blue',
+      href: p.pblancUrl ?? p.homepage ?? null,
+      title: `[청약 접수 · ${pub ? '공공' : '민간'}] ${name}${p.area ? ` · ${p.area}` : ''}
+접수 ${p.receiptStart} ~ ${last}`,
+      item: p,
+    })
   }
-  if (p.announceDate) out.push(one('2a', p.announceDate, '공', 'gray', '모집공고'))
-  if (p.winnerDate) out.push(one('3w', p.winnerDate, '발', 'green', '당첨 발표'))
   return out
 }
 

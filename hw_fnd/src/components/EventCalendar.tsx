@@ -8,7 +8,7 @@ import { EmptyResult } from './ListTemplate'
  * 한 주에 띠가 많으면 maxLanes 줄까지만 보이고 나머지는 날마다 "+N" — 칸을 누르면 그날 일정을 아래에 펼친다(onSelect).
  */
 
-export type CalTone = 'gray' | 'blue' | 'green' | 'orange' | 'violet'
+export type CalTone = 'gray' | 'blue' | 'green' | 'orange' | 'violet' | 'amber' | 'rose' | 'teal' | 'indigo' | 'cyan' | 'fuchsia' | 'lime'
 
 export interface CalEvent<T> {
   id: string
@@ -17,7 +17,7 @@ export interface CalEvent<T> {
   /** YYYY-MM-DD (하루짜리면 start 와 같게) */
   end: string
   label: string
-  /** 띠 앞의 한 글자 표시 (공·접·발 …) */
+  /** 띠 앞 동그라미 안의 한 글자 (민·공) */
   badge?: string
   tone: CalTone
   href?: string | null
@@ -25,30 +25,22 @@ export interface CalEvent<T> {
   item: T
 }
 
-const TONE: Record<CalTone, { bar: string; badge: string }> = {
-  gray: {
-    bar: 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700',
-    badge: 'bg-neutral-500 text-white',
-  },
-  blue: {
-    bar: 'bg-sky-50 text-sky-800 hover:bg-sky-100',
-    badge: 'bg-sky-600 text-white',
-  },
-  green: {
-    bar: 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100',
-    badge: 'bg-emerald-600 text-white',
-  },
-  orange: {
-    bar: 'bg-orange-50 text-orange-800 hover:bg-orange-100',
-    badge: 'bg-orange-500 text-white',
-  },
-  violet: {
-    bar: 'bg-violet-50 text-violet-800 hover:bg-violet-100',
-    badge: 'bg-violet-600 text-white',
-  },
+/** 띠(옅은 바탕·진한 글씨)와 점(진한 바탕) — 다크 모드는 dark-palette.css 가 색 변수를 바꿔 끼운다 */
+const TONE: Record<CalTone, { bar: string; dot: string }> = {
+  gray: { bar: 'bg-neutral-100 text-neutral-700 hover:bg-neutral-200 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:bg-neutral-700', dot: 'bg-neutral-500 text-white' },
+  blue: { bar: 'bg-sky-50 text-sky-800 hover:bg-sky-100', dot: 'bg-sky-600 text-white' },
+  green: { bar: 'bg-emerald-50 text-emerald-800 hover:bg-emerald-100', dot: 'bg-emerald-600 text-white' },
+  orange: { bar: 'bg-orange-50 text-orange-800 hover:bg-orange-100', dot: 'bg-orange-500 text-white' },
+  violet: { bar: 'bg-violet-50 text-violet-800 hover:bg-violet-100', dot: 'bg-violet-600 text-white' },
+  amber: { bar: 'bg-amber-50 text-amber-800 hover:bg-amber-100', dot: 'bg-amber-500 text-white' },
+  rose: { bar: 'bg-rose-50 text-rose-800 hover:bg-rose-100', dot: 'bg-rose-600 text-white' },
+  teal: { bar: 'bg-teal-50 text-teal-800 hover:bg-teal-100', dot: 'bg-teal-600 text-white' },
+  indigo: { bar: 'bg-indigo-50 text-indigo-800 hover:bg-indigo-100', dot: 'bg-indigo-600 text-white' },
+  cyan: { bar: 'bg-cyan-50 text-cyan-800 hover:bg-cyan-100', dot: 'bg-cyan-600 text-white' },
+  fuchsia: { bar: 'bg-fuchsia-50 text-fuchsia-800 hover:bg-fuchsia-100', dot: 'bg-fuchsia-600 text-white' },
+  lime: { bar: 'bg-lime-50 text-lime-800 hover:bg-lime-100', dot: 'bg-lime-500 text-white' },
 }
 
-/** 공고는 평일에만 올라오고 마감된다 — 주말 칸은 두지 않는다 */
 const WEEKDAYS = ['월', '화', '수', '목', '금']
 
 export function EventCalendar<T>({
@@ -103,7 +95,7 @@ export function EventCalendar<T>({
           <ul className="ml-auto flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-600 dark:text-neutral-300">
             {legend.map((l) => (
               <li key={l.label} className="flex items-center gap-1">
-                <Badge tone={l.tone}>{l.badge ?? ''}</Badge>
+                <ToneDot tone={l.tone}>{l.badge}</ToneDot>
                 {l.label}
               </li>
             ))}
@@ -180,7 +172,7 @@ export function EventCalendar<T>({
             const cls = `relative flex min-w-0 items-center gap-1 overflow-hidden px-1 text-[11px] leading-none ${tone.bar} ${shape}`
             const body = (
               <>
-                {s.ev.badge && !s.cutLeft && <Badge tone={s.ev.tone}>{s.ev.badge}</Badge>}
+                {s.ev.badge && !s.cutLeft && <ToneDot tone={s.ev.tone}>{s.ev.badge}</ToneDot>}
                 <span className="truncate">{s.ev.label}</span>
               </>
             )
@@ -229,9 +221,10 @@ export function DayCards({ day, children }: { day: string; children: ReactNode[]
 
 const navBtn = 'rounded-md px-2 py-1 text-sm text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100'
 
-function Badge({ tone, children }: { tone: CalTone; children: string }) {
-  if (!children) return <span className={`inline-block size-2.5 shrink-0 rounded-sm ${TONE[tone].badge}`} />
-  return <span className={`inline-flex size-3.5 shrink-0 items-center justify-center rounded-sm text-[9px] font-bold leading-none ${TONE[tone].badge}`}>{children}</span>
+/** 색 점 — 글자가 있으면 동그라미 안에 (민·공), 없으면 작은 점. 체크박스 옆 색 표시에도 쓴다 */
+export function ToneDot({ tone, children }: { tone: CalTone; children?: string }) {
+  if (!children) return <span aria-hidden className={`inline-block size-2.5 shrink-0 rounded-full ${TONE[tone].dot}`} />
+  return <span className={`inline-flex size-3.5 shrink-0 items-center justify-center rounded-full text-[9px] font-bold leading-none ${TONE[tone].dot}`}>{children}</span>
 }
 
 interface Seg<T> {

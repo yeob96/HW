@@ -601,8 +601,22 @@ export interface RentalNotice {
   postedDate: string | null
   /** 마감일 yyyy-MM-dd */
   closeDate: string | null
-  /** LH 청약플러스 공고 상세 */
+  /** 공급기관(LH 청약플러스 등) 공고 상세 */
   url: string | null
+  /** 공급기관 (LH · 경상북도개발공사 …) */
+  supplier: string | null
+  /** 청약 접수 기간 yyyy-MM-dd (마이홈 공고만) */
+  receiptStart: string | null
+  receiptEnd: string | null
+  /** 당첨자 발표일 yyyy-MM-dd */
+  winnerDate: string | null
+  /** 단지 주소 (여럿이면 "… 외 N곳") */
+  address: string | null
+  /** 공급 호수 합계 */
+  households: number | null
+  /** 임대보증금 · 월 임대료 최저 (원) */
+  deposit: number | null
+  monthlyRent: number | null
 }
 
 export interface RentalNoticePage {
@@ -610,7 +624,7 @@ export interface RentalNoticePage {
   items: RentalNotice[]
 }
 
-/** LH 임대주택 모집공고 (최근 석 달) — 지역·상태·검색어로 거른다 */
+/** 공공 임대주택 모집공고 (마이홈포털, 안 되면 LH 최근 석 달) — 지역·상태·검색어로 거른다 */
 export function fetchRentalNotices(
   filter: { area?: string; status?: string; q?: string },
   signal?: AbortSignal,

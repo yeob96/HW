@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { type OnbidSearch, type RentalNotice, fetchRentalNotices } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
-import { type CalEvent, DayCards, EventCalendar } from '../components/EventCalendar'
+import { type CalEvent, DayCards, EventCalendar, ToneDot } from '../components/EventCalendar'
 import {
   CheckOption,
   Chip,
@@ -19,17 +19,24 @@ import {
 import { OnbidMap } from '../components/OnbidMap'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { itemsOn } from '../utils/calendarItems'
+import { formatWon } from '../utils/format'
+import { rentalTypeTone } from '../utils/rentalTone'
 import { matchesAreas } from '../utils/regionMatch'
 import { useLoad } from '../utils/useLoad'
 import { useStoredView } from '../utils/useStoredView'
 
 /**
  * 임대주택 공고 — 공매 목록과 같은 틀(ListTemplate). 민간·공공은 탭 대신 상세 검색 체크박스(기본 둘 다).
- * 보기는 갤러리(달력 — 공고마다 게시일~마감일을 긴 띠로)·목록·지도.
- *  - 공공 임대: LH 임대주택 모집공고 (최근 석 달, 한국토지주택공사_분양임대공고문 조회 서비스 — 공공데이터포털 활용신청 필요).
+ * 보기는 갤러리(달력 — 청약 접수 기간만 긴 띠로, 색은 공급 유형, 앞 동그라미는 민·공)·목록·지도.
+ * 공급 유형 체크박스는 검색 칸 첫 줄 아래에 늘 보이고, 체크박스의 색 점이 갤러리 띠 색과 같다 (utils/rentalTone.ts).
+ *  - 공공 임대: 마이홈포털 공공주택 모집공고 (LH·지방 공사, 청약 접수 기간·임대료까지). 안 되면 LH 분양임대공고문(최근 석 달)으로.
  *    전부 한 번 받아 지역(여러 곳)·상태·유형·마감은 화면에서 거른다. 공고를 누르면 LH 청약플러스 공고가 새 탭으로.
  *  - 민간 임대: 같은 화면을 데이터 없이 (경매 탭처럼).
  *
+ * TODO(SH·GH 공고, 2026-12-04 확인): 마이홈포털 API 에 SH(서울주택도시공사)·GH(경기주택도시공사) 공고가 없다
+ *  (받은 공급기관: LH·경북개발공사·안양도시공사·광주도시공사·강원개발공사). 두 기관은 공고 오픈API 를 찾지 못했다 —
+ *  SH 는 서울 열린데이터광장에 연 단위 공급 현황 파일뿐, GH 는 공공데이터포털·경기데이터드림에서 다시 찾아보고
+ *  없으면 기관에 문의. 생기면 MyHomeRentalSource 옆에 소스를 더해 공급기관 SH·GH 로 합친다.
  * TODO(임대주택 확장, 당장은 아님 — 2026-12-02 요청):
  *  - 민간 임대: 청약홈 공공지원민간임대 분양정보(getPblPvtRentLttotPblancDetail 등)를 이어 이 탭에 넣기
  *  - 공공 임대 공급기관 확대: LH 만이 아니라 SH(서울주택도시공사)·GH(경기주택도시공사)·지방 도시공사 등 (마이홈포털 통합 소스 검토)
@@ -74,6 +81,8 @@ interface Filters {
   q: string
   /** 공급 유형 (행복주택·국민임대 …) — 비우면 전체 */
   types: string[]
+  /** 공급 기관 (LH · 지방 공사 …) — 비우면 전체 */
+  suppliers: string[]
   /** 마감 — '' 전체, '0' 오늘, N 일 이내 */
   closeWithin: string
   /** 게시 — '' 석 달 전체, '7' · '30' 일 이내 */
@@ -82,15 +91,9 @@ interface Filters {
   hideClosed: boolean
 }
 
-const EMPTY: Filters = { kinds: { private: true, public: true }, areas: [], status: '', q: '', types: [], closeWithin: '', postedWithin: '', hideClosed: false }
+const EMPTY: Filters = { kinds: { private: true, public: true }, areas: [], status: '', q: '', types: [], suppliers: [], closeWithin: '', postedWithin: '', hideClosed: false }
 
 const VIEWS = ['calendar', 'list', 'map'] as const
-
-const LEGEND = [
-  { tone: 'blue', label: '접수중' },
-  { tone: 'orange', label: '공고중' },
-  { tone: 'gray', label: '마감' },
-] as const
 
 export function RentalNoticePage() {
   const [filters, setFilters] = useState<Filters>(EMPTY)
@@ -116,14 +119,16 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
 
   const today = todayIso()
   const types = useMemo(() => [...new Set(all.map((n) => n.type).filter((v): v is string => !!v))].sort(), [all])
+  const suppliers = useMemo(() => [...new Set(all.map((n) => n.supplier).filter((v): v is string => !!v))].sort(), [all])
 
   const items = useMemo(() => {
     const q = filters.q.trim()
     const list = all.filter((n) => {
       if (!matchesAreas(filters.areas, n.region, null, n.region?.startsWith('전국'))) return false
       if (filters.status && n.status !== filters.status && !(filters.status === '공고중' && n.status === '정정공고중')) return false
-      if (q && !n.name.includes(q)) return false
+      if (q && ![n.name, n.address].some((v) => v?.includes(q))) return false
       if (filters.types.length > 0 && !(n.type && filters.types.includes(n.type))) return false
+      if (filters.suppliers.length > 0 && !(n.supplier && filters.suppliers.includes(n.supplier))) return false
       if (filters.hideClosed && isClosed(n, today)) return false
       if (filters.closeWithin) {
         const left = n.closeDate ? daysBetween(today, n.closeDate) : null
@@ -139,10 +144,13 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
     }
     return list.sort(by[sort])
   }, [all, filters, sort, today])
-  const events = useMemo(() => items.flatMap((n, i) => rentalEvent(n, i, today)), [items, today])
+  // 상시·수시 모집(접수 기간이 두 달 넘게)은 달력 칸을 다 덮으니 달력에서 빼고 위에 따로 모은다
+  const ongoing = useMemo(() => items.filter(isOngoing), [items])
+  const events = useMemo(() => items.filter((n) => !isOngoing(n)).flatMap((n, i) => rentalEvent(n, i)), [items])
+  const [showOngoing, setShowOngoing] = useState(false)
 
   const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
-  const detailCount = [!(kinds.private && kinds.public), filters.types.length > 0, filters.closeWithin, filters.postedWithin, filters.hideClosed].filter(Boolean).length
+  const detailCount = [!(kinds.private && kinds.public), filters.suppliers.length > 0, filters.closeWithin, filters.postedWithin, filters.hideClosed].filter(Boolean).length
 
   const known = pub && error == null
   const receiving = all.filter((n) => n.status === '접수중').length
@@ -192,11 +200,26 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
         }
         query={filters.q}
         onQuery={(q) => update({ q })}
-        placeholder="공고명 (예: 행복주택, 청년)"
+        placeholder="공고명·주소 (예: 행복주택, 하남)"
         detailCount={detailCount}
         detailOpen={showDetail}
         onDetailToggle={() => setShowDetail((v) => !v)}
         onReset={() => setFilters(EMPTY)}
+        always={
+          types.length > 0 && (
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5" role="group" aria-label="공급 유형">
+              <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">공급 유형</span>
+              {types.map((t) => (
+                <CheckOption key={t} checked={typeOn(filters.types, t)} onChange={(on) => update({ types: toggleType(filters.types, types, t, on) })}>
+                  <span className="inline-flex items-center gap-1">
+                    <ToneDot tone={rentalTypeTone(t)} />
+                    {t}
+                  </span>
+                </CheckOption>
+              ))}
+            </div>
+          )
+        }
         detail={
           <div className="space-y-3">
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
@@ -208,17 +231,22 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
                 공공 임대
               </CheckOption>
             </div>
-            <ChipGroup label="공급 유형">
-              <Chip active={filters.types.length === 0} onClick={() => update({ types: [] })}>
-                전체
-              </Chip>
-              {types.map((t) => (
-                <Chip key={t} active={filters.types.includes(t)} onClick={() => update({ types: filters.types.includes(t) ? filters.types.filter((x) => x !== t) : [...filters.types, t] })}>
-                  {t}
+            {suppliers.length > 1 && (
+              <ChipGroup label="공급 기관">
+                <Chip active={filters.suppliers.length === 0} onClick={() => update({ suppliers: [] })}>
+                  전체
                 </Chip>
-              ))}
-              {!pub && <span className="self-center text-xs text-neutral-400">유형은 데이터를 연결하면 나와요</span>}
-            </ChipGroup>
+                {suppliers.map((t) => (
+                  <Chip
+                    key={t}
+                    active={filters.suppliers.includes(t)}
+                    onClick={() => update({ suppliers: filters.suppliers.includes(t) ? filters.suppliers.filter((x) => x !== t) : [...filters.suppliers, t] })}
+                  >
+                    {t}
+                  </Chip>
+                ))}
+              </ChipGroup>
+            )}
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
               <LabeledSelect label="접수 마감" value={filters.closeWithin} onChange={(v) => update({ closeWithin: v })}>
                 <option value="">전체</option>
@@ -280,7 +308,30 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
             !loading &&
             error == null && (
               <>
-                <EventCalendar events={events} today={today} selected={day} onSelect={setDay} legend={[...LEGEND]} maxLanes={5} />
+                {ongoing.length > 0 && (
+                  <div className="mb-3 rounded-xl border border-neutral-200 dark:border-neutral-800">
+                    <button
+                      type="button"
+                      aria-expanded={showOngoing}
+                      onClick={() => setShowOngoing((v) => !v)}
+                      className="flex w-full items-center gap-2 px-4 py-2.5 text-left text-sm"
+                    >
+                      <span className="font-semibold text-neutral-900 dark:text-neutral-50">상시·수시 모집 {ongoing.length}건</span>
+                      <span className="text-xs text-neutral-500 dark:text-neutral-400">접수 기간이 두 달 넘는 공고 — 달력에서 빼고 여기 모았어요</span>
+                      <span className="ml-auto text-xs text-neutral-500">{showOngoing ? '접기 ▲' : '펼치기 ▼'}</span>
+                    </button>
+                    {showOngoing && (
+                      <ul className="grid gap-3 border-t border-neutral-200 p-3 sm:grid-cols-2 lg:grid-cols-3 dark:border-neutral-800">
+                        {ongoing.map((n, i) => (
+                          <li key={`${n.url ?? n.name}-${i}`}>
+                            <NoticeCard notice={n} today={today} />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                  </div>
+                )}
+                <EventCalendar events={events} today={today} selected={day} onSelect={setDay} maxLanes={5} />
                 {day && (
                   <DayCards day={day}>
                     {itemsOn(events, day).map((n, i) => (
@@ -302,31 +353,56 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
 }
 
 /**
- * 달력에 얹을 일정 — 임대 공고는 신청 기간이 길어 게시일부터 마감일까지 한 줄로 이어 그린다.
- * 마감일이 없으면 게시일 하루, 게시일이 없으면 마감일 하루. 띠 앞 글자는 유형 첫 글자(행복주택 → 행).
+ * 달력에 얹을 일정 — 임대 공고는 신청 기간이 길어 시작일부터 끝날까지 한 줄로 이어 그린다.
+ * 청약 접수 기간(마이홈)이 있으면 그 기간, 없으면(LH 공고문) 게시일~마감일. 색은 공급 유형, 앞 동그라미는 민·공.
  */
-function rentalEvent(n: RentalNotice, i: number, today: string): CalEvent<RentalNotice>[] {
-  const start = n.postedDate ?? n.closeDate
+function rentalEvent(n: RentalNotice, i: number): CalEvent<RentalNotice>[] {
+  const start = n.receiptStart ?? n.postedDate ?? n.closeDate
   if (!start) return []
-  const end = n.closeDate && n.closeDate >= start ? n.closeDate : start
-  const tone = isClosed(n, today) ? 'gray' : n.status === '접수중' ? 'blue' : 'orange'
-  const period = n.postedDate && n.closeDate ? ` · ${n.postedDate} ~ ${n.closeDate}` : ''
+  const last = n.receiptEnd ?? n.closeDate
+  const end = last && last >= start ? last : start
+  const period = n.receiptStart ? `접수 ${n.receiptStart} ~ ${n.receiptEnd ?? ''}` : n.postedDate && n.closeDate ? `게시 ${n.postedDate} ~ 마감 ${n.closeDate}` : ''
   return [
     {
       id: `${start}-${i}`,
       start,
       end,
       label: n.name,
-      badge: n.type?.slice(0, 1) || '임',
-      tone,
+      // 지금은 공공 임대(마이홈·LH)뿐 — 민간 임대를 이으면 그 공고는 '민'
+      badge: '공',
+      tone: rentalTypeTone(n.type),
       href: n.url,
-      title: `[${n.type ?? '임대'} · ${n.status}] ${n.name}${n.region ? ` · ${n.region}` : ''}${period}`,
+      title: [`[${n.type ?? '임대'} · ${n.status}] ${n.name}`, n.supplier, n.region, period, n.winnerDate && `발표 ${n.winnerDate}`].filter(Boolean).join('\n'),
       item: n,
     },
   ]
 }
 
-/** 카드 — 유형·상태 배지, 공고명, 지역, 게시일~마감일 (마감까지 며칠). 누르면 LH 청약플러스 공고가 새 탭으로 */
+/** 유형 체크 — 비어 있으면 전부 켜진 것 */
+function typeOn(selected: string[], t: string): boolean {
+  return selected.length === 0 || selected.includes(t)
+}
+
+/** 유형 하나 켜고 끄기 — 다 켜지면 [](전체), 다 끄면 아무것도 안 맞는 표시('∅') */
+function toggleType(selected: string[], all: string[], t: string, on: boolean): string[] {
+  const base = selected.length === 0 ? all : selected.filter((x) => x !== '∅')
+  const next = on ? [...new Set([...base, t])] : base.filter((x) => x !== t)
+  if (next.length === 0) return ['∅']
+  return all.every((x) => next.includes(x)) ? [] : next
+}
+
+/** 상시·수시 모집 — 청약 접수 기간이 60일을 넘는다 (정례·상시 모집은 몇 달~몇 년) */
+function isOngoing(n: RentalNotice): boolean {
+  return !!n.receiptStart && !!n.receiptEnd && daysBetween(n.receiptStart, n.receiptEnd) > 60
+}
+
+/** 보증금 · 월세 한 줄 (없으면 null) */
+function rentText(n: RentalNotice): string | null {
+  const parts = [n.deposit ? `보증금 ${formatWon(n.deposit)}~` : null, n.monthlyRent ? `월 ${formatWon(n.monthlyRent)}~` : null].filter(Boolean)
+  return parts.length ? parts.join(' · ') : null
+}
+
+/** 카드 — 유형·상태 배지, 공고명, 주소, 접수 기간·발표, 임대료, 공급기관·호수. 누르면 공급기관 공고가 새 탭으로 */
 function NoticeCard({ notice: n, today }: { notice: RentalNotice; today: string }) {
   const body = (
     <>
@@ -337,9 +413,40 @@ function NoticeCard({ notice: n, today }: { notice: RentalNotice; today: string 
         <span className="ml-auto text-xs text-neutral-500 dark:text-neutral-400">{n.region ?? '-'}</span>
       </div>
       <p className="mt-2 line-clamp-2 text-sm font-semibold text-neutral-900 group-hover:underline dark:text-neutral-50">{n.name}</p>
-      <p className="mt-2 text-xs text-neutral-500 dark:text-neutral-400">
-        게시 {n.postedDate ?? '-'} · 마감 {n.closeDate ?? '-'}
-      </p>
+      {n.address && <p className="mt-1 line-clamp-1 text-xs text-neutral-500 dark:text-neutral-400">{n.address}</p>}
+      <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-2 gap-y-0.5 text-xs text-neutral-600 dark:text-neutral-300">
+        {n.receiptStart ? (
+          <>
+            <dt className="text-neutral-400">접수</dt>
+            <dd>
+              {n.receiptStart} ~ {n.receiptEnd ?? '-'}
+            </dd>
+            <dt className="text-neutral-400">공고·발표</dt>
+            <dd>
+              {n.postedDate ?? '-'} · {n.winnerDate ?? '-'}
+            </dd>
+          </>
+        ) : (
+          <>
+            <dt className="text-neutral-400">게시·마감</dt>
+            <dd>
+              {n.postedDate ?? '-'} · {n.closeDate ?? '-'}
+            </dd>
+          </>
+        )}
+        {rentText(n) && (
+          <>
+            <dt className="text-neutral-400">임대료</dt>
+            <dd>{rentText(n)}</dd>
+          </>
+        )}
+        {(n.supplier || n.households) && (
+          <>
+            <dt className="text-neutral-400">공급</dt>
+            <dd>{[n.supplier, n.households ? `${n.households.toLocaleString()}호` : null].filter(Boolean).join(' · ')}</dd>
+          </>
+        )}
+      </dl>
     </>
   )
   const box = 'group flex h-full flex-col rounded-xl border border-neutral-200 p-4 transition-colors dark:border-neutral-800'
@@ -362,8 +469,9 @@ function NoticeTable({ items, today }: { items: RentalNotice[]; today: string })
             <th className="px-3 py-2 font-medium">공고명</th>
             <th className="px-3 py-2 font-medium">유형</th>
             <th className="px-3 py-2 font-medium">지역</th>
+            <th className="px-3 py-2 font-medium">공급</th>
             <th className="px-3 py-2 font-medium">게시</th>
-            <th className="px-3 py-2 font-medium">마감</th>
+            <th className="px-3 py-2 font-medium">접수 기간</th>
             <th className="px-3 py-2 font-medium">상태</th>
           </tr>
         </thead>
@@ -381,8 +489,9 @@ function NoticeTable({ items, today }: { items: RentalNotice[]; today: string })
               </td>
               <td className="px-3 py-2 text-xs whitespace-nowrap">{n.type ?? '-'}</td>
               <td className="px-3 py-2 text-xs whitespace-nowrap">{n.region ?? '-'}</td>
+              <td className="px-3 py-2 text-xs whitespace-nowrap">{n.supplier ?? '-'}</td>
               <td className="px-3 py-2 text-xs whitespace-nowrap">{n.postedDate ?? '-'}</td>
-              <td className="px-3 py-2 text-xs whitespace-nowrap">{n.closeDate ?? '-'}</td>
+              <td className="px-3 py-2 text-xs whitespace-nowrap">{n.receiptStart ? `${n.receiptStart} ~ ${n.receiptEnd ?? ''}` : (n.closeDate ?? '-')}</td>
               <td className="px-3 py-2 whitespace-nowrap">
                 {n.status && <StatusBadge status={n.status} />} <CloseDDay notice={n} today={today} />
               </td>

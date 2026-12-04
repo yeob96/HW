@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ConcurrentHashMap;
 
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -39,10 +40,12 @@ import tools.jackson.databind.ObjectMapper;
  * <p>TODO(임대주택 확장, 당장은 아님): LH 외 SH·GH·지방 도시공사 공고까지 모으고(마이홈포털 통합 소스 검토),
  * 유형(국민임대·행복주택·영구임대 …)별 필터와 공고 단지 좌표를 더해 공매처럼 지도로 보이게 한다 — 화면 쪽 TODO 는 RentalNoticePage.tsx.
  */
-@Tag(name = "임대주택 공고", description = "LH 임대주택 모집공고")
+@Tag(name = "임대주택 공고", description = "공공 임대주택 모집공고 (마이홈포털 · LH)")
 @RestController
 @RequestMapping("/api/rental-notices")
 public class RentalNoticeService {
+
+	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(RentalNoticeService.class);
 
 	public static final String API = "LH 분양임대공고문 조회 서비스";
 	private static final Duration CACHE_TTL = Duration.ofMinutes(30);
@@ -61,10 +64,26 @@ public class RentalNoticeService {
 	 * @param status     공고상태 (공고중·접수중·접수마감·정정공고중 …)
 	 * @param postedDate 공고게시일 yyyy-MM-dd
 	 * @param closeDate  마감일 yyyy-MM-dd
-	 * @param url        LH 청약플러스 공고 상세
+	 * @param url        공급기관(LH 청약플러스 등) 공고 상세
+	 * @param supplier     공급기관 (LH · 경상북도개발공사 …)
+	 * @param receiptStart 청약 접수 시작일 yyyy-MM-dd (마이홈만)
+	 * @param receiptEnd   청약 접수 마감일 yyyy-MM-dd (마이홈만)
+	 * @param winnerDate   당첨자 발표일 yyyy-MM-dd (마이홈만)
+	 * @param address      단지 주소 (단지가 여럿이면 "… 외 N곳")
+	 * @param households   공급 호수 합계
+	 * @param deposit      임대보증금 최저 (원, 0 은 비움)
+	 * @param monthlyRent  월 임대료 최저 (원)
 	 */
 	public record RentalNotice(String name, String type, String region, String status, String postedDate,
-			String closeDate, String url) {
+			String closeDate, String url, String supplier, String receiptStart, String receiptEnd, String winnerDate,
+			String address, Integer households, Long deposit, Long monthlyRent) {
+
+		/** LH 공고문 API 처럼 접수 기간·단지 정보가 없는 공고 */
+		static RentalNotice basic(String name, String type, String region, String status, String postedDate,
+				String closeDate, String url, String supplier) {
+			return new RentalNotice(name, type, region, status, postedDate, closeDate, url, supplier, null, null, null,
+					null, null, null, null);
+		}
 	}
 
 	public record RentalNoticePage(int total, List<RentalNotice> items) {
@@ -82,6 +101,10 @@ public class RentalNoticeService {
 	/** 로컬 화면 확인용 — 공공데이터 API 가 막혀 있으면 샘플을 대신 내준다 (SampleRealEstateData). 서버에서는 false */
 	@Value("${app.sample-data.enabled:false}")
 	private boolean sampleData;
+
+	/** 공공 임대 주 소스 — 마이홈포털(LH·지방 공사 공고를 모아 접수 기간까지 준다). 없거나 실패하면 LH 공고문 API 로 */
+	@Autowired(required = false)
+	private MyHomeRentalSource myHome;
 
 	public RentalNoticeService(ObjectMapper objectMapper,
 			@Value("${app.lh.notice-url:https://apis.data.go.kr/B552555/lhLeaseNoticeInfo1/lhLeaseNoticeInfo1}") String baseUrl,
@@ -117,6 +140,16 @@ public class RentalNoticeService {
 		Cached hit = cache.get(key);
 		if (hit != null && hit.at().plus(CACHE_TTL).isAfter(Instant.now())) {
 			return hit.value();
+		}
+		if (myHome != null) {
+			try {
+				List<RentalNotice> got = myHome.fetch(today);
+				cache.clear();
+				cache.put(key, new Cached(List.copyOf(got), Instant.now()));
+				return got;
+			} catch (PublicApiException e) {
+				log.warn("마이홈 공고를 받지 못해 LH 공고문으로 대신합니다: {}", e.getMessage());
+			}
 		}
 		List<RentalNotice> all = new ArrayList<>();
 		for (int page = 1; page <= MAX_PAGES; page++) {
@@ -155,8 +188,8 @@ public class RentalNoticeService {
 			if (name == null) {
 				continue;
 			}
-			items.add(new RentalNotice(name, s(d, "AIS_TP_CD_NM"), s(d, "CNP_CD_NM"), s(d, "PAN_SS"),
-					date(s(d, "PAN_NT_ST_DT")), date(s(d, "CLSG_DT")), s(d, "DTL_URL")));
+			items.add(RentalNotice.basic(name, s(d, "AIS_TP_CD_NM"), s(d, "CNP_CD_NM"), s(d, "PAN_SS"),
+					date(s(d, "PAN_NT_ST_DT")), date(s(d, "CLSG_DT")), s(d, "DTL_URL"), "LH"));
 		}
 		return items;
 	}
@@ -236,7 +269,7 @@ public class RentalNoticeService {
 	}
 
 	/** 2026.11.20 · 20261120 → 2026-11-20 */
-	private static String date(String v) {
+	static String date(String v) {
 		if (v == null) {
 			return null;
 		}

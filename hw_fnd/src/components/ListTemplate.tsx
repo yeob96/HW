@@ -99,6 +99,7 @@ export function SearchPanel({
   onDetailToggle,
   onReset,
   detail,
+  always,
 }: {
   label?: string
   region: ReactNode
@@ -113,6 +114,8 @@ export function SearchPanel({
   onReset: () => void
   /** 펼친 상세검색 내용 */
   detail: ReactNode
+  /** 첫 줄 아래 늘 보이는 줄 (임대의 공급 유형 체크박스 …) */
+  always?: ReactNode
 }) {
   return (
     <section aria-label={label} className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-800/40">
@@ -131,6 +134,7 @@ export function SearchPanel({
           <ResetButton onClick={onReset} />
         </div>
       </div>
+      {always && <div className="mt-2.5">{always}</div>}
       {detailOpen && <div className="mt-3 border-t border-neutral-200 pt-3 dark:border-neutral-700">{detail}</div>}
     </section>
   )
