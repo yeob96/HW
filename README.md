@@ -228,7 +228,7 @@ cd hw_fnd && npx tsc -b && npm run lint
 |---|---|
 | [docs/architecture.md](docs/architecture.md) | 구성도, 수집 파이프라인 순서도, ERD 개요, 호출 한도 처리, 경고/주의 규칙 |
 | [docs/data-sources.md](docs/data-sources.md) | 데이터 소스를 고른 이유, 각 소스의 한계와 코드의 대응 |
-| [docs/eligibility-filter.md](docs/eligibility-filter.md) | (설계) 임대·분양에서 로그인 사용자가 신청할 수 있는 공고만 보기 — 필요한 정보·판정 규칙·보안 |
+| [docs/eligibility-filter.md](docs/eligibility-filter.md) | 임대·분양 "신청 가능한 공고만" — 구간 조건·판정 규칙(저장 안 함)·마이데이터 검토 |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | 실제로 겪은 문제와 해결 (증상 / 원인 / 해결 / 커밋) |
 | [docs/erd.md](docs/erd.md) | ERD 전체 (공매 도메인은 6·7장) |
 | [docs/api-spec.md](docs/api-spec.md) | REST API 명세 |
