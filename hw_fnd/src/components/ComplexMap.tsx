@@ -57,8 +57,19 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     // 지도 크기가 정해진 뒤(load)에 한 번 더 맞춘다 — 그 전에는 컨테이너 크기가 덜 잡혀 한쪽이 잘린다
     const fitKorea = () => handle.map.fitBounds(KOREA_BOUNDS, { padding: 30, duration: 0 })
     if (startWide) fitKorea()
+    // 아직 전국 그대로인지 — 사용자가 지도를 움직이거나(originalEvent 가 있는 이동) 지역·단지를 고르면 끝
+    const stillWide = () => startWide && initialCenter.current != null && !touched
+    let touched = false
+    const onUserMove = (e: { originalEvent?: unknown }) => {
+      if (e.originalEvent) touched = true
+    }
+    handle.map.on('movestart', onUserMove)
+    // 화면(창·패널) 크기가 바뀌면 지도는 줌을 그대로 둬 나라가 잘린다 — 전국 보기 중이면 다시 맞춘다
+    handle.map.on('resize', () => {
+      if (stillWide()) fitKorea()
+    })
     handle.map.once('load', () => {
-      if (startWide && initialCenter.current != null) {
+      if (stillWide()) {
         handle.map.resize()
         fitKorea()
       }

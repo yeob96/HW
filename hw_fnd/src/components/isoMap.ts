@@ -19,8 +19,8 @@ import { isWideMap } from './mapScale'
 
 /** 기울기(도) — 0 이 위에서 내려다본 것 */
 export const ISO_PITCH = 52
-/** 회전(도) — 살짝 틀어 입체감을 준다 */
-export const ISO_BEARING = -12
+/** 회전(도) — 0 이면 북쪽이 위. 틀면 입체감은 나지만 나라가 갸우뚱해 보여 똑바로 둔다 */
+export const ISO_BEARING = 0
 /** 세로 시야각(도) — 작을수록 원근이 사라져 등각 투영에 가깝다 */
 const ISO_FOV = 6
 /** 판 두께 (화면 px) */
