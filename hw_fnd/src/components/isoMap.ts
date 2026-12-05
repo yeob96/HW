@@ -869,3 +869,47 @@ function inside(x: number, y: number, rings: Ring[]): boolean {
   }
   return hit
 }
+
+/**
+ * 처음 열 때 화면에 맞출 대한민국 끝점들 (본토 해안 끝, 서해 끝 섬, 제주, 울릉도) [경도, 위도].
+ * 지도가 돌아가 있어(아이소메트릭) 네모 범위로 맞추면 모서리가 튀어나와 땅이 작아지므로, 실제 땅 끝으로 맞춘다
+ */
+export const KOREA_EXTREMES: [number, number][] = [
+  [124.65, 37.95], // 백령도
+  [125.1, 34.07], // 가거도
+  [130.9, 37.5], // 울릉도
+  [126.1, 37.75], // 강화
+  [127.3, 38.3], // 철원
+  [128.4, 38.6], // 고성(강원 북단)
+  [129.45, 37.2], // 삼척
+  [129.6, 36.0], // 포항 호미곶
+  [129.2, 35.1], // 부산
+  [127.8, 34.5], // 여수·남해
+  [126.3, 34.3], // 진도
+  [126.1, 36.7], // 태안
+  [126.15, 33.3], // 제주 서쪽
+  [126.55, 33.15], // 제주 남쪽(서귀포)
+  [126.95, 33.45], // 제주 동쪽(성산)
+]
+/** 땅 끝과 지도 테두리 사이 여백 — 지도 짧은 변의 이만큼 (위쪽 북단까지 여유 있게 보이게) */
+const KOREA_FIT_PAD_RATIO = 0.08
+
+/**
+ * 대한민국 땅 끝점들이 지도에 여백을 두고 다 들어오게 — 화면에 찍힌 끝점들의 폭·높이를 재서 배율과 가운데를 맞춘다.
+ * 기울어진 지도라 한 번에 딱 맞지 않아 세 번 잰다(두 번째부터 거의 그대로). 판이 떠 있는 높이만큼 위쪽 여백을 더 둔다
+ */
+export function fitKorea(map: MapLibreMap) {
+  const { clientWidth: w, clientHeight: h } = map.getContainer()
+  if (w === 0 || h === 0) return
+  const pad = Math.max(16, Math.round(Math.min(w, h) * KOREA_FIT_PAD_RATIO))
+  for (let pass = 0; pass < 3; pass++) {
+    const pts = KOREA_EXTREMES.map((p) => map.project(p))
+    const minX = Math.min(...pts.map((p) => p.x))
+    const maxX = Math.max(...pts.map((p) => p.x))
+    const minY = Math.min(...pts.map((p) => p.y)) - SLAB_PX
+    const maxY = Math.max(...pts.map((p) => p.y))
+    const scale = Math.min((w - 2 * pad) / (maxX - minX), (h - 2 * pad) / (maxY - minY))
+    const mid = map.unproject([(minX + maxX) / 2, (minY + maxY) / 2])
+    map.jumpTo({ center: mid, zoom: map.getZoom() + Math.log2(scale) })
+  }
+}
