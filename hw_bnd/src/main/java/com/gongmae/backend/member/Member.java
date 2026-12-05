@@ -42,6 +42,18 @@ public class Member {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
+	/**
+	 * 지역 검색 기본값. 목록 화면을 열 때 지역 칸에 미리 채운다.
+	 *
+	 * <p>"시도", "시도>시군구", "시도>시군구>읍면동" 경로를 줄바꿈으로 이어 둔다.
+	 * 경로에는 줄바꿈이 들어갈 수 없어 구분자로 안전하다. 비우면 null (전국).
+	 */
+	@Column(name = "default_regions", length = 2000)
+	private String defaultRegions;
+
+	/** 기본 지역은 이 개수까지만 둔다 */
+	public static final int MAX_DEFAULT_REGIONS = 30;
+
 	protected Member() {
 		// JPA
 	}
@@ -77,6 +89,18 @@ public class Member {
 	public void setCredentials(String loginId, String passwordHash) {
 		this.loginId = loginId;
 		this.passwordHash = passwordHash;
+	}
+
+	public java.util.List<String> defaultRegions() {
+		if (defaultRegions == null || defaultRegions.isBlank()) {
+			return java.util.List.of();
+		}
+		return defaultRegions.lines().map(String::strip).filter(s -> !s.isEmpty()).toList();
+	}
+
+	/** 이미 검증된 경로 목록을 받는다 (MemberService.setDefaultRegions) */
+	void setDefaultRegions(java.util.List<String> paths) {
+		this.defaultRegions = paths.isEmpty() ? null : String.join("\n", paths);
 	}
 
 	public UUID getId() {

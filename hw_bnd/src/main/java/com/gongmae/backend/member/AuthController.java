@@ -12,6 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
@@ -55,8 +56,14 @@ public class AuthController {
 	public record SocialView(String provider, String email, String nickname, Instant linkedAt) {
 	}
 
+	/**
+	 * @param defaultRegions 지역 검색 기본값 ("시도>시군구" 경로). 비어 있으면 전국
+	 */
 	public record MeView(String id, String loginId, String displayName, String email, String phone, String address,
-			boolean hasPassword, List<SocialView> socialAccounts) {
+			boolean hasPassword, List<SocialView> socialAccounts, List<String> defaultRegions) {
+	}
+
+	public record DefaultRegionsRequest(List<String> regions) {
 	}
 
 	public record TokenResponse(String token, MeView me) {
@@ -89,6 +96,13 @@ public class AuthController {
 	public MeView updateMe(@AuthenticationPrincipal Jwt principal, @RequestBody ProfileRequest request) {
 		return view(members.updateProfile(memberId(principal), request.currentPassword(), request.email(),
 				request.phone(), request.address()));
+	}
+
+	/** 지역 검색 기본값 저장. 빈 목록이면 지운다 */
+	@PutMapping("/me/default-regions")
+	public MeView setDefaultRegions(@AuthenticationPrincipal Jwt principal,
+			@RequestBody DefaultRegionsRequest request) {
+		return view(members.setDefaultRegions(memberId(principal), request.regions()));
 	}
 
 	@PostMapping("/me/credentials")
@@ -125,7 +139,7 @@ public class AuthController {
 				.map(s -> new SocialView(s.getProvider(), s.getEmail(), s.getNickname(), s.getLinkedAt()))
 				.toList();
 		return new MeView(m.getId().toString(), m.getLoginId(), m.displayName(), m.getEmail(), m.getPhone(),
-				m.getAddress(), m.getPasswordHash() != null, socials);
+				m.getAddress(), m.getPasswordHash() != null, socials, m.defaultRegions());
 	}
 
 	static UUID memberId(Jwt principal) {

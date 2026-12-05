@@ -1,5 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { fetchOnbidEmds } from '../api/client'
+import { useAuthStore } from '../store/authStore'
+import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
+import { describeRegions, toPickerDepth } from '../utils/defaultRegions'
 import { useDismiss } from '../utils/useDismiss'
 
 /**
@@ -38,20 +41,27 @@ export function RegionMultiPicker({
   regions,
   value,
   onChange,
+  sidoOnly,
 }: {
   /** 시도 → 시군구 목록 (/api/auction-items/regions) */
   regions: Record<string, string[]>
   value: string[]
   onChange: (paths: string[]) => void
+  /** 시도까지만 고르는 화면 (임대). 기본 지역을 불러올 때 시도로 줄인다 */
+  sidoOnly?: boolean
 }) {
   const [open, setOpen] = useState(false)
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [sd, setSd] = useState<string | null>(null)
   const [sgg, setSgg] = useState<string | null>(null)
   const [emds, setEmds] = useState<Record<string, string[]>>({})
   const ref = useRef<HTMLDivElement>(null)
 
   // 고른 지역은 누를 때마다 바로 반영되므로 어떻게 닫히든 그대로 닫기만
-  const close = useCallback(() => setOpen(false), [])
+  const close = useCallback(() => {
+    setOpen(false)
+    setSettingsOpen(false)
+  }, [])
   useDismiss(open, ref, close)
 
   // 시군구를 열면 그 읍면동을 한 번만 불러 둔다
@@ -159,6 +169,15 @@ export function RegionMultiPicker({
             </Column>
           </div>
 
+          {settingsOpen && (
+            <DefaultRegionMenu
+              value={value}
+              sidoOnly={sidoOnly ?? false}
+              onApply={(paths) => onChange(paths)}
+              onNeedLogin={close}
+            />
+          )}
+
           <div className="flex flex-wrap items-center gap-1.5 border-t border-neutral-100 px-3 py-2.5 dark:border-neutral-800">
             {value.length === 0 && <span className="text-xs text-neutral-400">선택한 지역이 없으면 전국을 봅니다</span>}
             {value.map((path) => (
@@ -185,16 +204,153 @@ export function RegionMultiPicker({
               )}
               <button
                 type="button"
-                onClick={() => setOpen(false)}
+                onClick={() => close()}
                 className="btn-accent cursor-pointer rounded-md px-3 py-1 text-xs font-semibold"
               >
                 확인
+              </button>
+              <button
+                type="button"
+                onClick={() => setSettingsOpen((v) => !v)}
+                aria-label="기본 지역 설정"
+                aria-expanded={settingsOpen}
+                title="기본 지역 설정"
+                className={[
+                  'flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-md border',
+                  settingsOpen
+                    ? 'border-orange-300 bg-orange-50 text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-300'
+                    : 'border-neutral-200 text-neutral-500 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800',
+                ].join(' ')}
+              >
+                <GearIcon />
               </button>
             </div>
           </div>
         </div>
       )}
     </div>
+  )
+}
+
+/**
+ * 톱니바퀴 — 로그인한 회원의 기본 지역을 정한다.
+ * 정해 두면 공매·임대·분양 목록을 열 때 지역 칸이 그 값으로 채워진다.
+ */
+function DefaultRegionMenu({
+  value,
+  sidoOnly,
+  onApply,
+  onNeedLogin,
+}: {
+  value: string[]
+  sidoOnly: boolean
+  onApply: (paths: string[]) => void
+  onNeedLogin: () => void
+}) {
+  const me = useAuthStore((s) => s.me)
+  const save = useAuthStore((s) => s.setDefaultRegions)
+  const openAuthModal = useUiStore((s) => s.openAuthModal)
+  const [busy, setBusy] = useState(false)
+  const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+
+  const saved = me?.defaultRegions ?? []
+  const savedHere = toPickerDepth(saved, sidoOnly)
+  const sameAsCurrent =
+    saved.length === value.length && saved.every((p) => value.includes(p))
+
+  const run = async (regions: string[], done: string) => {
+    setBusy(true)
+    setMessage(null)
+    const r = await save(regions)
+    setBusy(false)
+    setMessage(r.ok ? { ok: true, text: done } : { ok: false, text: r.error })
+  }
+
+  const btn =
+    'cursor-pointer rounded-md border border-neutral-200 px-2.5 py-1 text-xs text-neutral-700 hover:bg-neutral-100 disabled:cursor-not-allowed disabled:opacity-40 dark:border-neutral-700 dark:text-neutral-200 dark:hover:bg-neutral-800'
+
+  return (
+    <div className="border-t border-neutral-100 bg-neutral-50/60 px-3 py-3 dark:border-neutral-800 dark:bg-neutral-800/40">
+      <div className="flex items-center gap-2">
+        <span className="text-xs font-semibold text-neutral-600 dark:text-neutral-300">기본 지역</span>
+        <span className="truncate text-xs text-neutral-500 dark:text-neutral-400">
+          {me ? (saved.length ? describeRegions(saved) : '정해 둔 지역이 없어요 (전국)') : '로그인이 필요해요'}
+        </span>
+      </div>
+
+      {!me ? (
+        <div className="mt-2 flex items-center gap-2">
+          <p className="text-xs text-neutral-500 dark:text-neutral-400">
+            로그인하면 자주 보는 지역을 기본으로 정해 둘 수 있어요.
+          </p>
+          <button
+            type="button"
+            className="btn-accent ml-auto shrink-0 cursor-pointer rounded-md px-2.5 py-1 text-xs font-semibold"
+            onClick={() => {
+              onNeedLogin()
+              openAuthModal(AUTH_REQUIRED_MESSAGE)
+            }}
+          >
+            로그인
+          </button>
+        </div>
+      ) : (
+        <>
+          <div className="mt-2 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              className={btn}
+              disabled={busy || sameAsCurrent}
+              onClick={() =>
+                run(value, value.length ? `${describeRegions(value)}을(를) 기본 지역으로 정했어요` : '기본 지역을 전국으로 정했어요')
+              }
+            >
+              {value.length ? '지금 고른 지역을 기본으로' : '전국을 기본으로'}
+            </button>
+            <button
+              type="button"
+              className={btn}
+              disabled={busy || savedHere.length === 0}
+              onClick={() => {
+                onApply(savedHere)
+                setMessage({ ok: true, text: '기본 지역을 불러왔어요' })
+              }}
+            >
+              기본 지역 불러오기
+            </button>
+            <button
+              type="button"
+              className={btn}
+              disabled={busy || saved.length === 0}
+              onClick={() => run([], '기본 지역을 지웠어요')}
+            >
+              지우기
+            </button>
+          </div>
+          {sidoOnly && saved.some((p) => p.includes('>')) && (
+            <p className="mt-1.5 text-[11px] text-neutral-400">이 화면은 시도까지만 고를 수 있어 시도 단위로 불러와요.</p>
+          )}
+        </>
+      )}
+
+      {message && (
+        <p
+          role="status"
+          className={`mt-1.5 text-[11px] ${message.ok ? 'text-emerald-600 dark:text-emerald-400' : 'text-red-600 dark:text-red-400'}`}
+        >
+          {message.text}
+        </p>
+      )}
+    </div>
+  )
+}
+
+function GearIcon() {
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+      <path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z" />
+      <circle cx="12" cy="12" r="3" />
+    </svg>
   )
 }
 

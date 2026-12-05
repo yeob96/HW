@@ -20,6 +20,7 @@ import {
 } from '../components/ListTemplate'
 import { OnbidMap } from '../components/OnbidMap'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
+import { currentDefaultRegions } from '../utils/defaultRegions'
 import { StepRangePicker } from '../components/StepRangePicker'
 import { formatManwon } from '../utils/format'
 import { itemsOn } from '../utils/calendarItems'
@@ -78,7 +79,8 @@ const EMPTY: Filters = { kinds: { private: true, public: true }, areas: [], stag
 const VIEWS = ['calendar', 'list', 'map'] as const
 
 export function PresalePage() {
-  const [filters, setFilters] = useState<Filters>(EMPTY)
+  // 로그인한 회원이 정해 둔 기본 지역으로 시작한다
+  const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY, areas: currentDefaultRegions() }))
   return (
     <ListPage>
       <PresaleList filters={filters} setFilters={setFilters} />
@@ -196,7 +198,7 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
         detailCount={detailCount}
         detailOpen={showDetail}
         onDetailToggle={() => setShowDetail((v) => !v)}
-        onReset={() => setFilters(EMPTY)}
+        onReset={() => setFilters({ ...EMPTY, areas: currentDefaultRegions() })}
         always={<EligibilityFilter counts={verdictCounts} />}
         detail={
           <div className="space-y-3">

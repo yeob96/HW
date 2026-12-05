@@ -78,6 +78,43 @@ public class MemberService {
 		return member;
 	}
 
+	/**
+	 * 지역 검색 기본값을 바꾼다. 빈 목록이면 지운다(전국).
+	 *
+	 * <p>상위 지역이 이미 들어 있으면 그 아래 경로는 뺀다 — 지역 선택 화면과 같은 규칙이다.
+	 */
+	@Transactional
+	public Member setDefaultRegions(UUID memberId, List<String> regions) {
+		Member member = get(memberId);
+		List<String> cleaned = new java.util.ArrayList<>();
+		if (regions != null) {
+			for (String raw : regions) {
+				if (raw == null) continue;
+				String path = raw.strip();
+				if (path.isEmpty()) continue;
+				if (path.length() > 100 || path.contains("\n") || path.contains("\r")) {
+					throw new Rejected(HttpStatus.BAD_REQUEST, "지역 경로가 올바르지 않습니다.");
+				}
+				// "서울특별시 > 강남구" 처럼 띄어 써도 같은 경로로 본다
+				String normalized = java.util.Arrays.stream(path.split(">")).map(String::strip)
+						.filter(s -> !s.isEmpty()).collect(java.util.stream.Collectors.joining(">"));
+				if (!normalized.isEmpty() && !cleaned.contains(normalized)) {
+					cleaned.add(normalized);
+				}
+			}
+		}
+		// 상위 지역이 있으면 하위는 빼고 넣은 순서는 지킨다
+		List<String> kept = cleaned.stream()
+				.filter(p -> cleaned.stream().noneMatch(other -> !other.equals(p) && p.startsWith(other + ">")))
+				.toList();
+		if (kept.size() > Member.MAX_DEFAULT_REGIONS) {
+			throw new Rejected(HttpStatus.BAD_REQUEST,
+					"기본 지역은 " + Member.MAX_DEFAULT_REGIONS + "곳까지 정할 수 있습니다.");
+		}
+		member.setDefaultRegions(kept);
+		return member;
+	}
+
 	/** 소셜로만 가입한 회원이 아이디·비밀번호를 새로 만든다 */
 	@Transactional
 	public Member createCredentials(UUID memberId, String loginId, String password) {

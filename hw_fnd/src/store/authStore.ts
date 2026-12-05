@@ -14,6 +14,7 @@ import {
   fetchMe,
   importFavorites,
   removeFavorite,
+  saveDefaultRegions,
   login as apiLogin,
   setAuthTokenProvider,
   signup as apiSignup,
@@ -70,6 +71,8 @@ interface AuthState {
     patch: Partial<Pick<MeView, 'email' | 'phone' | 'address'>>,
   ) => Promise<Result>
   createCredentials: (loginId: string, password: string) => Promise<Result>
+  /** 지역 검색 기본값 저장. 빈 목록이면 지운다 */
+  setDefaultRegions: (regions: string[]) => Promise<Result>
   unlinkSocial: (provider: string) => Promise<Result>
   deleteAccount: (currentPassword: string) => Promise<Result>
   toggleLike: (dongCode: string) => void
@@ -221,6 +224,15 @@ export const useAuthStore = create<AuthState>()(
           try {
             const res = await apiCreateCredentials({ loginId, password })
             set({ token: res.token, me: res.me })
+            return { ok: true }
+          } catch (err) {
+            return { ok: false, error: errorText(err) }
+          }
+        },
+
+        setDefaultRegions: async (regions) => {
+          try {
+            set({ me: await saveDefaultRegions(regions) })
             return { ok: true }
           } catch (err) {
             return { ok: false, error: errorText(err) }

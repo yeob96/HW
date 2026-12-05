@@ -19,6 +19,7 @@ import {
 } from '../components/ListTemplate'
 import { OnbidMap } from '../components/OnbidMap'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
+import { currentDefaultRegions } from '../utils/defaultRegions'
 import { itemsOn } from '../utils/calendarItems'
 import { type Judgement, judgeRental } from '../utils/eligibility'
 import { formatWon } from '../utils/format'
@@ -101,7 +102,8 @@ const EMPTY: Filters = { kinds: { private: true, public: true }, areas: [], stat
 const VIEWS = ['calendar', 'list', 'map'] as const
 
 export function RentalNoticePage() {
-  const [filters, setFilters] = useState<Filters>(EMPTY)
+  // 로그인한 회원이 정해 둔 기본 지역으로 시작한다 (이 화면은 시도까지만)
+  const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY, areas: currentDefaultRegions(true) }))
   return (
     <ListPage>
       <RentalList filters={filters} setFilters={setFilters} />
@@ -193,7 +195,7 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
 
       <SearchPanel
         label="임대주택 공고 검색"
-        region={<RegionMultiPicker regions={SIDO_ONLY} value={filters.areas} onChange={(areas) => update({ areas })} />}
+        region={<RegionMultiPicker regions={SIDO_ONLY} sidoOnly value={filters.areas} onChange={(areas) => update({ areas })} />}
         second={
           <select
             className={`${fieldClass} w-full min-w-0 ${filters.status ? 'border-orange-500 dark:border-orange-400' : ''}`}
@@ -213,7 +215,7 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
         detailCount={detailCount}
         detailOpen={showDetail}
         onDetailToggle={() => setShowDetail((v) => !v)}
-        onReset={() => setFilters(EMPTY)}
+        onReset={() => setFilters({ ...EMPTY, areas: currentDefaultRegions(true) })}
         always={
           <div className="space-y-2.5">
             <EligibilityFilter counts={verdictCounts} />

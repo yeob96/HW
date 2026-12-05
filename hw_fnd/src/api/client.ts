@@ -397,6 +397,8 @@ export interface MeView {
   address: string | null
   hasPassword: boolean
   socialAccounts: { provider: SocialProvider; email: string | null; nickname: string | null; linkedAt: string }[]
+  /** 지역 검색 기본값 ("시도>시군구" 경로). 예전 서버면 없을 수 있다 */
+  defaultRegions?: string[]
 }
 
 export interface TokenResponse {
@@ -429,6 +431,11 @@ export function updateMe(body: {
   address?: string | null
 }): Promise<MeView> {
   return apiSend<MeView>('/api/auth/me', 'PATCH', body) as Promise<MeView>
+}
+
+/** 지역 검색 기본값 저장. 빈 목록이면 지운다 (전국) */
+export function saveDefaultRegions(regions: string[]): Promise<MeView> {
+  return apiSend<MeView>('/api/auth/me/default-regions', 'PUT', { regions }) as Promise<MeView>
 }
 
 export function createCredentials(body: { loginId: string; password: string }): Promise<TokenResponse> {

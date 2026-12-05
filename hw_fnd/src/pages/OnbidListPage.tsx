@@ -27,6 +27,7 @@ import { priceLabel } from '../utils/priceSteps'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
+import { currentDefaultRegions } from '../utils/defaultRegions'
 import { formatWon } from '../utils/format'
 
 const PAGE_SIZE = 24
@@ -112,6 +113,9 @@ const EMPTY: Filters = {
   maxAge: '',
 }
 
+/** 처음 상태 · 초기화 — 기본 지역을 정해 둔 회원이면 그 지역으로 */
+const withDefaultAreas = (): Filters => ({ ...EMPTY, areas: currentDefaultRegions() })
+
 /** 상세검색에 값이 몇 개 들어 있는지 — 접혀 있어도 알 수 있게 */
 function detailCount(f: Filters): number {
   return [
@@ -166,8 +170,9 @@ function toSearch(f: Filters, sort: OnbidSort, page: number): OnbidSearch {
 export function OnbidListPage() {
   const [params, setParams] = useSearchParams()
   const kind = params.get('kind') === 'court' ? 'court' : 'onbid'
-  const [filters, setFilters] = useState<Filters>(EMPTY)
-  const [courtFilters, setCourtFilters] = useState<Filters>(EMPTY)
+  // 로그인한 회원이 톱니바퀴로 정해 둔 기본 지역으로 시작한다
+  const [filters, setFilters] = useState<Filters>(withDefaultAreas)
+  const [courtFilters, setCourtFilters] = useState<Filters>(withDefaultAreas)
 
   return (
     <div className="min-h-[calc(100vh-57px)] bg-white text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100">
@@ -473,7 +478,7 @@ function OnbidList({
             </button>
             <button
               type="button"
-              onClick={() => (setFilters(EMPTY), setPage(0))}
+              onClick={() => (setFilters(withDefaultAreas()), setPage(0))}
               aria-label="검색 조건 초기화"
               title="초기화"
               className={`${fieldClass} flex w-10 cursor-pointer items-center justify-center px-0 text-neutral-500 dark:text-neutral-400`}
