@@ -4,6 +4,7 @@ import static org.springframework.security.test.web.servlet.setup.SecurityMockMv
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
@@ -122,5 +123,106 @@ class CommunityFlowTest {
 		mvc.perform(delete("/api/community/posts/" + id)).andExpect(status().isUnauthorized());
 		mvc.perform(delete("/api/community/posts/" + id).header("Authorization", me)).andExpect(status().isNoContent());
 		mvc.perform(get("/api/community/AUCTION/" + target)).andExpect(jsonPath("$.total").value(0));
+	}
+
+	private String write(String auth, String type, String target, String content, String parentId) throws Exception {
+		var req = multipart("/api/community/" + type + "/" + target).param("content", content).header("Authorization",
+				auth);
+		if (parentId != null) {
+			req.param("parentId", parentId);
+		}
+		String body = mvc.perform(req).andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		return JsonPath.read(body, "$.id");
+	}
+
+	@Test
+	@DisplayName("답글은 원글 아래 오래된 순으로, 답글의 답글은 안 된다")
+	void repliesOneLevel() throws Exception {
+		String me = signup();
+		String other = signup();
+		String target = target();
+		String root = write(me, "COMPLEX", target, "원글", null);
+		String r1 = write(other, "COMPLEX", target, "첫 답글", root);
+		write(me, "COMPLEX", target, "둘째 답글", root);
+
+		mvc.perform(multipart("/api/community/COMPLEX/" + target).param("content", "답글의 답글").param("parentId", r1)
+				.header("Authorization", me)).andExpect(status().isBadRequest());
+		mvc.perform(multipart("/api/community/AUCTION/" + target).param("content", "다른 대상").param("parentId", root)
+				.header("Authorization", me)).andExpect(status().isBadRequest());
+
+		mvc.perform(get("/api/community/COMPLEX/" + target))
+				.andExpect(jsonPath("$.total").value(1))
+				.andExpect(jsonPath("$.items[0].replies.length()").value(2))
+				.andExpect(jsonPath("$.items[0].replies[0].content").value("첫 답글"))
+				.andExpect(jsonPath("$.items[0].replies[1].parentId").value(root));
+	}
+
+	@Test
+	@DisplayName("고치기는 내 글만, 답글 달린 원글을 지우면 자리만 남고 마지막 답글이 지워지면 사라진다")
+	void editAndSoftDelete() throws Exception {
+		String me = signup();
+		String other = signup();
+		String target = target();
+		String root = write(me, "PRESALE", target, "처음 글", null);
+		String reply = write(other, "PRESALE", target, "답글", root);
+
+		mvc.perform(patch("/api/community/posts/" + root).header("Authorization", other)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"남의 글\"}"))
+				.andExpect(status().isForbidden());
+		mvc.perform(patch("/api/community/posts/" + root).header("Authorization", me)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"content\":\"고친 글\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.content").value("고친 글"))
+				.andExpect(jsonPath("$.editedAt").isString());
+
+		mvc.perform(delete("/api/community/posts/" + root).header("Authorization", me)).andExpect(status().isNoContent());
+		mvc.perform(get("/api/community/PRESALE/" + target))
+				.andExpect(jsonPath("$.items[0].deleted").value(true))
+				.andExpect(jsonPath("$.items[0].content").doesNotExist())
+				.andExpect(jsonPath("$.items[0].authorName").doesNotExist())
+				.andExpect(jsonPath("$.items[0].replies.length()").value(1));
+
+		mvc.perform(delete("/api/community/posts/" + reply).header("Authorization", other))
+				.andExpect(status().isNoContent());
+		mvc.perform(get("/api/community/PRESALE/" + target)).andExpect(jsonPath("$.total").value(0));
+	}
+
+	@Test
+	@DisplayName("신고는 남의 글에 한 번만, 숨긴 작성자의 글·답글은 나에게만 안 보이고 다시 보기로 돌린다")
+	void reportAndHide() throws Exception {
+		String me = signup();
+		String other = signup();
+		String target = target();
+		String mine = write(me, "RENTAL", target, "내 글", null);
+		String theirs = write(other, "RENTAL", target, "남의 글", null);
+		write(other, "RENTAL", target, "남의 답글", mine);
+
+		String reason = "{\"reason\":\"SPAM\"}";
+		mvc.perform(post("/api/community/posts/" + mine + "/report").header("Authorization", me)
+				.contentType(MediaType.APPLICATION_JSON).content(reason)).andExpect(status().isBadRequest());
+		mvc.perform(post("/api/community/posts/" + theirs + "/report").header("Authorization", me)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"NOPE\"}"))
+				.andExpect(status().isBadRequest());
+		mvc.perform(post("/api/community/posts/" + theirs + "/report").header("Authorization", me)
+				.contentType(MediaType.APPLICATION_JSON).content(reason)).andExpect(status().isNoContent());
+		mvc.perform(post("/api/community/posts/" + theirs + "/report").header("Authorization", me)
+				.contentType(MediaType.APPLICATION_JSON).content(reason)).andExpect(status().isConflict());
+
+		String hidden = mvc.perform(post("/api/community/posts/" + theirs + "/hide-author").header("Authorization", me))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		String blockId = JsonPath.read(hidden, "$.id");
+
+		mvc.perform(get("/api/community/RENTAL/" + target).header("Authorization", me))
+				.andExpect(jsonPath("$.total").value(1))
+				.andExpect(jsonPath("$.items[0].content").value("내 글"))
+				.andExpect(jsonPath("$.items[0].replies.length()").value(0));
+		mvc.perform(get("/api/community/RENTAL/" + target)).andExpect(jsonPath("$.total").value(2));
+		mvc.perform(get("/api/community/hidden-authors").header("Authorization", me))
+				.andExpect(jsonPath("$.length()").value(1));
+
+		mvc.perform(delete("/api/community/hidden-authors/" + blockId).header("Authorization", me))
+				.andExpect(status().isNoContent());
+		mvc.perform(get("/api/community/RENTAL/" + target).header("Authorization", me))
+				.andExpect(jsonPath("$.total").value(2));
 	}
 }

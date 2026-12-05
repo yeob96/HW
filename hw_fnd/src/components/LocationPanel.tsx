@@ -89,11 +89,11 @@ export function LocationPanel({
           {/* 1장: 우리 지도 */}
           <div className="w-1/2 shrink-0" aria-hidden={page !== 0} inert={page !== 0}>
             {point ? (
-              <div className="mb-3 h-80 lg:h-[26rem] overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800">
+              <div className="mb-3 h-56 overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800">
                 <OnbidLocationMap lat={point.lat} lng={point.lng} approx={point.approximate} />
               </div>
             ) : (
-              <div className="mb-3 flex h-80 lg:h-[26rem] items-center justify-center rounded-lg border border-dashed border-neutral-300 text-xs text-neutral-400 dark:border-neutral-700">
+              <div className="mb-3 flex h-56 items-center justify-center rounded-lg border border-dashed border-neutral-300 px-4 text-center text-xs text-neutral-400 dark:border-neutral-700">
                 {located.loading ? '위치를 찾는 중…' : '지도에서 위치를 찾지 못했어요. > 를 눌러 다른 지도에서 찾아보세요.'}
               </div>
             )}
@@ -104,7 +104,7 @@ export function LocationPanel({
 
           {/* 2장: 외부 지도 */}
           <div className="w-1/2 shrink-0" aria-hidden={page !== 1} inert={page !== 1}>
-            <ul className="grid h-80 lg:h-[26rem] grid-cols-3 content-center gap-3">
+            <ul className="grid h-56 grid-cols-3 content-center gap-3">
               {links.map((l) => (
                 <li key={l.key}>
                   <a

@@ -137,10 +137,10 @@ function Detail({ item: i, rounds, results }: { item: OnbidItemDetail; rounds: L
           <BidResultSection results={results} />
           {/* 같은 시도 안 시군구별 낙찰가율 — 이 물건이 얼마에 팔릴지 가늠해 본다 */}
           <BidRateStatsChart sdNm={i.sdNm ?? undefined} />
-          <CommunityPanel type="AUCTION" targetId={String(i.onbidCltrno)} />
         </div>
         <aside className="min-w-0 space-y-4">
           <LocationCard item={i} />
+          <CommunityPanel type="AUCTION" targetId={String(i.onbidCltrno)} />
           <OnbidCard item={i} />
           <AnalysisCard item={i} />
         </aside>

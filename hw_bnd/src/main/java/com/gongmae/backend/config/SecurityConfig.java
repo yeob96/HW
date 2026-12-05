@@ -77,6 +77,9 @@ public class SecurityConfig {
 						// 커뮤니티 글은 누구나 읽고, 쓰기·지우기만 로그인
 						.requestMatchers(HttpMethod.POST, "/api/community/**").authenticated()
 						.requestMatchers(HttpMethod.DELETE, "/api/community/**").authenticated()
+						.requestMatchers(HttpMethod.PATCH, "/api/community/**").authenticated()
+						.requestMatchers("/api/community/hidden-authors/**", "/api/community/hidden-authors")
+						.authenticated()
 						.anyRequest().permitAll())
 				.oauth2ResourceServer(rs -> rs.bearerTokenResolver(bearer).jwt(j -> j.decoder(jwt.decoder()))
 						.authenticationEntryPoint(unauthorized).accessDeniedHandler(denied))

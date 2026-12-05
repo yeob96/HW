@@ -27,7 +27,8 @@ import com.gongmae.backend.member.Member;
  */
 @Entity
 @Table(name = "community_post",
-		indexes = @Index(name = "idx_community_target", columnList = "target_type, target_id, created_at"))
+		indexes = { @Index(name = "idx_community_target", columnList = "target_type, target_id, created_at"),
+				@Index(name = "idx_community_parent", columnList = "parent_id, created_at") })
 public class CommunityPost {
 
 	public static final int MAX_CONTENT = 1000;
@@ -62,6 +63,27 @@ public class CommunityPost {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
+	/**
+	 * 답글이면 원글 id. 답글에는 다시 답글을 달 수 없다 (대댓글까지만).
+	 * 원글을 지우면 답글도 함께 지워진다.
+	 */
+	@Column(name = "parent_id")
+	private UUID parentId;
+
+	@ManyToOne(fetch = FetchType.LAZY)
+	@JoinColumn(name = "parent_id", insertable = false, updatable = false,
+			foreignKey = @ForeignKey(name = "fk_community_post_parent"))
+	@OnDelete(action = OnDeleteAction.CASCADE)
+	private CommunityPost parent;
+
+	/** 고친 때 (안 고쳤으면 null) */
+	@Column(name = "edited_at")
+	private Instant editedAt;
+
+	/** 답글이 달린 원글을 지우면 답글을 살리려고 내용만 비우고 표시해 둔다 */
+	@Column(name = "deleted_at")
+	private Instant deletedAt;
+
 	protected CommunityPost() {
 		// JPA
 	}
@@ -74,6 +96,33 @@ public class CommunityPost {
 		this.authorName = authorName.length() <= 60 ? authorName : authorName.substring(0, 60);
 		this.content = content;
 		this.createdAt = Instant.now();
+	}
+
+	CommunityPost replyTo(UUID parentId) {
+		this.parentId = parentId;
+		return this;
+	}
+
+	void edit(String content) {
+		this.content = content;
+		this.editedAt = Instant.now();
+	}
+
+	void markDeleted() {
+		this.content = null;
+		this.deletedAt = Instant.now();
+	}
+
+	public UUID getParentId() {
+		return parentId;
+	}
+
+	public Instant getEditedAt() {
+		return editedAt;
+	}
+
+	public boolean isDeleted() {
+		return deletedAt != null;
 	}
 
 	public UUID getId() {

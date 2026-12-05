@@ -82,11 +82,11 @@ function PresaleDetail({ p }: { p: Presale }) {
               <Models houseManageNo={p.houseManageNo} />
             </DetailSection>
           )}
-          {fav && <CommunityPanel type="PRESALE" targetId={fav.id} />}
         </div>
 
         <aside className="min-w-0 space-y-4">
           <LocationPanel name={p.houseName ?? '분양 단지'} address={p.address} hogangQuery={p.houseName ?? undefined} />
+          {fav && <CommunityPanel type="PRESALE" targetId={fav.id} />}
           <DetailSection title="청약 일정">
             <Timeline
               today={today}

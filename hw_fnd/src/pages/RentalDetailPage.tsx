@@ -106,11 +106,11 @@ function RentalDetail({ n }: { n: RentalNotice }) {
               </div>
             </DetailSection>
           )}
-          <CommunityPanel type="RENTAL" targetId={n.id} />
         </div>
 
         <aside className="min-w-0 space-y-4">
           <LocationPanel name={n.name} address={n.address ?? n.region} />
+          <CommunityPanel type="RENTAL" targetId={n.id} />
           <DetailSection title="일정">
             <Timeline
               today={today}

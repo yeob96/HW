@@ -1266,12 +1266,21 @@ export interface CommunityImage {
 
 export interface CommunityPost {
   id: string
-  authorName: string
-  /** 내가 쓴 글 (지울 수 있음) */
+  /** 답글이면 원글 id */
+  parentId: string | null
+  /** 지워진 원글이면 null */
+  authorName: string | null
+  /** 내가 쓴 글 (고치기·지우기 가능) */
   mine: boolean
   content: string | null
   createdAt: string
+  /** 고친 때 (안 고쳤으면 null) */
+  editedAt: string | null
+  /** 답글이 있어 자리만 남은 지워진 원글 */
+  deleted: boolean
   images: CommunityImage[]
+  /** 원글의 답글 (오래된 순). 답글에는 다시 답글을 달 수 없다 */
+  replies: CommunityPost[]
 }
 
 export interface CommunityPage {
@@ -1287,6 +1296,7 @@ export const COMMUNITY_MAX_CONTENT = 1000
 const withBase = (p: CommunityPost): CommunityPost => ({
   ...p,
   images: p.images.map((i) => ({ ...i, url: `${BASE_URL}${i.url}` })),
+  replies: (p.replies ?? []).map(withBase),
 })
 
 export async function fetchCommunity(
@@ -1305,9 +1315,11 @@ export async function writeCommunityPost(
   targetId: string,
   content: string,
   images: Blob[],
+  parentId?: string,
 ): Promise<CommunityPost> {
   const form = new FormData()
   if (content.trim()) form.append('content', content)
+  if (parentId) form.append('parentId', parentId)
   images.forEach((img, i) => form.append('images', img, img instanceof File ? img.name : `photo-${i + 1}.jpg`))
   const res = await fetch(`${BASE_URL}/api/community/${type}/${encodeURIComponent(targetId)}`, {
     method: 'POST',
@@ -1320,4 +1332,44 @@ export async function writeCommunityPost(
 
 export function deleteCommunityPost(postId: string): Promise<null> {
   return apiSend<null>(`/api/community/posts/${encodeURIComponent(postId)}`, 'DELETE') as Promise<null>
+}
+
+/** 내 글 고치기 — 글만 바뀐다 */
+export async function editCommunityPost(postId: string, content: string): Promise<CommunityPost> {
+  const res = (await apiSend<CommunityPost>(`/api/community/posts/${encodeURIComponent(postId)}`, 'PATCH', { content })) as CommunityPost
+  return withBase(res)
+}
+
+export const REPORT_REASONS: { code: string; label: string }[] = [
+  { code: 'SPAM', label: '스팸·광고' },
+  { code: 'ABUSE', label: '욕설·비방' },
+  { code: 'FALSE', label: '허위 정보' },
+  { code: 'PRIVACY', label: '개인정보 노출' },
+  { code: 'ETC', label: '기타' },
+]
+
+export function reportCommunityPost(postId: string, reason: string, detail: string): Promise<null> {
+  return apiSend<null>(`/api/community/posts/${encodeURIComponent(postId)}/report`, 'POST', {
+    reason,
+    detail: detail.trim() || null,
+  }) as Promise<null>
+}
+
+export interface HiddenAuthor {
+  id: string
+  name: string
+  hiddenAt: string
+}
+
+/** 이 글 작성자의 글을 나에게서 숨긴다 */
+export function hideCommunityAuthor(postId: string): Promise<HiddenAuthor> {
+  return apiSend<HiddenAuthor>(`/api/community/posts/${encodeURIComponent(postId)}/hide-author`, 'POST') as Promise<HiddenAuthor>
+}
+
+export function fetchHiddenAuthors(): Promise<HiddenAuthor[]> {
+  return apiGet<HiddenAuthor[]>('/api/community/hidden-authors')
+}
+
+export function unhideAuthor(id: string): Promise<null> {
+  return apiSend<null>(`/api/community/hidden-authors/${encodeURIComponent(id)}`, 'DELETE') as Promise<null>
 }
