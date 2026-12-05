@@ -314,14 +314,21 @@ function Composer({
           type="button"
           onClick={() => fileRef.current?.click()}
           disabled={drafts.length >= COMMUNITY_MAX_IMAGES}
-          className="flex h-8 cursor-pointer items-center gap-1.5 rounded-md border border-neutral-200 px-2.5 text-xs text-neutral-600 hover:border-neutral-400 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-300"
+          aria-label={`사진 붙이기 (${drafts.length}/${COMMUNITY_MAX_IMAGES})`}
+          title={`사진 붙이기 (${drafts.length}/${COMMUNITY_MAX_IMAGES})`}
+          className="relative flex h-8 w-8 cursor-pointer items-center justify-center rounded-md border border-neutral-200 text-neutral-600 hover:border-neutral-400 hover:text-neutral-900 disabled:cursor-not-allowed disabled:opacity-50 dark:border-neutral-700 dark:text-neutral-300 dark:hover:text-neutral-100"
         >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <rect x="3" y="5" width="18" height="15" rx="2" />
             <circle cx="9" cy="11" r="2" />
             <path d="m21 17-5-5-8 8" />
           </svg>
-          사진 {drafts.length}/{COMMUNITY_MAX_IMAGES}
+          {/* 붙인 장수 — 붙였을 때만 */}
+          {drafts.length > 0 && (
+            <span className="absolute -top-1.5 -right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-orange-500 px-1 text-[10px] leading-none font-semibold text-white">
+              {drafts.length}
+            </span>
+          )}
         </button>
         <span className="text-xs text-neutral-400">
           {text.length}/{COMMUNITY_MAX_CONTENT}
@@ -335,9 +342,21 @@ function Composer({
           type="button"
           onClick={() => void submit()}
           disabled={busy || (!text.trim() && drafts.length === 0)}
-          className={`btn-accent h-8 cursor-pointer rounded-md px-4 text-xs font-semibold disabled:cursor-not-allowed disabled:opacity-50 ${onCancel ? '' : 'ml-auto'}`}
+          aria-label={busy ? '올리는 중' : parentId ? '답글 올리기' : '올리기'}
+          title={parentId ? '답글 올리기' : '올리기'}
+          className={`btn-accent flex h-8 w-8 cursor-pointer items-center justify-center rounded-md disabled:cursor-not-allowed disabled:opacity-50 ${onCancel ? '' : 'ml-auto'}`}
         >
-          {busy ? '올리는 중…' : '올리기'}
+          {busy ? (
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden className="animate-spin">
+              <path d="M21 12a9 9 0 1 1-6.2-8.56" />
+            </svg>
+          ) : (
+            // 종이비행기 — 보내기
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M22 2 11 13" />
+              <path d="M22 2 15 22l-4-9-9-4 20-7Z" />
+            </svg>
+          )}
         </button>
       </div>
       {error && <p className="mt-2 text-xs text-red-600 dark:text-red-400">{error}</p>}
