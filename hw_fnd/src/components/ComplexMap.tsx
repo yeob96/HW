@@ -14,7 +14,15 @@ interface ComplexMapProps {
   /** 마커 위 숫자: 기본은 실거래 중앙가, JEV 는 점수 */
   label?: (c: ComplexSummary) => string
   className?: string
+  /** 처음에는 전국이 다 보이게 연다 — 이후 center 가 바뀔 때(지역·단지를 고를 때)만 그쪽으로 간다 */
+  startWide?: boolean
 }
+
+/** 전국(제주·울릉·독도까지)이 다 들어오는 범위 */
+const KOREA_BOUNDS: [[number, number], [number, number]] = [
+  [124.5, 33.0],
+  [131.0, 38.7],
+]
 
 /** 억 단위 짧은 가격 라벨 (예: 12.3억) */
 function eokLabel(manwon: number): string {
@@ -25,12 +33,15 @@ function eokLabel(manwon: number): string {
  * 단지 마커 지도 — 공매 지도와 같은 아이소메트릭 판 위에 가격 라벨을 띄운다 (createIsoMap).
  * 마커가 수백 개라 DOM 마커로 충분하다 — 수천 개가 되면 GeoJSON 레이어로 바꾼다.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide }: ComplexMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
   const onSelectRef = useRef(onSelect)
   const [map, setMap] = useState<MapLibreMap | null>(null)
+  // 전국으로 열었다면 처음 중심은 건너뛴다 — 사용자가 지역·단지를 고른 뒤부터 따라간다
+  // (개발 모드 StrictMode 는 effect 를 두 번 돌리므로 한 번 쓰고 버리는 표시 대신 처음 중심과 비교한다)
+  const initialCenter = useRef<string | null>(startWide ? `${center.lat},${center.lng}` : null)
 
   useEffect(() => {
     onSelectRef.current = onSelect
@@ -38,9 +49,21 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
 
   useEffect(() => {
     if (!containerRef.current) return
-    const handle = createIsoMap(containerRef.current, { center: [center.lng, center.lat], zoom: 13 })
+    const handle = createIsoMap(
+      containerRef.current,
+      startWide ? { center: [127.8, 36.0], zoom: 6.3 } : { center: [center.lng, center.lat], zoom: 13 },
+    )
     handleRef.current = handle
-    handle.map.once('load', () => setMap(handle.map))
+    // 지도 크기가 정해진 뒤(load)에 한 번 더 맞춘다 — 그 전에는 컨테이너 크기가 덜 잡혀 한쪽이 잘린다
+    const fitKorea = () => handle.map.fitBounds(KOREA_BOUNDS, { padding: 30, duration: 0 })
+    if (startWide) fitKorea()
+    handle.map.once('load', () => {
+      if (startWide && initialCenter.current != null) {
+        handle.map.resize()
+        fitKorea()
+      }
+      setMap(handle.map)
+    })
     return () => {
       handle.destroy()
       handleRef.current = null
@@ -51,6 +74,9 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   }, [])
 
   useEffect(() => {
+    const key = `${center.lat},${center.lng}`
+    if (initialCenter.current === key) return
+    initialCenter.current = null
     handleRef.current?.map.flyTo({ center: [center.lng, center.lat], zoom: 13, duration: 600 })
   }, [center.lat, center.lng])
 

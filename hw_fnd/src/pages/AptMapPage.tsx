@@ -193,6 +193,7 @@ export function AptMapPage() {
             center={selected?.lat != null && selected.lng != null ? { lat: selected.lat, lng: selected.lng } : region}
             selectedId={selectedId}
             onSelect={setSelectedId}
+            startWide
           />
         )}
         {selected && (
