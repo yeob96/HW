@@ -102,12 +102,8 @@ class FavoriteDescriber {
 		}).orElse(false);
 	}
 
-	/** "서울 강남구 ○○ 외 2곳" 처럼 여러 곳이면 첫 곳만, 괄호 설명은 뗀다 */
 	static String geocodable(String address) {
-		String a = address.replaceAll("\\s*외\\s*\\d+\\s*곳\\s*$", "");
-		a = a.split("[,/]")[0];
-		a = a.replaceAll("\\([^)]*\\)", " ");
-		return a.replaceAll("\\s+", " ").strip();
+		return GeocodeService.geocodable(address);
 	}
 
 	/** 온비드 yyyyMMddHHmm → yyyy-MM-dd */

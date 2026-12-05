@@ -83,6 +83,20 @@ public class GeocodeService {
 		return cached(address, true);
 	}
 
+	/**
+	 * 공고 주소를 좌표 찾기 좋게 다듬는다.
+	 * "서울 강남구 ○○ 외 2곳" 처럼 여러 곳이면 첫 곳만, 괄호 설명(블록 번호 등)은 뗀다.
+	 */
+	public static String geocodable(String address) {
+		if (address == null) {
+			return "";
+		}
+		String a = address.replaceAll("\\s*외\\s*\\d+\\s*곳\\s*$", "");
+		a = a.split("[,/]")[0];
+		a = a.replaceAll("\\([^)]*\\)", " ");
+		return a.replaceAll("\\s+", " ").strip();
+	}
+
 	public boolean isConfigured() {
 		return kakao.isConfigured();
 	}

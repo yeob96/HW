@@ -4,6 +4,7 @@ import { type Presale, fetchPresale } from '../api/client'
 import { DetailSection, DetailShell, ExternalButton, InfoList, Timeline } from '../components/DetailParts'
 import { ToneDot } from '../components/EventCalendar'
 import { FavoriteButton } from '../components/FavoriteButton'
+import { LocationPanel } from '../components/LocationPanel'
 import { Models } from './PresalePage'
 import { presaleFavorite } from '../utils/favoriteSnapshots'
 
@@ -83,6 +84,7 @@ function PresaleDetail({ p }: { p: Presale }) {
         </div>
 
         <aside className="min-w-0 space-y-4">
+          <LocationPanel name={p.houseName ?? '분양 단지'} address={p.address} hogangQuery={p.houseName ?? undefined} />
           <DetailSection title="청약 일정">
             <Timeline
               today={today}

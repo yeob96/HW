@@ -545,6 +545,20 @@ export function fetchComplex(id: string, signal?: AbortSignal): Promise<ComplexD
   return apiGet<ComplexDetail>(`/api/complexes/${id}`, { signal })
 }
 
+/** 주소(없으면 이름)로 좌표 찾기 — 임대·분양 공고처럼 주소만 있는 화면의 위치 지도용. approximate 면 이름으로 어림한 위치 */
+export interface Located {
+  lat: number
+  lng: number
+  approximate: boolean
+}
+
+export function locateAddress(address: string | null, name: string | null, signal?: AbortSignal): Promise<Located> {
+  const params = new URLSearchParams()
+  if (address) params.set('q', address)
+  if (name) params.set('name', name)
+  return apiGet<Located>(`/api/geo/address?${params}`, { signal })
+}
+
 export function searchPlaces(q: string, signal?: AbortSignal): Promise<Place[]> {
   return apiGet<Place[]>(`/api/geo/search?q=${encodeURIComponent(q)}`, { signal })
 }

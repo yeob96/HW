@@ -17,7 +17,11 @@ export function OnbidLocationMap({ lat, lng, approx, className }: { lat: number;
     const handle = createIsoMap(containerRef.current, { center: [lng, lat], zoom: approx ? 13 : 15, cooperativeGestures: true })
     const marker = new Marker({ color: approx ? '#a3a3a3' : '#ea580c' }).setLngLat([lng, lat]).addTo(handle.map)
     handle.track(marker, lng, lat)
-    handle.map.once('load', () => setMap(handle.map))
+    handle.map.once('load', () => {
+      // 작은 지도에서는 출처 상자가 펼쳐진 채로 핀을 가린다 — ⓘ 로 접어 둔다
+      containerRef.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
+      setMap(handle.map)
+    })
     return () => {
       handle.destroy()
       setMap(null)

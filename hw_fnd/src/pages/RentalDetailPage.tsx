@@ -4,6 +4,7 @@ import { type RentalNotice, fetchRentalNotice } from '../api/client'
 import { DetailSection, DetailShell, ExternalButton, InfoList, Timeline } from '../components/DetailParts'
 import { ToneDot } from '../components/EventCalendar'
 import { FavoriteButton } from '../components/FavoriteButton'
+import { LocationPanel } from '../components/LocationPanel'
 import { formatWon } from '../utils/format'
 import { rentalTypeTone } from '../utils/rentalTone'
 import { StatusBadge } from './RentalNoticePage'
@@ -107,6 +108,7 @@ function RentalDetail({ n }: { n: RentalNotice }) {
         </div>
 
         <aside className="min-w-0 space-y-4">
+          <LocationPanel name={n.name} address={n.address ?? n.region} />
           <DetailSection title="일정">
             <Timeline
               today={today}

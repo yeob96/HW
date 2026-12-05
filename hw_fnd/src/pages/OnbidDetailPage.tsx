@@ -14,7 +14,7 @@ import { CautionIcon, LevelHint, WarningIcon } from '../components/CautionBadges
 import { splitLevels } from '../utils/cautionLevels'
 import { BidRateStatsChart } from '../components/BidRateStatsChart'
 import { MarketComparePanel } from '../components/MarketComparePanel'
-import { OnbidLocationMap } from '../components/OnbidLocationMap'
+import { LocationPanel } from '../components/LocationPanel'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
 import { formatBidTime, formatWon } from '../utils/format'
@@ -594,34 +594,17 @@ function Stat({ label, value, strong }: { label: string; value: string; strong?:
 // ───────────────────────── 옆 칸 ─────────────────────────
 
 function LocationCard({ item: i }: { item: OnbidItemDetail }) {
-  const hasPoint = i.lat != null && i.lng != null
+  const address = i.displayAddress ?? ([i.sdNm, i.sggNm, i.emdNm].filter(Boolean).join(' ') || null)
   const approx = i.geoStatus === 'APPROX'
   return (
-    <Section title="위치">
-      {hasPoint ? (
-        <div className="-mx-4 -mt-1 mb-3 h-56 overflow-hidden border-y border-neutral-200 sm:mx-0 sm:rounded-lg sm:border dark:border-neutral-800">
-          <OnbidLocationMap lat={i.lat!} lng={i.lng!} approx={approx} />
-        </div>
-      ) : null}
-      <p className="text-sm text-neutral-700 dark:text-neutral-200">{i.displayAddress ?? ([i.sdNm, i.sggNm, i.emdNm].filter(Boolean).join(' ') || '주소 미상')}</p>
-      {approx && <p className="mt-1 text-xs text-neutral-400">지번으로 찾지 못해 읍면동 중심에 표시했어요.</p>}
-      {!hasPoint && (
-        <p className="mt-1 text-xs text-neutral-400">
-          {i.geoStatus === 'FAILED' ? '지도에서 위치를 찾지 못했어요.' : '아직 지도 위치를 찾는 중이에요.'}
-        </p>
-      )}
-      {hasPoint && (
-        <a
-          href={`https://map.kakao.com/link/map/${encodeURIComponent(i.displayAddress ?? i.cltrMngNo ?? '공매 물건')},${i.lat},${i.lng}`}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="mt-2 inline-flex items-center gap-1 text-xs text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100"
-        >
-          카카오맵에서 크게 보기
-          <ExternalIcon />
-        </a>
-      )}
-    </Section>
+    <LocationPanel
+      name={i.cltrNm ?? i.cltrMngNo ?? '공매 물건'}
+      address={address}
+      lat={i.lat}
+      lng={i.lng}
+      approx={approx}
+      note={approx ? '지번으로 찾지 못해 읍면동 중심에 표시했어요.' : null}
+    />
   )
 }
 

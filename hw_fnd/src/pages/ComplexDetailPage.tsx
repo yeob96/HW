@@ -3,9 +3,8 @@ import { Link, useParams } from 'react-router-dom'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { type ComplexDetail, fetchComplex } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
-import { ComplexMap } from '../components/ComplexMap'
-import { useAuthStore, useCurrentUser } from '../store/authStore'
-import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
+import { FavoriteButton } from '../components/FavoriteButton'
+import { LocationPanel } from '../components/LocationPanel'
 import { formatManwon } from '../utils/format'
 import { useLoad } from '../utils/useLoad'
 
@@ -14,9 +13,6 @@ type Tab = 'trade' | 'rent'
 /** 단지 상세 — 월별 시세 차트, 매매·전월세 실거래 목록 */
 export function ComplexDetailPage() {
   const { id = '' } = useParams()
-  const user = useCurrentUser()
-  const toggleLikeComplex = useAuthStore((s) => s.toggleLikeComplex)
-  const openAuthModal = useUiStore((s) => s.openAuthModal)
   const [area, setArea] = useState<number | 'all'>('all')
   const [tab, setTab] = useState<Tab>('trade')
 
@@ -65,7 +61,6 @@ export function ComplexDetailPage() {
   }
 
   const c = detail.complex
-  const liked = user?.likedComplexIds.includes(c.id) ?? false
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-8">
@@ -79,12 +74,7 @@ export function ComplexDetailPage() {
             {c.sggName} {c.umdNm} {c.jibun ?? ''} · {c.buildYear ? `${c.buildYear}년 준공` : '준공연도 미상'}
           </p>
         </div>
-        <button
-          onClick={() => (user ? toggleLikeComplex(c.id) : openAuthModal(AUTH_REQUIRED_MESSAGE))}
-          className="cursor-pointer rounded-lg border border-slate-200 px-3 py-1.5 text-sm hover:border-slate-300"
-        >
-          {liked ? '★ 관심 단지' : '☆ 관심 단지'}
-        </button>
+        <FavoriteButton type="COMPLEX" id={c.id} variant="label" />
       </div>
 
       <div className="mt-6 grid gap-4 sm:grid-cols-4">
@@ -140,11 +130,14 @@ export function ComplexDetailPage() {
             </ResponsiveContainer>
           </div>
         </div>
-        <div className="h-72 overflow-hidden rounded-xl border border-slate-200 lg:h-auto">
-          {c.lat != null && c.lng != null && (
-            <ComplexMap complexes={[c]} center={{ lat: c.lat, lng: c.lng }} selectedId={c.id} />
-          )}
-        </div>
+        <LocationPanel
+          name={c.aptNm}
+          address={[c.sggName, c.umdNm, c.jibun].filter(Boolean).join(' ')}
+          lat={c.lat}
+          lng={c.lng}
+          approx={c.approximateLocation}
+          hogangQuery={`${c.umdNm} ${c.aptNm}`}
+        />
       </div>
 
       <div className="mt-8 flex gap-4 border-b border-slate-100">
