@@ -1255,3 +1255,69 @@ export function fetchOnbidMap(search: OnbidSearch, bounds: OnbidBounds, signal?:
   }
   return apiGet<OnbidMapResult>(`/api/auction-items/map?${params}`, { signal })
 }
+
+// ───────────────────────── 매물·공고 커뮤니티 ─────────────────────────
+
+export interface CommunityImage {
+  id: string
+  /** 화면에 그대로 쓸 수 있는 주소 */
+  url: string
+}
+
+export interface CommunityPost {
+  id: string
+  authorName: string
+  /** 내가 쓴 글 (지울 수 있음) */
+  mine: boolean
+  content: string | null
+  createdAt: string
+  images: CommunityImage[]
+}
+
+export interface CommunityPage {
+  page: number
+  totalPages: number
+  total: number
+  items: CommunityPost[]
+}
+
+export const COMMUNITY_MAX_IMAGES = 10
+export const COMMUNITY_MAX_CONTENT = 1000
+
+const withBase = (p: CommunityPost): CommunityPost => ({
+  ...p,
+  images: p.images.map((i) => ({ ...i, url: `${BASE_URL}${i.url}` })),
+})
+
+export async function fetchCommunity(
+  type: FavoriteType,
+  targetId: string,
+  page = 0,
+  signal?: AbortSignal,
+): Promise<CommunityPage> {
+  const res = await apiGet<CommunityPage>(`/api/community/${type}/${encodeURIComponent(targetId)}?page=${page}`, { signal })
+  return { ...res, items: res.items.map(withBase) }
+}
+
+/** 글 쓰기 — 사진은 multipart 로 함께 보낸다 */
+export async function writeCommunityPost(
+  type: FavoriteType,
+  targetId: string,
+  content: string,
+  images: Blob[],
+): Promise<CommunityPost> {
+  const form = new FormData()
+  if (content.trim()) form.append('content', content)
+  images.forEach((img, i) => form.append('images', img, img instanceof File ? img.name : `photo-${i + 1}.jpg`))
+  const res = await fetch(`${BASE_URL}/api/community/${type}/${encodeURIComponent(targetId)}`, {
+    method: 'POST',
+    headers: authHeaders(),
+    body: form,
+  })
+  if (!res.ok) throw await toError(res)
+  return withBase((await res.json()) as CommunityPost)
+}
+
+export function deleteCommunityPost(postId: string): Promise<null> {
+  return apiSend<null>(`/api/community/posts/${encodeURIComponent(postId)}`, 'DELETE') as Promise<null>
+}

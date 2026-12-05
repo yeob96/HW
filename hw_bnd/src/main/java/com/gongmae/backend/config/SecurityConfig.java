@@ -8,6 +8,7 @@ import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.security.config.Customizer;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
@@ -73,6 +74,9 @@ public class SecurityConfig {
 						.requestMatchers("/api/auth/me", "/api/auth/me/**", "/api/auth/social/**", "/api/alerts/**",
 								"/api/favorites/**")
 						.authenticated()
+						// 커뮤니티 글은 누구나 읽고, 쓰기·지우기만 로그인
+						.requestMatchers(HttpMethod.POST, "/api/community/**").authenticated()
+						.requestMatchers(HttpMethod.DELETE, "/api/community/**").authenticated()
 						.anyRequest().permitAll())
 				.oauth2ResourceServer(rs -> rs.bearerTokenResolver(bearer).jwt(j -> j.decoder(jwt.decoder()))
 						.authenticationEntryPoint(unauthorized).accessDeniedHandler(denied))

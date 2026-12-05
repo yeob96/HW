@@ -3,6 +3,7 @@ import { useParams } from 'react-router-dom'
 import { type RentalNotice, fetchRentalNotice } from '../api/client'
 import { DetailSection, DetailShell, ExternalButton, InfoList, Timeline } from '../components/DetailParts'
 import { ToneDot } from '../components/EventCalendar'
+import { CommunityPanel } from '../components/CommunityPanel'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { LocationPanel } from '../components/LocationPanel'
 import { formatWon } from '../utils/format'
@@ -105,6 +106,7 @@ function RentalDetail({ n }: { n: RentalNotice }) {
               </div>
             </DetailSection>
           )}
+          <CommunityPanel type="RENTAL" targetId={n.id} />
         </div>
 
         <aside className="min-w-0 space-y-4">

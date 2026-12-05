@@ -14,6 +14,7 @@ import { CautionIcon, LevelHint, WarningIcon } from '../components/CautionBadges
 import { splitLevels } from '../utils/cautionLevels'
 import { BidRateStatsChart } from '../components/BidRateStatsChart'
 import { MarketComparePanel } from '../components/MarketComparePanel'
+import { CommunityPanel } from '../components/CommunityPanel'
 import { LocationPanel } from '../components/LocationPanel'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
@@ -136,6 +137,7 @@ function Detail({ item: i, rounds, results }: { item: OnbidItemDetail; rounds: L
           <BidResultSection results={results} />
           {/* 같은 시도 안 시군구별 낙찰가율 — 이 물건이 얼마에 팔릴지 가늠해 본다 */}
           <BidRateStatsChart sdNm={i.sdNm ?? undefined} />
+          <CommunityPanel type="AUCTION" targetId={String(i.onbidCltrno)} />
         </div>
         <aside className="min-w-0 space-y-4">
           <LocationCard item={i} />

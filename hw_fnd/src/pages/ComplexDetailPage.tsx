@@ -3,6 +3,7 @@ import { Link, useParams } from 'react-router-dom'
 import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { type ComplexDetail, fetchComplex } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
+import { CommunityPanel } from '../components/CommunityPanel'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { LocationPanel } from '../components/LocationPanel'
 import { formatManwon } from '../utils/format'
@@ -213,6 +214,10 @@ export function ComplexDetailPage() {
         ))}
 
       <p className="mt-6 text-xs text-slate-400">{detail.sourceNote}</p>
+
+      <div className="mt-8">
+        <CommunityPanel type="COMPLEX" targetId={c.id} />
+      </div>
     </div>
   )
 }

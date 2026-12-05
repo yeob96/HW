@@ -16,9 +16,10 @@ spring:
     default: local,oracle
   servlet:
     multipart:
-      # 등기부등본 PDF는 보통 1MB 안쪽이지만 여러 장짜리 스캔본을 감안한다
+      # 등기부등본 PDF는 보통 1MB 안쪽이지만 여러 장짜리 스캔본을 감안한다.
+      # 커뮤니티 글은 사진을 10장까지 (화면에서 줄여 보내므로 보통 장당 수백 KB)
       max-file-size: 20MB
-      max-request-size: 25MB
+      max-request-size: 60MB
   jpa:
     properties:
       hibernate:
@@ -92,6 +93,9 @@ app:
   registry:
     # 등본 원문 보관 위치. 원문은 공유 대상이 아니라 분석에만 쓰인다
     storage-dir: ./data/registry
+  community:
+    # 커뮤니티 글 사진 보관 위치 (운영에서는 S3 등으로 바꾼다)
+    storage-dir: ${APP_COMMUNITY_STORAGE_DIR:./data/community}
   # 온비드 공매 API (공공데이터포털). 기관코드 B010003
   # 실호출로 확인: 서비스명·오퍼레이션명 양쪽에 접미사 2 가 붙는다
   onbid:

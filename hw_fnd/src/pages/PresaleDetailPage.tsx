@@ -3,6 +3,7 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import { type Presale, fetchPresale } from '../api/client'
 import { DetailSection, DetailShell, ExternalButton, InfoList, Timeline } from '../components/DetailParts'
 import { ToneDot } from '../components/EventCalendar'
+import { CommunityPanel } from '../components/CommunityPanel'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { LocationPanel } from '../components/LocationPanel'
 import { Models } from './PresalePage'
@@ -81,6 +82,7 @@ function PresaleDetail({ p }: { p: Presale }) {
               <Models houseManageNo={p.houseManageNo} />
             </DetailSection>
           )}
+          {fav && <CommunityPanel type="PRESALE" targetId={fav.id} />}
         </div>
 
         <aside className="min-w-0 space-y-4">
