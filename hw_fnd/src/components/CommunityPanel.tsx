@@ -73,7 +73,7 @@ export function CommunityPanel({ type, targetId }: { type: FavoriteType; targetI
       <div className="mb-3 flex items-center gap-2">
         <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-50">이야기</h2>
         <span className="text-xs text-neutral-500 dark:text-neutral-400">{total.toLocaleString()}개</span>
-        <span className="ml-auto text-xs text-neutral-400">이곳을 본 사람들과 정보를 나눠 보세요</span>
+        <span className="ml-auto text-xs text-neutral-400">{noun(type)}에 관해 다른 분들과 이야기를 나눠 보세요</span>
       </div>
 
       <Composer type={type} targetId={targetId} onPosted={onPosted} />
@@ -185,7 +185,7 @@ function Composer({ type, targetId, onPosted }: { type: FavoriteType; targetId: 
         value={text}
         onChange={(e) => setText(e.target.value.slice(0, COMMUNITY_MAX_CONTENT))}
         rows={3}
-        placeholder="직접 가 본 느낌, 주변 환경, 궁금한 점을 남겨 주세요."
+        placeholder={`이 ${noun(type)}에 관해 이야기를 나눠 보세요`}
         aria-label="이야기 쓰기"
         className="w-full resize-y bg-transparent text-sm text-neutral-900 outline-none placeholder:text-neutral-400 dark:text-neutral-100"
       />
@@ -324,6 +324,11 @@ function Lightbox({ images, start, onClose }: { images: CommunityImage[]; start:
       </button>
     </div>
   )
+}
+
+/** 화면에 부를 이름 — 단지·물건은 매물, 임대·분양은 공고 */
+function noun(type: FavoriteType) {
+  return type === 'RENTAL' || type === 'PRESALE' ? '공고' : '매물'
 }
 
 function timeAgo(iso: string) {
