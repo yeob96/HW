@@ -1,5 +1,5 @@
 /** 상단 메뉴 아이콘 (선 아이콘, 글자색을 따른다) */
-export type NavIconName = 'apt' | 'jev' | 'rental' | 'presale' | 'auction' | 'analysis' | 'alerts'
+export type NavIconName = 'apt' | 'jev' | 'rental' | 'presale' | 'auction' | 'analysis' | 'alerts' | 'favorites'
 
 const PATHS: Record<NavIconName, React.ReactNode> = {
   // 아파트 시세 — 건물과 그래프
@@ -46,6 +46,8 @@ const PATHS: Record<NavIconName, React.ReactNode> = {
       <path d="M14 3v5h5M9 13h6M9 17h4" />
     </>
   ),
+  // 관심 — 하트
+  favorites: <path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5c-2.2 4.6-9.2 9-9.2 9z" />,
   // 알림 — 종
   alerts: (
     <>

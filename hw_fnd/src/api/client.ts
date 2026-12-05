@@ -986,26 +986,70 @@ export function cancelAnalysis(analysisId: string): Promise<AnalysisView> {
   return apiSend<AnalysisView>(`/api/analyses/${analysisId}/cancel`, 'POST') as Promise<AnalysisView>
 }
 
-// ───────────────────────── 관심 단지·물건 ─────────────────────────
+// ───────────────────────── 관심 단지·물건·공고 ─────────────────────────
 
-export type FavoriteType = 'COMPLEX' | 'AUCTION'
+export type FavoriteType = 'COMPLEX' | 'AUCTION' | 'RENTAL' | 'PRESALE'
+
+export const FAVORITE_TYPES: FavoriteType[] = ['COMPLEX', 'AUCTION', 'RENTAL', 'PRESALE']
+
+/** 관심을 누를 때 함께 보내는 이름·주소·좌표 — 관심 탭이 한 지도·목록에 모아 그린다 */
+export interface FavoriteSnapshot {
+  title?: string | null
+  subtitle?: string | null
+  address?: string | null
+  lat?: number | null
+  lng?: number | null
+  /** 마감·접수 끝 yyyy-MM-dd */
+  dueDate?: string | null
+}
 
 export interface FavoriteView {
   targetType: FavoriteType
   targetId: string
   createdAt: string
+  title: string | null
+  subtitle: string | null
+  address: string | null
+  lat: number | null
+  lng: number | null
+  dueDate: string | null
 }
 
 export function fetchFavorites(): Promise<FavoriteView[]> {
   return apiGet<FavoriteView[]>('/api/favorites')
 }
 
-export function addFavorite(type: FavoriteType, targetId: string): Promise<FavoriteView> {
-  return apiSend<FavoriteView>(`/api/favorites/${type}/${encodeURIComponent(targetId)}`, 'PUT') as Promise<FavoriteView>
+export function addFavorite(type: FavoriteType, targetId: string, snapshot?: FavoriteSnapshot): Promise<FavoriteView> {
+  return apiSend<FavoriteView>(
+    `/api/favorites/${type}/${encodeURIComponent(targetId)}`,
+    'PUT',
+    snapshot,
+  ) as Promise<FavoriteView>
 }
 
 export function removeFavorite(type: FavoriteType, targetId: string): Promise<null> {
   return apiSend<null>(`/api/favorites/${type}/${encodeURIComponent(targetId)}`, 'DELETE') as Promise<null>
+}
+
+/** 분양 공고의 관심 id — 주택관리번호와 공고번호를 함께 둔다 */
+export function presaleFavoriteId(houseManageNo: string, pblancNo: string | null): string {
+  return pblancNo ? `${houseManageNo}:${pblancNo}` : houseManageNo
+}
+
+/** 관심 항목의 상세 화면 주소 */
+export function favoriteHref(type: FavoriteType, targetId: string): string {
+  switch (type) {
+    case 'COMPLEX':
+      return `/apt/${encodeURIComponent(targetId)}`
+    case 'AUCTION':
+      return `/auction/${encodeURIComponent(targetId)}`
+    case 'RENTAL':
+      return `/rental/${encodeURIComponent(targetId)}`
+    case 'PRESALE': {
+      const [house, pblanc] = targetId.split(':')
+      return `/presale/${encodeURIComponent(house)}${pblanc ? `?pblancNo=${encodeURIComponent(pblanc)}` : ''}`
+    }
+  }
 }
 
 /** 브라우저에만 있던 관심 목록을 서버로 옮긴다 */

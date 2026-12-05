@@ -10,6 +10,7 @@ import { AnalysisPage } from './pages/AnalysisPage'
 import { AptMapPage } from './pages/AptMapPage'
 import { AuthCallbackPage } from './pages/AuthCallbackPage'
 import { ComplexDetailPage } from './pages/ComplexDetailPage'
+import { FavoritesPage } from './pages/FavoritesPage'
 import { HealthPage } from './pages/HealthPage'
 import { InputPage } from './pages/InputPage'
 import { JevSearchPage } from './pages/JevSearchPage'
@@ -35,6 +36,7 @@ const NAV_MENUS: Array<{ to: string; label: string; icon: NavIconName }> = [
   { to: '/rental', label: '임대주택 공고', icon: 'rental' },
   { to: '/presale', label: '분양', icon: 'presale' },
   { to: '/auction', label: '공매·경매', icon: 'auction' },
+  { to: '/favorites', label: '관심', icon: 'favorites' },
   { to: '/alerts', label: '알림', icon: 'alerts' },
 ]
 
@@ -177,6 +179,7 @@ function App() {
         <Route path="/presale/:id" element={<PresaleDetailPage />} />
         <Route path="/auction" element={<OnbidListPage />} />
         <Route path="/auction/:id" element={<OnbidDetailPage />} />
+        <Route path="/favorites" element={<FavoritesPage />} />
         <Route path="/auth/callback" element={<AuthCallbackPage />} />
         {/* 예전 목업 화면 (지역 찾기·법원경매). 실데이터 화면으로 대체되어 메뉴에서는 뺐다 */}
         <Route path="/legacy/region" element={<InputPage />} />

@@ -6,6 +6,8 @@ import {
   type MeView,
   ApiError,
   createCredentials as apiCreateCredentials,
+  FAVORITE_TYPES,
+  type FavoriteSnapshot,
   type FavoriteType,
   type FavoriteView,
   addFavorite,
@@ -55,8 +57,8 @@ interface AuthState {
   token: string | null
   me: MeView | null
   prefs: Record<string, Preferences>
-  /** 서버에 저장된 관심 목록 (저장하지 않고 로그인할 때마다 받는다) */
-  favorites: { COMPLEX: string[]; AUCTION: string[] }
+  /** 서버에 저장된 관심 목록 id (저장하지 않고 로그인할 때마다 받는다) */
+  favorites: Favorites
 
   signup: (input: { id: string; password: string; email: string; phone: string; address: string }) => Promise<Result>
   login: (id: string, password: string) => Promise<Result>
@@ -81,7 +83,11 @@ interface AuthState {
   toggleDislikeTransaction: (transactionId: string) => void
   toggleLikeAuction: (auctionId: string) => void
   toggleLikeComplex: (complexId: string) => void
+  /** 관심 넣고 빼기. 넣을 때 이름·주소·좌표를 함께 보내면 관심 탭 지도에 바로 보인다 */
+  toggleFavorite: (type: FavoriteType, id: string, snapshot?: FavoriteSnapshot) => void
 }
+
+export type Favorites = Record<FavoriteType, string[]>
 
 function errorText(err: unknown): string {
   if (err instanceof ApiError) return err.message
@@ -115,22 +121,22 @@ export const useAuthStore = create<AuthState>()(
         set({ prefs: { ...get().prefs, [me.id]: { ...current, ...fn(current) } } })
       }
 
-      const EMPTY_FAVORITES = { COMPLEX: [] as string[], AUCTION: [] as string[] }
+      const EMPTY_FAVORITES: Favorites = { COMPLEX: [], AUCTION: [], RENTAL: [], PRESALE: [] }
 
-      const group = (list: FavoriteView[]) => ({
-        COMPLEX: list.filter((f) => f.targetType === 'COMPLEX').map((f) => f.targetId),
-        AUCTION: list.filter((f) => f.targetType === 'AUCTION').map((f) => f.targetId),
-      })
+      const group = (list: FavoriteView[]): Favorites =>
+        Object.fromEntries(
+          FAVORITE_TYPES.map((t) => [t, list.filter((f) => f.targetType === t).map((f) => f.targetId)]),
+        ) as Favorites
 
       /** 낙관적으로 먼저 바꾸고, 서버가 거절하면 되돌린다 */
-      const toggleFavorite = async (type: FavoriteType, id: string) => {
+      const toggleFavorite = async (type: FavoriteType, id: string, snapshot?: FavoriteSnapshot) => {
         if (!get().me) return
         const before = get().favorites
         const on = before[type].includes(id)
         set({ favorites: { ...before, [type]: on ? before[type].filter((v) => v !== id) : [...before[type], id] } })
         try {
           if (on) await removeFavorite(type, id)
-          else await addFavorite(type, id)
+          else await addFavorite(type, id, snapshot)
         } catch {
           set({ favorites: before })
         }
@@ -283,6 +289,7 @@ export const useAuthStore = create<AuthState>()(
           }),
         toggleLikeAuction: (id) => void toggleFavorite('AUCTION', id),
         toggleLikeComplex: (id) => void toggleFavorite('COMPLEX', id),
+        toggleFavorite: (type, id, snapshot) => void toggleFavorite(type, id, snapshot),
       }
     },
     {

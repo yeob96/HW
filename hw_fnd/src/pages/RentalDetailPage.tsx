@@ -3,9 +3,11 @@ import { useParams } from 'react-router-dom'
 import { type RentalNotice, fetchRentalNotice } from '../api/client'
 import { DetailSection, DetailShell, ExternalButton, InfoList, Timeline } from '../components/DetailParts'
 import { ToneDot } from '../components/EventCalendar'
+import { FavoriteButton } from '../components/FavoriteButton'
 import { formatWon } from '../utils/format'
 import { rentalTypeTone } from '../utils/rentalTone'
 import { StatusBadge } from './RentalNoticePage'
+import { rentalFavorite } from '../utils/favoriteSnapshots'
 
 /**
  * 임대주택 공고 상세 — 갤러리·카드·목록에서 새 탭으로 연다 (공매 상세처럼).
@@ -25,6 +27,7 @@ function RentalDetail({ n }: { n: RentalNotice }) {
   const [today] = useState(todayKst)
   const left = n.closeDate ? Math.round((Date.parse(n.closeDate) - Date.parse(today)) / 86_400_000) : null
   const tone = rentalTypeTone(n.type)
+  const fav = rentalFavorite(n)
   return (
     <>
       <header className="mt-4">
@@ -42,6 +45,11 @@ function RentalDetail({ n }: { n: RentalNotice }) {
         </div>
         <h1 className="mt-2 text-lg leading-snug font-bold break-keep sm:text-xl">{n.name}</h1>
         {n.address && <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{n.address}</p>}
+        {fav && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <FavoriteButton type="RENTAL" id={fav.id} snapshot={fav.snapshot} variant="label" />
+          </div>
+        )}
       </header>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">

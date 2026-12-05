@@ -1,6 +1,7 @@
 import { useMemo, useState } from 'react'
 import { type OnbidSearch, type RentalNotice, fetchRentalNotices } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
+import { FavoriteButton } from '../components/FavoriteButton'
 import { EligibilityFilter, VerdictBadge } from '../components/EligibilityFilter'
 import { type CalEvent, DayCards, EventCalendar, ToneChip } from '../components/EventCalendar'
 import {
@@ -20,6 +21,7 @@ import {
 import { OnbidMap } from '../components/OnbidMap'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { currentDefaultRegions } from '../utils/defaultRegions'
+import { rentalFavorite } from '../utils/favoriteSnapshots'
 import { itemsOn } from '../utils/calendarItems'
 import { type Judgement, judgeRental } from '../utils/eligibility'
 import { formatWon } from '../utils/format'
@@ -429,6 +431,7 @@ function rentText(n: RentalNotice): string | null {
 
 /** 카드 — 유형·상태 배지, 공고명, 주소, 접수 기간·발표, 임대료, 공급기관·호수. 누르면 공급기관 공고가 새 탭으로 */
 function NoticeCard({ notice: n, today, verdict }: { notice: RentalNotice; today: string; verdict?: Judgement }) {
+  const fav = rentalFavorite(n)
   const body = (
     <>
       <div className="flex flex-wrap items-center gap-1.5">
@@ -437,6 +440,7 @@ function NoticeCard({ notice: n, today, verdict }: { notice: RentalNotice; today
         <CloseDDay notice={n} today={today} />
         <VerdictBadge judgement={verdict} />
         <span className="ml-auto text-xs text-neutral-500 dark:text-neutral-400">{n.region ?? '-'}</span>
+        {fav && <FavoriteButton type="RENTAL" id={fav.id} snapshot={fav.snapshot} small />}
       </div>
       <p className="mt-2 line-clamp-2 text-sm font-semibold text-neutral-900 group-hover:underline dark:text-neutral-50">{n.name}</p>
       {n.address && <p className="mt-1 line-clamp-1 text-xs text-neutral-500 dark:text-neutral-400">{n.address}</p>}
@@ -493,6 +497,7 @@ function NoticeTable({ items, today, verdicts }: { items: RentalNotice[]; today:
       <table className="w-full min-w-[720px] text-sm">
         <thead className="bg-neutral-50 text-left text-xs text-neutral-500 dark:bg-neutral-800/60 dark:text-neutral-400">
           <tr>
+            <th className="w-10 px-2 py-2 font-medium"><span className="sr-only">관심</span></th>
             <th className="px-3 py-2 font-medium">공고명</th>
             <th className="px-3 py-2 font-medium">유형</th>
             <th className="px-3 py-2 font-medium">지역</th>
@@ -503,8 +508,11 @@ function NoticeTable({ items, today, verdicts }: { items: RentalNotice[]; today:
           </tr>
         </thead>
         <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
-          {items.map((n, i) => (
+          {items.map((n, i) => {
+            const fav = rentalFavorite(n)
+            return (
             <tr key={`${n.url ?? n.name}-${i}`} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40">
+              <td className="px-2 py-2">{fav && <FavoriteButton type="RENTAL" id={fav.id} snapshot={fav.snapshot} small />}</td>
               <td className="max-w-96 px-3 py-2">
                 {rentalHref(n) ? (
                   <a href={rentalHref(n)!} target="_blank" rel="noopener" className="line-clamp-1 font-medium hover:text-orange-600 hover:underline dark:hover:text-orange-400">
@@ -523,7 +531,8 @@ function NoticeTable({ items, today, verdicts }: { items: RentalNotice[]; today:
                 {n.status && <StatusBadge status={n.status} />} <CloseDDay notice={n} today={today} /> <VerdictBadge judgement={verdicts?.get(n)} />
               </td>
             </tr>
-          ))}
+            )
+          })}
         </tbody>
       </table>
     </div>

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { type OnbidSearch, type Presale, type PresaleModel, fetchOnbidRegions, fetchPresaleModels, fetchPresales } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
+import { FavoriteButton } from '../components/FavoriteButton'
 import { EligibilityFilter, VerdictBadge } from '../components/EligibilityFilter'
 import { type CalEvent, DayCards, EventCalendar } from '../components/EventCalendar'
 import {
@@ -21,6 +22,7 @@ import {
 import { OnbidMap } from '../components/OnbidMap'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { currentDefaultRegions } from '../utils/defaultRegions'
+import { presaleFavorite } from '../utils/favoriteSnapshots'
 import { StepRangePicker } from '../components/StepRangePicker'
 import { formatManwon } from '../utils/format'
 import { itemsOn } from '../utils/calendarItems'
@@ -363,6 +365,7 @@ function householdLabel(lo: number, hi: number) {
 function PresaleCard({ p, today, verdict }: { p: Presale; today: string; verdict?: Judgement }) {
   const [open, setOpen] = useState(false)
   const stage = stageOf(p, today)
+  const fav = presaleFavorite(p)
   return (
     <li className="flex flex-col rounded-xl border border-neutral-200 p-4 transition-colors hover:border-orange-300 dark:border-neutral-800 dark:hover:border-orange-500/40">
       <div className="flex flex-wrap items-center gap-1.5">
@@ -371,6 +374,7 @@ function PresaleCard({ p, today, verdict }: { p: Presale; today: string; verdict
         <DDay p={p} stage={stage} today={today} />
         <VerdictBadge judgement={verdict} />
         <span className="ml-auto text-xs text-neutral-500 dark:text-neutral-400">{p.area ?? ''}</span>
+        {fav && <FavoriteButton type="PRESALE" id={fav.id} snapshot={fav.snapshot} small />}
       </div>
       {presaleHref(p) ? (
         <a href={presaleHref(p)!} target="_blank" rel="noopener" className="mt-2 font-semibold text-neutral-900 hover:text-orange-600 hover:underline dark:text-neutral-50 dark:hover:text-orange-400">
@@ -465,6 +469,7 @@ function PresaleTable({ items, today, verdicts }: { items: Presale[]; today: str
       <table className="w-full min-w-[760px] text-sm">
         <thead className="bg-neutral-50 text-left text-xs text-neutral-500 dark:bg-neutral-800/60 dark:text-neutral-400">
           <tr>
+            <th className="w-10 px-2 py-2 font-medium"><span className="sr-only">관심</span></th>
             <th className="px-3 py-2 font-medium">단지</th>
             <th className="px-3 py-2 font-medium">구분</th>
             <th className="px-3 py-2 text-right font-medium">세대수</th>
@@ -477,8 +482,10 @@ function PresaleTable({ items, today, verdicts }: { items: Presale[]; today: str
         <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
           {items.map((p) => {
             const stage = stageOf(p, today)
+            const fav = presaleFavorite(p)
             return (
               <tr key={`${p.houseManageNo}-${p.pblancNo}`} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40">
+                <td className="px-2 py-2">{fav && <FavoriteButton type="PRESALE" id={fav.id} snapshot={fav.snapshot} small />}</td>
                 <td className="max-w-80 px-3 py-2">
                   {presaleHref(p) ? (
                     <a href={presaleHref(p)!} target="_blank" rel="noopener" className="font-medium hover:text-orange-600 hover:underline dark:hover:text-orange-400">

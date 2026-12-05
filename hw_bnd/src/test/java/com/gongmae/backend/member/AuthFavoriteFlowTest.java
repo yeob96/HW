@@ -112,4 +112,31 @@ class AuthFavoriteFlowTest {
 				.andExpect(jsonPath("$.length()").value(1))
 				.andExpect(jsonPath("$[0].targetType").value("COMPLEX"));
 	}
+
+	@Test
+	@DisplayName("임대·분양 공고도 관심에 담고, 함께 보낸 이름·주소·좌표를 돌려준다")
+	void noticeFavoritesKeepSnapshot() throws Exception {
+		String me = "Bearer " + signup(newLoginId());
+
+		mvc.perform(put("/api/favorites/RENTAL/MH12345").header("Authorization", me)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("""
+						{"title":"행복주택 모집","subtitle":"임대 · 행복주택","address":"서울특별시 강남구 ○○로 1",
+						 "lat":37.5,"lng":127.04,"dueDate":"2026-12-31"}
+						"""))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.title").value("행복주택 모집"));
+		mvc.perform(put("/api/favorites/PRESALE/2026000123:2026000123").header("Authorization", me)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"title\":\"○○ 아파트\",\"lat\":999,\"lng\":127,\"dueDate\":\"내일\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.lat").doesNotExist())
+				.andExpect(jsonPath("$.dueDate").doesNotExist());
+
+		mvc.perform(get("/api/favorites").header("Authorization", me))
+				.andExpect(jsonPath("$.length()").value(2))
+				.andExpect(jsonPath("$[?(@.targetType=='RENTAL')].lat").value(Matchers.contains(37.5)))
+				.andExpect(jsonPath("$[?(@.targetType=='RENTAL')].dueDate").value(Matchers.contains("2026-12-31")))
+				.andExpect(jsonPath("$[?(@.targetType=='PRESALE')].title").value(Matchers.contains("○○ 아파트")));
+	}
 }

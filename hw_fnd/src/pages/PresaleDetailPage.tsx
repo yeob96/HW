@@ -3,7 +3,9 @@ import { useParams, useSearchParams } from 'react-router-dom'
 import { type Presale, fetchPresale } from '../api/client'
 import { DetailSection, DetailShell, ExternalButton, InfoList, Timeline } from '../components/DetailParts'
 import { ToneDot } from '../components/EventCalendar'
+import { FavoriteButton } from '../components/FavoriteButton'
 import { Models } from './PresalePage'
+import { presaleFavorite } from '../utils/favoriteSnapshots'
 
 /**
  * 분양 공고 상세 — 갤러리·카드·목록에서 새 탭으로 연다 (공매 상세처럼).
@@ -30,6 +32,7 @@ function PresaleDetail({ p }: { p: Presale }) {
   // 화면을 연 날(한국 시간) — 한 번만 잰다
   const [today] = useState(todayKst)
   const pub = p.supplyKind === '국민'
+  const fav = presaleFavorite(p)
   const stage =
     !p.receiptStart ? null : today < p.receiptStart ? '접수 예정' : p.receiptEnd && today > p.receiptEnd ? '접수 마감' : '청약 접수중'
   const moveIn = p.moveInMonth && p.moveInMonth.length >= 6 ? `${p.moveInMonth.slice(0, 4)}.${p.moveInMonth.slice(4, 6)}` : p.moveInMonth
@@ -52,6 +55,11 @@ function PresaleDetail({ p }: { p: Presale }) {
         </div>
         <h1 className="mt-2 text-lg leading-snug font-bold break-keep sm:text-xl">{p.houseName ?? '단지명 없음'}</h1>
         {p.address && <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{p.address}</p>}
+        {fav && (
+          <div className="mt-4 flex flex-wrap gap-2">
+            <FavoriteButton type="PRESALE" id={fav.id} snapshot={fav.snapshot} variant="label" />
+          </div>
+        )}
       </header>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">

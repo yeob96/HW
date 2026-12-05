@@ -1,0 +1,137 @@
+import { LngLatBounds, type Map as MapLibreMap, Marker } from 'maplibre-gl'
+import { useEffect, useRef, useState } from 'react'
+import type { FavoriteType } from '../api/client'
+import { ISO_MAP_BG, type IsoMapHandle, createIsoMap } from './createIsoMap'
+import { MapScaleBar } from './MapScaleBar'
+
+export interface FavoritePin {
+  key: string
+  type: FavoriteType
+  lat: number
+  lng: number
+  title: string
+}
+
+/** 종류별 핀 색 — 목록의 점과 같다 */
+export const FAVORITE_COLOR: Record<FavoriteType, string> = {
+  COMPLEX: '#2563eb',
+  AUCTION: '#ea580c',
+  RENTAL: '#16a34a',
+  PRESALE: '#9333ea',
+}
+
+export const FAVORITE_LABEL: Record<FavoriteType, string> = {
+  COMPLEX: '아파트',
+  AUCTION: '경·공매',
+  RENTAL: '임대',
+  PRESALE: '분양',
+}
+
+/**
+ * 관심 탭 지도 — 아파트·경공매·임대·분양 관심 항목을 한 판에 종류별 색 핀으로.
+ * 핀을 누르면 onSelect, 고른 핀은 크게 그리고 그쪽으로 옮긴다.
+ */
+export function FavoritesMap({
+  pins,
+  selected,
+  onSelect,
+  className,
+}: {
+  pins: FavoritePin[]
+  selected: string | null
+  onSelect: (key: string) => void
+  className?: string
+}) {
+  const containerRef = useRef<HTMLDivElement>(null)
+  const handleRef = useRef<IsoMapHandle | null>(null)
+  const markersRef = useRef(new Map<string, { marker: Marker; el: HTMLButtonElement }>())
+  const onSelectRef = useRef(onSelect)
+  const [map, setMap] = useState<MapLibreMap | null>(null)
+
+  useEffect(() => {
+    onSelectRef.current = onSelect
+  }, [onSelect])
+
+  // 지도는 한 번만 만든다
+  useEffect(() => {
+    if (!containerRef.current) return
+    const handle = createIsoMap(containerRef.current, { center: [127.8, 36.3], zoom: 6.3 })
+    handleRef.current = handle
+    handle.map.once('load', () => setMap(handle.map))
+    const markers = markersRef.current
+    return () => {
+      for (const { marker } of markers.values()) marker.remove()
+      markers.clear()
+      handle.destroy()
+      handleRef.current = null
+      setMap(null)
+    }
+  }, [])
+
+  // 핀을 다시 꽂고 모두 보이게 맞춘다
+  const pinKey = pins.map((p) => `${p.key}@${p.lat},${p.lng}`).join('|')
+  useEffect(() => {
+    const handle = handleRef.current
+    if (!handle || !map) return
+    const markers = markersRef.current
+    for (const { marker } of markers.values()) marker.remove()
+    markers.clear()
+    handle.untrackAll()
+    for (const p of pins) {
+      const el = document.createElement('button')
+      el.type = 'button'
+      el.title = `[${FAVORITE_LABEL[p.type]}] ${p.title}`
+      el.setAttribute('aria-label', el.title)
+      el.style.cssText = pinStyle(p.type, false)
+      el.addEventListener('click', (e) => {
+        e.stopPropagation()
+        onSelectRef.current(p.key)
+      })
+      const marker = new Marker({ element: el }).setLngLat([p.lng, p.lat]).addTo(handle.map)
+      handle.track(marker, p.lng, p.lat)
+      markers.set(p.key, { marker, el })
+    }
+    if (pins.length === 1) {
+      map.jumpTo({ center: [pins[0].lng, pins[0].lat], zoom: 14 })
+    } else if (pins.length > 1) {
+      const bounds = new LngLatBounds()
+      for (const p of pins) bounds.extend([p.lng, p.lat])
+      map.fitBounds(bounds, { padding: 60, maxZoom: 15, duration: 0 })
+    }
+    // pins 는 pinKey 로 비교한다
+  }, [map, pinKey])
+
+  // 고른 핀 강조 + 그쪽으로
+  useEffect(() => {
+    for (const [key, { el }] of markersRef.current) {
+      const pin = pins.find((p) => p.key === key)
+      if (pin) el.style.cssText = pinStyle(pin.type, key === selected)
+      el.style.zIndex = key === selected ? '10' : '1'
+    }
+    const pin = pins.find((p) => p.key === selected)
+    if (pin && map) map.easeTo({ center: [pin.lng, pin.lat], zoom: Math.max(map.getZoom(), 13), duration: 500 })
+  }, [selected, map, pinKey])
+
+  return (
+    <div className={`relative overflow-hidden ${ISO_MAP_BG} ${className ?? 'h-full w-full'}`}>
+      <div className="absolute inset-0">
+        <div ref={containerRef} className="h-full w-full" />
+      </div>
+      {map && <MapScaleBar map={map} className="absolute bottom-2 left-2 z-10" />}
+    </div>
+  )
+}
+
+function pinStyle(type: FavoriteType, active: boolean): string {
+  const size = active ? 22 : 16
+  return [
+    `width:${size}px`,
+    `height:${size}px`,
+    'border-radius:9999px',
+    `background:${FAVORITE_COLOR[type]}`,
+    `border:${active ? 3 : 2}px solid #fff`,
+    `box-shadow:0 1px 4px rgba(0,0,0,.35)${active ? `,0 0 0 4px ${FAVORITE_COLOR[type]}55` : ''}`,
+    'cursor:pointer',
+    'padding:0',
+  ].join(';')
+}

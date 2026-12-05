@@ -158,6 +158,11 @@ public class ComplexService {
 				"국토교통부 실거래가 공개시스템 기준 최근 " + sync.months() + "개월. 실거래 신고는 계약 후 30일 안에 하므로 최근 한 달은 덜 잡힐 수 있습니다.");
 	}
 
+	/** 관심 목록에 이름·위치만 채울 때 — 거래 통계는 계산하지 않는다 */
+	public java.util.Optional<ComplexSummary> brief(String id) {
+		return complexes.findById(id).map(c -> summary(c, null));
+	}
+
 	private ComplexSummary summary(AptComplex c, ComplexStats stats) {
 		SigunguCatalog.Sigungu s = sigungu.require(c.getLawdCd());
 		Double lat = c.getLat();
