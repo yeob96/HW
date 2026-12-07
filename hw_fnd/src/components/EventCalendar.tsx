@@ -8,7 +8,7 @@ import { EmptyResult } from './ListTemplate'
  * 한 주에 띠가 많으면 maxLanes 줄까지만 보이고 나머지는 날마다 "+N" — 칸을 누르면 그날 일정을 아래에 펼친다(onSelect).
  */
 
-export type CalTone = 'gray' | 'blue' | 'green' | 'orange' | 'violet' | 'amber' | 'rose' | 'teal' | 'indigo' | 'cyan' | 'fuchsia' | 'lime'
+export type CalTone = 'gray' | 'blue' | 'green' | 'orange' | 'violet' | 'amber' | 'rose' | 'teal' | 'indigo' | 'cyan' | 'fuchsia' | 'lime' | 'pink' | 'red' | 'yellow'
 
 export interface CalEvent<T> {
   id: string
@@ -41,6 +41,9 @@ const TONE: Record<CalTone, { bar: string; hot: string; dot: string }> = {
   cyan: { bar: 'bg-cyan-50 text-cyan-800', hot: 'bg-cyan-200 text-cyan-900', dot: 'bg-cyan-600 text-white' },
   fuchsia: { bar: 'bg-fuchsia-50 text-fuchsia-800', hot: 'bg-fuchsia-200 text-fuchsia-900', dot: 'bg-fuchsia-600 text-white' },
   lime: { bar: 'bg-lime-50 text-lime-800', hot: 'bg-lime-200 text-lime-900', dot: 'bg-lime-500 text-white' },
+  pink: { bar: 'bg-pink-50 text-pink-800', hot: 'bg-pink-200 text-pink-900', dot: 'bg-pink-500 text-white' },
+  red: { bar: 'bg-red-50 text-red-800', hot: 'bg-red-200 text-red-900', dot: 'bg-red-600 text-white' },
+  yellow: { bar: 'bg-yellow-50 text-yellow-800', hot: 'bg-yellow-200 text-yellow-900', dot: 'bg-yellow-500 text-white' },
 }
 
 const WEEKDAYS = ['월', '화', '수', '목', '금']
@@ -236,16 +239,35 @@ export function DayCards({ day, children }: { day: string; children: ReactNode[]
 const navBtn = 'rounded-md px-2 py-1 text-sm text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100'
 
 /** 색 칩 — 고르면 버튼 바탕이 그 유형 색으로 칠해진다 (갤러리 띠 앞 동그라미와 같은 색, 임대 공급 유형 고르기) */
-export function ToneChip({ tone, active, onClick, children }: { tone: CalTone; active: boolean; onClick: () => void; children: ReactNode }) {
+export function ToneChip({
+  tone,
+  active,
+  onClick,
+  disabled,
+  title,
+  children,
+}: {
+  tone: CalTone
+  active: boolean
+  onClick: () => void
+  /** 지금 공고가 없는 유형 — 흐리게, 누를 수 없게 */
+  disabled?: boolean
+  title?: string
+  children: ReactNode
+}) {
   return (
     <button
       type="button"
       onClick={onClick}
+      disabled={disabled}
+      title={title}
       aria-pressed={active}
-      className={`cursor-pointer rounded-full border px-3 py-1 text-xs transition-colors ${
+      className={`rounded-full border px-3 py-1 text-xs transition-colors ${
         active
-          ? `${TONE[tone].dot} border-transparent font-semibold`
-          : 'border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:border-neutral-500'
+          ? `${TONE[tone].dot} cursor-pointer border-transparent font-semibold`
+          : disabled
+            ? 'cursor-not-allowed border-dashed border-neutral-200 bg-transparent text-neutral-400 dark:border-neutral-700 dark:text-neutral-500'
+            : 'cursor-pointer border-neutral-200 bg-white text-neutral-600 hover:border-neutral-400 dark:border-neutral-700 dark:bg-neutral-800 dark:text-neutral-300 dark:hover:border-neutral-500'
       }`}
     >
       {children}

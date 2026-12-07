@@ -25,7 +25,7 @@ import { rentalFavorite } from '../utils/favoriteSnapshots'
 import { itemsOn } from '../utils/calendarItems'
 import { type Judgement, judgeRental } from '../utils/eligibility'
 import { formatWon } from '../utils/format'
-import { rentalTypeTone } from '../utils/rentalTone'
+import { RENTAL_TYPES, rentalTypeTone } from '../utils/rentalTone'
 import { matchesAreas } from '../utils/regionMatch'
 import { useEligibility } from '../utils/useEligibility'
 import { useLoad } from '../utils/useLoad'
@@ -127,7 +127,12 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
   const all = useMemo(() => (pub ? (loaded.data?.items ?? []) : []), [pub, loaded.data])
 
   const today = todayIso()
-  const types = useMemo(() => [...new Set(all.map((n) => n.type).filter((v): v is string => !!v))].sort(), [all])
+  // 공급 유형 칩 — 고정 유형 전부(공고 없으면 흐리게) + 받은 공고에만 있는 유형. 건수는 받은 공고 전체 기준
+  const typeCounts = useMemo(() => {
+    const c = new Map<string, number>(RENTAL_TYPES.map((t) => [t, 0]))
+    for (const n of all) if (n.type) c.set(n.type, (c.get(n.type) ?? 0) + 1)
+    return [...c]
+  }, [all])
   const suppliers = useMemo(() => [...new Set(all.map((n) => n.supplier).filter((v): v is string => !!v))].sort(), [all])
   // 신청 가능한 공고만 — 로그인 + 켰을 때만 판정 (조건은 저장 안 함)
   const { keep, verdicts, counts: verdictCounts } = useEligibility(all, judgeRental)
@@ -221,15 +226,17 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
         always={
           <div className="space-y-2.5">
             <EligibilityFilter counts={verdictCounts} />
-            {types.length > 0 && (
+            {pub && (
               <ChipGroup label="공급 유형">
                 <Chip active={filters.types.length === 0} onClick={() => update({ types: [] })}>
                   전체
                 </Chip>
-                {types.map((t) => (
+                {typeCounts.map(([t, count]) => (
                   <ToneChip
                     key={t}
                     tone={rentalTypeTone(t)}
+                    disabled={count === 0 && !filters.types.includes(t)}
+                    title={count === 0 ? (t === '공공지원민간임대' ? '민간 임대는 준비 중이에요' : '지금 받은 공고가 없어요') : `${count}건`}
                     active={filters.types.includes(t)}
                     onClick={() => update({ types: filters.types.includes(t) ? filters.types.filter((x) => x !== t) : [...filters.types, t] })}
                   >
