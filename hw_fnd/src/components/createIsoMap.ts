@@ -1,6 +1,7 @@
 import { Map as MapLibreMap, type MapOptions, type Marker, NavigationControl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
+import { isEmdMap, isNearMap } from './mapScale'
 
 /**
  * 사이트 공통 지도 — 공매 지도(OnbidMap)와 같은 아이소메트릭 판(시 단위, 건물·도로 없음, 마우스를 올린 구역이 떠오름).
@@ -29,6 +30,12 @@ export interface IsoMapOptions {
   cooperativeGestures?: boolean
   onHover?: (pick: IsoPick | null) => void
   onReady?: (iso: IsoRegions) => void
+  /**
+   * 공매 지도처럼 확대하면 자세히 — 축척 1km/2km 이하면 읍면동 경계, 2.5km/5km 이하면 회색 판 대신 숲·풀밭·강·호수.
+   * 그때 판 밖을 바다색으로 칠하라고 onSea(true) 를 부른다 (컨테이너 배경은 지도 쪽 화면이 맡는다)
+   */
+  zoomDetail?: boolean
+  onSea?: (sea: boolean) => void
 }
 
 const COOPERATIVE_LOCALE = {
@@ -86,6 +93,15 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     regions.onLift((moving) => {
       for (const [marker, t] of tracked) if (t.code && moving.has(t.code)) place(marker, t.code)
     })
+    if (options.zoomDetail) {
+      const detail = () => {
+        regions.setNear(isEmdMap(map))
+        regions.setNature(isNearMap(map))
+        options.onSea?.(isNearMap(map))
+      }
+      detail()
+      map.on('moveend', detail)
+    }
   })
 
   const themeWatch = new MutationObserver(() => iso?.setDark(isDarkTheme()))

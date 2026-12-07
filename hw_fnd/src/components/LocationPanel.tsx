@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { locateAddress } from '../api/client'
 import { useLoad } from '../utils/useLoad'
 import { OnbidLocationMap } from './OnbidLocationMap'
@@ -7,7 +8,7 @@ import { OnbidLocationMap } from './OnbidLocationMap'
  * 상세 화면의 '위치' 상자 — 두 장짜리:
  *  1) 우리 지도에 핀 하나 (좌표가 없으면 주소로 찾아서)
  *  2) 네이버지도 · 카카오맵 · 호갱노노에서 보기
- * 아래 점 두 개가 지금 몇 번째 장인지 보여 주고, 제목 옆 > 로 넘긴다.
+ * 아래 점 두 개가 지금 몇 번째 장인지 보여 주고, 제목 옆 > 로 넘긴다. 지도를 누르면 크게 보기 창.
  */
 export function LocationPanel({
   name,
@@ -31,6 +32,7 @@ export function LocationPanel({
   hogangQuery?: string
 }) {
   const [page, setPage] = useState(0)
+  const [big, setBig] = useState(false)
   const known = lat != null && lng != null
   // 좌표가 없으면 주소(안 되면 이름)로 한 번 찾는다
   const located = useLoad(
@@ -89,8 +91,19 @@ export function LocationPanel({
           {/* 1장: 우리 지도 */}
           <div className="w-1/2 shrink-0" aria-hidden={page !== 0} inert={page !== 0}>
             {point ? (
-              <div className="mb-3 h-56 overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800">
-                <OnbidLocationMap lat={point.lat} lng={point.lng} approx={point.approximate} />
+              <div className="relative mb-3 h-56 overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800">
+                <OnbidLocationMap lat={point.lat} lng={point.lng} approx={point.approximate} onClick={() => setBig(true)} />
+                <button
+                  type="button"
+                  onClick={() => setBig(true)}
+                  aria-label="지도 크게 보기"
+                  title="지도 크게 보기"
+                  className="absolute top-2 left-2 z-10 flex h-7 w-7 cursor-pointer items-center justify-center rounded-md bg-white/90 text-neutral-700 shadow-sm hover:bg-white dark:bg-neutral-900/90 dark:text-neutral-200 dark:hover:bg-neutral-900"
+                >
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="M15 3h6v6M9 21H3v-6M21 3l-7 7M3 21l7-7" />
+                  </svg>
+                </button>
               </div>
             ) : (
               <div className="mb-3 flex h-56 items-center justify-center rounded-lg border border-dashed border-neutral-300 px-4 text-center text-xs text-neutral-400 dark:border-neutral-700">
@@ -126,6 +139,8 @@ export function LocationPanel({
         </div>
       </div>
 
+      {big && point && <MapModal name={name} address={address} point={point} onClose={() => setBig(false)} />}
+
       {/* 몇 번째 장인지 — 눌러서 넘길 수도 있다 */}
       <div className="mt-3 flex justify-center gap-1.5" role="tablist" aria-label="위치 보기 방식">
         {['위치 지도', '다른 지도에서 보기'].map((label, i) => (
@@ -141,6 +156,64 @@ export function LocationPanel({
         ))}
       </div>
     </section>
+  )
+}
+
+/** 지도 크게 보기 — Esc · 닫기 · 바깥을 누르면 닫힌다. 휠로 바로 확대 */
+function MapModal({
+  name,
+  address,
+  point,
+  onClose,
+}: {
+  name: string
+  address: string | null
+  point: { lat: number; lng: number; approximate: boolean }
+  onClose: () => void
+}) {
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', onKey)
+    // 뒤 화면이 같이 스크롤되지 않게
+    const overflow = document.body.style.overflow
+    document.body.style.overflow = 'hidden'
+    return () => {
+      window.removeEventListener('keydown', onKey)
+      document.body.style.overflow = overflow
+    }
+  }, [onClose])
+  return createPortal(
+    <div role="dialog" aria-modal="true" aria-label={`${name} 위치 지도`} className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/60 p-3 sm:p-6" onClick={onClose}>
+      <div
+        className="flex h-full max-h-[860px] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl dark:border-neutral-800 dark:bg-neutral-900"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="flex items-center gap-3 border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
+          <div className="min-w-0">
+            <p className="truncate text-sm font-semibold text-neutral-900 dark:text-neutral-50">{name}</p>
+            <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">
+              {address || '주소 미상'}
+              {point.approximate && ' · 근처 위치'}
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={onClose}
+            aria-label="닫기"
+            autoFocus
+            className="ml-auto flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+          >
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+        <div className="min-h-0 flex-1">
+          <OnbidLocationMap lat={point.lat} lng={point.lng} approx={point.approximate} large />
+        </div>
+      </div>
+    </div>,
+    document.body,
   )
 }
 
