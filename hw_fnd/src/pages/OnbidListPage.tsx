@@ -24,7 +24,7 @@ import { OnbidMap } from '../components/OnbidMap'
 import { PriceRangePicker } from '../components/PriceRangePicker'
 import { StepRangePicker } from '../components/StepRangePicker'
 import { useLoad } from '../utils/useLoad'
-import { Chip, KindTabs, LabeledRange, LabeledSelect, ViewButton } from '../components/ListTemplate'
+import { Chip, KindTabs, LabeledRange, LabeledSelect, SummaryJump, ViewButton } from '../components/ListTemplate'
 import { priceLabel } from '../utils/priceSteps'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
@@ -151,6 +151,8 @@ function toSearch(f: Filters, sort: OnbidSort, page: number): OnbidSearch {
     maxRatio: f.maxRatio ? Number(f.maxRatio) : undefined,
     minUsbdNft: f.minUsbd ? Number(f.minUsbd) : undefined,
     maxUsbdNft: f.maxUsbd ? Number(f.maxUsbd) : undefined,
+    // 'N일 이내'는 오늘부터 — 마감이 지난 것까지 보는(onlyOpen 끔) 때에도 오늘 이전은 넣지 않는다
+    endFrom: f.endWithin ? isoDate(new Date()) : undefined,
     endTo,
     dspsMthodCd: f.dspsMthodCd || undefined,
     pbctStatCd: f.pbctStatCd || undefined,
@@ -421,12 +423,22 @@ function OnbidList({
       // 저장이 막혀 있어도 화면은 그대로 바뀐다
     }
   }
+  /**
+   * 요약 건수를 누르면 — 상세검색까지 모두 비우고(지역 전국·용도 전체, 요약 건수와 같은 범위로)
+   * 그 조건 하나만 걸어 목록으로 보여 준다. 마감이 가까운 순으로
+   */
+  const jump = (patch: Partial<Filters>) => {
+    setFilters({ ...EMPTY, usages: [], ...patch })
+    setSort('endAsc')
+    setPage(0)
+    changeView('list')
+  }
   const like = (id: string) => (user ? toggleLikeAuction(id) : openAuthModal(AUTH_REQUIRED_MESSAGE))
   const detailOn = detailCount(filters)
 
   return (
     <>
-      {court ? <CourtSummaryBar /> : summary && <SummaryBar summary={summary} />}
+      {court ? <CourtSummaryBar /> : summary && <SummaryBar summary={summary} onJump={jump} />}
 
       {!court && !configured && (
         <p className="mt-3 rounded-lg border border-neutral-200 px-3 py-2 text-xs text-neutral-500 dark:border-neutral-700">
@@ -572,15 +584,24 @@ function OnbidList({
 }
 
 /** 오늘 마감 · TOP 10. 칸 가르기는 divide 로 — TOP 10 목록이 칸 밖으로 열리도록 overflow-hidden 을 쓰지 않는다 */
-function SummaryBar({ summary }: { summary: OnbidSummary }) {
+function SummaryBar({ summary, onJump }: { summary: OnbidSummary; onJump: (patch: Partial<Filters>) => void }) {
   return (
     <div className="mt-4 grid divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white text-sm sm:grid-cols-2 sm:divide-x sm:divide-y-0 dark:divide-neutral-800 dark:border-neutral-800 dark:bg-neutral-900">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3">
         <span className="rounded-full bg-orange-600 px-2 py-0.5 text-xs font-semibold text-white">오늘</span>
-        <span className="text-neutral-500 dark:text-neutral-400">{formatYmd(summary.today)} 마감</span>
-        <span className="text-lg font-bold">{summary.closingToday.toLocaleString()}건</span>
+        {/* 오늘 마감 — 이미 시간이 지난 오늘 마감분도 요약에 들어 있으므로 '마감 지난 것도'를 켜고 오늘 하루만 */}
+        <SummaryJump label="오늘 마감하는 물건" onClick={() => onJump({ endWithin: '0', onlyOpen: false })}>
+          <span className="text-neutral-500 dark:text-neutral-400">{formatYmd(summary.today)} 마감</span>
+          <span className="text-lg font-bold">{summary.closingToday.toLocaleString()}건</span>
+        </SummaryJump>
         <span className="text-neutral-500 dark:text-neutral-400">처분기관 {summary.orgsClosingToday.toLocaleString()}곳</span>
-        <span className="ml-auto text-neutral-500 dark:text-neutral-400">입찰 중 {summary.openCount.toLocaleString()}건</span>
+        <span className="text-neutral-300 dark:text-neutral-600" aria-hidden>
+          |
+        </span>
+        <SummaryJump label="입찰 중인 물건" onClick={() => onJump({ onlyOpen: true })}>
+          <span className="text-neutral-500 dark:text-neutral-400">입찰 중</span>
+          <span className="font-semibold">{summary.openCount.toLocaleString()}건</span>
+        </SummaryJump>
       </div>
       <TopTenCell
         basis={POPULAR_BASIS}

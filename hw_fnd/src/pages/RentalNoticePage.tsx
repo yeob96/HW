@@ -18,7 +18,9 @@ import {
   SummaryBadge,
   SummaryCell,
   SummaryGrid,
+  SummaryJump,
 } from '../components/ListTemplate'
+import { useEligibilityStore } from '../store/eligibilityStore'
 import { NoticeHeatMap } from '../components/NoticeHeatMap'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { currentDefaultRegions } from '../utils/defaultRegions'
@@ -181,6 +183,17 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
   )
 
   const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
+  /**
+   * 요약 건수를 누르면 — 상세검색까지 모두 비우고(지역은 전국, 상시 모집도 넣어 요약 건수와 같은 범위로)
+   * 그 조건 하나만 걸어 목록으로 보여 준다. '신청 가능한 공고만'도 끈다
+   */
+  const jump = (patch: Partial<Filters>, nextSort: Sort = 'newest') => {
+    setFilters({ ...EMPTY, hideOngoing: false, ...patch })
+    setSort(nextSort)
+    setDay(null)
+    setView('list')
+    useEligibilityStore.getState().setEnabled(false)
+  }
   const detailCount = [!(kinds.private && kinds.public), filters.suppliers.length > 0, filters.closeWithin, filters.postedWithin, filters.hideClosed, !filters.hideOngoing].filter(Boolean).length
 
   const known = pub && error == null
@@ -196,18 +209,22 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
       <SummaryGrid>
         <SummaryCell>
           <SummaryBadge solid>오늘</SummaryBadge>
-          <span className="text-neutral-500 dark:text-neutral-400">접수중</span>
-          {/* 민간(준비 중)이거나 못 받았으면 0 대신 — */}
-          <span className={`text-lg font-bold ${known ? '' : 'text-neutral-300 dark:text-neutral-600'}`}>{known ? receiving.toLocaleString() : '—'}건</span>
-          <span className="whitespace-nowrap text-neutral-500 dark:text-neutral-400">
-            공고중 <span className="font-semibold text-neutral-900 dark:text-neutral-100">{known ? announcing.toLocaleString() : '—'}건</span>
-          </span>
+          <SummaryJump label="접수중 공고" disabled={!known} onClick={() => jump({ status: '접수중' })}>
+            <span className="text-neutral-500 dark:text-neutral-400">접수중</span>
+            {/* 민간(준비 중)이거나 못 받았으면 0 대신 — */}
+            <span className={`text-lg font-bold ${known ? '' : 'text-neutral-300 dark:text-neutral-600'}`}>{known ? receiving.toLocaleString() : '—'}건</span>
+          </SummaryJump>
+          <SummaryJump label="공고중 공고" disabled={!known} onClick={() => jump({ status: '공고중' })}>
+            <span className="text-neutral-500 dark:text-neutral-400">공고중</span>
+            <span className="font-semibold">{known ? announcing.toLocaleString() : '—'}건</span>
+          </SummaryJump>
           <span className="text-neutral-300 dark:text-neutral-600" aria-hidden>
             |
           </span>
-          <span className="whitespace-nowrap text-neutral-500 dark:text-neutral-400" title={pub ? '오늘부터 7일 안에 접수가 끝나는 공고' : '민간 임대 데이터를 연결하면 보여요'}>
-            7일 내 마감 <span className="font-semibold text-neutral-900 dark:text-neutral-100">{known ? closingWeek.toLocaleString() : '—'}건</span>
-          </span>
+          <SummaryJump label="7일 내 마감 공고" disabled={!known} onClick={() => jump({ closeWithin: '7', hideClosed: true }, 'closeSoon')}>
+            <span className="text-neutral-500 dark:text-neutral-400">7일 내 마감</span>
+            <span className="font-semibold">{known ? closingWeek.toLocaleString() : '—'}건</span>
+          </SummaryJump>
         </SummaryCell>
         <TopTenCell
           basis={POPULAR_BASIS}

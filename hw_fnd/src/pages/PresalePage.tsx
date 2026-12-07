@@ -19,7 +19,9 @@ import {
   SummaryBadge,
   SummaryCell,
   SummaryGrid,
+  SummaryJump,
 } from '../components/ListTemplate'
+import { useEligibilityStore } from '../store/eligibilityStore'
 import { NoticeHeatMap } from '../components/NoticeHeatMap'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { currentDefaultRegions } from '../utils/defaultRegions'
@@ -61,7 +63,8 @@ interface Filters {
   kinds: { private: boolean; public: boolean }
   areas: string[]
   /** '' 전체 · upcoming · open · closed */
-  stage: '' | Exclude<Stage, 'unknown'>
+  /** soon — 7일 안에 접수를 시작하는 공고 (요약의 '7일 안 접수') */
+  stage: '' | Exclude<Stage, 'unknown'> | 'soon'
   q: string
   /** 주택 구분 (APT · 오피스텔 …) — 비우면 전체 */
   houseTypes: string[]
@@ -120,7 +123,9 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
     const q = filters.q.trim()
     const list = mine.filter((p) => {
       if (!matchesAreas(filters.areas, p.area, p.address)) return false
-      if (filters.stage && stageOf(p, today) !== filters.stage) return false
+      if (filters.stage === 'soon') {
+        if (!startsWithinWeek(p, today)) return false
+      } else if (filters.stage && stageOf(p, today) !== filters.stage) return false
       if (q && ![p.houseName, p.address, p.builder].some((v) => v?.includes(q))) return false
       if (filters.houseTypes.length > 0 && !(p.houseType && filters.houseTypes.includes(p.houseType))) return false
       const hh = p.totalHouseholds
@@ -155,6 +160,14 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
   )
 
   const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
+  /** 요약 건수를 누르면 — 상세검색까지 모두 비우고(지역은 전국) 그 조건 하나만 걸어 목록으로. '신청 가능한 공고만'도 끈다 */
+  const jump = (patch: Partial<Filters>, nextSort: Sort = 'newest') => {
+    setFilters({ ...EMPTY, ...patch })
+    setSort(nextSort)
+    setDay(null)
+    setView('list')
+    useEligibilityStore.getState().setEnabled(false)
+  }
   const detailCount = [
     !(kinds.private && kinds.public),
     filters.houseTypes.length > 0,
@@ -164,28 +177,33 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
   ].filter(Boolean).length
 
   const open = mine.filter((p) => stageOf(p, today) === 'open').length
-  const startingThisWeek = mine.filter((p) => p.receiptStart && p.receiptStart >= today && p.receiptStart <= addDaysIso(today, 7)).length
+  const startingThisWeek = mine.filter((p) => startsWithinWeek(p, today)).length
   const latest = mine.reduce<string | null>((m, p) => (p.announceDate && (!m || p.announceDate > m) ? p.announceDate : m), null)
-  const recent30 = mine.filter((p) => p.announceDate && p.announceDate >= addDaysIso(today, -30)).length
+  // 상세검색 '공고 시기 1개월 이내'와 같은 기준 — 눌러서 목록으로 가면 같은 건수가 나오게
+  const recentMonth = mine.filter((p) => p.announceDate && p.announceDate >= monthsAgo(1)).length
 
   return (
     <>
       <SummaryGrid>
         <SummaryCell>
           <SummaryBadge solid>오늘</SummaryBadge>
-          <span className="text-neutral-500 dark:text-neutral-400">청약 접수중</span>
-          {/* 못 받았으면 0 대신 — */}
-          <span className="text-lg font-bold">{error != null ? '—' : open.toLocaleString()}건</span>
-          <span className="whitespace-nowrap text-neutral-500 dark:text-neutral-400" title="오늘부터 7일 안에 청약 접수를 시작하는 공고">
-            7일 안 접수 <span className="font-semibold text-neutral-900 dark:text-neutral-100">{error != null ? '—' : startingThisWeek.toLocaleString()}건</span>
-          </span>
+          <SummaryJump label="청약 접수중 공고" disabled={error != null} onClick={() => jump({ stage: 'open' }, 'receiptSoon')}>
+            <span className="text-neutral-500 dark:text-neutral-400">청약 접수중</span>
+            {/* 못 받았으면 0 대신 — */}
+            <span className="text-lg font-bold">{error != null ? '—' : open.toLocaleString()}건</span>
+          </SummaryJump>
+          <SummaryJump label="7일 안에 접수를 시작하는 공고" disabled={error != null} onClick={() => jump({ stage: 'soon' }, 'receiptSoon')}>
+            <span className="text-neutral-500 dark:text-neutral-400">7일 안 접수</span>
+            <span className="font-semibold">{error != null ? '—' : startingThisWeek.toLocaleString()}건</span>
+          </SummaryJump>
           <span className="text-neutral-300 dark:text-neutral-600" aria-hidden>
             |
           </span>
-          {/* 최근 30일 공고 수 — 마지막 공고일은 마우스를 올리면 */}
-          <span className="whitespace-nowrap text-neutral-500 dark:text-neutral-400" title={`최근 30일 공고${latest ? ` · 마지막 공고 ${latest}` : ''}`}>
-            최근 공고 <span className="font-semibold text-neutral-900 dark:text-neutral-100">{error != null || (loading && !latest) ? '—' : recent30.toLocaleString()}건</span>
-          </span>
+          {/* 최근 한 달 공고 수 — 마지막 공고일은 마우스를 올리면 */}
+          <SummaryJump label={`최근 1개월 공고${latest ? ` (마지막 공고 ${latest})` : ''}`} disabled={error != null || !latest} onClick={() => jump({ announcedWithin: '1' })}>
+            <span className="text-neutral-500 dark:text-neutral-400">최근 공고</span>
+            <span className="font-semibold">{error != null || (loading && !latest) ? '—' : recentMonth.toLocaleString()}건</span>
+          </SummaryJump>
         </SummaryCell>
         <TopTenCell
           basis={POPULAR_BASIS}
@@ -219,6 +237,7 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
             <option value="">청약 상태 전체</option>
             <option value="open">청약 접수중</option>
             <option value="upcoming">접수 예정</option>
+            <option value="soon">7일 안 접수 시작</option>
             <option value="closed">접수 마감</option>
           </select>
         }
@@ -598,6 +617,11 @@ function addDaysIso(iso: string, days: number): string {
   const d = new Date(`${iso}T00:00:00`)
   d.setDate(d.getDate() + days)
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+/** 오늘부터 7일 안에 청약 접수를 시작 */
+function startsWithinWeek(p: Presale, today: string): boolean {
+  return !!p.receiptStart && p.receiptStart >= today && p.receiptStart <= addDaysIso(today, 7)
 }
 
 function monthsAgo(months: number): string {
