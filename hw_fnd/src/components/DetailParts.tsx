@@ -208,8 +208,11 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
               </span>
             )
           })}
-          {/* 오늘 — 공매 지도 핀과 같은 깊은 크림슨 (주황 띠·주황 강조 위에서도 또렷하게) */}
-          <span className="absolute -top-6 -bottom-2 z-20 w-0.5 -translate-x-1/2 bg-[#9F1239]" style={{ left: at(t + 0.5) }}>
+          {/* 오늘 — 공매 지도 핀과 같은 깊은 크림슨 (주황 띠 위에서도 또렷하게). 단계에 마우스를 올리면 그 띠·날짜 뒤로 물러나 흐리게 */}
+          <span
+            className={`absolute -top-6 -bottom-2 w-0.5 -translate-x-1/2 bg-[#9F1239] transition-opacity ${hot ? 'z-0 opacity-30' : 'z-20'}`}
+            style={{ left: at(t + 0.5) }}
+          >
             <span className="absolute -top-5 left-1/2 -translate-x-1/2 rounded bg-[#9F1239] px-1 text-[10px] font-semibold whitespace-nowrap text-[#fffbeb] dark:ring-1 dark:ring-[#fffbeb]/50">오늘</span>
           </span>
         </div>
