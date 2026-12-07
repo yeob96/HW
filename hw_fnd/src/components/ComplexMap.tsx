@@ -21,6 +21,8 @@ interface ComplexMapProps {
   className?: string
   /** 처음에는 전국이 다 보이게 연다 — 이후 center 가 바뀔 때(지역·단지를 고를 때)만 그쪽으로 간다 */
   startWide?: boolean
+  /** center 가 바뀌면 이 배율로 날아간다 (기본 13 — 동네가 보이게). 아파트 시세는 단지를 고르면 16 (축척 0·50m·100m) */
+  centerZoom?: number
   /** 구역을 눌렀을 때 (지도는 그 구역에 맞춰 옮긴 뒤) — 아파트 시세는 시군구를 누르면 그 시군구 단지로 바꾼다 */
   onRegionClick?: (pick: IsoPick, at: LngLat) => void
 }
@@ -36,12 +38,13 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13 }: ComplexMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
   const onSelectRef = useRef(onSelect)
   const onRegionRef = useRef(onRegionClick)
+  const centerZoomRef = useRef(centerZoom)
   const [hover, setHover] = useState<IsoPick | null>(null)
   const [iso, setIso] = useState<IsoRegions | null>(null)
   const [map, setMap] = useState<MapLibreMap | null>(null)
@@ -55,7 +58,8 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   useEffect(() => {
     onSelectRef.current = onSelect
     onRegionRef.current = onRegionClick
-  }, [onSelect, onRegionClick])
+    centerZoomRef.current = centerZoom
+  }, [onSelect, onRegionClick, centerZoom])
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -107,7 +111,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     const key = `${center.lat},${center.lng}`
     if (initialCenter.current === key) return
     initialCenter.current = null
-    handleRef.current?.map.flyTo({ center: [center.lng, center.lat], zoom: 13, duration: 600 })
+    handleRef.current?.map.flyTo({ center: [center.lng, center.lat], zoom: centerZoomRef.current, duration: 700 })
   }, [center.lat, center.lng])
 
   useEffect(() => {

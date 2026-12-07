@@ -220,10 +220,11 @@ export function AptMapPage() {
             onSelect={setSelectedId}
             startWide
             onRegionClick={pickRegion}
+            centerZoom={selected ? 16 : 13}
           />
         )}
         {selected && (
-          <div className="absolute bottom-4 left-4 right-4 max-w-sm rounded-xl bg-white p-4 shadow-lg ring-1 ring-slate-200 md:right-auto">
+          <div className="absolute bottom-4 left-4 right-4 max-w-sm rounded-xl bg-white/50 p-4 shadow-lg ring-1 ring-slate-200/60 backdrop-blur-md md:right-auto">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-base font-semibold text-slate-900">{selected.aptNm}</p>
