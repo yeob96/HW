@@ -1412,6 +1412,8 @@ export interface PopularAuctionItem {
   ratio: number | null
   /** 개찰일시 yyyyMMddHHmm */
   opbdDt: string | null
+  /** 직전 순위 - 지금 순위 (오르면 +). 직전 TOP 10 에 없었으면 null (새로 듦) */
+  change: number | null
 }
 
 /** 기간 from·to — 공매는 yyyyMMdd, 나머지는 yyyy-MM-dd. 자료가 없으면 null */
@@ -1419,6 +1421,8 @@ export interface PopularList<T> {
   period: PopularPeriod
   from: string | null
   to: string | null
+  /** 순위 변동을 견준 직전 기간의 끝 날짜 (공매만). 견줄 날이 없으면 null·없음 */
+  prevTo?: string | null
   items: T[]
 }
 

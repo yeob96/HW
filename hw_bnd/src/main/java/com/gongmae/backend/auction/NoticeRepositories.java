@@ -86,6 +86,14 @@ interface AuctionBidResultRepository extends JpaRepository<AuctionBidResult, Lon
 			""")
 	String findLatestSoldDate();
 
+	/** before(yyyyMMdd) 보다 앞선 날 가운데 낙찰이 있었던 가장 최근 개찰일 — 인기 순위의 "전날" 비교용 */
+	@Query("""
+			select max(substring(b.opbdDt, 1, 8)) from AuctionBidResult b
+			where b.scfbAmt > 0 and b.opbdDt is not null and b.opbdDt < :before and not exists (
+			    select 1 from AuctionItem i where i.onbidCltrno = b.onbidCltrno and i.dspsMthodCd = '0002')
+			""")
+	String findSoldDateBefore(@Param("before") String before);
+
 	/** 개찰일(yyyyMMdd) 범위의 낙찰 건수와 평균 낙찰가율(감정가 대비 %) — [건수, 평균]. 임대 물건은 뺀다 */
 	@Query("""
 			select count(b), avg(b.apslScfbRatio) from AuctionBidResult b

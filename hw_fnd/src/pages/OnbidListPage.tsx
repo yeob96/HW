@@ -30,7 +30,7 @@ import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
 import { currentDefaultRegions } from '../utils/defaultRegions'
 import { formatDayRange, formatWon } from '../utils/format'
-import { PopularPanel, PopularToggle } from '../components/PopularPanel'
+import { TopTenCell } from '../components/PopularPanel'
 
 const PAGE_SIZE = 24
 
@@ -326,9 +326,9 @@ function CourtNotice() {
   )
 }
 
-/** 경매 요약 자리 — 공매의 오늘 마감·최근 낙찰과 같은 모양, 값은 데이터를 이으면 채운다 */
+/** 경매 요약 자리 — 공매의 오늘 마감·TOP 10 과 같은 모양, 값은 데이터를 이으면 채운다 */
 function CourtSummaryBar() {
-  // TODO(경매 데이터): 오늘 마감 매각기일 건수·법원 수·진행 중 건수, 최근 매각 결과와 평균 매각가율
+  // TODO(경매 데이터): 오늘 마감 매각기일 건수·법원 수·진행 중 건수, 인기 TOP 10
   const cell = 'flex flex-wrap items-baseline gap-x-3 gap-y-1 bg-white px-4 py-3 dark:bg-neutral-900'
   return (
     <div className="mt-4 grid gap-px overflow-hidden rounded-xl border border-neutral-200 bg-neutral-200 text-sm sm:grid-cols-2 dark:border-neutral-800 dark:bg-neutral-800">
@@ -340,7 +340,7 @@ function CourtSummaryBar() {
       </div>
       <div className={cell}>
         <span className="rounded-full border border-neutral-300 px-2 py-0.5 text-xs font-semibold text-neutral-600 dark:border-neutral-600 dark:text-neutral-300">
-          최근 매각
+          TOP 10
         </span>
         <span className="text-neutral-400">경매 데이터를 연결하면 보여요</span>
       </div>
@@ -568,56 +568,24 @@ function OnbidList({
   )
 }
 
+/** 오늘 마감 · TOP 10. 칸 가르기는 divide 로 — TOP 10 목록이 칸 밖으로 열리도록 overflow-hidden 을 쓰지 않는다 */
 function SummaryBar({ summary }: { summary: OnbidSummary }) {
-  const [popular, setPopular] = useState(false)
-  const diff =
-    summary.avgRatioOnLatest != null && summary.avgRatio30d != null
-      ? Math.round((summary.avgRatioOnLatest - summary.avgRatio30d) * 10) / 10
-      : null
   return (
-    <>
-    <div className="mt-4 grid gap-px overflow-hidden rounded-xl border border-neutral-200 bg-neutral-200 text-sm sm:grid-cols-2 dark:border-neutral-800 dark:bg-neutral-800">
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 bg-white px-4 py-3 dark:bg-neutral-900">
+    <div className="mt-4 grid divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white text-sm sm:grid-cols-2 sm:divide-x sm:divide-y-0 dark:divide-neutral-800 dark:border-neutral-800 dark:bg-neutral-900">
+      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3">
         <span className="rounded-full bg-orange-600 px-2 py-0.5 text-xs font-semibold text-white">오늘</span>
         <span className="text-neutral-500 dark:text-neutral-400">{formatYmd(summary.today)} 마감</span>
         <span className="text-lg font-bold">{summary.closingToday.toLocaleString()}건</span>
         <span className="text-neutral-500 dark:text-neutral-400">처분기관 {summary.orgsClosingToday.toLocaleString()}곳</span>
         <span className="ml-auto text-neutral-500 dark:text-neutral-400">입찰 중 {summary.openCount.toLocaleString()}건</span>
       </div>
-      <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 bg-white px-4 py-3 dark:bg-neutral-900">
-        <span className="rounded-full border border-neutral-300 px-2 py-0.5 text-xs font-semibold text-neutral-600 dark:border-neutral-600 dark:text-neutral-300">
-          최근 낙찰
-        </span>
-        {summary.latestSoldDate ? (
-          <>
-            <span className="text-neutral-500 dark:text-neutral-400">{formatYmd(summary.latestSoldDate)}</span>
-            <span className="text-lg font-bold">{summary.soldOnLatest.toLocaleString()}건</span>
-            {summary.avgRatioOnLatest != null && (
-              <span className="text-neutral-500 dark:text-neutral-400">
-                평균 낙찰가율 <span className="font-semibold text-orange-600 dark:text-orange-400">{summary.avgRatioOnLatest}%</span>
-                {diff != null && diff !== 0 && (
-                  <span className="ml-1 text-xs">
-                    (30일 평균보다 {diff > 0 ? '+' : ''}
-                    {diff}%p)
-                  </span>
-                )}
-              </span>
-            )}
-          </>
-        ) : (
-          <span className="text-neutral-400">아직 수집한 낙찰 결과가 없어요</span>
-        )}
-        <PopularToggle open={popular} onToggle={() => setPopular((v) => !v)} />
-      </div>
-    </div>
-    {popular && (
-      <PopularPanel
-        className="mt-2"
-        title="인기 물건 TOP 10"
-        basis="유효 입찰자 많은 순 · 기간은 최근 개찰일까지"
+      <TopTenCell
+        basis="유효 입찰자 많은 순"
         load={fetchPopularAuctions}
         toRows={(d) => ({
-          range: d.from ? `${formatDayRange(d.from, d.to)} 개찰` : null,
+          range: d.from
+            ? `${formatDayRange(d.from, d.to)} 개찰${d.prevTo ? ` · 변동은 ${formatDayRange(d.prevTo, d.prevTo)}까지 센 순위와 견줌` : ''}`
+            : null,
           rows: d.items.map((i) => ({
             key: String(i.onbidCltrno),
             rank: i.rank,
@@ -627,12 +595,12 @@ function SummaryBar({ summary }: { summary: OnbidSummary }) {
               .join(' · '),
             metric: `입찰 ${i.bidders}명`,
             href: `/auction/${i.onbidCltrno}`,
+            change: d.prevTo ? i.change : undefined,
           })),
         })}
         empty="이 기간에 입찰 결과가 없어요"
       />
-    )}
-    </>
+    </div>
   )
 }
 
