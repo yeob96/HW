@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { POPULAR_BASIS, type RentalNotice, favoriteHref, fetchPopularRentals, fetchRentalNotices, fetchRentalPoints } from '../api/client'
-import { PopularPanel, PopularToggle } from '../components/PopularPanel'
+import { TopTenCell } from '../components/PopularPanel'
 import { ApiProblem } from '../components/ApiProblem'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { EligibilityFilter, VerdictBadge } from '../components/EligibilityFilter'
@@ -168,7 +168,6 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
   const ongoing = useMemo(() => items.filter(isOngoing), [items])
   const events = useMemo(() => items.filter((n) => !isOngoing(n)).flatMap((n, i) => rentalEvent(n, i, verdicts?.get(n))), [items, verdicts])
   const [showOngoing, setShowOngoing] = useState(false)
-  const [popular, setPopular] = useState(false)
   // 지도 — 단지 좌표는 지도로 볼 때만 받는다 (처음 보는 주소는 서버가 찾느라 조금 걸린다). 점은 목록과 같은 조건으로 거른다
   const points = useLoad(view === 'map' ? 'points' : null, (signal) => fetchRentalPoints(signal))
   const byId = useMemo(() => new Map(items.map((n) => [n.id, n])), [items])
@@ -200,24 +199,17 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
           <span className="text-neutral-500 dark:text-neutral-400">접수중</span>
           {/* 민간(준비 중)이거나 못 받았으면 0 대신 — */}
           <span className={`text-lg font-bold ${known ? '' : 'text-neutral-300 dark:text-neutral-600'}`}>{known ? receiving.toLocaleString() : '—'}건</span>
-          <span className="ml-auto text-neutral-500 dark:text-neutral-400">공고중 {known ? announcing.toLocaleString() : '—'}건</span>
+          <span className="whitespace-nowrap text-neutral-500 dark:text-neutral-400">
+            공고중 <span className="font-semibold text-neutral-900 dark:text-neutral-100">{known ? announcing.toLocaleString() : '—'}건</span>
+          </span>
+          <span className="text-neutral-300 dark:text-neutral-600" aria-hidden>
+            |
+          </span>
+          <span className="whitespace-nowrap text-neutral-500 dark:text-neutral-400" title={pub ? '오늘부터 7일 안에 접수가 끝나는 공고' : '민간 임대 데이터를 연결하면 보여요'}>
+            7일 내 마감 <span className="font-semibold text-neutral-900 dark:text-neutral-100">{known ? closingWeek.toLocaleString() : '—'}건</span>
+          </span>
         </SummaryCell>
-        <SummaryCell>
-          <SummaryBadge>마감 임박</SummaryBadge>
-          {pub ? (
-            <span className="text-neutral-500 dark:text-neutral-400">
-              7일 안에 마감 <span className="font-semibold text-neutral-900 dark:text-neutral-100">{known ? closingWeek.toLocaleString() : '—'}건</span>
-            </span>
-          ) : (
-            <span className="text-neutral-400">민간 임대 데이터를 연결하면 보여요</span>
-          )}
-          <PopularToggle open={popular} onToggle={() => setPopular((v) => !v)} />
-        </SummaryCell>
-      </SummaryGrid>
-      {popular && (
-        <PopularPanel
-          className="mt-2"
-          title="인기 공고 TOP 10"
+        <TopTenCell
           basis={POPULAR_BASIS}
           load={fetchPopularRentals}
           toRows={(d) => ({
@@ -232,9 +224,9 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
               change: d.prevTo ? n.change : undefined,
             })),
           })}
-          empty="이 기간에 본 사람·관심 담은 사람이 없어요 — 공고를 열거나 ☆ 를 누르면 순위에 반영돼요"
+          empty="이 기간에 본 사람·관심 담은 사람이 없어요"
         />
-      )}
+      </SummaryGrid>
 
       <SearchPanel
         label="임대주택 공고 검색"
