@@ -160,6 +160,9 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
   const lo = lo0 - pad
   const span = Math.max(1, hi0 + pad - lo)
   const at = (n: number) => `${((n - lo) / span) * 100}%`
+  // 막대의 띠·점과 아래 칸을 서로 짚어 준다 — 어느 쪽에 마우스를 올려도 같은 단계가 함께 밝아진다
+  const [hot, setHot] = useState<string | null>(null)
+  const hover = (label: string) => ({ onMouseEnter: () => setHot(label), onMouseLeave: () => setHot(null) })
 
   return (
     <div>
@@ -170,14 +173,27 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
             const b = dayNum(s.to ?? s.from!)
             const now = a <= t && t <= b
             const past = b < t
-            const color = now ? 'bg-orange-500' : past ? 'bg-neutral-400 dark:bg-neutral-600' : 'bg-neutral-500 dark:bg-neutral-400'
+            const lit = hot === s.label
+            const color = lit ? 'bg-sky-500' : now ? 'bg-orange-500' : past ? 'bg-neutral-400 dark:bg-neutral-600' : 'bg-neutral-500 dark:bg-neutral-400'
+            const text = `absolute top-4 text-[11px] whitespace-nowrap ${lit ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-neutral-500 dark:text-neutral-400'}`
+            // 마우스가 잘 걸리게 위아래로 넓힌 투명한 칸 (before)
             return b > a ? (
-              <span key={s.label} className={`absolute inset-y-0 rounded-full ${color}`} style={{ left: at(a), width: `calc(${at(b + 1)} - ${at(a)})` }}>
-                <span className="absolute top-4 left-0 text-[11px] whitespace-nowrap text-neutral-500 dark:text-neutral-400">{s.label}</span>
+              <span
+                key={s.label}
+                {...hover(s.label)}
+                className={`absolute inset-y-0 cursor-default rounded-full transition-colors before:absolute before:-inset-y-2 before:inset-x-0 ${color} ${lit ? 'z-10 ring-2 ring-sky-300 dark:ring-sky-700' : ''}`}
+                style={{ left: at(a), width: `calc(${at(b + 1)} - ${at(a)})` }}
+              >
+                <span className={`${text} left-0`}>{s.label}</span>
               </span>
             ) : (
-              <span key={s.label} className={`absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white dark:ring-neutral-900 ${color}`} style={{ left: at(a) }}>
-                <span className="absolute top-4 left-1/2 -translate-x-1/2 text-[11px] whitespace-nowrap text-neutral-500 dark:text-neutral-400">{s.label}</span>
+              <span
+                key={s.label}
+                {...hover(s.label)}
+                className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 cursor-default rounded-full ring-2 ring-white transition-all before:absolute before:-inset-2 dark:ring-neutral-900 ${color} ${lit ? 'z-10 size-4' : 'size-3'}`}
+                style={{ left: at(a) }}
+              >
+                <span className={`${text} left-1/2 -translate-x-1/2`}>{s.label}</span>
               </span>
             )
           })}
@@ -198,14 +214,16 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
           const left = a != null && a > t ? a - t : null
           const endLeft = now && days != null && b != null ? b - t : null
           const state = now ? (days ? '진행 중' : '오늘') : past ? '지남' : left != null ? `D-${left}` : '예정'
+          const lit = hot === s.label
           return (
             <li
               key={s.label}
-              className={`rounded-lg border p-3 ${
+              {...hover(s.label)}
+              className={`rounded-lg border p-3 transition-[box-shadow,opacity] ${
                 now
                   ? 'border-orange-300 bg-orange-50 dark:border-orange-500/50 dark:bg-orange-500/10'
                   : 'border-neutral-200 dark:border-neutral-800'
-              } ${past ? 'opacity-60' : ''}`}
+              } ${lit ? 'opacity-100 ring-2 ring-sky-500' : past ? 'opacity-60' : ''}`}
             >
               <div className="flex items-center gap-1.5">
                 <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">{s.label}</span>
