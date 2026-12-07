@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from 'react'
-import { type OnbidSearch, type Presale, type PresaleModel, fetchOnbidRegions, fetchPresaleModels, fetchPresales } from '../api/client'
+import { useCallback, useEffect, useMemo, useState } from 'react'
+import { type Presale, type PresaleModel, fetchOnbidRegions, fetchPresaleModels, fetchPresalePoints, fetchPresales } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { EligibilityFilter, VerdictBadge } from '../components/EligibilityFilter'
@@ -19,7 +19,7 @@ import {
   SummaryCell,
   SummaryGrid,
 } from '../components/ListTemplate'
-import { OnbidMap } from '../components/OnbidMap'
+import { NoticeHeatMap } from '../components/NoticeHeatMap'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { currentDefaultRegions } from '../utils/defaultRegions'
 import { presaleFavorite } from '../utils/favoriteSnapshots'
@@ -138,6 +138,14 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
     return list.sort(by[sort])
   }, [mine, filters, sort, today, keep])
   const events = useMemo(() => items.flatMap((p) => presaleEvents(p, verdicts?.get(p))), [items, verdicts])
+  // 지도 — 공고 좌표는 지도로 볼 때만 받는다. 점은 목록과 같은 조건으로 거르고, 누르면 그 공고 상세
+  const points = useLoad(view === 'map' ? 'points' : null, (signal) => fetchPresalePoints(signal))
+  const byNo = useMemo(() => new Map(items.map((p) => [p.houseManageNo, p])), [items])
+  const mapPoints = useMemo(() => (points.data ?? []).filter((pt) => byNo.has(pt.id)), [points.data, byNo])
+  const pointHref = useCallback((id: string) => {
+    const p = byNo.get(id)
+    return p ? presaleHref(p) : null
+  }, [byNo])
 
   const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
   const detailCount = [
@@ -279,11 +287,8 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
 
       {view === 'map' ? (
         <div className="mt-3">
-          <OnbidMap
-            search={{ areas: filters.areas.join(',') || undefined } as OnbidSearch}
-            onClearAreas={() => update({ areas: [] })}
-            noData="분양 단지 위치는 아직 준비 중이에요"
-          />
+          {points.error != null && <ApiProblem error={points.error} />}
+          <NoticeHeatMap points={mapPoints} hrefOf={pointHref} loading={points.loading} />
         </div>
       ) : (
         <div className="mt-3">

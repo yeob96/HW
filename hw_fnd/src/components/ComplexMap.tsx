@@ -2,6 +2,8 @@ import { type Map as MapLibreMap, Marker } from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
 import type { ComplexSummary } from '../api/client'
 import { ISO_MAP_BG, type IsoMapHandle, createIsoMap } from './createIsoMap'
+import { IsoSea } from './IsoSea'
+import { isLabelHiddenMap } from './mapScale'
 import { MapScaleBar } from './MapScaleBar'
 import { fitKorea } from './isoMap'
 
@@ -27,6 +29,8 @@ function eokLabel(manwon: number): string {
 /**
  * 단지 마커 지도 — 공매 지도와 같은 아이소메트릭 판 위에 가격 라벨을 띄운다 (createIsoMap).
  * 마커가 수백 개라 DOM 마커로 충분하다 — 수천 개가 되면 GeoJSON 레이어로 바꾼다.
+ * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
+ * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
 export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide }: ComplexMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
@@ -34,6 +38,9 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   const markersRef = useRef<Marker[]>([])
   const onSelectRef = useRef(onSelect)
   const [map, setMap] = useState<MapLibreMap | null>(null)
+  const [sea, setSea] = useState(false)
+  /** 라벨을 숨길 만큼 넓게 봤는지 — 처음 전국으로 열면 숨긴 채로 */
+  const [far, setFar] = useState(!!startWide)
   // 전국으로 열었다면 처음 중심은 건너뛴다 — 사용자가 지역·단지를 고른 뒤부터 따라간다
   // (개발 모드 StrictMode 는 effect 를 두 번 돌리므로 한 번 쓰고 버리는 표시 대신 처음 중심과 비교한다)
   const initialCenter = useRef<string | null>(startWide ? `${center.lat},${center.lng}` : null)
@@ -46,9 +53,11 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     if (!containerRef.current) return
     const handle = createIsoMap(
       containerRef.current,
-      startWide ? { center: [127.8, 36.0], zoom: 6.3 } : { center: [center.lng, center.lat], zoom: 13 },
+      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, onSea: setSea },
     )
     handleRef.current = handle
+    const onMoveEnd = () => setFar(isLabelHiddenMap(handle.map))
+    handle.map.on('moveend', onMoveEnd)
     // 공매 지도와 같은 기준 — 네모 범위 대신 실제 땅 끝점으로 맞춰 나라가 화면을 꽉 채운다.
     // 지도 크기가 정해진 뒤(load)에 한 번 더 맞춘다 — 그 전에는 컨테이너 크기가 덜 잡혀 한쪽이 잘린다
     const fitWide = () => fitKorea(handle.map)
@@ -70,6 +79,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
         fitWide()
       }
       setMap(handle.map)
+      onMoveEnd()
     })
     return () => {
       handle.destroy()
@@ -93,6 +103,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     markersRef.current.forEach((m) => m.remove())
     markersRef.current = []
     handle.untrackAll()
+    handle.setHeat(complexes.flatMap((c) => (c.lat != null && c.lng != null ? [[c.lng, c.lat] as [number, number]] : [])))
 
     const add = (el: HTMLElement, lng: number, lat: number) => {
       const marker = new Marker({ element: el }).setLngLat([lng, lat]).addTo(handle.map)
@@ -107,6 +118,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       el.type = 'button'
       el.title = `${c.aptNm} (${c.umdNm})`
       if (selected) el.style.zIndex = '30'
+      else el.dataset.price = '1' // 넓게 볼 때 숨길 라벨
       el.className = [
         'cursor-pointer rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-semibold whitespace-nowrap shadow-sm transition-colors',
         selected
@@ -133,8 +145,17 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     }
   }, [complexes, selectedId, workplace, label, map])
 
+  // 넓게 보면 가격 라벨은 숨기고 히트맵만 (고른 단지·직장은 그대로)
+  useEffect(() => {
+    for (const m of markersRef.current) {
+      const el = m.getElement()
+      if (el.dataset.price) el.style.visibility = far ? 'hidden' : 'visible'
+    }
+  }, [far, complexes, selectedId, workplace, label, map])
+
   return (
     <div className={`relative overflow-hidden ${ISO_MAP_BG} ${className ?? 'h-full w-full'}`}>
+      <IsoSea show={sea} />
       {/* maplibre 가 컨테이너에 position: relative 를 걸므로 한 겹 감싼다 */}
       <div className="absolute inset-0 [&_.maplibregl-ctrl-bottom-right]:z-40! [&_.maplibregl-ctrl-top-right]:z-40!">
         <div ref={containerRef} className="h-full w-full" />

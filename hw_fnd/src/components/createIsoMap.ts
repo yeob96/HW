@@ -18,6 +18,8 @@ export interface IsoMapHandle {
   track(marker: Marker, lng: number, lat: number): void
   /** 등록한 마커를 모두 잊는다 (마커를 다시 만들기 전에) */
   untrackAll(): void
+  /** 히트맵 — 좌표를 시마다 세어 많을수록 판 윗면을 짙은 주황으로 (공매 지도처럼). 확대해 숲·물을 칠할 때는 안 보인다 */
+  setHeat(points: readonly [number, number][]): void
   destroy(): void
 }
 
@@ -80,6 +82,8 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
 
   let iso: IsoRegions | null = null
   let labelsDark: ((dark: boolean) => void) | null = null
+  /** 지도가 뜨기 전에 받은 히트맵 좌표 */
+  let heat: readonly [number, number][] | null = null
   const tracked = new Map<Marker, { lng: number; lat: number; code: string | null }>()
   const place = (marker: Marker, code: string | null) => marker.setOffset([0, -slabPx(iso?.liftOf(code) ?? 0)])
 
@@ -95,6 +99,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       options.onReady?.(regions)
     })
     iso = regions
+    if (heat) regions.setHeat(heat)
     regions.onLift((moving) => {
       for (const [marker, t] of tracked) if (t.code && moving.has(t.code)) place(marker, t.code)
     })
@@ -126,6 +131,10 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       place(marker, code)
     },
     untrackAll: () => tracked.clear(),
+    setHeat(points) {
+      heat = points
+      iso?.setHeat(points)
+    },
     destroy() {
       themeWatch.disconnect()
       iso?.destroy()

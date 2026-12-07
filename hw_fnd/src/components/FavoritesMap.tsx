@@ -2,6 +2,7 @@ import { LngLatBounds, type Map as MapLibreMap, Marker } from 'maplibre-gl'
 import { useEffect, useRef, useState } from 'react'
 import type { FavoriteType } from '../api/client'
 import { ISO_MAP_BG, type IsoMapHandle, createIsoMap } from './createIsoMap'
+import { IsoSea } from './IsoSea'
 import { MapScaleBar } from './MapScaleBar'
 
 export interface FavoritePin {
@@ -47,6 +48,7 @@ export function FavoritesMap({
   const markersRef = useRef(new Map<string, { marker: Marker; el: HTMLButtonElement }>())
   const onSelectRef = useRef(onSelect)
   const [map, setMap] = useState<MapLibreMap | null>(null)
+  const [sea, setSea] = useState(false)
 
   useEffect(() => {
     onSelectRef.current = onSelect
@@ -55,7 +57,7 @@ export function FavoritesMap({
   // 지도는 한 번만 만든다
   useEffect(() => {
     if (!containerRef.current) return
-    const handle = createIsoMap(containerRef.current, { center: [127.8, 36.3], zoom: 6.3 })
+    const handle = createIsoMap(containerRef.current, { center: [127.8, 36.3], zoom: 6.3, zoomDetail: true, onSea: setSea })
     handleRef.current = handle
     handle.map.once('load', () => setMap(handle.map))
     const markers = markersRef.current
@@ -77,6 +79,8 @@ export function FavoritesMap({
     for (const { marker } of markers.values()) marker.remove()
     markers.clear()
     handle.untrackAll()
+    // 멀리서는 공매 지도처럼 시 판을 관심 수만큼 짙게 (히트맵)
+    handle.setHeat(pins.map((p) => [p.lng, p.lat]))
     for (const p of pins) {
       const el = document.createElement('button')
       el.type = 'button'
@@ -114,6 +118,7 @@ export function FavoritesMap({
 
   return (
     <div className={`relative overflow-hidden ${ISO_MAP_BG} ${className ?? 'h-full w-full'}`}>
+      <IsoSea show={sea} />
       <div className="absolute inset-0">
         <div ref={containerRef} className="h-full w-full" />
       </div>

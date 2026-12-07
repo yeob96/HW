@@ -27,6 +27,12 @@ export function isEmdMap(map: MapLibreMap): boolean {
   return perPx != null && scaleMeters(perPx) <= EMD_SCALE_METERS
 }
 
+/** 가격 라벨을 숨길 만큼 넓게 봤는지 — 축척이 20km(0 · 10km · 20km) 이상. 그때는 히트맵만 */
+export function isLabelHiddenMap(map: MapLibreMap): boolean {
+  const perPx = metersPerPx(map)
+  return perPx != null && scaleMeters(perPx) >= LABEL_HIDE_SCALE_METERS
+}
+
 /** 점을 모두 찍을 만큼 확대했는지 — 축척이 5km(0 · 2.5km · 5km) 이하 */
 export function isNearMap(map: MapLibreMap): boolean {
   const perPx = metersPerPx(map)

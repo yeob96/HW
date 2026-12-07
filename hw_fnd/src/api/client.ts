@@ -679,6 +679,24 @@ export function fetchRentalNotices(
   return apiGet<RentalNoticePage>(`/api/rental-notices${query}`, { signal })
 }
 
+/** 임대·분양 공고의 지도 점 — id 는 목록의 공고 id (임대 MH… · 분양 주택관리번호). 임대는 단지마다 하나 */
+export interface NoticePoint {
+  id: string
+  label: string | null
+  lat: number
+  lng: number
+}
+
+/** 임대 공고 좌표 (목록 지도의 히트맵·점). 처음 보는 주소는 서버가 찾느라 조금 걸린다 */
+export function fetchRentalPoints(signal?: AbortSignal): Promise<NoticePoint[]> {
+  return apiGet<NoticePoint[]>('/api/rental-notices/points', { signal })
+}
+
+/** 분양 공고 좌표 (목록 지도의 히트맵·점) */
+export function fetchPresalePoints(signal?: AbortSignal): Promise<NoticePoint[]> {
+  return apiGet<NoticePoint[]>('/api/presales/points', { signal })
+}
+
 /** 임대 공고 하나 (상세 화면) */
 export function fetchRentalNotice(id: string, signal?: AbortSignal): Promise<RentalNotice> {
   return apiGet<RentalNotice>(`/api/rental-notices/${encodeURIComponent(id)}`, { signal })

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { type OnbidSearch, type RentalNotice, fetchRentalNotices } from '../api/client'
+import { type RentalNotice, fetchRentalNotices, fetchRentalPoints } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { EligibilityFilter, VerdictBadge } from '../components/EligibilityFilter'
@@ -18,7 +18,7 @@ import {
   SummaryCell,
   SummaryGrid,
 } from '../components/ListTemplate'
-import { OnbidMap } from '../components/OnbidMap'
+import { NoticeHeatMap } from '../components/NoticeHeatMap'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { currentDefaultRegions } from '../utils/defaultRegions'
 import { rentalFavorite } from '../utils/favoriteSnapshots'
@@ -166,6 +166,12 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
   const ongoing = useMemo(() => items.filter(isOngoing), [items])
   const events = useMemo(() => items.filter((n) => !isOngoing(n)).flatMap((n, i) => rentalEvent(n, i, verdicts?.get(n))), [items, verdicts])
   const [showOngoing, setShowOngoing] = useState(false)
+  // 지도 — 단지 좌표는 지도로 볼 때만 받는다 (처음 보는 주소는 서버가 찾느라 조금 걸린다). 점은 목록과 같은 조건으로 거른다
+  const points = useLoad(view === 'map' ? 'points' : null, (signal) => fetchRentalPoints(signal))
+  const mapPoints = useMemo(() => {
+    const ids = new Set(items.map((n) => n.id))
+    return (points.data ?? []).filter((p) => ids.has(p.id))
+  }, [points.data, items])
 
   const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
   const detailCount = [!(kinds.private && kinds.public), filters.suppliers.length > 0, filters.closeWithin, filters.postedWithin, filters.hideClosed, !filters.hideOngoing].filter(Boolean).length
@@ -317,11 +323,8 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
 
       {view === 'map' ? (
         <div className="mt-3">
-          <OnbidMap
-            search={{ areas: filters.areas.join(',') || undefined } as OnbidSearch}
-            onClearAreas={() => update({ areas: [] })}
-            noData="임대주택 단지 위치는 아직 준비 중이에요"
-          />
+          {points.error != null && <ApiProblem error={points.error} />}
+          <NoticeHeatMap points={mapPoints} hrefOf={rentalPointHref} noun="단지" loading={points.loading} />
         </div>
       ) : !pub ? (
         kinds.private ? (
@@ -584,4 +587,9 @@ function todayIso(): string {
 
 function daysBetween(from: string, to: string): number {
   return Math.round((new Date(`${to}T00:00:00`).getTime() - new Date(`${from}T00:00:00`).getTime()) / 86_400_000)
+}
+
+/** 지도 점 → 그 공고 상세 */
+function rentalPointHref(id: string): string {
+  return `/rental/${encodeURIComponent(id)}`
 }

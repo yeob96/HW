@@ -1,7 +1,7 @@
 import { type Map as MapLibreMap, Marker } from 'maplibre-gl'
-import { type CSSProperties, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { ISO_MAP_BG, createIsoMap } from './createIsoMap'
-import { ISO_SEA } from './isoMap'
+import { IsoSea } from './IsoSea'
 import { MapScaleBar } from './MapScaleBar'
 
 /**
@@ -57,11 +57,7 @@ export function OnbidLocationMap({
   return (
     <div className={`relative overflow-hidden ${ISO_MAP_BG} ${className ?? 'h-full w-full'} ${onClick ? '[&_canvas]:cursor-zoom-in!' : ''}`}>
       {/* 바다 — 숲·강을 칠할 만큼 확대하면 판 밖을 바다색으로 (공매 지도와 같은 단색) */}
-      <div
-        aria-hidden
-        style={{ '--sea-light': ISO_SEA.light, '--sea-dark': ISO_SEA.dark } as CSSProperties}
-        className={`pointer-events-none absolute inset-0 bg-(--sea-light) dark:bg-(--sea-dark) ${sea ? '' : 'hidden'}`}
-      />
+      <IsoSea show={sea} />
       <div className="absolute inset-0">
         <div ref={containerRef} className="h-full w-full" />
       </div>
