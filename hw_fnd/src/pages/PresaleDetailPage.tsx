@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { type Presale, fetchPresale } from '../api/client'
-import { DetailSection, DetailShell, ExternalButton, InfoList, Timeline } from '../components/DetailParts'
+import { DetailSection, DetailShell, ExternalButton, InfoList, Schedule } from '../components/DetailParts'
 import { ToneDot } from '../components/EventCalendar'
 import { CommunityPanel } from '../components/CommunityPanel'
 import { FavoriteButton } from '../components/FavoriteButton'
@@ -66,6 +66,17 @@ function PresaleDetail({ p }: { p: Presale }) {
 
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-4">
+          <DetailSection title="청약 일정">
+            <Schedule
+              today={today}
+              steps={[
+                { label: '모집 공고', from: p.announceDate },
+                { label: '청약 접수', from: p.receiptStart, to: p.receiptEnd, note: p.houseType === 'APT' ? '특별공급 · 1순위 · 2순위 순' : undefined },
+                { label: '당첨자 발표', from: p.winnerDate },
+                { label: '입주 예정', from: null, text: moveIn ?? undefined, offAxis: true },
+              ]}
+            />
+          </DetailSection>
           <DetailSection title="공급 개요">
             <InfoList
               rows={[
@@ -87,17 +98,6 @@ function PresaleDetail({ p }: { p: Presale }) {
         <aside className="min-w-0 space-y-4">
           <LocationPanel name={p.houseName ?? '분양 단지'} address={p.address} hogangQuery={p.houseName ?? undefined} />
           {fav && <CommunityPanel type="PRESALE" targetId={fav.id} />}
-          <DetailSection title="청약 일정">
-            <Timeline
-              today={today}
-              steps={[
-                { label: '모집 공고', from: p.announceDate },
-                { label: '청약 접수', from: p.receiptStart, to: p.receiptEnd },
-                { label: '당첨자 발표', from: p.winnerDate },
-              ]}
-            />
-            {moveIn && <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">입주 예정 {moveIn}</p>}
-          </DetailSection>
           <DetailSection title="공고 원문">
             <div className="space-y-2">
               {p.pblancUrl && (

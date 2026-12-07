@@ -116,30 +116,120 @@ export function InfoList({ rows }: { rows: [string, ReactNode][] }) {
   )
 }
 
-/** 일정 — 지난 것은 흐리게, 오늘 진행 중인 것은 강조 */
-export function Timeline({ steps, today }: { steps: { label: string; from: string | null; to?: string | null }[]; today: string }) {
-  const shown = steps.filter((s) => s.from)
+export interface ScheduleStep {
+  label: string
+  /** YYYY-MM-DD */
+  from: string | null
+  /** 기간이면 끝나는 날 */
+  to?: string | null
+  /** 날짜 아래 덧붙일 말 (예: 특별공급·1순위·2순위) */
+  note?: string
+  /** 시간 막대에서 뺀다 — 몇 년 뒤 입주처럼 멀리 있는 일정은 막대를 늘어뜨리므로 칸에만 */
+  offAxis?: boolean
+  /** 날짜 대신 보일 글 (입주 예정 2028.03 처럼 달까지만 알 때) */
+  text?: string
+}
+
+const WEEKDAY = ['일', '월', '화', '수', '목', '금', '토']
+const DAY_MS = 86_400_000
+
+function dayNum(iso: string): number {
+  return Date.parse(`${iso}T00:00:00Z`) / DAY_MS
+}
+
+/** 2026-11-25 → 11.25 (수) */
+function dayText(iso: string): string {
+  const d = new Date(`${iso}T00:00:00Z`)
+  return `${iso.slice(5, 7)}.${iso.slice(8, 10)} (${WEEKDAY[d.getUTCDay()]})`
+}
+
+/**
+ * 일정 — 가로로 길게. 위는 시간 막대(접수 기간은 띠, 하루짜리는 점, 오늘 표시), 아래는 단계마다 칸
+ * (상태 · 이름 · 요일까지 날짜 · 며칠간 · D-day). 지난 단계는 흐리게, 진행 중인 단계는 주황.
+ */
+export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: string }) {
+  const shown = steps.filter((s) => s.from || s.text)
+  const onAxis = shown.filter((s) => s.from && !s.offAxis)
+  const t = dayNum(today)
+  const starts = onAxis.map((s) => dayNum(s.from!))
+  const ends = onAxis.map((s) => dayNum(s.to ?? s.from!))
+  // 막대 양끝 — 일정 전체와 오늘을 담고, 앞뒤로 조금 여유
+  const lo0 = Math.min(...starts, t)
+  const hi0 = Math.max(...ends, t)
+  const pad = Math.max(1, (hi0 - lo0) * 0.04)
+  const lo = lo0 - pad
+  const span = Math.max(1, hi0 + pad - lo)
+  const at = (n: number) => `${((n - lo) / span) * 100}%`
+
   return (
-    <ol className="relative space-y-3 border-l border-neutral-200 pl-4 dark:border-neutral-700">
-      {shown.map((s) => {
-        const end = s.to ?? s.from!
-        const now = s.from! <= today && today <= end
-        const past = end < today
-        return (
-          <li key={s.label} className={past ? 'opacity-50' : ''}>
-            <span
-              aria-hidden
-              className={`absolute -left-[5px] mt-1.5 size-2.5 rounded-full ${now ? 'bg-orange-500 ring-4 ring-orange-500/20' : past ? 'bg-neutral-400' : 'bg-neutral-300 dark:bg-neutral-600'}`}
-            />
-            <p className="text-xs text-neutral-500 dark:text-neutral-400">
-              {s.label}
-              {now && <span className="ml-1.5 font-semibold text-orange-600 dark:text-orange-400">진행 중</span>}
-            </p>
-            <p className="text-sm font-medium">{s.to && s.to !== s.from ? `${s.from} ~ ${s.to}` : s.from}</p>
-          </li>
-        )
-      })}
-    </ol>
+    <div>
+      {onAxis.length > 0 && (
+        <div className="relative mx-1 mt-8 mb-9 h-2 rounded-full bg-neutral-100 dark:bg-neutral-800" aria-hidden>
+          {onAxis.map((s) => {
+            const a = dayNum(s.from!)
+            const b = dayNum(s.to ?? s.from!)
+            const now = a <= t && t <= b
+            const past = b < t
+            const color = now ? 'bg-orange-500' : past ? 'bg-neutral-400 dark:bg-neutral-600' : 'bg-neutral-500 dark:bg-neutral-400'
+            return b > a ? (
+              <span key={s.label} className={`absolute inset-y-0 rounded-full ${color}`} style={{ left: at(a), width: `calc(${at(b + 1)} - ${at(a)})` }}>
+                <span className="absolute top-4 left-0 text-[11px] whitespace-nowrap text-neutral-500 dark:text-neutral-400">{s.label}</span>
+              </span>
+            ) : (
+              <span key={s.label} className={`absolute top-1/2 size-3 -translate-x-1/2 -translate-y-1/2 rounded-full ring-2 ring-white dark:ring-neutral-900 ${color}`} style={{ left: at(a) }}>
+                <span className="absolute top-4 left-1/2 -translate-x-1/2 text-[11px] whitespace-nowrap text-neutral-500 dark:text-neutral-400">{s.label}</span>
+              </span>
+            )
+          })}
+          {/* 오늘 */}
+          <span className="absolute -top-2 -bottom-2 w-0.5 -translate-x-1/2 bg-orange-600 dark:bg-orange-400" style={{ left: at(t + 0.5) }}>
+            <span className="absolute -top-5 left-1/2 -translate-x-1/2 rounded bg-orange-600 px-1 text-[10px] font-semibold whitespace-nowrap text-white dark:bg-orange-500">오늘</span>
+          </span>
+        </div>
+      )}
+
+      <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(130px,1fr))]">
+        {shown.map((s) => {
+          const a = s.from ? dayNum(s.from) : null
+          const b = s.from ? dayNum(s.to ?? s.from) : null
+          const now = a != null && b != null && a <= t && t <= b
+          const past = b != null && b < t
+          const days = a != null && b != null && b > a ? b - a + 1 : null
+          const left = a != null && a > t ? a - t : null
+          const endLeft = now && days != null && b != null ? b - t : null
+          const state = now ? (days ? '진행 중' : '오늘') : past ? '지남' : left != null ? `D-${left}` : '예정'
+          return (
+            <li
+              key={s.label}
+              className={`rounded-lg border p-3 ${
+                now
+                  ? 'border-orange-300 bg-orange-50 dark:border-orange-500/50 dark:bg-orange-500/10'
+                  : 'border-neutral-200 dark:border-neutral-800'
+              } ${past ? 'opacity-60' : ''}`}
+            >
+              <div className="flex items-center gap-1.5">
+                <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">{s.label}</span>
+                <span
+                  className={`ml-auto rounded px-1.5 py-0.5 text-[11px] font-semibold ${
+                    now ? 'bg-orange-600 text-white dark:bg-orange-500' : past ? 'text-neutral-400' : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-800 dark:text-neutral-300'
+                  }`}
+                >
+                  {state}
+                </span>
+              </div>
+              <p className="mt-1.5 text-sm font-semibold text-neutral-900 dark:text-neutral-50">
+                {s.text ?? (s.to && s.to !== s.from ? `${dayText(s.from!)} ~ ${dayText(s.to)}` : dayText(s.from!))}
+              </p>
+              <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
+                {[s.from && s.from.slice(0, 4), days && `${days}일간`, endLeft != null && (endLeft === 0 ? '오늘 마감' : `마감까지 ${endLeft}일`), s.note]
+                  .filter(Boolean)
+                  .join(' · ')}
+              </p>
+            </li>
+          )
+        })}
+      </ol>
+    </div>
   )
 }
 

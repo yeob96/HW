@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { type RentalNotice, fetchRentalNotice } from '../api/client'
-import { DetailSection, DetailShell, ExternalButton, InfoList, Timeline } from '../components/DetailParts'
+import { DetailSection, DetailShell, ExternalButton, InfoList, Schedule } from '../components/DetailParts'
 import { ToneDot } from '../components/EventCalendar'
 import { CommunityPanel } from '../components/CommunityPanel'
 import { FavoriteButton } from '../components/FavoriteButton'
@@ -56,6 +56,16 @@ function RentalDetail({ n }: { n: RentalNotice }) {
 
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">
         <div className="min-w-0 space-y-4">
+          <DetailSection title="일정">
+            <Schedule
+              today={today}
+              steps={[
+                { label: '모집 공고', from: n.postedDate },
+                n.receiptStart ? { label: '청약 접수', from: n.receiptStart, to: n.receiptEnd } : { label: '접수 마감', from: n.closeDate },
+                { label: '당첨자 발표', from: n.winnerDate },
+              ]}
+            />
+          </DetailSection>
           <DetailSection title="임대 조건">
             <InfoList
               rows={[
@@ -111,16 +121,6 @@ function RentalDetail({ n }: { n: RentalNotice }) {
         <aside className="min-w-0 space-y-4">
           <LocationPanel name={n.name} address={n.address ?? n.region} />
           <CommunityPanel type="RENTAL" targetId={n.id} />
-          <DetailSection title="일정">
-            <Timeline
-              today={today}
-              steps={[
-                { label: '모집 공고', from: n.postedDate },
-                n.receiptStart ? { label: '청약 접수', from: n.receiptStart, to: n.receiptEnd } : { label: '접수 마감', from: n.closeDate },
-                { label: '당첨자 발표', from: n.winnerDate },
-              ]}
-            />
-          </DetailSection>
           <DetailSection title="공고 원문">
             <div className="space-y-2">
               {n.url && (
