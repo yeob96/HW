@@ -8,12 +8,14 @@ import { FavoriteButton } from '../components/FavoriteButton'
 import { LocationPanel } from '../components/LocationPanel'
 import { formatManwon } from '../utils/format'
 import { useLoad } from '../utils/useLoad'
+import { useRecordView } from '../utils/useRecordView'
 
 type Tab = 'trade' | 'rent'
 
 /** 단지 상세 — 월별 시세 차트, 매매·전월세 실거래 목록 */
 export function ComplexDetailPage() {
   const { id = '' } = useParams()
+  useRecordView('COMPLEX', id)
   const [area, setArea] = useState<number | 'all'>('all')
   const [tab, setTab] = useState<Tab>('trade')
 

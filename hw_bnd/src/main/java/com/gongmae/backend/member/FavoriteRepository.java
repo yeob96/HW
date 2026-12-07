@@ -6,7 +6,6 @@ import java.util.UUID;
 
 import java.time.Instant;
 
-import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -19,16 +18,18 @@ public interface FavoriteRepository extends JpaRepository<Favorite, UUID> {
 			String targetId);
 
 	/**
-	 * 인기 — 그때부터 관심에 담긴 수가 많은 대상. [targetId, title, subtitle, 담은 수] (회원은 내보내지 않는다).
-	 * 같으면 최근에 담긴 순
+	 * 인기 — 기간 [from, toExclusive) 에 관심에 담긴 수. [targetId, 담은 수, title, subtitle] (회원은 내보내지 않는다)
 	 */
 	@Query("""
-			select f.targetId, max(f.title), max(f.subtitle), count(f) from Favorite f
-			where f.targetType = :type and f.createdAt >= :from
+			select f.targetId, count(f), max(f.title), max(f.subtitle) from Favorite f
+			where f.targetType = :type and f.createdAt >= :from and f.createdAt < :toExclusive
 			group by f.targetId
-			order by count(f) desc, max(f.createdAt) desc
 			""")
-	List<Object[]> countPopular(@Param("type") Favorite.TargetType type, @Param("from") Instant from, Pageable page);
+	List<Object[]> countBetween(@Param("type") Favorite.TargetType type, @Param("from") Instant from,
+			@Param("toExclusive") Instant toExclusive);
+
+	/** 한 대상을 관심에 담은 회원 수 — 누가 담았는지는 내보내지 않는다 */
+	long countByTargetTypeAndTargetId(Favorite.TargetType targetType, String targetId);
 
 	/** 마감 임박 알림 배치가 모든 회원의 관심 물건을 훑을 때 */
 	List<Favorite> findByTargetType(Favorite.TargetType targetType);

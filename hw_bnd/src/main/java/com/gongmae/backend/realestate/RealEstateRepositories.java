@@ -33,20 +33,6 @@ interface AptTradeRepository extends JpaRepository<AptTrade, java.util.UUID> {
 
 	@Query("select t from AptTrade t where t.lawdCd in :lawdCds and t.dealDate >= :from and t.cancelled = false")
 	List<AptTrade> findActive(@Param("lawdCds") Collection<String> lawdCds, @Param("from") LocalDate from);
-
-	/** 그 시군구의 가장 최근 계약일 — 실거래 신고는 한 달까지 늦어 인기 기간을 여기서 거꾸로 센다. 받은 거래가 없으면 null */
-	@Query("select max(t.dealDate) from AptTrade t where t.lawdCd = :lawdCd and t.cancelled = false")
-	LocalDate latestDealDate(@Param("lawdCd") String lawdCd);
-
-	/** 계약일 [from, to] 동안 거래 많은 단지 — [complexId, 건수, 마지막 계약일] */
-	@Query("""
-			select t.complexId, count(t), max(t.dealDate) from AptTrade t
-			where t.lawdCd = :lawdCd and t.cancelled = false and t.dealDate >= :from and t.dealDate <= :to
-			group by t.complexId
-			order by count(t) desc, max(t.dealDate) desc
-			""")
-	List<Object[]> countTradesByComplex(@Param("lawdCd") String lawdCd, @Param("from") LocalDate from,
-			@Param("to") LocalDate to, org.springframework.data.domain.Pageable page);
 }
 
 interface AptRentRepository extends JpaRepository<AptRent, java.util.UUID> {

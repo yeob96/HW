@@ -16,8 +16,8 @@ import { BidRateStatsChart } from '../components/BidRateStatsChart'
 import { MarketComparePanel } from '../components/MarketComparePanel'
 import { CommunityPanel } from '../components/CommunityPanel'
 import { LocationPanel } from '../components/LocationPanel'
-import { useAuthStore, useCurrentUser } from '../store/authStore'
-import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
+import { FavoriteButton } from '../components/FavoriteButton'
+import { useRecordView } from '../utils/useRecordView'
 import { formatBidTime, formatWon } from '../utils/format'
 import {
   daysLeft,
@@ -152,13 +152,9 @@ function Detail({ item: i, rounds, results }: { item: OnbidItemDetail; rounds: L
 // ───────────────────────── 머리 ─────────────────────────
 
 function Header({ item: i }: { item: OnbidItemDetail }) {
-  const user = useCurrentUser()
-  const toggleLikeAuction = useAuthStore((s) => s.toggleLikeAuction)
-  const openAuthModal = useUiStore((s) => s.openAuthModal)
   const [photoFailed, setPhotoFailed] = useState(false)
   const id = String(i.onbidCltrno)
-  const liked = !!user?.likedAuctionIds.includes(id)
-  const like = () => (user ? toggleLikeAuction(id) : openAuthModal(AUTH_REQUIRED_MESSAGE))
+  useRecordView('AUCTION', id)
   const days = daysLeft(i.bidEndDt)
   const showPhoto = i.thumbnailUrl && !photoFailed
 
@@ -201,22 +197,7 @@ function Header({ item: i }: { item: OnbidItemDetail }) {
         <p className="mt-1 text-xs text-neutral-400">물건관리번호 {i.cltrMngNo ?? '-'}</p>
 
         <div className="mt-4 flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={like}
-            aria-pressed={liked}
-            className={[
-              'flex h-10 cursor-pointer items-center gap-1.5 rounded-lg border px-3 text-sm font-medium transition-colors',
-              liked
-                ? 'border-orange-500 text-orange-600 dark:border-orange-400 dark:text-orange-400'
-                : 'border-neutral-200 text-neutral-600 hover:border-neutral-400 dark:border-neutral-700 dark:text-neutral-300 dark:hover:border-neutral-500',
-            ].join(' ')}
-          >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill={liked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
-              <path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5c-2.2 4.6-9.2 9-9.2 9z" />
-            </svg>
-            {liked ? '관심 물건' : '관심 담기'}
-          </button>
+          <FavoriteButton type="AUCTION" id={id} variant="label" />
           <a
             href={ONBID_HOME}
             target="_blank"

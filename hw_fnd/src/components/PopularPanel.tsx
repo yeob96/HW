@@ -197,20 +197,29 @@ const TICK_MS = 3000
  */
 export function TopTenCell<T>({
   basis,
+  loadKey,
   load,
   toRows,
   empty,
+  size = 'md',
   className = '',
 }: {
   basis: string
+  /** 기간 말고도 바뀌면 다시 받을 것 (아파트 시세의 시군구) */
+  loadKey?: string
   load: (period: PopularPeriod, signal: AbortSignal) => Promise<T>
   toRows: (data: T) => { range: string | null; rows: PopularRow[] }
   empty: string
+  /** sm — 검색칸 아래 얇은 한 줄 (아파트 시세) */
+  size?: 'md' | 'sm'
   className?: string
 }) {
   const [open, setOpen] = useState(false)
   const [period, setPeriod] = useState<PopularPeriod>('week')
-  const { data, error, loading } = useLoad(period, (signal) => load(period, signal))
+  const { data, error, loading } = useLoad(`${loadKey ?? ''}|${period}`, (signal) => load(period, signal))
+  const sm = size === 'sm'
+  const line = sm ? 'h-6' : 'h-7'
+  const lineRem = sm ? 1.5 : 1.75
   const view = data === undefined ? null : toRows(data)
   const rows = view?.rows ?? []
   const count = rows.length
@@ -251,10 +260,10 @@ export function TopTenCell<T>({
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-label={`TOP 10 ${periodLabel} 목록 ${open ? '닫기' : '열기'}`}
-        className="flex w-full cursor-pointer items-center gap-3 px-4 py-3 text-left"
+        className={`flex w-full cursor-pointer items-center text-left ${sm ? 'gap-2 px-2.5 py-1 text-xs' : 'gap-3 px-4 py-3'}`}
       >
         <span
-          className={`shrink-0 rounded-full border px-2 py-0.5 text-xs font-semibold ${
+          className={`shrink-0 rounded-full border font-semibold ${sm ? 'px-1.5 text-[10px]' : 'px-2 py-0.5 text-xs'} ${
             open
               ? 'border-orange-500 bg-orange-50 text-orange-700 dark:border-orange-500/60 dark:bg-orange-500/10 dark:text-orange-300'
               : 'border-neutral-300 text-neutral-600 dark:border-neutral-600 dark:text-neutral-300'
@@ -262,13 +271,13 @@ export function TopTenCell<T>({
         >
           TOP 10
         </span>
-        <span className="relative h-7 min-w-0 flex-1 overflow-hidden" aria-live="off">
+        <span className={`relative min-w-0 flex-1 overflow-hidden ${line}`} aria-live="off">
           {count === 0 ? (
-            <span className="flex h-7 items-center text-neutral-400">{error != null ? '불러오지 못했어요' : view ? empty : '불러오는 중…'}</span>
+            <span className={`flex items-center text-neutral-400 ${line}`}>{error != null ? '불러오지 못했어요' : view ? empty : '불러오는 중…'}</span>
           ) : (
-            <span className="block transition-transform duration-500 ease-out motion-reduce:transition-none" style={{ transform: `translateY(-${shown * 1.75}rem)` }}>
+            <span className="block transition-transform duration-500 ease-out motion-reduce:transition-none" style={{ transform: `translateY(-${shown * lineRem}rem)` }}>
               {rows.map((r) => (
-                <span key={r.key} className="flex h-7 items-center gap-2">
+                <span key={r.key} className={`flex items-center gap-2 ${line}`}>
                   <span className={`shrink-0 font-bold tabular-nums ${r.rank <= 3 ? 'text-orange-600 dark:text-orange-400' : 'text-neutral-500'}`}>{r.rank}.</span>
                   <span className="min-w-0 truncate font-semibold text-neutral-900 dark:text-neutral-50">{r.title}</span>
                   <span className="shrink-0 text-xs font-semibold">
@@ -286,7 +295,7 @@ export function TopTenCell<T>({
       </button>
 
       {open && (
-        <div className="absolute top-full right-0 z-30 mt-2 w-full min-w-72 rounded-xl border border-neutral-200 bg-white p-3 text-sm shadow-xl dark:border-neutral-700 dark:bg-neutral-900">
+        <div className="absolute top-full right-0 z-30 mt-1.5 w-full min-w-72 rounded-xl border border-neutral-200 bg-white p-3 text-sm shadow-xl dark:border-neutral-700 dark:bg-neutral-900">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <h3 className="font-semibold text-neutral-900 dark:text-neutral-50">TOP 10</h3>
             <span className="text-xs text-neutral-400">{basis}</span>
@@ -305,7 +314,7 @@ export function TopTenCell<T>({
             <ol className={`mt-2 ${loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}`}>
               {rows.map((r) => (
                 <li key={r.key}>
-                  <TopTenRow row={r} />
+                  <TopTenRow row={r} onPick={() => setOpen(false)} />
                 </li>
               ))}
             </ol>
@@ -317,7 +326,7 @@ export function TopTenCell<T>({
 }
 
 /** 1. 이름 ……… 입찰 12명  ▲2 */
-function TopTenRow({ row: r }: { row: PopularRow }) {
+function TopTenRow({ row: r, onPick }: { row: PopularRow; onPick: () => void }) {
   const body = (
     <>
       <span className={`w-6 shrink-0 text-right font-bold tabular-nums ${r.rank <= 3 ? 'text-orange-600 dark:text-orange-400' : 'text-neutral-500'}`}>{r.rank}.</span>
@@ -331,12 +340,24 @@ function TopTenRow({ row: r }: { row: PopularRow }) {
       </span>
     </>
   )
-  const cls = 'flex items-center gap-2 rounded-lg px-1.5 py-1.5 transition-colors hover:bg-neutral-50 dark:hover:bg-neutral-800/60'
-  return r.href ? (
-    <Link to={r.href} target="_blank" rel="noopener" className={cls}>
-      {body}
-    </Link>
-  ) : (
-    <div className={cls}>{body}</div>
-  )
+  const cls = `flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left transition-colors ${
+    r.active ? 'bg-orange-50 dark:bg-orange-500/10' : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/60'
+  }`
+  if (r.href) {
+    return (
+      <Link to={r.href} target="_blank" rel="noopener" className={cls}>
+        {body}
+      </Link>
+    )
+  }
+  // 이 화면에서 고르기 (아파트 시세: 지도에서 그 단지) — 고르면 목록을 닫아 지도가 보이게
+  if (r.onClick) {
+    const pick = r.onClick
+    return (
+      <button type="button" onClick={() => (pick(), onPick())} className={`${cls} cursor-pointer`}>
+        {body}
+      </button>
+    )
+  }
+  return <div className={cls}>{body}</div>
 }

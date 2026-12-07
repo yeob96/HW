@@ -1,14 +1,16 @@
 import type { LngLat } from 'maplibre-gl'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { type ComplexSummary, type Sigungu, fetchComplexes, fetchPopularComplexes, fetchRegions } from '../api/client'
+import { type ComplexSummary, POPULAR_BASIS, type Sigungu, fetchComplexes, fetchPopularComplexes, fetchRegions } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
 import { ComplexMap } from '../components/ComplexMap'
-import { PopularPanel } from '../components/PopularPanel'
+import { TopTenCell } from '../components/PopularPanel'
 import type { IsoPick } from '../components/isoMap'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
-import { formatDayRange, formatManwon } from '../utils/format'
+import { formatManwon } from '../utils/format'
+import { useRecordView } from '../utils/useRecordView'
+import { popularRange, scoreDetail, scoreText } from '../utils/popular'
 import { useLoad } from '../utils/useLoad'
 
 type Sort = 'name' | 'priceAsc' | 'priceDesc' | 'trades' | 'newest'
@@ -44,6 +46,8 @@ export function AptMapPage() {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<Sort>('trades')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  // 단지를 고르면(지도·목록) 그 단지 상세를 본 것으로 — 인기 TOP 10 의 조회 1점
+  useRecordView('COMPLEX', selectedId)
 
   useEffect(() => {
     fetchRegions().then(setRegions).catch(setRegionsError)
@@ -170,6 +174,31 @@ export function AptMapPage() {
               <option value="name">이름 순</option>
             </select>
           </div>
+          {/* 인기 단지 — 그 시군구 단지를 조회·관심 점수로 한 줄씩. 누르면 1–10위, 고르면 지도에서 그 단지로 */}
+          <TopTenCell
+            size="sm"
+            className="rounded-lg border border-slate-200"
+            basis={POPULAR_BASIS}
+            loadKey={code}
+            load={(period, signal) => fetchPopularComplexes(code, period, signal)}
+            toRows={(d) => ({
+              range: popularRange(d, region?.name),
+              rows: d.items.map((p) => {
+                const c = byId.get(p.complexId)
+                return {
+                  key: p.complexId,
+                  rank: p.rank,
+                  title: c?.aptNm ?? '단지 정보 없음',
+                  sub: [c && `${c.umdNm} · ${formatManwon(c.stats.price)}`, scoreDetail(p)].filter(Boolean).join(' · '),
+                  metric: scoreText(p),
+                  onClick: c ? () => setSelectedId(c.id) : undefined,
+                  active: p.complexId === selectedId,
+                  change: d.prevTo ? p.change : undefined,
+                }
+              }),
+            })}
+            empty="이 기간에 이 시군구 단지를 본 사람이 없어요"
+          />
           <p className="text-xs text-slate-400">
             {loading
               ? '실거래가를 불러오는 중… 처음 여는 지역은 10초쯤 걸려요'
@@ -214,32 +243,6 @@ export function AptMapPage() {
           </ul>
         </div>
 
-        {/* 인기 단지 — 그 시군구에서 거래가 많은 단지. 누르면 지도에서 그 단지로 */}
-        <div className="max-h-[42%] shrink-0 overflow-y-auto border-t border-slate-100 p-2">
-          <PopularPanel
-            title="인기 단지 TOP 10"
-            basis="거래 많은 순"
-            columns={1}
-            loadKey={code}
-            load={(period, signal) => fetchPopularComplexes(code, period, signal)}
-            toRows={(d) => ({
-              range: d.from ? `${formatDayRange(d.from, d.to)} 계약 · ${region?.name ?? ''}` : null,
-              rows: d.items.map((p) => {
-                const c = byId.get(p.complexId)
-                return {
-                  key: p.complexId,
-                  rank: p.rank,
-                  title: c?.aptNm ?? '단지 정보 없음',
-                  sub: c ? `${c.umdNm} · ${formatManwon(c.stats.price)}` : null,
-                  metric: `거래 ${p.trades}건`,
-                  onClick: c ? () => setSelectedId(c.id) : undefined,
-                  active: p.complexId === selectedId,
-                }
-              }),
-            })}
-            empty="이 기간에 받은 거래가 없어요"
-          />
-        </div>
       </aside>
 
       <section className="relative min-h-[320px] flex-1">

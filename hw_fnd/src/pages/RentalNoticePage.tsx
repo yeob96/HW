@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { type RentalNotice, favoriteHref, fetchPopularRentals, fetchRentalNotices, fetchRentalPoints } from '../api/client'
+import { POPULAR_BASIS, type RentalNotice, favoriteHref, fetchPopularRentals, fetchRentalNotices, fetchRentalPoints } from '../api/client'
 import { PopularPanel, PopularToggle } from '../components/PopularPanel'
 import { ApiProblem } from '../components/ApiProblem'
 import { FavoriteButton } from '../components/FavoriteButton'
@@ -25,7 +25,8 @@ import { currentDefaultRegions } from '../utils/defaultRegions'
 import { rentalFavorite } from '../utils/favoriteSnapshots'
 import { itemsOn } from '../utils/calendarItems'
 import { type Judgement, judgeRental } from '../utils/eligibility'
-import { formatDayRange, formatWon } from '../utils/format'
+import { formatWon } from '../utils/format'
+import { popularRange, scoreDetail, scoreText } from '../utils/popular'
 import { RENTAL_TYPES, rentalTypeTone } from '../utils/rentalTone'
 import { matchesAreas } from '../utils/regionMatch'
 import { useEligibility } from '../utils/useEligibility'
@@ -217,20 +218,21 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
         <PopularPanel
           className="mt-2"
           title="인기 공고 TOP 10"
-          basis="이 사이트 회원들이 관심(☆)에 많이 담은 순"
+          basis={POPULAR_BASIS}
           load={fetchPopularRentals}
           toRows={(d) => ({
-            range: `${formatDayRange(d.from, d.to)} 관심`,
+            range: popularRange(d),
             rows: d.items.map((n) => ({
               key: n.id,
               rank: n.rank,
               title: n.title ?? n.id,
-              sub: n.subtitle,
-              metric: `관심 ${n.count}`,
+              sub: [n.subtitle, scoreDetail(n)].filter(Boolean).join(' · '),
+              metric: scoreText(n),
               href: favoriteHref('RENTAL', n.id),
+              change: d.prevTo ? n.change : undefined,
             })),
           })}
-          empty="이 기간에 관심에 담긴 공고가 없어요 — 공고의 ☆ 를 누르면 순위에 반영돼요"
+          empty="이 기간에 본 사람·관심 담은 사람이 없어요 — 공고를 열거나 ☆ 를 누르면 순위에 반영돼요"
         />
       )}
 

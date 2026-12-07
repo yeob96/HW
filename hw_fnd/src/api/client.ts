@@ -1397,50 +1397,46 @@ export function unhideAuthor(id: string): Promise<null> {
 /** 인기 기간 — 일간 · 주간 · 월간 */
 export type PopularPeriod = 'day' | 'week' | 'month'
 
-/** 공매 인기 물건 — 유효 입찰자 많은 순 */
-export interface PopularAuctionItem {
+/** 인기 점수 — 기간 안의 상세 조회 1점 + 관심 담기 3점 */
+export const POPULAR_BASIS = '조회 1점 · 관심 3점'
+
+/** 점수 한 줄의 공통 — change 는 직전 순위 - 지금 순위 (오르면 +), 직전 TOP 10 에 없었으면 null (새로 듦) */
+interface PopularScore {
   rank: number
+  views: number
+  favorites: number
+  score: number
+  change: number | null
+}
+
+/** 공매 인기 물건 */
+export interface PopularAuctionItem extends PopularScore {
   onbidCltrno: number
   cltrNm: string
   address: string | null
   usgMclsNm: string | null
   thumbnailUrl: string | null
-  bidders: number
-  apslEvlAmt: number | null
-  scfbAmt: number | null
-  /** 감정가 대비 낙찰가율(%) — 낙찰이 아니면 null */
-  ratio: number | null
-  /** 개찰일시 yyyyMMddHHmm */
-  opbdDt: string | null
-  /** 직전 순위 - 지금 순위 (오르면 +). 직전 TOP 10 에 없었으면 null (새로 듦) */
-  change: number | null
 }
 
-/** 기간 from·to — 공매는 yyyyMMdd, 나머지는 yyyy-MM-dd. 자료가 없으면 null */
+/** 기간 from·to (yyyy-MM-dd, 끝 포함, 오늘부터 거꾸로). prevTo 는 순위 변동을 견준 직전 기간의 끝 */
 export interface PopularList<T> {
   period: PopularPeriod
   from: string | null
   to: string | null
-  /** 순위 변동을 견준 직전 기간의 끝 날짜 (공매만). 견줄 날이 없으면 null·없음 */
   prevTo?: string | null
   items: T[]
 }
 
-/** 임대·분양 인기 공고 — 관심에 많이 담긴 순 (title·subtitle 은 담을 때 모습) */
-export interface PopularNotice {
-  rank: number
+/** 임대·분양 인기 공고 (title·subtitle 은 관심·조회 때 모습) */
+export interface PopularNotice extends PopularScore {
   id: string
   title: string | null
   subtitle: string | null
-  count: number
 }
 
-/** 거래 많은 단지 */
-export interface PopularComplex {
-  rank: number
+/** 인기 단지 — 이름·가격은 화면이 받은 단지 목록에서 */
+export interface PopularComplex extends PopularScore {
   complexId: string
-  trades: number
-  lastDealDate: string
 }
 
 export function fetchPopularAuctions(period: PopularPeriod, signal?: AbortSignal): Promise<PopularList<PopularAuctionItem>> {
@@ -1457,4 +1453,28 @@ export function fetchPopularPresales(period: PopularPeriod, signal?: AbortSignal
 
 export function fetchPopularComplexes(lawdCd: string, period: PopularPeriod, signal?: AbortSignal): Promise<PopularList<PopularComplex>> {
   return apiGet(`/api/regions/${encodeURIComponent(lawdCd)}/popular-complexes?period=${period}`, { signal })
+}
+
+/**
+ * 상세 조회 1회 — 인기 점수의 조회 1점. 같은 날 같은 대상은 이 브라우저에서 한 번만 보낸다 (서버도 한 번만 센다).
+ * 임대·분양은 우리 DB 에 이름이 없어 title·subtitle 을 함께 보낸다. 실패해도 화면에는 영향 없다
+ */
+export function recordView(type: FavoriteType, targetId: string, name?: { title?: string | null; subtitle?: string | null }) {
+  const today = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10)
+  const key = 'hw-viewed'
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? 'null') as { day: string; ids: string[] } | null
+    const ids = saved?.day === today ? saved.ids : []
+    const id = `${type}:${targetId}`
+    if (ids.includes(id)) return
+    localStorage.setItem(key, JSON.stringify({ day: today, ids: [...ids, id].slice(-500) }))
+  } catch {
+    // 저장이 막혀 있으면 그냥 보낸다 (서버가 하루 한 번만 센다)
+  }
+  void apiSend(`/api/views/${type}/${encodeURIComponent(targetId)}`, 'POST', name ?? {}).catch(() => {})
+}
+
+/** 이 대상을 관심에 담은 회원 수 */
+export function fetchFavoriteCount(type: FavoriteType, targetId: string): Promise<{ count: number }> {
+  return apiGet(`/api/favorite-counts/${type}/${encodeURIComponent(targetId)}`)
 }
