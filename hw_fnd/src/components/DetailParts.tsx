@@ -147,6 +147,11 @@ function dayText(iso: string): string {
  * 일정 — 가로로 길게. 위는 시간 막대(접수 기간은 띠, 하루짜리는 점, 오늘 표시), 아래는 단계마다 칸
  * (상태 · 이름 · 요일까지 날짜 · 며칠간 · D-day). 지난 단계는 흐리게, 진행 중인 단계는 주황.
  */
+/** 막대 위 날짜 — 10.19 */
+function shortDay(d: string): string {
+  return `${d.slice(5, 7)}.${d.slice(8, 10)}`
+}
+
 export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: string }) {
   const shown = steps.filter((s) => s.from || s.text)
   const onAxis = shown.filter((s) => s.from && !s.offAxis)
@@ -167,7 +172,7 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
   return (
     <div>
       {onAxis.length > 0 && (
-        <div className="relative mx-1 mt-8 mb-9 h-2 rounded-full bg-neutral-100 dark:bg-neutral-800" aria-hidden>
+        <div className="relative mx-1 mt-14 mb-9 h-2 rounded-full bg-neutral-100 dark:bg-neutral-800" aria-hidden>
           {onAxis.map((s) => {
             const a = dayNum(s.from!)
             const b = dayNum(s.to ?? s.from!)
@@ -175,7 +180,10 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
             const past = b < t
             const lit = hot === s.label
             const color = lit ? 'bg-sky-500' : now ? 'bg-orange-500' : past ? 'bg-neutral-400 dark:bg-neutral-600' : 'bg-neutral-500 dark:bg-neutral-400'
-            const text = `absolute top-4 text-[11px] whitespace-nowrap ${lit ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-neutral-500 dark:text-neutral-400'}`
+            const tone = lit ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-neutral-500 dark:text-neutral-400'
+            const text = `absolute top-4 text-[11px] whitespace-nowrap ${tone}`
+            // 막대 위 날짜 — 범위는 시작일을 띠 왼쪽 끝에서 왼쪽으로, 종료일을 오른쪽 끝에서 오른쪽으로 펼쳐 짧은 띠에서도 겹치지 않게
+            const date = `absolute bottom-full mb-1.5 text-[10px] tabular-nums whitespace-nowrap ${tone}`
             // 마우스가 잘 걸리게 위아래로 넓힌 투명한 칸 (before)
             return b > a ? (
               <span
@@ -184,6 +192,8 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
                 className={`absolute inset-y-0 cursor-default rounded-full transition-colors before:absolute before:-inset-y-2 before:inset-x-0 ${color} ${lit ? 'z-10 ring-2 ring-sky-300 dark:ring-sky-700' : ''}`}
                 style={{ left: at(a), width: `calc(${at(b + 1)} - ${at(a)})` }}
               >
+                <span className={`${date} right-full -mr-1`}>{shortDay(s.from!)}</span>
+                <span className={`${date} left-full -ml-1`}>{shortDay(s.to!)}</span>
                 <span className={`${text} left-0`}>{s.label}</span>
               </span>
             ) : (
@@ -193,12 +203,13 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
                 className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 cursor-default rounded-full ring-2 ring-white transition-all before:absolute before:-inset-2 dark:ring-neutral-900 ${color} ${lit ? 'z-10 size-4' : 'size-3'}`}
                 style={{ left: at(a) }}
               >
+                <span className={`${date} left-1/2 -translate-x-1/2`}>{shortDay(s.from!)}</span>
                 <span className={`${text} left-1/2 -translate-x-1/2`}>{s.label}</span>
               </span>
             )
           })}
           {/* 오늘 */}
-          <span className="absolute -top-2 -bottom-2 w-0.5 -translate-x-1/2 bg-orange-600 dark:bg-orange-400" style={{ left: at(t + 0.5) }}>
+          <span className="absolute -top-6 -bottom-2 w-0.5 -translate-x-1/2 bg-orange-600 dark:bg-orange-400" style={{ left: at(t + 0.5) }}>
             <span className="absolute -top-5 left-1/2 -translate-x-1/2 rounded bg-orange-600 px-1 text-[10px] font-semibold whitespace-nowrap text-white dark:bg-orange-500">오늘</span>
           </span>
         </div>
