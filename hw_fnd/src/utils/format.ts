@@ -74,3 +74,13 @@ export function formatBidTime(value: string | null): string {
   if (!value || value.length < 12) return value ?? '-'
   return `${value.slice(0, 4)}.${value.slice(4, 6)}.${value.slice(6, 8)} ${value.slice(8, 10)}:${value.slice(10, 12)}`
 }
+
+/** 인기 순위 기간 — yyyyMMdd 든 yyyy-MM-dd 든 "11.27 ~ 12.03" (하루면 "12.03"). 없으면 null */
+export function formatDayRange(from: string | null, to: string | null): string | null {
+  if (!from || !to) return null
+  const md = (d: string) => {
+    const s = d.replaceAll('-', '')
+    return `${s.slice(4, 6)}.${s.slice(6, 8)}`
+  }
+  return from === to ? md(to) : `${md(from)} ~ ${md(to)}`
+}

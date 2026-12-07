@@ -15,6 +15,7 @@ import {
   fetchOnbidOrgs,
   fetchOnbidRegions,
   fetchOnbidSummary,
+  fetchPopularAuctions,
 } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
 import { CautionBadges, LevelHint } from '../components/CautionBadges'
@@ -28,7 +29,8 @@ import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
 import { currentDefaultRegions } from '../utils/defaultRegions'
-import { formatWon } from '../utils/format'
+import { formatDayRange, formatWon } from '../utils/format'
+import { PopularPanel, PopularToggle } from '../components/PopularPanel'
 
 const PAGE_SIZE = 24
 
@@ -567,11 +569,13 @@ function OnbidList({
 }
 
 function SummaryBar({ summary }: { summary: OnbidSummary }) {
+  const [popular, setPopular] = useState(false)
   const diff =
     summary.avgRatioOnLatest != null && summary.avgRatio30d != null
       ? Math.round((summary.avgRatioOnLatest - summary.avgRatio30d) * 10) / 10
       : null
   return (
+    <>
     <div className="mt-4 grid gap-px overflow-hidden rounded-xl border border-neutral-200 bg-neutral-200 text-sm sm:grid-cols-2 dark:border-neutral-800 dark:bg-neutral-800">
       <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 bg-white px-4 py-3 dark:bg-neutral-900">
         <span className="rounded-full bg-orange-600 px-2 py-0.5 text-xs font-semibold text-white">오늘</span>
@@ -603,8 +607,32 @@ function SummaryBar({ summary }: { summary: OnbidSummary }) {
         ) : (
           <span className="text-neutral-400">아직 수집한 낙찰 결과가 없어요</span>
         )}
+        <PopularToggle open={popular} onToggle={() => setPopular((v) => !v)} />
       </div>
     </div>
+    {popular && (
+      <PopularPanel
+        className="mt-2"
+        title="인기 물건 TOP 10"
+        basis="유효 입찰자 많은 순 · 기간은 최근 개찰일까지"
+        load={fetchPopularAuctions}
+        toRows={(d) => ({
+          range: d.from ? `${formatDayRange(d.from, d.to)} 개찰` : null,
+          rows: d.items.map((i) => ({
+            key: String(i.onbidCltrno),
+            rank: i.rank,
+            title: i.cltrNm,
+            sub: [i.usgMclsNm, i.ratio != null ? `낙찰가율 ${i.ratio}%` : '낙찰 안 됨', i.scfbAmt ? `낙찰 ${formatWon(i.scfbAmt)}` : null]
+              .filter(Boolean)
+              .join(' · '),
+            metric: `입찰 ${i.bidders}명`,
+            href: `/auction/${i.onbidCltrno}`,
+          })),
+        })}
+        empty="이 기간에 입찰 결과가 없어요"
+      />
+    )}
+    </>
   )
 }
 

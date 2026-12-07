@@ -1391,3 +1391,66 @@ export function fetchHiddenAuthors(): Promise<HiddenAuthor[]> {
 export function unhideAuthor(id: string): Promise<null> {
   return apiSend<null>(`/api/community/hidden-authors/${encodeURIComponent(id)}`, 'DELETE') as Promise<null>
 }
+
+// ───────────────────────── 인기 TOP 10 ─────────────────────────
+
+/** 인기 기간 — 일간 · 주간 · 월간 */
+export type PopularPeriod = 'day' | 'week' | 'month'
+
+/** 공매 인기 물건 — 유효 입찰자 많은 순 */
+export interface PopularAuctionItem {
+  rank: number
+  onbidCltrno: number
+  cltrNm: string
+  address: string | null
+  usgMclsNm: string | null
+  thumbnailUrl: string | null
+  bidders: number
+  apslEvlAmt: number | null
+  scfbAmt: number | null
+  /** 감정가 대비 낙찰가율(%) — 낙찰이 아니면 null */
+  ratio: number | null
+  /** 개찰일시 yyyyMMddHHmm */
+  opbdDt: string | null
+}
+
+/** 기간 from·to — 공매는 yyyyMMdd, 나머지는 yyyy-MM-dd. 자료가 없으면 null */
+export interface PopularList<T> {
+  period: PopularPeriod
+  from: string | null
+  to: string | null
+  items: T[]
+}
+
+/** 임대·분양 인기 공고 — 관심에 많이 담긴 순 (title·subtitle 은 담을 때 모습) */
+export interface PopularNotice {
+  rank: number
+  id: string
+  title: string | null
+  subtitle: string | null
+  count: number
+}
+
+/** 거래 많은 단지 */
+export interface PopularComplex {
+  rank: number
+  complexId: string
+  trades: number
+  lastDealDate: string
+}
+
+export function fetchPopularAuctions(period: PopularPeriod, signal?: AbortSignal): Promise<PopularList<PopularAuctionItem>> {
+  return apiGet(`/api/auction-items/popular?period=${period}`, { signal })
+}
+
+export function fetchPopularRentals(period: PopularPeriod, signal?: AbortSignal): Promise<PopularList<PopularNotice>> {
+  return apiGet(`/api/rental-notices/popular?period=${period}`, { signal })
+}
+
+export function fetchPopularPresales(period: PopularPeriod, signal?: AbortSignal): Promise<PopularList<PopularNotice>> {
+  return apiGet(`/api/presales/popular?period=${period}`, { signal })
+}
+
+export function fetchPopularComplexes(lawdCd: string, period: PopularPeriod, signal?: AbortSignal): Promise<PopularList<PopularComplex>> {
+  return apiGet(`/api/regions/${encodeURIComponent(lawdCd)}/popular-complexes?period=${period}`, { signal })
+}

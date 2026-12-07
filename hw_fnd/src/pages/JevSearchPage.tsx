@@ -454,6 +454,7 @@ export function JevSearchPage() {
                 })()}
                 selectedId={selectedId}
                 onSelect={setSelectedId}
+                onUserMove={() => setSelectedId(null)}
                 workplace={workplace}
                 label={markerLabel}
               />

@@ -39,17 +39,21 @@ export function FavoritesMap({
   pins,
   selected,
   onSelect,
+  onUserMove,
   className,
 }: {
   pins: FavoritePin[]
   selected: string | null
   onSelect: (key: string) => void
+  /** 손으로 지도를 움직이기 시작할 때 — 고른 핀을 푼다 (공매 지도처럼) */
+  onUserMove?: () => void
   className?: string
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef(new Map<string, { marker: Marker; el: HTMLButtonElement }>())
   const onSelectRef = useRef(onSelect)
+  const onUserMoveRef = useRef(onUserMove)
   const [map, setMap] = useState<MapLibreMap | null>(null)
   const [sea, setSea] = useState(false)
   const [hover, setHover] = useState<IsoPick | null>(null)
@@ -57,12 +61,13 @@ export function FavoritesMap({
 
   useEffect(() => {
     onSelectRef.current = onSelect
-  }, [onSelect])
+    onUserMoveRef.current = onUserMove
+  }, [onSelect, onUserMove])
 
   // 지도는 한 번만 만든다
   useEffect(() => {
     if (!containerRef.current) return
-    const handle = createIsoMap(containerRef.current, { center: [127.8, 36.3], zoom: 6.3, zoomDetail: true, onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true })
+    const handle = createIsoMap(containerRef.current, { center: [127.8, 36.3], zoom: 6.3, zoomDetail: true, onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, onUserMove: () => onUserMoveRef.current?.() })
     handleRef.current = handle
     handle.map.once('load', () => setMap(handle.map))
     const markers = markersRef.current

@@ -23,6 +23,8 @@ interface ComplexMapProps {
   startWide?: boolean
   /** center 가 바뀌면 이 배율로 날아간다 (기본 13 — 동네가 보이게). 아파트 시세는 단지를 고르면 16 (축척 0·50m·100m) */
   centerZoom?: number
+  /** 손으로 지도를 움직이기 시작할 때 — 고른 단지를 풀어 요약 카드를 닫는다 (공매 지도처럼) */
+  onUserMove?: () => void
   /** 구역을 눌렀을 때 (지도는 그 구역에 맞춰 옮긴 뒤) — 아파트 시세는 시군구를 누르면 그 시군구 단지로 바꾼다 */
   onRegionClick?: (pick: IsoPick, at: LngLat) => void
 }
@@ -38,13 +40,20 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13 }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove }: ComplexMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
   const onSelectRef = useRef(onSelect)
   const onRegionRef = useRef(onRegionClick)
   const centerZoomRef = useRef(centerZoom)
+  const onUserMoveRef = useRef(onUserMove)
+  const selectedRef = useRef(selectedId)
+  /**
+   * 손으로 움직여 고른 단지를 풀면 화면은 center 를 고른 단지에서 지역으로 되돌린다 — 그 한 번은 날아가지 않는다
+   * (사용자가 옮긴 자리 그대로). 다시 단지를 고르면 그때는 날아간다
+   */
+  const holdCenterRef = useRef(false)
   const [hover, setHover] = useState<IsoPick | null>(null)
   const [iso, setIso] = useState<IsoRegions | null>(null)
   const [map, setMap] = useState<MapLibreMap | null>(null)
@@ -59,7 +68,11 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     onSelectRef.current = onSelect
     onRegionRef.current = onRegionClick
     centerZoomRef.current = centerZoom
-  }, [onSelect, onRegionClick, centerZoom])
+    onUserMoveRef.current = onUserMove
+    selectedRef.current = selectedId
+    // 단지를 새로 고르면 날아가야 한다 — 남은 멈춤 표시는 지운다 (이 효과가 아래 center 효과보다 먼저 돈다)
+    if (selectedId != null) holdCenterRef.current = false
+  }, [onSelect, onRegionClick, centerZoom, onUserMove, selectedId])
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -69,6 +82,10 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
           // 구역을 눌러 옮겼으면 더는 "전국 보기"가 아니다 — 창 크기가 바뀌어도 전국으로 되돌리지 않는다
           touched = true
           onRegionRef.current?.(pick, at)
+        },
+        onUserMove: () => {
+          if (onUserMoveRef.current && selectedRef.current != null) holdCenterRef.current = true
+          onUserMoveRef.current?.()
         },
       },
     )
@@ -111,6 +128,10 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     const key = `${center.lat},${center.lng}`
     if (initialCenter.current === key) return
     initialCenter.current = null
+    if (holdCenterRef.current) {
+      holdCenterRef.current = false
+      return
+    }
     handleRef.current?.map.flyTo({ center: [center.lng, center.lat], zoom: centerZoomRef.current, duration: 700 })
   }, [center.lat, center.lng])
 

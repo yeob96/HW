@@ -53,6 +53,11 @@ export interface IsoMapOptions {
   onFocus?: (city: IsoPick | null) => void
   /** 구역을 눌러 옮길 때 — 누른 자리(바닥 좌표)도 같이 */
   onRegionClick?: (pick: IsoPick, at: LngLat) => void
+  /**
+   * 손으로 지도를 움직이기 시작할 때(끌기·휠·두 손가락·두 번 눌러 확대) — 공매 지도처럼 고른 것을 풀고 요약 카드를 닫는 데 쓴다.
+   * 코드가 옮기는 것(고른 단지로 날아가기·구역 맞추기)은 originalEvent 가 없어 부르지 않는다
+   */
+  onUserMove?: () => void
 }
 
 const COOPERATIVE_LOCALE = {
@@ -161,17 +166,18 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       setFocus(pick.kind === 'city' ? pick : null)
       options.onRegionClick?.(pick, e.lngLat)
     })
-    // 코드가 옮기는 것(구역 맞추기·목록에서 고르기)은 originalEvent 가 없어 건드리지 않는다
-    const onUserMove = () => {
-      lastSido = null
-      setFocus(null)
-    }
-    map.on('dragstart', onUserMove)
-    map.on('wheel', onUserMove)
-    map.on('zoomstart', (e) => {
-      if (e.originalEvent) onUserMove()
-    })
   }
+  // 손으로 움직이면 — 고른 시군구를 풀고(focusOnClick) 화면에도 알린다. 코드가 옮기는 것(구역 맞추기·목록에서 고르기)은 originalEvent 가 없어 건드리지 않는다
+  const onUserMove = () => {
+    lastSido = null
+    setFocus(null)
+    options.onUserMove?.()
+  }
+  map.on('dragstart', onUserMove)
+  map.on('wheel', onUserMove)
+  map.on('zoomstart', (e) => {
+    if (e.originalEvent) onUserMove()
+  })
 
   const themeWatch = new MutationObserver(() => {
     iso?.setDark(isDarkTheme())

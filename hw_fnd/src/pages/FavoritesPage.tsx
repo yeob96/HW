@@ -119,7 +119,7 @@ export function FavoritesPage() {
 
       <div className="mt-4 grid gap-4 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="relative h-[50vh] min-h-80 overflow-hidden rounded-xl border border-neutral-200 lg:h-[calc(100vh-10rem)] dark:border-neutral-800">
-          <FavoritesMap pins={pins} selected={selected} onSelect={select} />
+          <FavoritesMap pins={pins} selected={selected} onSelect={select} onUserMove={() => setSelected(null)} />
           {noLocation > 0 && (
             <p className="absolute top-2 left-2 z-10 rounded-md bg-white/90 px-2 py-1 text-xs text-neutral-600 shadow dark:bg-neutral-900/90 dark:text-neutral-300">
               위치를 모르는 {noLocation}개는 목록에만 있어요
