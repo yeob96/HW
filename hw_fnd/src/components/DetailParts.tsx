@@ -165,7 +165,7 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
   const lo = lo0 - pad
   const span = Math.max(1, hi0 + pad - lo)
   const at = (n: number) => `${((n - lo) / span) * 100}%`
-  // 막대의 띠·점과 아래 칸을 서로 짚어 준다 — 어느 쪽에 마우스를 올려도 같은 단계가 함께 밝아진다
+  // 막대의 띠·점과 아래 칸을 서로 짚어 준다 — 어느 쪽에 마우스를 올려도 같은 단계가 함께 주황으로 밝아진다
   const [hot, setHot] = useState<string | null>(null)
   const hover = (label: string) => ({ onMouseEnter: () => setHot(label), onMouseLeave: () => setHot(null) })
 
@@ -179,8 +179,8 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
             const now = a <= t && t <= b
             const past = b < t
             const lit = hot === s.label
-            const color = lit ? 'bg-sky-500' : now ? 'bg-orange-500' : past ? 'bg-neutral-400 dark:bg-neutral-600' : 'bg-neutral-500 dark:bg-neutral-400'
-            const tone = lit ? 'font-semibold text-sky-600 dark:text-sky-400' : 'text-neutral-500 dark:text-neutral-400'
+            const color = lit ? 'bg-orange-500' : now ? 'bg-orange-500' : past ? 'bg-neutral-400 dark:bg-neutral-600' : 'bg-neutral-500 dark:bg-neutral-400'
+            const tone = lit ? 'font-semibold text-orange-600 dark:text-orange-400' : 'text-neutral-500 dark:text-neutral-400'
             const text = `absolute top-4 text-[11px] whitespace-nowrap ${tone}`
             // 막대 위 날짜 — 범위는 시작일을 띠 왼쪽 끝에서 왼쪽으로, 종료일을 오른쪽 끝에서 오른쪽으로 펼쳐 짧은 띠에서도 겹치지 않게
             const date = `absolute bottom-full mb-1.5 text-[10px] tabular-nums whitespace-nowrap ${tone}`
@@ -189,7 +189,7 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
               <span
                 key={s.label}
                 {...hover(s.label)}
-                className={`absolute inset-y-0 cursor-default rounded-full transition-colors before:absolute before:-inset-y-2 before:inset-x-0 ${color} ${lit ? 'z-10 ring-2 ring-sky-300 dark:ring-sky-700' : ''}`}
+                className={`absolute inset-y-0 cursor-default rounded-full transition-colors before:absolute before:-inset-y-2 before:inset-x-0 ${color} ${lit ? 'z-10 ring-2 ring-orange-300 dark:ring-orange-700' : ''}`}
                 style={{ left: at(a), width: `calc(${at(b + 1)} - ${at(a)})` }}
               >
                 <span className={`${date} right-full -mr-1`}>{shortDay(s.from!)}</span>
@@ -208,9 +208,9 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
               </span>
             )
           })}
-          {/* 오늘 */}
-          <span className="absolute -top-6 -bottom-2 w-0.5 -translate-x-1/2 bg-orange-600 dark:bg-orange-400" style={{ left: at(t + 0.5) }}>
-            <span className="absolute -top-5 left-1/2 -translate-x-1/2 rounded bg-orange-600 px-1 text-[10px] font-semibold whitespace-nowrap text-white dark:bg-orange-500">오늘</span>
+          {/* 오늘 — 공매 지도 핀과 같은 깊은 크림슨 (주황 띠·주황 강조 위에서도 또렷하게) */}
+          <span className="absolute -top-6 -bottom-2 z-20 w-0.5 -translate-x-1/2 bg-[#9F1239]" style={{ left: at(t + 0.5) }}>
+            <span className="absolute -top-5 left-1/2 -translate-x-1/2 rounded bg-[#9F1239] px-1 text-[10px] font-semibold whitespace-nowrap text-[#fffbeb] dark:ring-1 dark:ring-[#fffbeb]/50">오늘</span>
           </span>
         </div>
       )}
@@ -234,7 +234,7 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
                 now
                   ? 'border-orange-300 bg-orange-50 dark:border-orange-500/50 dark:bg-orange-500/10'
                   : 'border-neutral-200 dark:border-neutral-800'
-              } ${lit ? 'opacity-100 ring-2 ring-sky-500' : past ? 'opacity-60' : ''}`}
+              } ${lit ? 'opacity-100 ring-2 ring-orange-500' : past ? 'opacity-60' : ''}`}
             >
               <div className="flex items-center gap-1.5">
                 <span className="text-xs font-semibold text-neutral-500 dark:text-neutral-400">{s.label}</span>
