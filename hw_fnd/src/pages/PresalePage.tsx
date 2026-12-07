@@ -142,10 +142,15 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
   const points = useLoad(view === 'map' ? 'points' : null, (signal) => fetchPresalePoints(signal))
   const byNo = useMemo(() => new Map(items.map((p) => [p.houseManageNo, p])), [items])
   const mapPoints = useMemo(() => (points.data ?? []).filter((pt) => byNo.has(pt.id)), [points.data, byNo])
-  const pointHref = useCallback((id: string) => {
-    const p = byNo.get(id)
-    return p ? presaleHref(p) : null
-  }, [byNo])
+  const pointRow = useCallback(
+    (id: string) => {
+      const p = byNo.get(id)
+      if (!p) return null
+      const receipt = p.receiptStart ? `접수 ${p.receiptStart.slice(5).replace('-', '.')}${p.receiptEnd && p.receiptEnd !== p.receiptStart ? ` ~ ${p.receiptEnd.slice(5).replace('-', '.')}` : ''}` : null
+      return { href: presaleHref(p), sub: [p.supplyKind, p.houseType, receipt].filter(Boolean).join(' · ') }
+    },
+    [byNo],
+  )
 
   const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
   const detailCount = [
@@ -288,7 +293,7 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
       {view === 'map' ? (
         <div className="mt-3">
           {points.error != null && <ApiProblem error={points.error} />}
-          <NoticeHeatMap points={mapPoints} hrefOf={pointHref} loading={points.loading} />
+          <NoticeHeatMap points={mapPoints} rowOf={pointRow} loading={points.loading} />
         </div>
       ) : (
         <div className="mt-3">

@@ -1,8 +1,10 @@
+import type { LngLat } from 'maplibre-gl'
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { type ComplexSummary, type Sigungu, fetchComplexes, fetchRegions } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
 import { ComplexMap } from '../components/ComplexMap'
+import type { IsoPick } from '../components/isoMap'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
 import { formatManwon } from '../utils/format'
@@ -28,6 +30,15 @@ export function AptMapPage() {
 
   const [regions, setRegions] = useState<Sigungu[]>([])
   const [code, setCode] = useState(readLastRegion)
+  /**
+   * 지도를 옮길 시군구 — 검색줄에서 고를 때만 바뀐다. 지도에서 시군구를 눌러 고르면 지도는 이미 그 시군구에 맞춰 옮겼으므로
+   * (공매 지도처럼 시군구가 꽉 차게) 다시 가까이 날아가지 않는다
+   */
+  const [viewCode, setViewCode] = useState(code)
+  const choose = (next: string) => {
+    setCode(next)
+    setViewCode(next)
+  }
   const [regionsError, setRegionsError] = useState<unknown>(null)
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState<Sort>('trades')
@@ -56,6 +67,20 @@ export function AptMapPage() {
   const error = regionsError ?? loaded.error
 
   const region = regions.find((r) => r.code === code)
+  const viewRegion = regions.find((r) => r.code === viewCode) ?? region
+
+  /**
+   * 지도에서 시군구를 누르면 그 시군구 단지로 — 지도 판은 시(수원시) 단위라, 구가 나뉜 시는 누른 자리에서 가장 가까운 구.
+   * 시도를 누르면 지도만 그 시도로 (공매 지도처럼)
+   */
+  const pickRegion = (pick: IsoPick, at: LngLat) => {
+    if (pick.kind !== 'city') return
+    const exact = regions.find((r) => r.code === pick.code)
+    const parts = regions.filter((r) => r.code.slice(0, 4) === pick.code.slice(0, 4) && r.name.startsWith(`${pick.name} `))
+    const near = (r: Sigungu) => (r.lat - at.lat) ** 2 + (r.lng - at.lng) ** 2
+    const next = exact ?? [...parts].sort((a, b) => near(a) - near(b))[0]
+    if (next) setCode(next.code)
+  }
   const sidos = useMemo(() => [...new Set(regions.map((r) => r.sido))], [regions])
 
   const visible = useMemo(() => {
@@ -101,7 +126,7 @@ export function AptMapPage() {
               value={region?.sido ?? ''}
               onChange={(e) => {
                 const first = regions.find((r) => r.sido === e.target.value)
-                if (first) setCode(first.code)
+                if (first) choose(first.code)
               }}
             >
               {sidos.map((s) => (
@@ -111,7 +136,7 @@ export function AptMapPage() {
             <select
               className="flex-1 rounded-lg border border-slate-200 px-2 py-1.5 text-sm"
               value={code}
-              onChange={(e) => setCode(e.target.value)}
+              onChange={(e) => choose(e.target.value)}
             >
               {regions
                 .filter((r) => r.sido === region?.sido)
@@ -190,10 +215,11 @@ export function AptMapPage() {
         {region && (
           <ComplexMap
             complexes={visible}
-            center={selected?.lat != null && selected.lng != null ? { lat: selected.lat, lng: selected.lng } : region}
+            center={selected?.lat != null && selected.lng != null ? { lat: selected.lat, lng: selected.lng } : (viewRegion ?? region)}
             selectedId={selectedId}
             onSelect={setSelectedId}
             startWide
+            onRegionClick={pickRegion}
           />
         )}
         {selected && (

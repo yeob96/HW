@@ -1,11 +1,13 @@
-import { type Map as MapLibreMap, Marker } from 'maplibre-gl'
-import { useEffect, useRef, useState } from 'react'
+import { type LngLat, type Map as MapLibreMap, Marker } from 'maplibre-gl'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ComplexSummary } from '../api/client'
 import { ISO_MAP_BG, type IsoMapHandle, createIsoMap } from './createIsoMap'
+import { countByRegion } from './isoCounts'
+import { IsoHoverTag } from './IsoHoverTag'
 import { IsoSea } from './IsoSea'
 import { isLabelHiddenMap } from './mapScale'
 import { MapScaleBar } from './MapScaleBar'
-import { fitKorea } from './isoMap'
+import { type IsoPick, type IsoRegions, fitKorea } from './isoMap'
 
 interface ComplexMapProps {
   complexes: ComplexSummary[]
@@ -19,6 +21,8 @@ interface ComplexMapProps {
   className?: string
   /** 처음에는 전국이 다 보이게 연다 — 이후 center 가 바뀔 때(지역·단지를 고를 때)만 그쪽으로 간다 */
   startWide?: boolean
+  /** 구역을 눌렀을 때 (지도는 그 구역에 맞춰 옮긴 뒤) — 아파트 시세는 시군구를 누르면 그 시군구 단지로 바꾼다 */
+  onRegionClick?: (pick: IsoPick, at: LngLat) => void
 }
 
 /** 억 단위 짧은 가격 라벨 (예: 12.3억) */
@@ -32,11 +36,14 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick }: ComplexMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
   const onSelectRef = useRef(onSelect)
+  const onRegionRef = useRef(onRegionClick)
+  const [hover, setHover] = useState<IsoPick | null>(null)
+  const [iso, setIso] = useState<IsoRegions | null>(null)
   const [map, setMap] = useState<MapLibreMap | null>(null)
   const [sea, setSea] = useState(false)
   /** 라벨을 숨길 만큼 넓게 봤는지 — 처음 전국으로 열면 숨긴 채로 */
@@ -47,13 +54,19 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
 
   useEffect(() => {
     onSelectRef.current = onSelect
-  }, [onSelect])
+    onRegionRef.current = onRegionClick
+  }, [onSelect, onRegionClick])
 
   useEffect(() => {
     if (!containerRef.current) return
     const handle = createIsoMap(
       containerRef.current,
-      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, onSea: setSea },
+      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, onRegionClick: (pick, at) => {
+          // 구역을 눌러 옮겼으면 더는 "전국 보기"가 아니다 — 창 크기가 바뀌어도 전국으로 되돌리지 않는다
+          touched = true
+          onRegionRef.current?.(pick, at)
+        },
+      },
     )
     handleRef.current = handle
     const onMoveEnd = () => setFar(isLabelHiddenMap(handle.map))
@@ -153,13 +166,22 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     }
   }, [far, complexes, selectedId, workplace, label, map])
 
+  // 판에 마우스를 올린 구역의 단지 수
+  const counts = useMemo(
+    () => countByRegion(iso, complexes.flatMap((c) => (c.lat != null && c.lng != null ? [[c.lng, c.lat] as const] : []))),
+    [iso, complexes],
+  )
+
   return (
     <div className={`relative overflow-hidden ${ISO_MAP_BG} ${className ?? 'h-full w-full'}`}>
       <IsoSea show={sea} />
-      {/* maplibre 가 컨테이너에 position: relative 를 걸므로 한 겹 감싼다 */}
-      <div className="absolute inset-0 [&_.maplibregl-ctrl-bottom-right]:z-40! [&_.maplibregl-ctrl-top-right]:z-40!">
+      {/* maplibre 가 컨테이너에 position: relative 를 걸므로 한 겹 감싼다. 넓게 볼 때 시도에 마우스를 올리면 마커를 숨긴다 (공매 지도처럼) */}
+      <div
+        className={`absolute inset-0 [&_.maplibregl-ctrl-bottom-right]:z-40! [&_.maplibregl-ctrl-top-right]:z-40! ${hover?.kind === 'sido' ? '[&_.maplibregl-marker]:invisible' : ''}`}
+      >
         <div ref={containerRef} className="h-full w-full" />
       </div>
+      <IsoHoverTag pick={hover} count={iso ? (counts.get(hover?.code ?? '') ?? 0) : null} unit="단지" />
       {map && <MapScaleBar map={map} className="absolute bottom-3 left-3 z-40" />}
     </div>
   )

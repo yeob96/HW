@@ -1,7 +1,10 @@
 import { LngLatBounds, type Map as MapLibreMap, Marker } from 'maplibre-gl'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { FavoriteType } from '../api/client'
 import { ISO_MAP_BG, type IsoMapHandle, createIsoMap } from './createIsoMap'
+import { countByRegion } from './isoCounts'
+import { IsoHoverTag } from './IsoHoverTag'
+import type { IsoPick, IsoRegions } from './isoMap'
 import { IsoSea } from './IsoSea'
 import { MapScaleBar } from './MapScaleBar'
 
@@ -49,6 +52,8 @@ export function FavoritesMap({
   const onSelectRef = useRef(onSelect)
   const [map, setMap] = useState<MapLibreMap | null>(null)
   const [sea, setSea] = useState(false)
+  const [hover, setHover] = useState<IsoPick | null>(null)
+  const [iso, setIso] = useState<IsoRegions | null>(null)
 
   useEffect(() => {
     onSelectRef.current = onSelect
@@ -57,7 +62,7 @@ export function FavoritesMap({
   // 지도는 한 번만 만든다
   useEffect(() => {
     if (!containerRef.current) return
-    const handle = createIsoMap(containerRef.current, { center: [127.8, 36.3], zoom: 6.3, zoomDetail: true, onSea: setSea })
+    const handle = createIsoMap(containerRef.current, { center: [127.8, 36.3], zoom: 6.3, zoomDetail: true, onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true })
     handleRef.current = handle
     handle.map.once('load', () => setMap(handle.map))
     const markers = markersRef.current
@@ -72,6 +77,8 @@ export function FavoritesMap({
 
   // 핀을 다시 꽂고 모두 보이게 맞춘다
   const pinKey = pins.map((p) => `${p.key}@${p.lat},${p.lng}`).join('|')
+  // 판에 마우스를 올린 구역의 관심 수
+  const counts = useMemo(() => countByRegion(iso, pins.map((p) => [p.lng, p.lat] as const)), [iso, pins])
   useEffect(() => {
     const handle = handleRef.current
     if (!handle || !map) return
@@ -119,9 +126,11 @@ export function FavoritesMap({
   return (
     <div className={`relative overflow-hidden ${ISO_MAP_BG} ${className ?? 'h-full w-full'}`}>
       <IsoSea show={sea} />
-      <div className="absolute inset-0">
+      {/* 넓게 볼 때 시도에 마우스를 올리면 핀을 숨긴다 (공매 지도처럼) */}
+      <div className={`absolute inset-0 ${hover?.kind === 'sido' ? '[&_.maplibregl-marker]:invisible' : ''}`}>
         <div ref={containerRef} className="h-full w-full" />
       </div>
+      <IsoHoverTag pick={hover} count={iso ? (counts.get(hover?.code ?? '') ?? 0) : null} unit="곳" className="absolute top-2 left-2 z-10" />
       {map && <MapScaleBar map={map} className="absolute bottom-2 left-2 z-10" />}
     </div>
   )

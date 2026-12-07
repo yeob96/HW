@@ -1,4 +1,4 @@
-import { Map as MapLibreMap, type MapOptions, type Marker, NavigationControl } from 'maplibre-gl'
+import { type LngLat, Map as MapLibreMap, type MapOptions, type Marker, NavigationControl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, addIsoPlaceLabels, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
 import { isEmdMap, isNearMap } from './mapScale'
@@ -20,6 +20,10 @@ export interface IsoMapHandle {
   untrackAll(): void
   /** 히트맵 — 좌표를 시마다 세어 많을수록 판 윗면을 짙은 주황으로 (공매 지도처럼). 확대해 숲·물을 칠할 때는 안 보인다 */
   setHeat(points: readonly [number, number][]): void
+  /** 그 시군구가 화면에 꽉 차게 옮긴다 (고른 시군구로 삼지는 않는다) — 목록에서 고를 때 */
+  fitRegion(code: string): boolean
+  /** 고른 시군구를 푼다 (onFocus(null)) — "범위 전체 보기" */
+  clearFocus(): void
   destroy(): void
 }
 
@@ -40,6 +44,15 @@ export interface IsoMapOptions {
   onSea?: (sea: boolean) => void
   /** 지명(시·읍·면·동·마을)을 한글로 — 상세 화면 위치 지도에만 */
   placeLabels?: boolean
+  /**
+   * 공매 지도처럼 구역을 누르면 그 구역이 화면 가운데에 꽉 차게 옮긴다 — 넓게 볼 때는 시도, 그보다 가까이서는 시군구.
+   * 시군구를 누르면 그 시군구를 "고른 시군구"로 삼아 onFocus 로 알리고, 손으로 지도를 움직이면(끌기·휠·두 손가락) 풀어 onFocus(null).
+   * 고른 시군구 안을 다시 누르면 움직이지 않는다. 마커를 누른 건 마커가 처리한다
+   */
+  focusOnClick?: boolean
+  onFocus?: (city: IsoPick | null) => void
+  /** 구역을 눌러 옮길 때 — 누른 자리(바닥 좌표)도 같이 */
+  onRegionClick?: (pick: IsoPick, at: LngLat) => void
 }
 
 const COOPERATIVE_LOCALE = {
@@ -116,6 +129,50 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     }
   })
 
+  const fit = (box: [number, number, number, number], duration: number) =>
+    map.fitBounds(
+      [
+        [box[0], box[1]],
+        [box[2], box[3]],
+      ],
+      { padding: 40, duration, ...isoCamera() },
+    )
+  let focusCity: string | null = null
+  /** 마지막으로 눌러 맞춘 시도 */
+  let lastSido: string | null = null
+  const setFocus = (city: IsoPick | null) => {
+    if ((city?.code ?? null) === focusCity) return
+    focusCity = city?.code ?? null
+    options.onFocus?.(city)
+  }
+  if (options.focusOnClick) {
+    map.on('click', (e) => {
+      if ((e.originalEvent.target as HTMLElement | null)?.closest('.maplibregl-marker')) return
+      let pick = iso?.pickAt(e.point.x, e.point.y) ?? null
+      // 시도에 맞췄는데도 화면이 좁아 아직 넓게 보이면 같은 시도를 다시 눌러도 제자리다 — 그때는 누른 자리의 시군구로
+      if (pick?.kind === 'sido' && pick.code === lastSido) {
+        const code = iso?.regionAt(e.lngLat.lng, e.lngLat.lat)
+        pick = (code && iso?.cityPick(code)) || pick
+      }
+      if (!pick || (pick.kind === 'city' && pick.code === focusCity)) return
+      lastSido = pick.kind === 'sido' ? pick.code : null
+      fit(pick.bbox, 900)
+      options.onHover?.(null)
+      setFocus(pick.kind === 'city' ? pick : null)
+      options.onRegionClick?.(pick, e.lngLat)
+    })
+    // 코드가 옮기는 것(구역 맞추기·목록에서 고르기)은 originalEvent 가 없어 건드리지 않는다
+    const onUserMove = () => {
+      lastSido = null
+      setFocus(null)
+    }
+    map.on('dragstart', onUserMove)
+    map.on('wheel', onUserMove)
+    map.on('zoomstart', (e) => {
+      if (e.originalEvent) onUserMove()
+    })
+  }
+
   const themeWatch = new MutationObserver(() => {
     iso?.setDark(isDarkTheme())
     labelsDark?.(isDarkTheme())
@@ -135,6 +192,12 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       heat = points
       iso?.setHeat(points)
     },
+    fitRegion(code) {
+      const box = iso?.fitBoxOf(code)
+      if (box) fit(box, 700)
+      return box != null
+    },
+    clearFocus: () => setFocus(null),
     destroy() {
       themeWatch.disconnect()
       iso?.destroy()
