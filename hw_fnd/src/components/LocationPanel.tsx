@@ -46,12 +46,12 @@ export function LocationPanel({
       : null
   const searchText = address || name
 
-  const links = [
+  const links: ExternalMapLink[] = [
     {
       key: 'naver',
       label: '네이버지도',
       href: `https://map.naver.com/p/search/${encodeURIComponent(searchText)}`,
-      icon: <BrandMark bg="#03C75A" fg="#fff" text="N" />,
+      brand: { bg: '#03C75A', fg: '#fff', text: 'N' },
     },
     {
       key: 'kakao',
@@ -59,13 +59,13 @@ export function LocationPanel({
       href: point
         ? `https://map.kakao.com/link/map/${encodeURIComponent(name)},${point.lat},${point.lng}`
         : `https://map.kakao.com/link/search/${encodeURIComponent(searchText)}`,
-      icon: <BrandMark bg="#FEE500" fg="#3C1E1E" text="K" />,
+      brand: { bg: '#FEE500', fg: '#3C1E1E', text: 'K' },
     },
     {
       key: 'hogang',
       label: '호갱노노',
       href: `https://hogangnono.com/search?q=${encodeURIComponent(hogangQuery || searchText)}`,
-      icon: <BrandMark bg="#7B3FF2" fg="#fff" text="호" />,
+      brand: { bg: '#7B3FF2', fg: '#fff', text: '호' },
     },
   ]
 
@@ -127,7 +127,7 @@ export function LocationPanel({
                     aria-label={`${l.label}에서 보기`}
                     className="flex flex-col items-center gap-1.5 rounded-xl border border-neutral-200 px-1 py-4 text-xs font-medium text-neutral-700 transition-colors hover:border-neutral-400 hover:bg-neutral-50 dark:border-neutral-700 dark:text-neutral-200 dark:hover:border-neutral-500 dark:hover:bg-neutral-800"
                   >
-                    {l.icon}
+                    <BrandMark {...l.brand} />
                     <span className="mt-0.5 whitespace-nowrap">{l.label}</span>
                     <span className="text-[11px] font-normal text-neutral-400">에서 보기 ↗</span>
                   </a>
@@ -139,7 +139,7 @@ export function LocationPanel({
         </div>
       </div>
 
-      {big && point && <MapModal name={name} address={address} point={point} onClose={() => setBig(false)} />}
+      {big && point && <MapModal name={name} address={address} point={point} links={links} onClose={() => setBig(false)} />}
 
       {/* 몇 번째 장인지 — 눌러서 넘길 수도 있다 */}
       <div className="mt-3 flex justify-center gap-1.5" role="tablist" aria-label="위치 보기 방식">
@@ -164,11 +164,13 @@ function MapModal({
   name,
   address,
   point,
+  links,
   onClose,
 }: {
   name: string
   address: string | null
   point: { lat: number; lng: number; approximate: boolean }
+  links: ExternalMapLink[]
   onClose: () => void
 }) {
   useEffect(() => {
@@ -191,10 +193,28 @@ function MapModal({
         <div className="flex items-center gap-3 border-b border-neutral-200 px-4 py-3 dark:border-neutral-800">
           <div className="min-w-0">
             <p className="truncate text-sm font-semibold text-neutral-900 dark:text-neutral-50">{name}</p>
-            <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">
-              {address || '주소 미상'}
-              {point.approximate && ' · 근처 위치'}
-            </p>
+            <div className="flex min-w-0 items-center gap-2">
+              <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">
+                {address || '주소 미상'}
+                {point.approximate && ' · 근처 위치'}
+              </p>
+              {/* 주소 오른쪽 — 다른 지도에서 보기 (작은 아이콘) */}
+              <span className="flex shrink-0 items-center gap-1">
+                {links.map((l) => (
+                  <a
+                    key={l.key}
+                    href={l.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={`${l.label}에서 보기`}
+                    title={`${l.label}에서 보기`}
+                    className="rounded-md transition-transform hover:scale-110 focus-visible:outline-2 focus-visible:outline-orange-500"
+                  >
+                    <BrandMark {...l.brand} small />
+                  </a>
+                ))}
+              </span>
+            </div>
           </div>
           <button
             type="button"
@@ -217,10 +237,21 @@ function MapModal({
   )
 }
 
-/** 서비스 표시용 둥근 글자 아이콘 (로고 그림 대신 이름 첫 글자) */
-function BrandMark({ bg, fg, text }: { bg: string; fg: string; text: string }) {
+interface ExternalMapLink {
+  key: string
+  label: string
+  href: string
+  brand: { bg: string; fg: string; text: string }
+}
+
+/** 서비스 표시용 둥근 글자 아이콘 (로고 그림 대신 이름 첫 글자). small 은 크게 보기 창 머리의 작은 아이콘 */
+function BrandMark({ bg, fg, text, small }: { bg: string; fg: string; text: string; small?: boolean }) {
   return (
-    <span className="flex h-11 w-11 items-center justify-center rounded-xl text-lg font-extrabold shadow-sm" style={{ background: bg, color: fg }} aria-hidden>
+    <span
+      className={`flex items-center justify-center font-extrabold shadow-sm ${small ? 'h-5 w-5 rounded-md text-[11px]' : 'h-11 w-11 rounded-xl text-lg'}`}
+      style={{ background: bg, color: fg }}
+      aria-hidden
+    >
       {text}
     </span>
   )

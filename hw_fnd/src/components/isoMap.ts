@@ -913,3 +913,40 @@ export function fitKorea(map: MapLibreMap) {
     map.jumpTo({ center: mid, zoom: map.getZoom() + Math.log2(scale) })
   }
 }
+
+/** 지명 글꼴 — 영문·숫자만 받는다. 한글은 지도가 브라우저 글꼴로 직접 그린다 (localIdeographFontFamily) */
+const PLACE_GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'
+const PLACE_COLOR = { light: { text: '#3f3f46', halo: '#ffffffd9' }, dark: { text: '#e7e5e4', halo: '#1c1b1ad9' } }
+
+/**
+ * 지명(시·읍·면·동·마을 이름)을 한글로 판 윗면에 얹는다 — 상세 화면 위치 지도에만 (createIsoMap placeLabels).
+ * OpenFreeMap 타일의 place 층, 이름은 name:ko 가 있으면 그것, 없으면 name (국내 OSM 은 대개 한글).
+ * 스타일이 다 읽힌 뒤(load) 부른다. 돌려준 함수로 다크 모드 색을 바꾼다.
+ */
+export function addIsoPlaceLabels(map: MapLibreMap, dark: boolean): (dark: boolean) => void {
+  map.setGlyphs(PLACE_GLYPHS)
+  if (!map.getSource('iso-nature')) map.addSource('iso-nature', { type: 'vector', url: NATURE_TILES_URL })
+  const c = dark ? PLACE_COLOR.dark : PLACE_COLOR.light
+  map.addLayer({
+    id: 'iso-place-label',
+    type: 'symbol',
+    source: 'iso-nature',
+    'source-layer': 'place',
+    filter: ['match', ['get', 'class'], ['city', 'town', 'village', 'suburb', 'quarter', 'neighbourhood', 'hamlet'], true, false],
+    layout: {
+      'text-field': ['coalesce', ['get', 'name:ko'], ['get', 'name']],
+      'text-font': ['Noto Sans Regular'],
+      'text-size': ['match', ['get', 'class'], 'city', 15, 'town', 14, ['village', 'suburb'], 13, 12],
+      'text-max-width': 8,
+      'text-padding': 4,
+    },
+    // 판 윗면 높이만큼 올린다 (글자는 화면을 보고 서 있어 화면 px 그대로)
+    paint: { 'text-color': c.text, 'text-halo-color': c.halo, 'text-halo-width': 1.4, 'text-translate': [0, -SLAB_PX], 'text-translate-anchor': 'viewport' },
+  })
+  return (next) => {
+    if (!map.getLayer('iso-place-label')) return
+    const p = next ? PLACE_COLOR.dark : PLACE_COLOR.light
+    map.setPaintProperty('iso-place-label', 'text-color', p.text)
+    map.setPaintProperty('iso-place-label', 'text-halo-color', p.halo)
+  }
+}

@@ -1,6 +1,6 @@
 import { Map as MapLibreMap, type MapOptions, type Marker, NavigationControl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
+import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, addIsoPlaceLabels, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
 import { isEmdMap, isNearMap } from './mapScale'
 
 /**
@@ -36,6 +36,8 @@ export interface IsoMapOptions {
    */
   zoomDetail?: boolean
   onSea?: (sea: boolean) => void
+  /** 지명(시·읍·면·동·마을)을 한글로 — 상세 화면 위치 지도에만 */
+  placeLabels?: boolean
 }
 
 const COOPERATIVE_LOCALE = {
@@ -77,6 +79,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
 
   let iso: IsoRegions | null = null
+  let labelsDark: ((dark: boolean) => void) | null = null
   const tracked = new Map<Marker, { lng: number; lat: number; code: string | null }>()
   const place = (marker: Marker, code: string | null) => marker.setOffset([0, -slabPx(iso?.liftOf(code) ?? 0)])
 
@@ -87,12 +90,16 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
         t.code = regions.regionAt(t.lng, t.lat)
         place(marker, t.code)
       }
+      // 판·경계는 경계를 받은 뒤에 쌓이므로 지명을 다시 맨 위로
+      if (map.getLayer('iso-place-label')) map.moveLayer('iso-place-label')
       options.onReady?.(regions)
     })
     iso = regions
     regions.onLift((moving) => {
       for (const [marker, t] of tracked) if (t.code && moving.has(t.code)) place(marker, t.code)
     })
+    // 지명은 맨 위에 — 판·숲·경계는 그 아래에 끼워 넣는다
+    if (options.placeLabels) labelsDark = addIsoPlaceLabels(map, isDarkTheme())
     if (options.zoomDetail) {
       const detail = () => {
         regions.setNear(isEmdMap(map))
@@ -104,7 +111,10 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     }
   })
 
-  const themeWatch = new MutationObserver(() => iso?.setDark(isDarkTheme()))
+  const themeWatch = new MutationObserver(() => {
+    iso?.setDark(isDarkTheme())
+    labelsDark?.(isDarkTheme())
+  })
   themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
 
   return {

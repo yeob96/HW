@@ -6,7 +6,7 @@ import { MapScaleBar } from './MapScaleBar'
 
 /**
  * 공매 물건 위치 지도 — 공매 지도와 같은 아이소메트릭 판 위에 핀 하나 (createIsoMap).
- * 공매 지도처럼 확대하면 회색 판 대신 숲·풀밭·강·호수, 판 밖은 바다색 (zoomDetail).
+ * 공매 지도처럼 확대하면 회색 판 대신 숲·풀밭·강·호수, 판 밖은 바다색 (zoomDetail). 지명은 한글로 (placeLabels — 이 지도에만).
  * 작은 지도(large 아님)는 휴대폰에서 페이지 스크롤이 지도에 걸리지 않게 두 손가락(PC 는 Ctrl+휠)으로만 움직이고,
  * onClick 을 주면 지도를 (끌지 않고) 눌렀을 때 부른다 — 크게 보기 창을 여는 데 쓴다.
  */
@@ -38,7 +38,7 @@ export function OnbidLocationMap({
     if (!containerRef.current) return
     // 동네가 보이게 조금 넓게 (읍면동 중심이면 더 넓게). 크게 보기는 한 단계 가까이
     const zoom = (approx ? 11 : 13) + (large ? 1 : 0)
-    const handle = createIsoMap(containerRef.current, { center: [lng, lat], zoom, cooperativeGestures: !large, zoomDetail: true, onSea: setSea })
+    const handle = createIsoMap(containerRef.current, { center: [lng, lat], zoom, cooperativeGestures: !large, zoomDetail: true, onSea: setSea, placeLabels: true })
     const marker = new Marker({ color: approx ? '#a3a3a3' : '#ea580c' }).setLngLat([lng, lat]).addTo(handle.map)
     handle.track(marker, lng, lat)
     // 끌지 않고 누른 것만 (확대 버튼은 지도 click 이 아니다)
