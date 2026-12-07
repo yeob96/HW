@@ -72,6 +72,8 @@ export function NoticeHeatMap({
       onReady: setIso,
       focusOnClick: true,
       onFocus: setCity,
+      // 손으로 움직이면(끌기·휠·확대) 요약 카드를 닫는다 (공매 지도처럼)
+      onUserMove: () => setSelected(null),
     })
     handleRef.current = handle
     const readView = () => {
@@ -83,7 +85,6 @@ export function NoticeHeatMap({
     handle.map.on('click', (e) => {
       if (!(e.originalEvent.target as HTMLElement | null)?.closest('.maplibregl-marker')) setSelected(null)
     })
-    handle.map.on('dragstart', () => setSelected(null))
     handle.map.once('load', () => {
       readView()
       setMap(handle.map)

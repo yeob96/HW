@@ -1,13 +1,14 @@
 import type { LngLat } from 'maplibre-gl'
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { type ComplexSummary, type Sigungu, fetchComplexes, fetchRegions } from '../api/client'
+import { type ComplexSummary, type Sigungu, fetchComplexes, fetchPopularComplexes, fetchRegions } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
 import { ComplexMap } from '../components/ComplexMap'
+import { PopularPanel } from '../components/PopularPanel'
 import type { IsoPick } from '../components/isoMap'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
-import { formatManwon } from '../utils/format'
+import { formatDayRange, formatManwon } from '../utils/format'
 import { useLoad } from '../utils/useLoad'
 
 type Sort = 'name' | 'priceAsc' | 'priceDesc' | 'trades' | 'newest'
@@ -107,6 +108,9 @@ export function AptMapPage() {
   }, [complexes, query, sort])
 
   const selected = complexes.find((c) => c.id === selectedId) ?? null
+  // 손으로 지도를 움직이면 고른 단지를 풀어 요약 카드를 닫는다 (공매 지도처럼)
+  const deselect = useCallback(() => setSelectedId(null), [])
+  const byId = useMemo(() => new Map(complexes.map((c) => [c.id, c])), [complexes])
 
   const like = (id: string) => {
     if (!user) {
@@ -209,6 +213,33 @@ export function AptMapPage() {
             ))}
           </ul>
         </div>
+
+        {/* 인기 단지 — 그 시군구에서 거래가 많은 단지. 누르면 지도에서 그 단지로 */}
+        <div className="max-h-[42%] shrink-0 overflow-y-auto border-t border-slate-100 p-2">
+          <PopularPanel
+            title="인기 단지 TOP 10"
+            basis="거래 많은 순"
+            columns={1}
+            loadKey={code}
+            load={(period, signal) => fetchPopularComplexes(code, period, signal)}
+            toRows={(d) => ({
+              range: d.from ? `${formatDayRange(d.from, d.to)} 계약 · ${region?.name ?? ''}` : null,
+              rows: d.items.map((p) => {
+                const c = byId.get(p.complexId)
+                return {
+                  key: p.complexId,
+                  rank: p.rank,
+                  title: c?.aptNm ?? '단지 정보 없음',
+                  sub: c ? `${c.umdNm} · ${formatManwon(c.stats.price)}` : null,
+                  metric: `거래 ${p.trades}건`,
+                  onClick: c ? () => setSelectedId(c.id) : undefined,
+                  active: p.complexId === selectedId,
+                }
+              }),
+            })}
+            empty="이 기간에 받은 거래가 없어요"
+          />
+        </div>
       </aside>
 
       <section className="relative min-h-[320px] flex-1">
@@ -220,10 +251,12 @@ export function AptMapPage() {
             onSelect={setSelectedId}
             startWide
             onRegionClick={pickRegion}
+            centerZoom={selected ? 16 : 13}
+            onUserMove={deselect}
           />
         )}
         {selected && (
-          <div className="absolute bottom-4 left-4 right-4 max-w-sm rounded-xl bg-white p-4 shadow-lg ring-1 ring-slate-200 md:right-auto">
+          <div className="absolute bottom-4 left-4 right-4 max-w-sm rounded-xl bg-white/50 p-4 shadow-lg ring-1 ring-slate-200/60 backdrop-blur-md md:right-auto">
             <div className="flex items-start justify-between gap-2">
               <div>
                 <p className="text-base font-semibold text-slate-900">{selected.aptNm}</p>

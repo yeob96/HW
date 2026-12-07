@@ -1,5 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
-import { type RentalNotice, fetchRentalNotices, fetchRentalPoints } from '../api/client'
+import { type RentalNotice, favoriteHref, fetchPopularRentals, fetchRentalNotices, fetchRentalPoints } from '../api/client'
+import { PopularPanel, PopularToggle } from '../components/PopularPanel'
 import { ApiProblem } from '../components/ApiProblem'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { EligibilityFilter, VerdictBadge } from '../components/EligibilityFilter'
@@ -24,7 +25,7 @@ import { currentDefaultRegions } from '../utils/defaultRegions'
 import { rentalFavorite } from '../utils/favoriteSnapshots'
 import { itemsOn } from '../utils/calendarItems'
 import { type Judgement, judgeRental } from '../utils/eligibility'
-import { formatWon } from '../utils/format'
+import { formatDayRange, formatWon } from '../utils/format'
 import { RENTAL_TYPES, rentalTypeTone } from '../utils/rentalTone'
 import { matchesAreas } from '../utils/regionMatch'
 import { useEligibility } from '../utils/useEligibility'
@@ -166,6 +167,7 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
   const ongoing = useMemo(() => items.filter(isOngoing), [items])
   const events = useMemo(() => items.filter((n) => !isOngoing(n)).flatMap((n, i) => rentalEvent(n, i, verdicts?.get(n))), [items, verdicts])
   const [showOngoing, setShowOngoing] = useState(false)
+  const [popular, setPopular] = useState(false)
   // 지도 — 단지 좌표는 지도로 볼 때만 받는다 (처음 보는 주소는 서버가 찾느라 조금 걸린다). 점은 목록과 같은 조건으로 거른다
   const points = useLoad(view === 'map' ? 'points' : null, (signal) => fetchRentalPoints(signal))
   const byId = useMemo(() => new Map(items.map((n) => [n.id, n])), [items])
@@ -208,8 +210,29 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
           ) : (
             <span className="text-neutral-400">민간 임대 데이터를 연결하면 보여요</span>
           )}
+          <PopularToggle open={popular} onToggle={() => setPopular((v) => !v)} />
         </SummaryCell>
       </SummaryGrid>
+      {popular && (
+        <PopularPanel
+          className="mt-2"
+          title="인기 공고 TOP 10"
+          basis="이 사이트 회원들이 관심(☆)에 많이 담은 순"
+          load={fetchPopularRentals}
+          toRows={(d) => ({
+            range: `${formatDayRange(d.from, d.to)} 관심`,
+            rows: d.items.map((n) => ({
+              key: n.id,
+              rank: n.rank,
+              title: n.title ?? n.id,
+              sub: n.subtitle,
+              metric: `관심 ${n.count}`,
+              href: favoriteHref('RENTAL', n.id),
+            })),
+          })}
+          empty="이 기간에 관심에 담긴 공고가 없어요 — 공고의 ☆ 를 누르면 순위에 반영돼요"
+        />
+      )}
 
       <SearchPanel
         label="임대주택 공고 검색"

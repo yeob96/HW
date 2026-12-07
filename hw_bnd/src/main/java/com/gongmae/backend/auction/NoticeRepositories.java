@@ -86,6 +86,14 @@ interface AuctionBidResultRepository extends JpaRepository<AuctionBidResult, Lon
 			""")
 	String findLatestSoldDate();
 
+	/** before(yyyyMMdd) 보다 앞선 날 가운데 낙찰이 있었던 가장 최근 개찰일 — 인기 순위의 "전날" 비교용 */
+	@Query("""
+			select max(substring(b.opbdDt, 1, 8)) from AuctionBidResult b
+			where b.scfbAmt > 0 and b.opbdDt is not null and b.opbdDt < :before and not exists (
+			    select 1 from AuctionItem i where i.onbidCltrno = b.onbidCltrno and i.dspsMthodCd = '0002')
+			""")
+	String findSoldDateBefore(@Param("before") String before);
+
 	/** 개찰일(yyyyMMdd) 범위의 낙찰 건수와 평균 낙찰가율(감정가 대비 %) — [건수, 평균]. 임대 물건은 뺀다 */
 	@Query("""
 			select count(b), avg(b.apslScfbRatio) from AuctionBidResult b
@@ -94,6 +102,20 @@ interface AuctionBidResultRepository extends JpaRepository<AuctionBidResult, Lon
 			    select 1 from AuctionItem i where i.onbidCltrno = b.onbidCltrno and i.dspsMthodCd = '0002')
 			""")
 	List<Object[]> soldStatsBetween(@Param("from") String from, @Param("toExclusive") String toExclusive);
+
+	/**
+	 * 인기 물건 — 개찰일시 범위 [from, toExclusive) 의 입찰 결과를 유효 입찰자 많은 순으로, 같으면 낙찰가율 높은 순·최근 순.
+	 * [AuctionBidResult, AuctionItem] 쌍. 임대(대부, 0002)는 뺀다 (요약의 최근 낙찰과 같은 기준)
+	 */
+	@Query("""
+			select b, i from AuctionBidResult b, AuctionItem i
+			where i.onbidCltrno = b.onbidCltrno and b.vldBddrNope > 0
+			  and b.opbdDt >= :from and b.opbdDt < :toExclusive
+			  and (i.dspsMthodCd is null or i.dspsMthodCd <> '0002')
+			order by b.vldBddrNope desc, b.apslScfbRatio desc nulls last, b.opbdDt desc
+			""")
+	List<Object[]> findPopularBetween(@Param("from") String from, @Param("toExclusive") String toExclusive,
+			org.springframework.data.domain.Pageable page);
 
 	/**
 	 * 개찰일(yyyyMMdd) 범위 — 끝 날짜 포함. 개찰일시(yyyyMMddHHmm)를 앞자리 자르지 않고 범위로 비교해 인덱스(idx_bid_result_opbd)를 탄다

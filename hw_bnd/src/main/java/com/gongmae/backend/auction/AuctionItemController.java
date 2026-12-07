@@ -218,6 +218,99 @@ public class AuctionItemController {
 				avgLatest, avg30);
 	}
 
+	/**
+	 * 인기 물건 한 줄 — 유효 입찰자가 많았던 물건.
+	 *
+	 * @param bidders 유효 입찰자 수
+	 * @param ratio   감정가 대비 낙찰가율(%) — 낙찰이 아니면 null
+	 * @param opbdDt  개찰일시 yyyyMMddHHmm
+	 * @param change  직전 순위 - 지금 순위 (오르면 +, 내리면 -, 그대로 0). 직전 TOP 10 에 없었으면 null(새로 듦)
+	 */
+	public record PopularItem(int rank, Long onbidCltrno, String cltrNm, String address, String usgMclsNm,
+			String thumbnailUrl, int bidders, Long apslEvlAmt, Long scfbAmt, Double ratio, String opbdDt,
+			Integer change) {
+	}
+
+	/**
+	 * 인기 TOP 10 — 기간 [from, to] (yyyyMMdd, 끝 포함). 기간은 낙찰이 있었던 가장 최근 개찰일에서 거꾸로 센다
+	 * (입찰 결과는 개찰 뒤에 모이므로 오늘 기준이면 비어 보인다). 결과 수집 전이면 from·to 가 null.
+	 * prevTo 는 순위 변동을 견준 직전 기간의 끝 날짜 — 같은 길이의 기간을 그 전 개찰일에서 센 것. 견줄 날이 없으면 null
+	 */
+	public record PopularView(String period, String from, String to, String prevTo, List<PopularItem> items) {
+	}
+
+	private static final int POPULAR_SIZE = 10;
+	private final Map<String, CachedPopular> popularCache = new java.util.concurrent.ConcurrentHashMap<>();
+
+	private record CachedPopular(PopularView view, long at) {
+	}
+
+	@Operation(summary = "인기 물건 TOP 10", description = "유효 입찰자 많은 순. period = day(최근 개찰일 하루) · week(7일) · month(30일). 임대(대부)는 뺀다. 순위 변동은 그 전 개찰일에서 센 같은 기간과 견준다")
+	@GetMapping("/popular")
+	public PopularView popular(@RequestParam(defaultValue = "week") String period) {
+		int days = switch (period) {
+			case "day" -> 1;
+			case "week" -> 7;
+			case "month" -> 30;
+			default -> throw ApiException.badRequest("period 는 day · week · month 입니다: " + period);
+		};
+		CachedPopular cached = popularCache.get(period);
+		if (cached != null && System.currentTimeMillis() - cached.at() < summaryTtlMs) {
+			return cached.view();
+		}
+		PopularView view = computePopular(period, days);
+		popularCache.put(period, new CachedPopular(view, System.currentTimeMillis()));
+		return view;
+	}
+
+	private PopularView computePopular(String period, int days) {
+		String latest = bidResults.findLatestSoldDate();
+		if (latest == null) {
+			return new PopularView(period, null, null, null, List.of());
+		}
+		List<Object[]> now = topBidResults(latest, days);
+		// 직전 순위 — 한 개찰일 앞에서 같은 길이로 센 기간 (주간·월간은 기간이 거의 겹쳐 오르내림이 보인다)
+		String prevTo = bidResults.findSoldDateBefore(latest);
+		Map<Long, Integer> prevRank = new java.util.HashMap<>();
+		if (prevTo != null) {
+			for (Object[] row : topBidResults(prevTo, days)) {
+				prevRank.put(((AuctionItem) row[1]).getOnbidCltrno(), prevRank.size() + 1);
+			}
+		}
+		List<PopularItem> out = new ArrayList<>();
+		for (Object[] row : now) {
+			AuctionBidResult b = (AuctionBidResult) row[0];
+			AuctionItem i = (AuctionItem) row[1];
+			int rank = out.size() + 1;
+			Integer before = prevRank.get(i.getOnbidCltrno());
+			out.add(new PopularItem(rank, i.getOnbidCltrno(), i.getCltrNm(), i.jibunAddress(), i.getUsgMclsNm(),
+					i.getThumbnailUrl(), b.getVldBddrNope(), b.getApslEvlAmt(), b.getScfbAmt(),
+					b.getScfbAmt() != null && b.getScfbAmt() > 0 ? round1(b.getApslScfbRatio()) : null,
+					b.getOpbdDt(), before == null ? null : before - rank));
+		}
+		String from = LocalDate.parse(latest, YMD).minusDays(days - 1L).format(YMD);
+		return new PopularView(period, from, latest, prevTo, out);
+	}
+
+	/** to(yyyyMMdd, 포함)에서 거꾸로 days 일 — 입찰자 많은 순 TOP 10 [AuctionBidResult, AuctionItem] */
+	private List<Object[]> topBidResults(String to, int days) {
+		LocalDate end = LocalDate.parse(to, YMD);
+		String from = end.minusDays(days - 1L).format(YMD);
+		String toExclusive = end.plusDays(1).format(YMD);
+		// 한 물건이 기간 안에 회차가 여럿이면 입찰자가 가장 많았던 회차 하나만 (넉넉히 받아 거른다)
+		List<Object[]> out = new ArrayList<>();
+		java.util.Set<Long> seen = new java.util.HashSet<>();
+		for (Object[] row : bidResults.findPopularBetween(from, toExclusive, PageRequest.of(0, POPULAR_SIZE * 3))) {
+			if (seen.add(((AuctionItem) row[1]).getOnbidCltrno())) {
+				out.add(row);
+				if (out.size() == POPULAR_SIZE) {
+					break;
+				}
+			}
+		}
+		return out;
+	}
+
 	private static Double round1(Number value) {
 		return value == null ? null : Math.round(value.doubleValue() * 10) / 10.0;
 	}

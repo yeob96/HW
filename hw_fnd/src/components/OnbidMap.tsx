@@ -628,7 +628,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
       )}
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="relative h-[58vh] min-h-[320px] overflow-hidden rounded-xl border border-neutral-200 bg-[radial-gradient(ellipse_at_50%_40%,#e7e5e4_0%,#c9c6c3_70%,#b5b1ad_100%)] lg:h-[640px] dark:border-neutral-800 dark:bg-[radial-gradient(ellipse_at_50%_40%,#2a2826_0%,#1c1b1a_70%,#141312_100%)]">
+        <div className="relative isolate h-[58vh] min-h-[320px] overflow-hidden rounded-xl border border-neutral-200 bg-[radial-gradient(ellipse_at_50%_40%,#e7e5e4_0%,#c9c6c3_70%,#b5b1ad_100%)] lg:h-[640px] dark:border-neutral-800 dark:bg-[radial-gradient(ellipse_at_50%_40%,#2a2826_0%,#1c1b1a_70%,#141312_100%)]">
           {/* 바다 — 숲·강을 칠할 만큼 확대하면 판 밖 빈 곳을 바다색으로: 라이트는 밝은 하늘빛, 다크는 남색.
               지도의 바다 가리개(isoMap iso-sea-mask)와 같은 단색이어야 이음매가 안 보여 그라데이션·서서히 바꾸기 없이 */}
           <div
@@ -636,7 +636,8 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
             style={{ '--sea-light': ISO_SEA.light, '--sea-dark': ISO_SEA.dark } as React.CSSProperties}
             className={`pointer-events-none absolute inset-0 bg-(--sea-light) dark:bg-(--sea-dark) ${sea ? '' : 'hidden'}`}
           />
-          {/* maplibre 가 컨테이너에 position: relative 를 걸므로 한 겹 감싼다. 확대 버튼·출처는 마커보다 위로 */}
+          {/* maplibre 가 컨테이너에 position: relative 를 걸므로 한 겹 감싼다. 확대 버튼·출처는 마커보다 위로 
+              isolate — 안의 z-40·50 이 지도 상자 안에서만 쌓이게 (위 요약의 TOP 10 목록을 덮지 않도록) */}
           {/* 넓게 볼 때 시도에 마우스를 올리면 점·핀을 숨긴다 */}
           <div
             className={`absolute inset-0 [&_.maplibregl-ctrl-bottom-right]:z-40! [&_.maplibregl-ctrl-top-right]:z-40! ${
