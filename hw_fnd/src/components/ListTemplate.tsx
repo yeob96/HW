@@ -59,17 +59,20 @@ export function KindTabs<K extends string>({
   )
 }
 
-/** 요약 줄 — 칸 두 개 (공매의 오늘 마감 · 최근 낙찰 자리) */
+/**
+ * 요약 줄 — 칸 두 개 (공매의 오늘 마감 · TOP 10 자리).
+ * 칸 가르기는 divide 로 — TOP 10 목록(TopTenCell)이 칸 밖으로 열리도록 overflow-hidden 을 쓰지 않는다
+ */
 export function SummaryGrid({ children }: { children: ReactNode }) {
   return (
-    <div className="mt-4 grid gap-px overflow-hidden rounded-xl border border-neutral-200 bg-neutral-200 text-sm sm:grid-cols-2 dark:border-neutral-800 dark:bg-neutral-800">
+    <div className="mt-4 grid divide-y divide-neutral-200 rounded-xl border border-neutral-200 bg-white text-sm sm:grid-cols-2 sm:divide-x sm:divide-y-0 dark:divide-neutral-800 dark:border-neutral-800 dark:bg-neutral-900">
       {children}
     </div>
   )
 }
 
 export function SummaryCell({ children }: { children: ReactNode }) {
-  return <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 bg-white px-4 py-3 dark:bg-neutral-900">{children}</div>
+  return <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1 px-4 py-3">{children}</div>
 }
 
 /** 요약 칸 머리 배지 — 꽉 찬 주황(오늘) 또는 테두리만 */

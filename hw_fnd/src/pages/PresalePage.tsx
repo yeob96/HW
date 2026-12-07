@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { POPULAR_BASIS, type Presale, type PresaleModel, favoriteHref, fetchOnbidRegions, fetchPopularPresales, fetchPresaleModels, fetchPresalePoints, fetchPresales } from '../api/client'
-import { PopularPanel, PopularToggle } from '../components/PopularPanel'
+import { TopTenCell } from '../components/PopularPanel'
 import { ApiProblem } from '../components/ApiProblem'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { EligibilityFilter, VerdictBadge } from '../components/EligibilityFilter'
@@ -95,7 +95,6 @@ export function PresalePage() {
 function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f: Filters | ((f: Filters) => Filters)) => void }) {
   const [regions, setRegions] = useState<Record<string, string[]>>({})
   const [showDetail, setShowDetail] = useState(false)
-  const [popular, setPopular] = useState(false)
   const [sort, setSort] = useState<Sort>('newest')
   const [view, setView] = useStoredView('hw-presale-view', VIEWS)
   const [day, setDay] = useState<string | null>(null)
@@ -177,27 +176,18 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
           <span className="text-neutral-500 dark:text-neutral-400">청약 접수중</span>
           {/* 못 받았으면 0 대신 — */}
           <span className="text-lg font-bold">{error != null ? '—' : open.toLocaleString()}건</span>
-          <span className="ml-auto text-neutral-500 dark:text-neutral-400">7일 안 접수 시작 {error != null ? '—' : startingThisWeek.toLocaleString()}건</span>
+          <span className="whitespace-nowrap text-neutral-500 dark:text-neutral-400" title="오늘부터 7일 안에 청약 접수를 시작하는 공고">
+            7일 안 접수 <span className="font-semibold text-neutral-900 dark:text-neutral-100">{error != null ? '—' : startingThisWeek.toLocaleString()}건</span>
+          </span>
+          <span className="text-neutral-300 dark:text-neutral-600" aria-hidden>
+            |
+          </span>
+          {/* 최근 30일 공고 수 — 마지막 공고일은 마우스를 올리면 */}
+          <span className="whitespace-nowrap text-neutral-500 dark:text-neutral-400" title={`최근 30일 공고${latest ? ` · 마지막 공고 ${latest}` : ''}`}>
+            최근 공고 <span className="font-semibold text-neutral-900 dark:text-neutral-100">{error != null || (loading && !latest) ? '—' : recent30.toLocaleString()}건</span>
+          </span>
         </SummaryCell>
-        <SummaryCell>
-          <SummaryBadge>최근 공고</SummaryBadge>
-          {latest ? (
-            <>
-              <span className="text-neutral-500 dark:text-neutral-400">{latest}</span>
-              <span className="text-neutral-500 dark:text-neutral-400">
-                최근 30일 <span className="font-semibold text-neutral-900 dark:text-neutral-100">{recent30.toLocaleString()}건</span>
-              </span>
-            </>
-          ) : (
-            <span className="text-neutral-400">{loading ? '불러오는 중…' : '받은 공고가 없어요'}</span>
-          )}
-          <PopularToggle open={popular} onToggle={() => setPopular((v) => !v)} />
-        </SummaryCell>
-      </SummaryGrid>
-      {popular && (
-        <PopularPanel
-          className="mt-2"
-          title="인기 공고 TOP 10"
+        <TopTenCell
           basis={POPULAR_BASIS}
           load={fetchPopularPresales}
           toRows={(d) => ({
@@ -212,9 +202,9 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
               change: d.prevTo ? n.change : undefined,
             })),
           })}
-          empty="이 기간에 본 사람·관심 담은 사람이 없어요 — 공고를 열거나 ☆ 를 누르면 순위에 반영돼요"
+          empty="이 기간에 본 사람·관심 담은 사람이 없어요"
         />
-      )}
+      </SummaryGrid>
 
       <SearchPanel
         label="분양 공고 검색"
