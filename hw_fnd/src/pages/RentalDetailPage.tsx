@@ -10,6 +10,7 @@ import { formatWon } from '../utils/format'
 import { rentalTypeTone } from '../utils/rentalTone'
 import { StatusBadge } from './RentalNoticePage'
 import { rentalFavorite } from '../utils/favoriteSnapshots'
+import { useRecordView } from '../utils/useRecordView'
 
 /**
  * 임대주택 공고 상세 — 갤러리·카드·목록에서 새 탭으로 연다 (공매 상세처럼).
@@ -30,6 +31,7 @@ function RentalDetail({ n }: { n: RentalNotice }) {
   const left = n.closeDate ? Math.round((Date.parse(n.closeDate) - Date.parse(today)) / 86_400_000) : null
   const tone = rentalTypeTone(n.type)
   const fav = rentalFavorite(n)
+  useRecordView('RENTAL', fav?.id, fav?.snapshot.title, fav?.snapshot.subtitle)
   return (
     <>
       <header className="mt-4">

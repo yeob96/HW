@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { type Presale, type PresaleModel, favoriteHref, fetchOnbidRegions, fetchPopularPresales, fetchPresaleModels, fetchPresalePoints, fetchPresales } from '../api/client'
+import { POPULAR_BASIS, type Presale, type PresaleModel, favoriteHref, fetchOnbidRegions, fetchPopularPresales, fetchPresaleModels, fetchPresalePoints, fetchPresales } from '../api/client'
 import { PopularPanel, PopularToggle } from '../components/PopularPanel'
 import { ApiProblem } from '../components/ApiProblem'
 import { FavoriteButton } from '../components/FavoriteButton'
@@ -25,7 +25,8 @@ import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { currentDefaultRegions } from '../utils/defaultRegions'
 import { presaleFavorite } from '../utils/favoriteSnapshots'
 import { StepRangePicker } from '../components/StepRangePicker'
-import { formatDayRange, formatManwon } from '../utils/format'
+import { formatManwon } from '../utils/format'
+import { popularRange, scoreDetail, scoreText } from '../utils/popular'
 import { itemsOn } from '../utils/calendarItems'
 import { type Judgement, judgePresale } from '../utils/eligibility'
 import { matchesAreas } from '../utils/regionMatch'
@@ -197,20 +198,21 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
         <PopularPanel
           className="mt-2"
           title="인기 공고 TOP 10"
-          basis="이 사이트 회원들이 관심(☆)에 많이 담은 순"
+          basis={POPULAR_BASIS}
           load={fetchPopularPresales}
           toRows={(d) => ({
-            range: `${formatDayRange(d.from, d.to)} 관심`,
+            range: popularRange(d),
             rows: d.items.map((n) => ({
               key: n.id,
               rank: n.rank,
               title: n.title ?? n.id,
-              sub: n.subtitle,
-              metric: `관심 ${n.count}`,
+              sub: [n.subtitle, scoreDetail(n)].filter(Boolean).join(' · '),
+              metric: scoreText(n),
               href: favoriteHref('PRESALE', n.id),
+              change: d.prevTo ? n.change : undefined,
             })),
           })}
-          empty="이 기간에 관심에 담긴 공고가 없어요 — 공고의 ☆ 를 누르면 순위에 반영돼요"
+          empty="이 기간에 본 사람·관심 담은 사람이 없어요 — 공고를 열거나 ☆ 를 누르면 순위에 반영돼요"
         />
       )}
 

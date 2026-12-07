@@ -8,6 +8,7 @@ import { FavoriteButton } from '../components/FavoriteButton'
 import { LocationPanel } from '../components/LocationPanel'
 import { Models } from './PresalePage'
 import { presaleFavorite } from '../utils/favoriteSnapshots'
+import { useRecordView } from '../utils/useRecordView'
 
 /**
  * 분양 공고 상세 — 갤러리·카드·목록에서 새 탭으로 연다 (공매 상세처럼).
@@ -35,6 +36,7 @@ function PresaleDetail({ p }: { p: Presale }) {
   const [today] = useState(todayKst)
   const pub = p.supplyKind === '국민'
   const fav = presaleFavorite(p)
+  useRecordView('PRESALE', fav?.id, fav?.snapshot.title, fav?.snapshot.subtitle)
   const stage =
     !p.receiptStart ? null : today < p.receiptStart ? '접수 예정' : p.receiptEnd && today > p.receiptEnd ? '접수 마감' : '청약 접수중'
   const moveIn = p.moveInMonth && p.moveInMonth.length >= 6 ? `${p.moveInMonth.slice(0, 4)}.${p.moveInMonth.slice(4, 6)}` : p.moveInMonth

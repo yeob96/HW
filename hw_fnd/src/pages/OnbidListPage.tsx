@@ -16,6 +16,7 @@ import {
   fetchOnbidRegions,
   fetchOnbidSummary,
   fetchPopularAuctions,
+  POPULAR_BASIS,
 } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
 import { CautionBadges, LevelHint } from '../components/CautionBadges'
@@ -29,8 +30,10 @@ import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
 import { currentDefaultRegions } from '../utils/defaultRegions'
-import { formatDayRange, formatWon } from '../utils/format'
+import { formatWon } from '../utils/format'
+import { popularRange, scoreDetail, scoreText } from '../utils/popular'
 import { TopTenCell } from '../components/PopularPanel'
+import { FavoriteButton } from '../components/FavoriteButton'
 
 const PAGE_SIZE = 24
 
@@ -550,11 +553,11 @@ function OnbidList({
             {view === 'card' ? (
               <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                 {items.map((i) => (
-                  <ItemCard key={i.onbidCltrno} item={i} liked={!!user?.likedAuctionIds.includes(String(i.onbidCltrno))} onLike={like} />
+                  <ItemCard key={i.onbidCltrno} item={i} />
                 ))}
               </ul>
             ) : (
-              <ItemTable items={items} likedIds={user?.likedAuctionIds ?? []} onLike={like} />
+              <ItemTable items={items} />
             )}
           </div>
           {!loading && !error && items.length === 0 && (
@@ -580,25 +583,21 @@ function SummaryBar({ summary }: { summary: OnbidSummary }) {
         <span className="ml-auto text-neutral-500 dark:text-neutral-400">입찰 중 {summary.openCount.toLocaleString()}건</span>
       </div>
       <TopTenCell
-        basis="유효 입찰자 많은 순"
+        basis={POPULAR_BASIS}
         load={fetchPopularAuctions}
         toRows={(d) => ({
-          range: d.from
-            ? `${formatDayRange(d.from, d.to)} 개찰${d.prevTo ? ` · 변동은 ${formatDayRange(d.prevTo, d.prevTo)}까지 센 순위와 견줌` : ''}`
-            : null,
+          range: popularRange(d),
           rows: d.items.map((i) => ({
             key: String(i.onbidCltrno),
             rank: i.rank,
             title: i.cltrNm,
-            sub: [i.usgMclsNm, i.ratio != null ? `낙찰가율 ${i.ratio}%` : '낙찰 안 됨', i.scfbAmt ? `낙찰 ${formatWon(i.scfbAmt)}` : null]
-              .filter(Boolean)
-              .join(' · '),
-            metric: `입찰 ${i.bidders}명`,
+            sub: [i.usgMclsNm, scoreDetail(i)].filter(Boolean).join(' · '),
+            metric: scoreText(i),
             href: `/auction/${i.onbidCltrno}`,
             change: d.prevTo ? i.change : undefined,
           })),
         })}
-        empty="이 기간에 입찰 결과가 없어요"
+        empty="이 기간에 본 사람·관심 담은 사람이 없어요"
       />
     </div>
   )
@@ -786,7 +785,7 @@ function UsbdRangePicker({ min, max, onChange }: { min: string; max: string; onC
   )
 }
 
-function ItemCard({ item: i, liked, onLike }: { item: OnbidItem; liked: boolean; onLike: (id: string) => void }) {
+function ItemCard({ item: i }: { item: OnbidItem }) {
   const id = String(i.onbidCltrno)
   const dday = dDay(i.bidEndDt)
   return (
@@ -851,7 +850,7 @@ function ItemCard({ item: i, liked, onLike }: { item: OnbidItem; liked: boolean;
       </div>
 
       <div className="mt-3 flex gap-2">
-        <LikeButton liked={liked} onClick={() => onLike(id)} />
+        <FavoriteButton type="AUCTION" id={id} />
         <Link
           to={`/auction/${id}`}
           target="_blank"
@@ -865,7 +864,7 @@ function ItemCard({ item: i, liked, onLike }: { item: OnbidItem; liked: boolean;
   )
 }
 
-function ItemTable({ items, likedIds, onLike }: { items: OnbidItem[]; likedIds: string[]; onLike: (id: string) => void }) {
+function ItemTable({ items }: { items: OnbidItem[] }) {
   return (
     <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
       <table className="w-full min-w-[760px] text-sm">
@@ -928,7 +927,7 @@ function ItemTable({ items, likedIds, onLike }: { items: OnbidItem[]; likedIds: 
                   <p className="text-xs text-neutral-400">{dDay(i.bidEndDt)}</p>
                 </td>
                 <td className="px-3 py-3 align-top">
-                  <LikeButton liked={likedIds.includes(id)} onClick={() => onLike(id)} small />
+                  <FavoriteButton type="AUCTION" id={id} small />
                 </td>
               </tr>
             )
@@ -976,28 +975,6 @@ function RatioBadge({ ratio }: { ratio: number | null }) {
 
 function ratioTone(ratio: number) {
   return ratio <= 70 ? 'font-semibold text-orange-600 dark:text-orange-400' : 'text-neutral-500 dark:text-neutral-400'
-}
-
-function LikeButton({ liked, onClick, small }: { liked: boolean; onClick: () => void; small?: boolean }) {
-  return (
-    <button
-      type="button"
-      onClick={onClick}
-      aria-label={liked ? '관심 물건에서 빼기' : '관심 물건에 담기'}
-      aria-pressed={liked}
-      className={[
-        'flex shrink-0 cursor-pointer items-center justify-center rounded-lg border transition-colors',
-        small ? 'h-8 w-8' : 'h-10 w-10',
-        liked
-          ? 'border-orange-500 text-orange-600 dark:border-orange-400 dark:text-orange-400'
-          : 'border-neutral-200 text-neutral-400 hover:border-neutral-400 hover:text-neutral-600 dark:border-neutral-700 dark:hover:border-neutral-500 dark:hover:text-neutral-200',
-      ].join(' ')}
-    >
-      <svg width="18" height="18" viewBox="0 0 24 24" fill={liked ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden>
-        <path d="M12 20s-7-4.4-9.2-9A5 5 0 0 1 12 6a5 5 0 0 1 9.2 5c-2.2 4.6-9.2 9-9.2 9z" />
-      </svg>
-    </button>
-  )
 }
 
 function Pagination({ page, totalPages, onChange }: { page: number; totalPages: number; onChange: (p: number) => void }) {
