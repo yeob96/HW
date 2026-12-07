@@ -142,7 +142,7 @@ export function LocationPanel({
       {big && point && <MapModal name={name} address={address} point={point} links={links} onClose={() => setBig(false)} />}
 
       {/* 몇 번째 장인지 — 눌러서 넘길 수도 있다 */}
-      <div className="mt-3 flex justify-center gap-1.5" role="tablist" aria-label="위치 보기 방식">
+      <div className="mt-4 flex justify-center gap-2.5" role="tablist" aria-label="위치 보기 방식">
         {['위치 지도', '다른 지도에서 보기'].map((label, i) => (
           <button
             key={label}
@@ -151,7 +151,7 @@ export function LocationPanel({
             aria-selected={page === i}
             aria-label={label}
             onClick={() => setPage(i)}
-            className={`h-1.5 cursor-pointer rounded-full transition-all ${page === i ? 'w-4 bg-orange-500' : 'w-1.5 bg-neutral-300 hover:bg-neutral-400 dark:bg-neutral-600'}`}
+            className={`h-3 cursor-pointer rounded-full transition-all ${page === i ? 'w-10 bg-orange-500' : 'w-3 bg-neutral-300 hover:bg-neutral-400 dark:bg-neutral-600 dark:hover:bg-neutral-500'}`}
           />
         ))}
       </div>
