@@ -367,6 +367,7 @@ export function EmptyResult({ children }: { children: ReactNode }) {
 /**
  * 요약 줄의 건수 — 누르면 검색을 그 건수에 맞게 새로 짜고 목록으로 보여 준다 (onClick 은 화면마다).
  * 글자와 숫자를 통째로 감싸 어디를 눌러도 되게, 마우스를 올리면 밑줄로 누를 수 있다는 걸 알린다.
+ * 밑줄은 글자 꾸밈(underline)이 아니라 버튼 아래 테두리 — 글자·숫자 사이 틈에서 끊기지 않고 한 줄로 이어진다.
  */
 export function SummaryJump({ onClick, label, disabled, children }: { onClick: () => void; label: string; disabled?: boolean; children: ReactNode }) {
   return (
@@ -375,7 +376,7 @@ export function SummaryJump({ onClick, label, disabled, children }: { onClick: (
       onClick={onClick}
       disabled={disabled}
       title={`${label} — 목록으로 보기`}
-      className="inline-flex cursor-pointer items-baseline gap-x-1.5 rounded-md decoration-orange-500/70 decoration-2 underline-offset-4 whitespace-nowrap hover:underline focus-visible:underline focus-visible:outline-none disabled:cursor-default disabled:no-underline"
+      className="inline-flex cursor-pointer items-baseline gap-x-1.5 border-b-2 border-transparent pb-0.5 whitespace-nowrap transition-colors hover:border-orange-500/70 focus-visible:border-orange-500/70 focus-visible:outline-none disabled:cursor-default disabled:hover:border-transparent"
     >
       {children}
     </button>
