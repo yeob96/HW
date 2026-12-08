@@ -918,9 +918,32 @@ export function fitKorea(map: MapLibreMap) {
 const PLACE_GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'
 const PLACE_COLOR = { light: { text: '#3f3f46', halo: '#ffffffd9' }, dark: { text: '#e7e5e4', halo: '#1c1b1ad9' } }
 
+/** 남한 땅 — 시도 면을 하나로 합친 모양. 지명을 남한 것만 남기는 데 쓴다 (한 번 받아 둔다) */
+let southKoreaShape: Promise<GeoJSON.MultiPolygon | null> | null = null
+function loadSouthKoreaShape(): Promise<GeoJSON.MultiPolygon | null> {
+  southKoreaShape ??= fetch(SIDO_AREA_URL)
+    .then((r) => (r.ok ? (r.json() as Promise<GeoJSON.FeatureCollection>) : null))
+    .then((fc) => {
+      if (!fc) return null
+      const coordinates: GeoJSON.Position[][][] = []
+      for (const f of fc.features) {
+        const g = f.geometry
+        if (g.type === 'Polygon') coordinates.push(g.coordinates)
+        else if (g.type === 'MultiPolygon') coordinates.push(...g.coordinates)
+      }
+      return { type: 'MultiPolygon' as const, coordinates }
+    })
+    .catch(() => null)
+  return southKoreaShape
+}
+
+const PLACE_CLASSES: ExpressionSpecification = ['match', ['get', 'class'], ['city', 'town', 'village', 'suburb', 'quarter', 'neighbourhood', 'hamlet'], true, false]
+
 /**
  * 지명(시·읍·면·동·마을 이름)을 한글로 판 윗면에 얹는다 — 상세 화면 위치 지도에만 (createIsoMap placeLabels).
  * OpenFreeMap 타일의 place 층, 이름은 name:ko 가 있으면 그것, 없으면 name (국내 OSM 은 대개 한글).
+ * 남한 땅(시도 면) 안의 지명만 — 북한·중국·일본 지명은 판이 없는 바다·회색 땅 위에 떠 어수선하므로 뺀다.
+ * place 층에는 나라 표시가 없어 위치로 거른다(within). 남한 모양을 받기 전에는 아무 지명도 보이지 않게 숨겨 둔다.
  * 스타일이 다 읽힌 뒤(load) 부른다. 돌려준 함수로 다크 모드 색을 바꾼다.
  */
 export function addIsoPlaceLabels(map: MapLibreMap, dark: boolean): (dark: boolean) => void {
@@ -932,8 +955,9 @@ export function addIsoPlaceLabels(map: MapLibreMap, dark: boolean): (dark: boole
     type: 'symbol',
     source: 'iso-nature',
     'source-layer': 'place',
-    filter: ['match', ['get', 'class'], ['city', 'town', 'village', 'suburb', 'quarter', 'neighbourhood', 'hamlet'], true, false],
+    filter: PLACE_CLASSES,
     layout: {
+      visibility: 'none',
       'text-field': ['coalesce', ['get', 'name:ko'], ['get', 'name']],
       'text-font': ['Noto Sans Regular'],
       'text-size': ['match', ['get', 'class'], 'city', 15, 'town', 14, ['village', 'suburb'], 13, 12],
@@ -942,6 +966,18 @@ export function addIsoPlaceLabels(map: MapLibreMap, dark: boolean): (dark: boole
     },
     // 판 윗면 높이만큼 올린다 (글자는 화면을 보고 서 있어 화면 px 그대로)
     paint: { 'text-color': c.text, 'text-halo-color': c.halo, 'text-halo-width': 1.4, 'text-translate': [0, -SLAB_PX], 'text-translate-anchor': 'viewport' },
+  })
+  void loadSouthKoreaShape().then((shape) => {
+    // 모양을 못 받았으면 지명을 아예 띄우지 않는다 (북한 지명이 섞이는 것보다 낫다)
+    if (!shape) return
+    try {
+      // 지도가 그새 닫혔으면 그만 (닫힌 지도는 스타일이 없어 getLayer 가 던질 수 있다)
+      if (!map.getLayer('iso-place-label')) return
+      map.setFilter('iso-place-label', ['all', PLACE_CLASSES, ['within', shape]])
+      map.setLayoutProperty('iso-place-label', 'visibility', 'visible')
+    } catch {
+      // 닫힌 지도 — 할 일 없음
+    }
   })
   return (next) => {
     if (!map.getLayer('iso-place-label')) return

@@ -17,9 +17,9 @@ const CASING = 'hw-route-casing'
 const LINE = 'hw-route-line'
 const DASHED = 'hw-route-dashed'
 
-/** 구간 색 — 지하철·버스는 흔히 쓰는 색(파랑·초록) 계열, 자차는 진한 파랑 */
+/** 구간 색 — 지하철·버스는 흔히 쓰는 색(파랑·초록) 계열, 자차는 도착점 '직장' 핀과 같은 붉은색 */
 export const ROUTE_LEG_COLORS: Record<RouteLegType, string> = {
-  CAR: '#2563eb',
+  CAR: '#dc2626',
   SUBWAY: '#7c3aed',
   BUS: '#16a34a',
   TRAIN: '#b45309',

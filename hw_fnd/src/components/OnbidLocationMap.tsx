@@ -132,7 +132,7 @@ function workplacePin(name: string | null | undefined, eta: string | null): HTML
   el.className = 'pointer-events-none flex flex-col items-center'
   const label = document.createElement('div')
   label.className =
-    'flex max-w-[10rem] flex-col items-center rounded-lg bg-red-600/75 px-2 py-0.5 text-white shadow-md ring-1 ring-white/60 backdrop-blur-[1px] dark:ring-neutral-900/60'
+    'flex max-w-[10rem] flex-col items-center rounded-lg bg-red-600/55 px-2 py-0.5 text-white shadow-md [text-shadow:0_1px_2px_rgb(0_0_0/0.45)] ring-1 ring-white/60 backdrop-blur-[1px] dark:ring-neutral-900/60'
   const title = document.createElement('div')
   title.className = 'max-w-full truncate text-[11px] font-semibold whitespace-nowrap'
   title.textContent = name ? `직장 · ${name}` : '직장'
@@ -144,7 +144,7 @@ function workplacePin(name: string | null | undefined, eta: string | null): HTML
     label.append(time)
   }
   const stem = document.createElement('div')
-  stem.className = 'h-7 w-0.5 bg-red-600/75'
+  stem.className = 'h-7 w-0.5 bg-red-600/55'
   const dot = document.createElement('div')
   dot.className = 'size-2.5 rounded-full bg-red-600 ring-2 ring-white dark:ring-neutral-900'
   el.append(label, stem, dot)
