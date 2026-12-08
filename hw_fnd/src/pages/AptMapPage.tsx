@@ -1,13 +1,12 @@
 import type { LngLat } from 'maplibre-gl'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { type ComplexSummary, POPULAR_BASIS, type Sigungu, fetchComplexes, fetchPopularComplexes, fetchRegions } from '../api/client'
+import { type ComplexSummary, type FavoriteSnapshot, POPULAR_BASIS, type Sigungu, fetchComplexes, fetchPopularComplexes, fetchRegions } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
+import { FavoriteButton } from '../components/FavoriteButton'
 import { ComplexMap } from '../components/ComplexMap'
 import { TopTenCell } from '../components/PopularPanel'
 import type { IsoPick } from '../components/isoMap'
-import { useAuthStore, useCurrentUser } from '../store/authStore'
-import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
 import { formatManwon } from '../utils/format'
 import { useRecordView } from '../utils/useRecordView'
 import { popularRange, scoreDetail, scoreText } from '../utils/popular'
@@ -27,9 +26,6 @@ function readLastRegion(): string {
 
 /** 호갱노노처럼 지도 + 단지별 실거래 시세. 데이터는 국토교통부 실거래가 API 에서 바로 받는다 */
 export function AptMapPage() {
-  const user = useCurrentUser()
-  const toggleLikeComplex = useAuthStore((s) => s.toggleLikeComplex)
-  const openAuthModal = useUiStore((s) => s.openAuthModal)
 
   const [regions, setRegions] = useState<Sigungu[]>([])
   const [code, setCode] = useState(readLastRegion)
@@ -115,14 +111,6 @@ export function AptMapPage() {
   // 손으로 지도를 움직이면 고른 단지를 풀어 요약 카드를 닫는다 (공매 지도처럼)
   const deselect = useCallback(() => setSelectedId(null), [])
   const byId = useMemo(() => new Map(complexes.map((c) => [c.id, c])), [complexes])
-
-  const like = (id: string) => {
-    if (!user) {
-      openAuthModal(AUTH_REQUIRED_MESSAGE)
-      return
-    }
-    toggleLikeComplex(id)
-  }
 
   return (
     <div className="flex h-[calc(100vh-53px)] flex-col md:flex-row">
@@ -214,11 +202,13 @@ export function AptMapPage() {
           )}
           <ul>
             {visible.map((c) => (
-              <li key={c.id}>
+              <li key={c.id} className="relative">
+                {/* 관심 하트 — 다른 탭 목록과 같은 모양. 단지 줄 버튼 안에 넣지 않고 위에 띄운다 */}
+                <FavoriteButton type="COMPLEX" id={c.id} snapshot={() => complexSnapshot(c)} small className="absolute top-1/2 right-3 z-10 -translate-y-1/2" />
                 <button
                   onClick={() => setSelectedId(c.id)}
                   className={[
-                    'block w-full cursor-pointer border-b border-slate-50 px-4 py-3 text-left hover:bg-slate-50',
+                    'block w-full cursor-pointer border-b border-slate-50 py-3 pr-14 pl-4 text-left hover:bg-slate-50',
                     c.id === selectedId ? 'bg-emerald-50' : '',
                   ].join(' ')}
                 >
@@ -268,13 +258,7 @@ export function AptMapPage() {
                   {selected.approximateLocation && ' (위치는 법정동 중심 근사)'}
                 </p>
               </div>
-              <button
-                onClick={() => like(selected.id)}
-                className="cursor-pointer text-lg"
-                aria-label="관심 단지"
-              >
-                {user?.likedComplexIds.includes(selected.id) ? '★' : '☆'}
-              </button>
+              <FavoriteButton type="COMPLEX" id={selected.id} snapshot={() => complexSnapshot(selected)} />
             </div>
             <p className="mt-2 text-sm text-slate-700">
               최근 실거래 중앙값 <b>{formatManwon(selected.stats.price)}</b> (전용 {selected.stats.area}㎡)
@@ -293,4 +277,15 @@ export function AptMapPage() {
       </section>
     </div>
   )
+}
+
+/** 관심 탭 지도·목록에 쓸 단지 이름·주소·좌표 */
+function complexSnapshot(c: ComplexSummary): FavoriteSnapshot {
+  return {
+    title: c.aptNm,
+    subtitle: `전용 ${c.stats.area.toFixed(0)}㎡ · 최근 실거래 중앙값 ${formatManwon(c.stats.price)}`,
+    address: [c.sggName, c.umdNm, c.jibun].filter(Boolean).join(' '),
+    lat: c.lat,
+    lng: c.lng,
+  }
 }
