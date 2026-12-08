@@ -84,12 +84,12 @@ export function OnbidLocationMap({
     const handle = handleRef.current
     if (!map || !handle || !route) return
     // 핀·'직장' 이름표는 위로 솟고 오른쪽 위에는 확대 단추가 있다 — 그만큼 여백을 더 둔다
-    const padding = large ? { top: 112, bottom: 56, left: 120, right: 120 } : { top: 56, bottom: 40, left: 44, right: 56 }
+    const padding = large ? { top: 144, bottom: 56, left: 120, right: 120 } : { top: 56, bottom: 40, left: 44, right: 56 }
     drawRoute(map, route, { translate: slabShift(), fitOptions: { ...isoCamera(), padding } })
     let pin: Marker | null = null
     if (wpLat != null && wpLng != null) {
       const eta = large ? `${route.mode === 'CAR' ? '자차' : '대중교통'} 예상 ${formatMinutes(route.minutes)}` : null
-      pin = new Marker({ element: workplacePin(large ? wpName : null, eta), anchor: 'bottom' }).setLngLat([wpLng, wpLat]).addTo(map)
+      pin = new Marker({ element: workplacePin(large ? wpName : null, eta), anchor: 'bottom', offset: [0, 5] }).setLngLat([wpLng, wpLat]).addTo(map)
       handle.track(pin, wpLng, wpLat)
     }
     return () => {
@@ -124,15 +124,15 @@ function baseZoom(approx: boolean | undefined, large: boolean | undefined): numb
 }
 
 /**
- * '직장' 핀 — 물건 핀(주황)과 구별되게 파란 이름표. 크게 보기는 두 줄: 위는 '직장 · 이름', 아래는 예상 시간.
- * 작은 지도는 좁아서 '직장'만
+ * '직장' 핀 — 공매·경매와 같은 붉은 이름표. 크게 보기는 두 줄: 위는 '직장 · 이름', 아래는 예상 시간.
+ * 도착점을 가리지 않게 긴 막대 위에 띄우고 반투명으로, 끝의 점이 정확한 자리. 작은 지도는 좁아서 '직장'만
  */
 function workplacePin(name: string | null | undefined, eta: string | null): HTMLElement {
   const el = document.createElement('div')
   el.className = 'pointer-events-none flex flex-col items-center'
   const label = document.createElement('div')
   label.className =
-    'flex max-w-[10rem] flex-col items-center rounded-lg bg-blue-600 px-2 py-0.5 text-white shadow-md ring-2 ring-white dark:ring-neutral-900'
+    'flex max-w-[10rem] flex-col items-center rounded-lg bg-red-600/75 px-2 py-0.5 text-white shadow-md ring-1 ring-white/60 backdrop-blur-[1px] dark:ring-neutral-900/60'
   const title = document.createElement('div')
   title.className = 'max-w-full truncate text-[11px] font-semibold whitespace-nowrap'
   title.textContent = name ? `직장 · ${name}` : '직장'
@@ -144,7 +144,9 @@ function workplacePin(name: string | null | undefined, eta: string | null): HTML
     label.append(time)
   }
   const stem = document.createElement('div')
-  stem.className = 'h-2 w-0.5 bg-blue-600'
-  el.append(label, stem)
+  stem.className = 'h-7 w-0.5 bg-red-600/75'
+  const dot = document.createElement('div')
+  dot.className = 'size-2.5 rounded-full bg-red-600 ring-2 ring-white dark:ring-neutral-900'
+  el.append(label, stem, dot)
   return el
 }
