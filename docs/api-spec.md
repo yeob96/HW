@@ -171,9 +171,10 @@
 `RENTAL`·`PRESALE` 공고는 DB 에 없으므로 화면이 가진 `lat`·`lng` 를 같이 보낸다. `type` 없이 좌표만 주면 아무 지점.
 
 대중교통 `legs[].type` 은 `WALK`·`BUS`·`SUBWAY`·`TRAIN`. 도보 구간은 ODsay 가 좌표를 주지 않아 앞뒤 정류장을 직선으로 이은 것이라 `straight: true`.
-프론트: 매물 상세의 위치 상자(`components/LocationPanel.tsx`)가 지도 아래에 '직장까지'(`CommuteBar` + `utils/useCommute.ts`)를 붙인다 —
-실거래·임대·분양·공매 상세가 모두 이 상자를 써서 네 탭에 같이 보인다. 매물 좌표로 `GET /api/commute/route` 를 부르고,
-'지도에 경로' 를 켜면 위치 지도와 크게 보기 지도에 선(`components/routeLayer.ts`)과 '직장' 핀을 그린다. 직장이 없으면 그 자리에서 장소 검색으로 정한다.
+프론트: 매물 상세의 위치 상자(`components/LocationPanel.tsx`)에서 '지도 크게 보기' 로 연 모달 머리에 '직장까지 거리 계산하기' 버튼이 있다 —
+실거래·임대·분양·공매 상세가 모두 이 상자를 써서 네 탭에 같이 보인다. 버튼을 누르면 로그인 전이면 로그인 창을, 직장이 없으면 '직장 주소 저장' 모달
+(`WorkplaceModal`, 장소 검색 → 저장하기)을 따로 띄우고, 직장이 있으면 매물 좌표로 `GET /api/commute/route` 를 불러(`utils/useCommute.ts`)
+지도 위 카드(`CommuteCard`)에 걸리는 시간·거리를 보여 주고 선(`components/routeLayer.ts`)과 '직장' 핀을 그린다. 카드의 '변경' 으로 직장을 바꾸고 × 로 경로를 지운다.
 
 ## 7. 기타
 
