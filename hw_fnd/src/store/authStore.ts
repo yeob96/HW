@@ -17,6 +17,8 @@ import {
   importFavorites,
   removeFavorite,
   saveDefaultRegions,
+  saveWorkplace,
+  clearWorkplace,
   login as apiLogin,
   setAuthTokenProvider,
   signup as apiSignup,
@@ -75,6 +77,8 @@ interface AuthState {
   createCredentials: (loginId: string, password: string) => Promise<Result>
   /** 지역 검색 기본값 저장. 빈 목록이면 지운다 */
   setDefaultRegions: (regions: string[]) => Promise<Result>
+  /** 직장 저장 — null 이면 지운다. 매물 상세의 출퇴근 경로가 여기까지 잰다 */
+  setWorkplace: (workplace: { name?: string | null; address?: string | null; lat?: number | null; lng?: number | null } | null) => Promise<Result>
   unlinkSocial: (provider: string) => Promise<Result>
   deleteAccount: (currentPassword: string) => Promise<Result>
   toggleLike: (dongCode: string) => void
@@ -230,6 +234,15 @@ export const useAuthStore = create<AuthState>()(
           try {
             const res = await apiCreateCredentials({ loginId, password })
             set({ token: res.token, me: res.me })
+            return { ok: true }
+          } catch (err) {
+            return { ok: false, error: errorText(err) }
+          }
+        },
+
+        setWorkplace: async (workplace) => {
+          try {
+            set({ me: workplace ? await saveWorkplace(workplace) : await clearWorkplace() })
             return { ok: true }
           } catch (err) {
             return { ok: false, error: errorText(err) }

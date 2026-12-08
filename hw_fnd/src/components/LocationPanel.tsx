@@ -1,13 +1,18 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { locateAddress } from '../api/client'
+import { useAuthStore } from '../store/authStore'
+import { useUiStore } from '../store/uiStore'
+import { useCommute } from '../utils/useCommute'
 import { useLoad } from '../utils/useLoad'
+import { CommuteCard, WorkplaceModal } from './CommuteCard'
 import { OnbidLocationMap } from './OnbidLocationMap'
 
 /**
  * 상세 화면의 '위치' 상자 — 두 장짜리:
  *  1) 우리 지도에 핀 하나 (좌표가 없으면 주소로 찾아서)
  *  2) 네이버지도 · 카카오맵 · 호갱노노에서 보기
+ * 지도를 눌러 여는 크게 보기 창에 '직장까지 거리 계산하기' — 실거래·임대·분양·공매 상세가 모두 이 상자를 쓰므로 네 탭에 같이 붙는다.
  * 아래 점 두 개가 지금 몇 번째 장인지 보여 주고, 제목 옆 > 로 넘긴다. 지도를 누르면 크게 보기 창.
  */
 export function LocationPanel({
@@ -86,13 +91,14 @@ export function LocationPanel({
         </button>
       </div>
 
-      <div className="overflow-hidden">
+      {/* clip — hidden 이면 안의 칸(직장 검색·체크박스)에 포커스가 갈 때 브라우저가 가로로 밀어 두 장이 어긋난다 */}
+      <div className="overflow-clip">
         <div className="flex w-[200%] transition-transform duration-300 ease-out" style={{ transform: `translateX(-${page * 50}%)` }}>
           {/* 1장: 우리 지도 */}
           <div className="w-1/2 shrink-0" aria-hidden={page !== 0} inert={page !== 0}>
             {point ? (
               <div className="relative mb-3 h-56 overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800">
-                <OnbidLocationMap lat={point.lat} lng={point.lng} approx={point.approximate} onClick={() => setBig(true)} />
+<OnbidLocationMap lat={point.lat} lng={point.lng} approx={point.approximate} onClick={() => setBig(true)} />
                 <button
                   type="button"
                   onClick={() => setBig(true)}
@@ -139,7 +145,7 @@ export function LocationPanel({
         </div>
       </div>
 
-      {big && point && <MapModal name={name} address={address} point={point} links={links} onClose={() => setBig(false)} />}
+{big && point && <MapModal name={name} address={address} point={point} links={links} onClose={() => setBig(false)} />}
 
       {/* 몇 번째 장인지 — 눌러서 넘길 수도 있다 */}
       <div className="mt-4 flex justify-center gap-2.5" role="tablist" aria-label="위치 보기 방식">
@@ -159,7 +165,14 @@ export function LocationPanel({
   )
 }
 
-/** 지도 크게 보기 — Esc · 닫기 · 바깥을 누르면 닫힌다. 휠로 바로 확대 */
+/**
+ * 지도 크게 보기 — Esc · 닫기 · 바깥을 누르면 닫힌다. 휠로 바로 확대.
+ *
+ * 머리의 '직장까지 거리 계산하기':
+ *  - 로그인 안 했으면 로그인 창
+ *  - 로그인했는데 직장이 없으면 직장 주소 저장 창 (로그인 창에서 막 로그인한 경우도 이어서)
+ *  - 직장이 있으면 지도에 경로를 그리고 왼쪽 위 카드에 시간·거리
+ */
 function MapModal({
   name,
   address,
@@ -173,8 +186,26 @@ function MapModal({
   links: ExternalMapLink[]
   onClose: () => void
 }) {
+  const me = useAuthStore((s) => s.me)
+  const openAuthModal = useUiStore((s) => s.openAuthModal)
+  /** '직장까지 거리 계산하기' 를 눌렀는지 */
+  const [want, setWant] = useState(false)
+  /** 직장 주소 창을 직접 열었는지 ('변경') */
+  const [picking, setPicking] = useState(false)
+  const commute = useCommute(point, want)
+  const workplace = commute.workplace
+  // 누른 뒤 로그인은 됐는데 직장이 없으면 주소 창 — 로그인 창에서 막 로그인한 경우도 여기로 이어진다
+  const showPicker = picking || (want && !!me && !workplace)
+  const showCard = want && !!me && !!workplace
+
+  const calculate = () => {
+    setWant(true)
+    if (!me) openAuthModal('로그인하면 직장까지 거리와 시간을 계산해 드려요.')
+  }
+
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    // 위에 로그인 창이 떠 있으면 그 창이 먼저 — 크게 보기는 닫지 않는다 (직장 주소 창은 스스로 Esc 를 막는다)
+    const onKey = (e: KeyboardEvent) => e.key === 'Escape' && !useUiStore.getState().authModalOpen && onClose()
     window.addEventListener('keydown', onKey)
     // 뒤 화면이 같이 스크롤되지 않게
     const overflow = document.body.style.overflow
@@ -185,7 +216,7 @@ function MapModal({
     }
   }, [onClose])
   return createPortal(
-    <div role="dialog" aria-modal="true" aria-label={`${name} 위치 지도`} className="fixed inset-0 z-[1000] flex items-center justify-center bg-black/60 p-3 sm:p-6" onClick={onClose}>
+    <div role="dialog" aria-modal="true" aria-label={`${name} 위치 지도`} className="fixed inset-0 z-[900] flex items-center justify-center bg-black/60 p-3 sm:p-6" onClick={onClose}>
       <div
         className="flex h-full max-h-[860px] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-neutral-200 bg-white shadow-2xl dark:border-neutral-800 dark:bg-neutral-900"
         onClick={(e) => e.stopPropagation()}
@@ -216,21 +247,63 @@ function MapModal({
               </span>
             </div>
           </div>
+          {!showCard && (
+            <button
+              type="button"
+              onClick={calculate}
+              className="ml-auto flex shrink-0 cursor-pointer items-center gap-1.5 rounded-lg bg-orange-500 px-3 py-1.5 text-xs font-semibold text-white shadow-sm hover:bg-orange-600 sm:text-sm"
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                <rect x="3" y="7" width="18" height="13" rx="2" />
+                <path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+              </svg>
+              직장까지 거리 계산하기
+            </button>
+          )}
           <button
             type="button"
             onClick={onClose}
             aria-label="닫기"
             autoFocus
-            className="ml-auto flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100"
+            className={`${showCard ? 'ml-auto' : ''} flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-neutral-500 hover:bg-neutral-100 hover:text-neutral-900 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100`}
           >
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
               <path d="M18 6 6 18M6 6l12 12" />
             </svg>
           </button>
         </div>
-        <div className="min-h-0 flex-1">
-          <OnbidLocationMap lat={point.lat} lng={point.lng} approx={point.approximate} large />
+        <div className="relative min-h-0 flex-1">
+          <OnbidLocationMap
+            lat={point.lat}
+            lng={point.lng}
+            approx={point.approximate}
+            large
+            route={commute.drawn}
+            workplace={commute.drawn ? workplace : null}
+          />
+          {showCard && (
+            <CommuteCard
+              state={commute}
+              approximate={point.approximate}
+              onChangeWorkplace={() => setPicking(true)}
+              onClose={() => setWant(false)}
+            />
+          )}
         </div>
+        {showPicker && (
+          <WorkplaceModal
+            current={workplace}
+            onSaved={() => {
+              setPicking(false)
+              setWant(true)
+            }}
+            onClose={() => {
+              setPicking(false)
+              // 직장 없이 닫으면 계산도 그만둔다
+              if (!useAuthStore.getState().me?.workplace) setWant(false)
+            }}
+          />
+        )}
       </div>
     </div>,
     document.body,
