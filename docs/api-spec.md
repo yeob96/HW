@@ -145,6 +145,8 @@
 | POST | `/api/auth/login` | 아이디 로그인 → `{token, …}` |
 | GET | `/api/auth/me` 🔒 | 내 정보 |
 | PATCH | `/api/auth/me` 🔒 | 내 정보 수정 |
+| PUT | `/api/auth/me/workplace` 🔒 | 직장 저장 `{name, address, lat, lng}` — 좌표 없이 주소만 주면 주소로 좌표를 찾는다. 국내 좌표만 |
+| DELETE | `/api/auth/me/workplace` 🔒 | 직장 지우기 |
 | POST | `/api/auth/me/credentials` 🔒 | 소셜 전용 회원이 아이디·비밀번호 만들기 |
 | POST | `/api/auth/me/delete` 🔒 | 탈퇴 (구독·알림·관심 목록 함께 삭제) |
 | POST | `/api/auth/social/link-start` 🔒 | 소셜 계정 연동 시작 → `/oauth2/authorization/{provider}?link=코드` |
@@ -153,6 +155,23 @@
 | PUT | `/api/favorites/{type}/{targetId}` 🔒 | 추가 (`COMPLEX`·`AUCTION`, 멱등) |
 | DELETE | `/api/favorites/{type}/{targetId}` 🔒 | 삭제 |
 | POST | `/api/favorites/import` 🔒 | 브라우저에만 있던 관심 목록을 한 번 서버로 |
+
+## 6-1. 길찾기 · 출퇴근
+
+좌표 배열은 모두 `[경도, 위도]` (MapLibre·GeoJSON 순서). `mode` 는 `CAR`(카카오모빌리티, 기본) · `TRANSIT`(ODsay — `ODSAY_API_KEY` 필요).
+출퇴근 방향은 모두 **매물 → 직장**. 키가 없으면 `NOT_CONFIGURED`, 직장을 안 정했으면 400.
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| GET | `/api/route?fromLat=&fromLng=&toLat=&toLng=&mode=` | 두 지점 경로 — `{minutes, distanceM, fare, transfers, path, bbox, legs[]}`. 길이 없으면 404. 6시간 메모리 캐시 |
+| POST | `/api/commute/minutes` 🔒 | 매물 여러 건(최대 50) → 내 직장까지 분. `{mode, targets:[{type, id, lat, lng}]}` → 받은 순서대로 `{status, minutes, straightKm}` (`OK`·`NO_ROUTE`·`NO_LOCATION`·`NOT_FOUND`). 30일 DB 캐시(commute_cache) |
+| GET | `/api/commute/route?type=&id=&lat=&lng=&mode=` 🔒 | 매물 한 건 → 내 직장까지 경로 `{workplace, straightKm, route}` |
+
+매물 지정: `COMPLEX`(단지 id)·`AUCTION`(온비드 물건번호)은 id 만 — 좌표는 DB 에서 찾는다.
+`RENTAL`·`PRESALE` 공고는 DB 에 없으므로 화면이 가진 `lat`·`lng` 를 같이 보낸다. `type` 없이 좌표만 주면 아무 지점.
+
+대중교통 `legs[].type` 은 `WALK`·`BUS`·`SUBWAY`·`TRAIN`. 도보 구간은 ODsay 가 좌표를 주지 않아 앞뒤 정류장을 직선으로 이은 것이라 `straight: true`.
+프론트: `api/client.ts` 의 `fetchRoute`·`fetchCommuteMinutes`·`fetchCommuteRoute`·`saveWorkplace`, 지도에 그리기는 `components/routeLayer.ts` 의 `drawRoute`.
 
 ## 7. 기타
 

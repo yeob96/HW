@@ -15,4 +15,9 @@ public final class Geo {
 				* Math.cos(Math.toRadians(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
 		return 2 * r * Math.asin(Math.sqrt(a));
 	}
+
+	/** 국내 좌표인지 대략 본다 (마라도 33.1 ~ 강원 고성 38.6, 백령도 124.6 ~ 독도 131.9) */
+	public static boolean inKorea(double lat, double lng) {
+		return lat >= 33.0 && lat <= 39.0 && lng >= 124.0 && lng <= 132.0;
+	}
 }

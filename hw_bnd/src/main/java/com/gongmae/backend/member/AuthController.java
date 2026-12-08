@@ -29,10 +29,12 @@ public class AuthController {
 	private final JwtService jwt;
 	private final SocialProviders providers;
 	private final SocialLoginFlow socialFlow;
+	private final WorkplaceService workplaces;
 
 	public AuthController(MemberService members, JwtService jwt, SocialProviders providers,
-			SocialLoginFlow socialFlow) {
+			SocialLoginFlow socialFlow, WorkplaceService workplaces) {
 		this.members = members;
+		this.workplaces = workplaces;
 		this.jwt = jwt;
 		this.providers = providers;
 		this.socialFlow = socialFlow;
@@ -60,10 +62,15 @@ public class AuthController {
 	 * @param defaultRegions 지역 검색 기본값 ("시도>시군구" 경로). 비어 있으면 전국
 	 */
 	public record MeView(String id, String loginId, String displayName, String email, String phone, String address,
-			boolean hasPassword, List<SocialView> socialAccounts, List<String> defaultRegions) {
+			boolean hasPassword, List<SocialView> socialAccounts, List<String> defaultRegions,
+			Member.Workplace workplace) {
 	}
 
 	public record DefaultRegionsRequest(List<String> regions) {
+	}
+
+	/** 직장. 좌표를 주거나, 좌표 없이 주소만 주면 서버가 주소로 좌표를 찾는다 */
+	public record WorkplaceRequest(String name, String address, Double lat, Double lng) {
 	}
 
 	public record TokenResponse(String token, MeView me) {
@@ -105,6 +112,18 @@ public class AuthController {
 		return view(members.setDefaultRegions(memberId(principal), request.regions()));
 	}
 
+	/** 직장 위치 저장 — 매물에서 직장까지 출퇴근 시간(/api/commute/**)의 도착지 */
+	@PutMapping("/me/workplace")
+	public MeView setWorkplace(@AuthenticationPrincipal Jwt principal, @RequestBody WorkplaceRequest request) {
+		return view(workplaces.set(memberId(principal), request.name(), request.address(), request.lat(),
+				request.lng()));
+	}
+
+	@DeleteMapping("/me/workplace")
+	public MeView clearWorkplace(@AuthenticationPrincipal Jwt principal) {
+		return view(workplaces.clear(memberId(principal)));
+	}
+
 	@PostMapping("/me/credentials")
 	public TokenResponse createCredentials(@AuthenticationPrincipal Jwt principal,
 			@RequestBody CredentialsRequest request) {
@@ -139,7 +158,7 @@ public class AuthController {
 				.map(s -> new SocialView(s.getProvider(), s.getEmail(), s.getNickname(), s.getLinkedAt()))
 				.toList();
 		return new MeView(m.getId().toString(), m.getLoginId(), m.displayName(), m.getEmail(), m.getPhone(),
-				m.getAddress(), m.getPasswordHash() != null, socials, m.defaultRegions());
+				m.getAddress(), m.getPasswordHash() != null, socials, m.defaultRegions(), m.workplace());
 	}
 
 	static UUID memberId(Jwt principal) {

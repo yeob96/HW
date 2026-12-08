@@ -399,6 +399,16 @@ export interface MeView {
   socialAccounts: { provider: SocialProvider; email: string | null; nickname: string | null; linkedAt: string }[]
   /** 지역 검색 기본값 ("시도>시군구" 경로). 예전 서버면 없을 수 있다 */
   defaultRegions?: string[]
+  /** 직장 — 매물에서 출퇴근 시간을 잴 도착지. 정하지 않았으면 null (예전 서버면 없음) */
+  workplace?: Workplace | null
+}
+
+export interface Workplace {
+  /** 회사·건물 이름 */
+  name: string | null
+  address: string | null
+  lat: number
+  lng: number
 }
 
 export interface TokenResponse {
@@ -436,6 +446,23 @@ export function updateMe(body: {
 /** 지역 검색 기본값 저장. 빈 목록이면 지운다 (전국) */
 export function saveDefaultRegions(regions: string[]): Promise<MeView> {
   return apiSend<MeView>('/api/auth/me/default-regions', 'PUT', { regions }) as Promise<MeView>
+}
+
+/**
+ * 직장 저장. 장소 검색(/api/geo/search) 결과의 좌표를 그대로 보내면 된다.
+ * 좌표 없이 주소만 보내면 서버가 주소로 좌표를 찾는다 (못 찾으면 400).
+ */
+export function saveWorkplace(body: {
+  name?: string | null
+  address?: string | null
+  lat?: number | null
+  lng?: number | null
+}): Promise<MeView> {
+  return apiSend<MeView>('/api/auth/me/workplace', 'PUT', body) as Promise<MeView>
+}
+
+export function clearWorkplace(): Promise<MeView> {
+  return apiSend<MeView>('/api/auth/me/workplace', 'DELETE') as Promise<MeView>
 }
 
 export function createCredentials(body: { loginId: string; password: string }): Promise<TokenResponse> {
@@ -1477,4 +1504,122 @@ export function recordView(type: FavoriteType, targetId: string, name?: { title?
 /** 이 대상을 관심에 담은 회원 수 */
 export function fetchFavoriteCount(type: FavoriteType, targetId: string): Promise<{ count: number }> {
   return apiGet(`/api/favorite-counts/${type}/${encodeURIComponent(targetId)}`)
+}
+
+// ───────────────────────── 길찾기 · 출퇴근 ─────────────────────────
+// 좌표 배열은 모두 MapLibre·GeoJSON 순서 [경도, 위도] 다.
+
+export type CommuteMode = 'CAR' | 'TRANSIT'
+
+export type RouteLegType = 'WALK' | 'BUS' | 'SUBWAY' | 'TRAIN' | 'CAR'
+
+export interface RouteLeg {
+  type: RouteLegType
+  minutes: number
+  distanceM: number
+  /** 노선 이름 ("수도권 2호선", "146, 341"). 도보·자차는 null */
+  name: string | null
+  /** 타는 정류장·역 */
+  from: string | null
+  /** 내리는 정류장·역 */
+  to: string | null
+  /** 지나는 정류장·역 수 */
+  stops: number | null
+  path: [number, number][]
+  /** 실제 길이 아니라 두 점을 직선으로 이은 선 (도보 구간 등) — 점선으로 그린다 */
+  straight: boolean
+}
+
+export interface Route {
+  mode: CommuteMode
+  minutes: number
+  distanceM: number
+  /** 대중교통은 요금, 자차는 통행료 (원) */
+  fare: number | null
+  /** 대중교통 환승 횟수. 자차는 null */
+  transfers: number | null
+  /** 전체 선 */
+  path: [number, number][]
+  /** [서, 남, 동, 북] — map.fitBounds 에 그대로 */
+  bbox: [number, number, number, number] | null
+  legs: RouteLeg[]
+  /** 어느 API 로 찾았는지 ("카카오모빌리티 길찾기" 등) */
+  source: string
+}
+
+/** 두 지점 사이 경로 (로그인 없이). 길이 없으면 404 */
+export function fetchRoute(
+  from: { lat: number; lng: number },
+  to: { lat: number; lng: number },
+  mode: CommuteMode = 'CAR',
+  signal?: AbortSignal,
+): Promise<Route> {
+  const q = new URLSearchParams({
+    fromLat: String(from.lat),
+    fromLng: String(from.lng),
+    toLat: String(to.lat),
+    toLng: String(to.lng),
+    mode,
+  })
+  return apiGet<Route>(`/api/route?${q}`, { signal })
+}
+
+/**
+ * 출퇴근 시간을 물어볼 매물.
+ * 실거래 단지(COMPLEX)·공매 물건(AUCTION)은 id 만, 임대·분양 공고(RENTAL·PRESALE)는 화면이 가진 lat·lng 도 같이.
+ * type 없이 lat·lng 만 주면 지도에서 찍은 아무 지점.
+ */
+export interface CommuteTarget {
+  type?: FavoriteType | null
+  id?: string | null
+  lat?: number | null
+  lng?: number | null
+}
+
+/** OK 외에는 minutes 가 null — 경로 없음 / 매물 좌표 모름 / 그런 매물 없음 */
+export type CommuteStatus = 'OK' | 'NO_ROUTE' | 'NO_LOCATION' | 'NOT_FOUND'
+
+export interface CommuteMinutesItem {
+  type: FavoriteType | null
+  id: string | null
+  status: CommuteStatus
+  /** 내 직장까지 걸리는 시간(분) */
+  minutes: number | null
+  /** 직선거리(km) */
+  straightKm: number | null
+}
+
+export interface CommuteMinutesResponse {
+  mode: CommuteMode
+  workplace: Workplace
+  /** 보낸 순서 그대로 */
+  items: CommuteMinutesItem[]
+}
+
+/** 한 번에 물어볼 수 있는 매물 수 (백엔드 CommuteController.MAX_TARGETS) */
+export const COMMUTE_MAX_TARGETS = 50
+
+/**
+ * 매물 여러 건 → 내 직장까지 시간(분). 로그인 필요, 직장을 안 정했으면 400.
+ * 결과는 서버가 30일 캐시해서 같은 매물을 다시 물어도 길찾기 API 를 또 부르지 않는다.
+ */
+export function fetchCommuteMinutes(targets: CommuteTarget[], mode: CommuteMode = 'CAR'): Promise<CommuteMinutesResponse> {
+  return apiSend<CommuteMinutesResponse>('/api/commute/minutes', 'POST', { mode, targets }) as Promise<CommuteMinutesResponse>
+}
+
+export interface CommuteRoute {
+  workplace: Workplace
+  straightKm: number | null
+  /** 매물 → 직장 (출근 방향) */
+  route: Route
+}
+
+/** 매물 한 건 → 내 직장까지 경로 (지도에 그릴 선). 로그인 필요 */
+export function fetchCommuteRoute(target: CommuteTarget, mode: CommuteMode = 'CAR', signal?: AbortSignal): Promise<CommuteRoute> {
+  const q = new URLSearchParams({ mode })
+  if (target.type) q.set('type', target.type)
+  if (target.id) q.set('id', target.id)
+  if (target.lat != null) q.set('lat', String(target.lat))
+  if (target.lng != null) q.set('lng', String(target.lng))
+  return apiGet<CommuteRoute>(`/api/commute/route?${q}`, { signal })
 }

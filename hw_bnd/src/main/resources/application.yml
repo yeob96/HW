@@ -87,6 +87,8 @@ app:
   # ODsay LAB 대중교통 길찾기 키 (docs/setup-keys.md)
   odsay:
     api-key: ${ODSAY_API_KEY:}
+    # 대중교통 길찾기(searchPubTransPathT)·노선 모양(loadLane) — RouteService
+    base-url: https://api.odsay.com/v1/api
   analysis:
     # 분석 결과를 재사용하는 기간. 이 시간이 지난 뒤 다시 요청하면 수집부터 새로 돈다
     cache-ttl: PT24H
@@ -181,6 +183,8 @@ app:
   kakao:
     rest-api-key: ${KAKAO_REST_API_KEY:}
     local-base-url: https://dapi.kakao.com/v2/local
+    # 카카오모빌리티 자동차 길찾기 (같은 REST 키) — RouteService
+    mobility-base-url: https://apis-navi.kakaomobility.com/v1
     # 공매 물건 좌표 (지번 주소 → 좌표). 수동 실행: POST /api/collector/geocode/run
     item-geocode:
       batch-size: 200

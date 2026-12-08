@@ -54,6 +54,19 @@ public class Member {
 	/** 기본 지역은 이 개수까지만 둔다 */
 	public static final int MAX_DEFAULT_REGIONS = 30;
 
+	/** 직장 이름 (회사·건물 이름). 출퇴근 시간을 잴 도착지. 좌표가 없으면 직장을 정하지 않은 것이다 */
+	@Column(name = "workplace_name", length = 100)
+	private String workplaceName;
+
+	@Column(name = "workplace_address", length = 200)
+	private String workplaceAddress;
+
+	@Column(name = "workplace_lat")
+	private Double workplaceLat;
+
+	@Column(name = "workplace_lng")
+	private Double workplaceLng;
+
 	protected Member() {
 		// JPA
 	}
@@ -101,6 +114,25 @@ public class Member {
 	/** 이미 검증된 경로 목록을 받는다 (MemberService.setDefaultRegions) */
 	void setDefaultRegions(java.util.List<String> paths) {
 		this.defaultRegions = paths.isEmpty() ? null : String.join("\n", paths);
+	}
+
+	/** 직장. 정하지 않았으면 null */
+	public record Workplace(String name, String address, double lat, double lng) {
+	}
+
+	public Workplace workplace() {
+		if (workplaceLat == null || workplaceLng == null) {
+			return null;
+		}
+		return new Workplace(workplaceName, workplaceAddress, workplaceLat, workplaceLng);
+	}
+
+	/** 이미 검증된 값을 받는다 (WorkplaceService). null 이면 지운다 */
+	void setWorkplace(Workplace workplace) {
+		this.workplaceName = workplace == null ? null : workplace.name();
+		this.workplaceAddress = workplace == null ? null : workplace.address();
+		this.workplaceLat = workplace == null ? null : workplace.lat();
+		this.workplaceLng = workplace == null ? null : workplace.lng();
 	}
 
 	public UUID getId() {

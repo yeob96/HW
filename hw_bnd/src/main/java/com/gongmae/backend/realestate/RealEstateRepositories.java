@@ -16,13 +16,6 @@ final class RealEstateRepositories {
 	}
 }
 
-interface AptComplexRepository extends JpaRepository<AptComplex, String> {
-
-	List<AptComplex> findByLawdCd(String lawdCd);
-
-	List<AptComplex> findByLawdCdIn(Collection<String> lawdCds);
-}
-
 interface AptTradeRepository extends JpaRepository<AptTrade, java.util.UUID> {
 
 	@Modifying

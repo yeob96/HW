@@ -72,7 +72,7 @@ public class SecurityConfig {
 				.httpBasic(basic -> basic.disable())
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers("/api/auth/me", "/api/auth/me/**", "/api/auth/social/**", "/api/alerts/**",
-								"/api/favorites/**")
+								"/api/favorites/**", "/api/commute/**")
 						.authenticated()
 						// 커뮤니티 글은 누구나 읽고, 쓰기·지우기만 로그인
 						.requestMatchers(HttpMethod.POST, "/api/community/**").authenticated()
