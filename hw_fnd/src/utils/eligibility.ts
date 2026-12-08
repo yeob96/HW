@@ -169,6 +169,47 @@ export function judgeRental(n: RentalNotice, p: EligibilityProfile): Judgement {
   )
 }
 
+/** 계층마다 누가 해당하는지 — 상세 화면 '신청 자격'에 그대로 쓴다 (판정 CROWD 와 같은 기준) */
+const CROWD_WHO: Record<Crowd, string | null> = {
+  일반: null,
+  청년: '만 19~39세',
+  신혼부부: '혼인 7년 이내 또는 예비부부',
+  고령자: '만 65세 이상',
+  대학생: '대학생·취업준비생',
+  다자녀: '미성년 자녀 2~3명 이상 (공고마다 달라요)',
+  '수급자 등': '수급자·차상위, 장애인, 국가유공자, 한부모 등',
+}
+
+export interface CrowdCriteria {
+  crowd: Crowd
+  /** 해당 조건 (나이·혼인 …). 일반 공급이면 null */
+  who: string | null
+  /** 소득 기준 (도시근로자 가구원수별 기준) — "월평균소득 80% 이하" · "소득 기준 없음" */
+  income: string
+}
+
+/**
+ * 공고의 신청 자격 요약 — 판정(judgeRental)과 같은 규칙표(RENTAL_RULES)에서.
+ * 공고명에 계층이 있으면 그 계층만. 규칙이 없는 유형이면 crowds 가 빈 배열 (공고문에서 확인).
+ */
+export function rentalCriteria(n: RentalNotice): { crowds: CrowdCriteria[]; common: string[] } {
+  const common = ['세대 구성원 모두 무주택']
+  const rule = n.type ? RENTAL_RULES[ruleKey(n.type)] : undefined
+  if (!rule) return { crowds: [], common }
+  const named = NAME_CROWDS.filter(([re]) => re.test(n.name)).map(([, c]) => c)
+  const crowds: [Crowd, number | null][] = named.length
+    ? named.map((c) => [c, c in rule ? rule[c]! : (rule.일반 ?? null)])
+    : (Object.entries(rule) as [Crowd, number | null][])
+  return {
+    crowds: crowds.map(([crowd, limit]) => ({
+      crowd,
+      who: CROWD_WHO[crowd],
+      income: limit == null ? '소득 기준 없음' : `월평균소득 ${limit}% 이하`,
+    })),
+    common,
+  }
+}
+
 /** 유형 이름이 조금씩 달라도 (국민임대(일반), 행복주택(신혼희망) …) 규칙을 찾게 */
 function ruleKey(type: string): string {
   return Object.keys(RENTAL_RULES).find((k) => type.replace(/\s/g, '').includes(k)) ?? type

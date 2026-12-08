@@ -1,0 +1,71 @@
+package com.gongmae.backend.realestate;
+
+import static org.assertj.core.api.Assertions.assertThat;
+
+import org.junit.jupiter.api.Test;
+
+import com.gongmae.backend.realestate.LhNoticeDetailSource.NoticeDetail;
+
+import tools.jackson.databind.json.JsonMapper;
+
+class LhNoticeDetailSourceTest {
+
+	@Test
+	void readsKeysFromLhApplyLinkOnly() {
+		var keys = LhNoticeDetailSource.keys(
+				"https://apply.lh.or.kr/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=2015122300020963&ccrCnntSysDsCd=03&uppAisTpCd=06&aisTpCd=10&mi=1026");
+		assertThat(keys).isPresent();
+		assertThat(keys.get()).containsEntry("panId", "2015122300020963").containsEntry("aisTpCd", "10");
+		assertThat(LhNoticeDetailSource.keys("https://www.gbdc.co.kr/notice/1")).isEmpty();
+		assertThat(LhNoticeDetailSource.keys(null)).isEmpty();
+	}
+
+	@Test
+	void guessesSupplyInfoCodeFromNoticeType() {
+		// 행복주택은 063 을 먼저, 국민임대는 062 를 먼저
+		assertThat(LhNoticeDetailSource.splCandidates("06", "10")).first().isEqualTo("063");
+		assertThat(LhNoticeDetailSource.splCandidates("06", "09")).first().isEqualTo("062");
+		assertThat(LhNoticeDetailSource.splCandidates("06", "10")).doesNotHaveDuplicates();
+	}
+
+	/** 2026-12-08 실제 응답(포항블루밸리 행복주택)을 줄인 것 */
+	@Test
+	void parsesFilesComplexAndOfficePickingPdfNotice() {
+		NoticeDetail d = LhNoticeDetailSource.parse(JsonMapper.builder().build().readTree("""
+				[{"dsSch":[{"PAN_ID":"2015122300020963"}]},
+				 {"dsAhflInfoNm":[{"AHFL_URL":"다운로드","SL_PAN_AHFL_DS_CD_NM":"파일구분명","CMN_AHFL_NM":"첨부파일명"}],
+				  "dsAhflInfo":[
+				   {"AHFL_URL":"https://apply.lh.or.kr/lhapply/lhFile.do?fileid=1","SL_PAN_AHFL_DS_CD_NM":"공고문(hwp)","CMN_AHFL_NM":"공고.hwpx"},
+				   {"AHFL_URL":"https://apply.lh.or.kr/lhapply/lhFile.do?fileid=2","SL_PAN_AHFL_DS_CD_NM":"공고문(PDF)","CMN_AHFL_NM":"공고.pdf"},
+				   {"AHFL_URL":"https://apply.lh.or.kr/lhapply/lhFile.do?fileid=3","SL_PAN_AHFL_DS_CD_NM":"카탈로그","CMN_AHFL_NM":"카탈로그.pdf"}],
+				  "dsSbdNm":[{"HSH_CNT":"총세대수","DDO_AR":"전용면적"}],
+				  "dsSbd":[{"LGDN_ADR":"경상북도 포항시 남구 동해면 블루동로2길 25","HSH_CNT":"420","HTN_FMLA_DESC":"개별난방",
+				            "LCC_NT_NM":"포항블루밸리 행복주택","DDO_AR":"21.83~36.7","MVIN_XPC_YM":"2022.02"}],
+				  "dsCtrtPlc":[{"CTRT_PLC_ADR":"경상북도 포항시 남구 포스코대로 324","CTRT_PLC_DTL_ADR":"3층","SIL_OFC_TLNO":"1600-1004",
+				               "SIL_OFC_GUD_FCTS":"현장접수일 : 2026.11.10.(화)"}],
+				  "dsEtcInfo":[{"ETC_CTS":"※ 선착순 계약입니다."}]},
+				 {"resHeader":[{"SS_CODE":"Y"}]}]
+				"""));
+		assertThat(d.noticeFile().name()).isEqualTo("공고.pdf");
+		// 머리글 줄("다운로드")은 파일이 아니다
+		assertThat(d.files()).hasSize(3);
+		assertThat(d.complexes()).singleElement().satisfies(c -> {
+			assertThat(c.totalHouseholds()).isEqualTo(420);
+			assertThat(c.exclusiveArea()).isEqualTo("21.83~36.7");
+			assertThat(c.moveIn()).isEqualTo("2022.02");
+		});
+		assertThat(d.office().phone()).isEqualTo("1600-1004");
+		assertThat(d.notes()).contains("선착순");
+	}
+
+	@Test
+	void emptyResponseGivesEmptyDetail() {
+		NoticeDetail d = LhNoticeDetailSource.parse(JsonMapper.builder().build().readTree("""
+				[{"dsSch":[{"PAN_ID":"1"}]},{"resHeader":[{"SS_CODE":"Y"}]}]
+				"""));
+		assertThat(d.files()).isEmpty();
+		assertThat(d.complexes()).isEmpty();
+		assertThat(d.noticeFile()).isNull();
+		assertThat(d.office()).isNull();
+	}
+}

@@ -729,6 +729,39 @@ export function fetchRentalNotice(id: string, signal?: AbortSignal): Promise<Ren
   return apiGet<RentalNotice>(`/api/rental-notices/${encodeURIComponent(id)}`, { signal })
 }
 
+/** 공고 첨부파일 — kind 는 LH 구분 (공고문(PDF) · 공고문(hwp) · 카탈로그 · 기타 첨부파일 …) */
+export interface NoticeFile {
+  kind: string | null
+  name: string | null
+  url: string
+}
+
+/** 공고 원문의 단지 정보 — 전용면적은 ㎡ ("21.83~36.7"), 입주 예정은 yyyy.MM */
+export interface NoticeComplex {
+  name: string | null
+  address: string | null
+  totalHouseholds: number | null
+  exclusiveArea: string | null
+  heating: string | null
+  moveIn: string | null
+}
+
+/** 임대 공고 원문 상세 (LH 공고만 — 아니면 빈 값) */
+export interface RentalNoticeDetail {
+  /** 공고문 PDF (없으면 hwp) */
+  noticeFile: NoticeFile | null
+  files: NoticeFile[]
+  complexes: NoticeComplex[]
+  /** 현장 접수·계약 안내 */
+  office: { address: string | null; detail: string | null; phone: string | null; guide: string | null } | null
+  /** 기타 안내 (줄바꿈 그대로) */
+  notes: string | null
+}
+
+export function fetchRentalNoticeDetail(id: string, signal?: AbortSignal): Promise<RentalNoticeDetail> {
+  return apiGet<RentalNoticeDetail>(`/api/rental-notices/${encodeURIComponent(id)}/detail`, { signal })
+}
+
 /** 분양 공고 하나 (상세 화면) */
 export function fetchPresale(houseManageNo: string, pblancNo: string | null, signal?: AbortSignal): Promise<Presale> {
   const query = pblancNo ? `?pblancNo=${encodeURIComponent(pblancNo)}` : ''

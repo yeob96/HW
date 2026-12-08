@@ -159,6 +159,18 @@ public class RentalNoticeService {
 				.orElseThrow(() -> ApiException.notFound("공고를 찾지 못했습니다. 모집이 끝나 내려갔을 수 있어요: " + id));
 	}
 
+	@Autowired(required = false)
+	private LhNoticeDetailSource lhDetail;
+
+	/** 공고 원문 상세 — LH 공고면 공고문 PDF 등 첨부파일·단지(총 세대수·전용면적·입주 예정)·접수처·기타 안내. 아니면 빈 값 */
+	@Operation(summary = "임대주택 공고 원문 상세", description = "LH 공고문 첨부파일(PDF·hwp 등)·단지 정보·접수처. "
+			+ "공공데이터포털 '한국토지주택공사_분양임대공고별 상세정보 조회 서비스'. LH 가 아닌 공고는 빈 값.")
+	@GetMapping("/{id}/detail")
+	public LhNoticeDetailSource.NoticeDetail detail(@PathVariable String id) {
+		RentalNotice n = one(id);
+		return lhDetail == null ? LhNoticeDetailSource.NoticeDetail.EMPTY : lhDetail.detail(n.url());
+	}
+
 	/** 최근 석 달 임대 공고 전부 (30분 캐시) */
 	private List<RentalNotice> recent() {
 		LocalDate today = LocalDate.now();
