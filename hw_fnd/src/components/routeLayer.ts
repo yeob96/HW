@@ -1,4 +1,4 @@
-import type { GeoJSONSource, LngLatBoundsLike, Map as MapLibreMap } from 'maplibre-gl'
+import type { FitBoundsOptions, GeoJSONSource, LngLatBoundsLike, Map as MapLibreMap } from 'maplibre-gl'
 import type { Route, RouteLeg, RouteLegType } from '../api/client'
 
 /**
@@ -53,10 +53,25 @@ export function routeToGeoJSON(route: Route): GeoJSON.FeatureCollection<GeoJSON.
   }
 }
 
-/** 선을 그리거나 바꾼다. fit 이 true 면 경로가 다 보이게 지도를 맞춘다 */
-export function drawRoute(map: MapLibreMap, route: Route, options: { fit?: boolean; padding?: number } = {}): void {
+export interface DrawRouteOptions {
+  /** 경로가 다 보이게 지도를 맞출지 (기본 true) */
+  fit?: boolean
+  /** fitBounds 에 덧붙일 옵션 — 아이소메트릭 지도는 기울기(pitch)를 같이 줘야 각도가 안 풀린다 */
+  fitOptions?: FitBoundsOptions
+  /**
+   * 선을 화면에서 옮길 px [x, y] (viewport 기준). 아이소메트릭 지도는 땅 위에 떠 있는 판 윗면에 맞추려고
+   * 판 두께만큼 올린다 (isoMap 의 slabShift)
+   */
+  translate?: [number, number]
+}
+
+/** 선을 그리거나 바꾼다 */
+export function drawRoute(map: MapLibreMap, route: Route, options: DrawRouteOptions = {}): void {
   const data = routeToGeoJSON(route)
   const source = map.getSource(SOURCE) as GeoJSONSource | undefined
+  const shift = options.translate
+    ? { 'line-translate': options.translate, 'line-translate-anchor': 'viewport' as const }
+    : {}
   if (source) {
     source.setData(data)
   } else {
@@ -68,7 +83,7 @@ export function drawRoute(map: MapLibreMap, route: Route, options: { fit?: boole
       source: SOURCE,
       filter: ['!', ['get', 'dashed']],
       layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: { 'line-color': '#ffffff', 'line-width': 8, 'line-opacity': 0.9 },
+      paint: { 'line-color': '#ffffff', 'line-width': 8, 'line-opacity': 0.9, ...shift },
     })
     map.addLayer({
       id: LINE,
@@ -76,7 +91,7 @@ export function drawRoute(map: MapLibreMap, route: Route, options: { fit?: boole
       source: SOURCE,
       filter: ['!', ['get', 'dashed']],
       layout: { 'line-join': 'round', 'line-cap': 'round' },
-      paint: { 'line-color': ['get', 'color'], 'line-width': 5 },
+      paint: { 'line-color': ['get', 'color'], 'line-width': 5, ...shift },
     })
     map.addLayer({
       id: DASHED,
@@ -84,12 +99,24 @@ export function drawRoute(map: MapLibreMap, route: Route, options: { fit?: boole
       source: SOURCE,
       filter: ['get', 'dashed'],
       layout: { 'line-join': 'round', 'line-cap': 'butt' },
-      paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-dasharray': [1.5, 1.5] },
+      paint: { 'line-color': ['get', 'color'], 'line-width': 3, 'line-dasharray': [1.5, 1.5], ...shift },
     })
   }
+  raiseRoute(map)
   if (options.fit !== false && route.bbox) {
     const [w, s, e, n] = route.bbox
-    map.fitBounds([[w, s], [e, n]] as LngLatBoundsLike, { padding: options.padding ?? 48, maxZoom: 16, duration: 600 })
+    map.fitBounds([[w, s], [e, n]] as LngLatBoundsLike, { padding: 48, maxZoom: 16, duration: 600, ...options.fitOptions })
+  }
+}
+
+/**
+ * 경로를 맨 위로 (지명 글자 바로 아래). 지도가 나중에 쌓는 레이어(경계·판)에 가리지 않게 —
+ * 아이소메트릭 지도는 경계를 받은 뒤에 판을 쌓으므로 그때 한 번 더 부른다
+ */
+export function raiseRoute(map: MapLibreMap, below = 'iso-place-label'): void {
+  const before = map.getLayer(below) ? below : undefined
+  for (const id of [CASING, LINE, DASHED]) {
+    if (map.getLayer(id)) map.moveLayer(id, before)
   }
 }
 

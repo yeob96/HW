@@ -1,13 +1,17 @@
 import { useEffect, useState } from 'react'
 import { createPortal } from 'react-dom'
-import { locateAddress } from '../api/client'
+import { type Route, type Workplace, locateAddress } from '../api/client'
 import { useLoad } from '../utils/useLoad'
+import { CommuteBar } from './CommuteBar'
+import { useCommute } from '../utils/useCommute'
 import { OnbidLocationMap } from './OnbidLocationMap'
 
 /**
  * 상세 화면의 '위치' 상자 — 두 장짜리:
  *  1) 우리 지도에 핀 하나 (좌표가 없으면 주소로 찾아서)
  *  2) 네이버지도 · 카카오맵 · 호갱노노에서 보기
+ * 1장 지도 아래에는 '직장까지' 출퇴근 시간 (CommuteBar) — 켜면 이 지도(와 크게 보기)에 경로를 그린다.
+ * 실거래·임대·분양·공매 상세가 모두 이 상자를 쓰므로 네 탭에 같이 붙는다.
  * 아래 점 두 개가 지금 몇 번째 장인지 보여 주고, 제목 옆 > 로 넘긴다. 지도를 누르면 크게 보기 창.
  */
 export function LocationPanel({
@@ -45,6 +49,8 @@ export function LocationPanel({
       ? { lat: located.data.lat, lng: located.data.lng, approximate: located.data.approximate }
       : null
   const searchText = address || name
+  const commute = useCommute(point ? { lat: point.lat, lng: point.lng } : null)
+  const routeWorkplace = commute.drawn ? commute.workplace : null
 
   const links: ExternalMapLink[] = [
     {
@@ -86,13 +92,21 @@ export function LocationPanel({
         </button>
       </div>
 
-      <div className="overflow-hidden">
+      {/* clip — hidden 이면 안의 칸(직장 검색·체크박스)에 포커스가 갈 때 브라우저가 가로로 밀어 두 장이 어긋난다 */}
+      <div className="overflow-clip">
         <div className="flex w-[200%] transition-transform duration-300 ease-out" style={{ transform: `translateX(-${page * 50}%)` }}>
           {/* 1장: 우리 지도 */}
           <div className="w-1/2 shrink-0" aria-hidden={page !== 0} inert={page !== 0}>
             {point ? (
               <div className="relative mb-3 h-56 overflow-hidden rounded-lg border border-neutral-200 dark:border-neutral-800">
-                <OnbidLocationMap lat={point.lat} lng={point.lng} approx={point.approximate} onClick={() => setBig(true)} />
+                <OnbidLocationMap
+                  lat={point.lat}
+                  lng={point.lng}
+                  approx={point.approximate}
+                  onClick={() => setBig(true)}
+                  route={commute.drawn}
+                  workplace={routeWorkplace}
+                />
                 <button
                   type="button"
                   onClick={() => setBig(true)}
@@ -113,6 +127,7 @@ export function LocationPanel({
             <p className="text-sm text-neutral-700 dark:text-neutral-200">{address || '주소 미상'}</p>
             {point?.approximate && <p className="mt-1 text-xs text-neutral-400">정확한 주소로 찾지 못해 근처 위치에 표시했어요.</p>}
             {note && <p className="mt-1 text-xs text-neutral-400">{note}</p>}
+            {point && <CommuteBar state={commute} approximate={point.approximate} />}
           </div>
 
           {/* 2장: 외부 지도 */}
@@ -139,7 +154,17 @@ export function LocationPanel({
         </div>
       </div>
 
-      {big && point && <MapModal name={name} address={address} point={point} links={links} onClose={() => setBig(false)} />}
+      {big && point && (
+        <MapModal
+          name={name}
+          address={address}
+          point={point}
+          links={links}
+          route={commute.drawn}
+          workplace={routeWorkplace}
+          onClose={() => setBig(false)}
+        />
+      )}
 
       {/* 몇 번째 장인지 — 눌러서 넘길 수도 있다 */}
       <div className="mt-4 flex justify-center gap-2.5" role="tablist" aria-label="위치 보기 방식">
@@ -165,12 +190,16 @@ function MapModal({
   address,
   point,
   links,
+  route,
+  workplace,
   onClose,
 }: {
   name: string
   address: string | null
   point: { lat: number; lng: number; approximate: boolean }
   links: ExternalMapLink[]
+  route: Route | null
+  workplace: Workplace | null
   onClose: () => void
 }) {
   useEffect(() => {
@@ -229,7 +258,7 @@ function MapModal({
           </button>
         </div>
         <div className="min-h-0 flex-1">
-          <OnbidLocationMap lat={point.lat} lng={point.lng} approx={point.approximate} large />
+          <OnbidLocationMap lat={point.lat} lng={point.lng} approx={point.approximate} large route={route} workplace={workplace} />
         </div>
       </div>
     </div>,
