@@ -5,7 +5,7 @@ import { ISO_MAP_BG, type IsoMapHandle, createIsoMap } from './createIsoMap'
 import { IsoSea } from './IsoSea'
 import { isoCamera, slabShift } from './isoMap'
 import { MapScaleBar } from './MapScaleBar'
-import { clearRoute, drawRoute, raiseRoute } from './routeLayer'
+import { clearRoute, drawRoute, formatMinutes, raiseRoute } from './routeLayer'
 
 /**
  * 공매 물건 위치 지도 — 공매 지도와 같은 아이소메트릭 판 위에 핀 하나 (createIsoMap).
@@ -84,11 +84,12 @@ export function OnbidLocationMap({
     const handle = handleRef.current
     if (!map || !handle || !route) return
     // 핀·'직장' 이름표는 위로 솟고 오른쪽 위에는 확대 단추가 있다 — 그만큼 여백을 더 둔다
-    const padding = large ? { top: 96, bottom: 56, left: 120, right: 120 } : { top: 56, bottom: 40, left: 44, right: 56 }
+    const padding = large ? { top: 112, bottom: 56, left: 120, right: 120 } : { top: 56, bottom: 40, left: 44, right: 56 }
     drawRoute(map, route, { translate: slabShift(), fitOptions: { ...isoCamera(), padding } })
     let pin: Marker | null = null
     if (wpLat != null && wpLng != null) {
-      pin = new Marker({ element: workplacePin(large ? wpName : null), anchor: 'bottom' }).setLngLat([wpLng, wpLat]).addTo(map)
+      const eta = large ? `${route.mode === 'CAR' ? '자차' : '대중교통'} 예상 ${formatMinutes(route.minutes)}` : null
+      pin = new Marker({ element: workplacePin(large ? wpName : null, eta), anchor: 'bottom' }).setLngLat([wpLng, wpLat]).addTo(map)
       handle.track(pin, wpLng, wpLat)
     }
     return () => {
@@ -122,15 +123,26 @@ function baseZoom(approx: boolean | undefined, large: boolean | undefined): numb
   return (approx ? 11 : 13) + (large ? 1 : 0)
 }
 
-/** '직장' 핀 — 물건 핀(주황)과 구별되게 파란 이름표. 작은 지도는 좁아서 이름 없이 '직장'만 (이름은 아래 막대에 있다) */
-function workplacePin(name: string | null | undefined): HTMLElement {
+/**
+ * '직장' 핀 — 물건 핀(주황)과 구별되게 파란 이름표. 크게 보기는 두 줄: 위는 '직장 · 이름', 아래는 예상 시간.
+ * 작은 지도는 좁아서 '직장'만
+ */
+function workplacePin(name: string | null | undefined, eta: string | null): HTMLElement {
   const el = document.createElement('div')
-  el.className =
-    'pointer-events-none flex flex-col items-center'
+  el.className = 'pointer-events-none flex flex-col items-center'
   const label = document.createElement('div')
   label.className =
-    'max-w-[9rem] truncate rounded-full bg-blue-600 px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-white shadow-md ring-2 ring-white dark:ring-neutral-900'
-  label.textContent = name ? `직장 · ${name}` : '직장'
+    'flex max-w-[10rem] flex-col items-center rounded-lg bg-blue-600 px-2 py-0.5 text-white shadow-md ring-2 ring-white dark:ring-neutral-900'
+  const title = document.createElement('div')
+  title.className = 'max-w-full truncate text-[11px] font-semibold whitespace-nowrap'
+  title.textContent = name ? `직장 · ${name}` : '직장'
+  label.append(title)
+  if (eta) {
+    const time = document.createElement('div')
+    time.className = 'text-[12px] font-bold whitespace-nowrap'
+    time.textContent = eta
+    label.append(time)
+  }
   const stem = document.createElement('div')
   stem.className = 'h-2 w-0.5 bg-blue-600'
   el.append(label, stem)
