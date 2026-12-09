@@ -40,7 +40,7 @@ import com.jayway.jsonpath.JsonPath;
 @SpringBootTest(properties = {
 		"spring.datasource.url=jdbc:h2:mem:commute-api-test;MODE=PostgreSQL;DB_CLOSE_DELAY=-1",
 		"app.kakao.rest-api-key=test-key", "app.kakao.local-base-url=http://127.0.0.1:1",
-		"app.odsay.api-key=" })
+		"app.transit.motis-url=" })
 class CommuteApiTest {
 
 	static final FakeHttpServer ROUTES = start();
@@ -239,7 +239,7 @@ class CommuteApiTest {
 	}
 
 	@Test
-	@DisplayName("출퇴근 시간: 51건 이상, 국외 좌표는 400. 대중교통은 ODsay 키가 없으면 NOT_CONFIGURED")
+	@DisplayName("출퇴근 시간: 51건 이상, 국외 좌표는 400. 대중교통은 MOTIS_URL 이 없으면 NOT_CONFIGURED")
 	void minutesValidation() throws Exception {
 		String token = withWorkplace();
 		StringBuilder many = new StringBuilder("{\"targets\":[");

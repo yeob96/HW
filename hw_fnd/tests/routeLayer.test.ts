@@ -41,7 +41,7 @@ const transit: Route = {
     leg({ type: 'SUBWAY', minutes: 41, name: '수도권 9호선', from: '김포공항', to: '신논현', stops: 14, straight: false }),
     leg({ type: 'CAR', path: [[127.0, 37.0]] }),
   ],
-  source: 'ODsay',
+  source: '대중교통 길찾기(국가교통DB 시간표)',
 }
 
 describe('경로 → GeoJSON', () => {

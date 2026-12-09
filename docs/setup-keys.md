@@ -17,7 +17,7 @@
 | 온비드 공매 | 온비드 5종 | ✅ 동작 | - |
 | 좌표·장소 검색 | 카카오 로컬 | ✅ 동작 | - |
 | 자차 출퇴근 시간 | 카카오모빌리티 길찾기 | ✅ 동작 (같은 카카오 REST 키) | - |
-| 대중교통 출퇴근 시간 | ODsay LAB | ❌ 키 없음 | 아래 2 |
+| 대중교통 출퇴근 시간 | MOTIS 엔진 직접 실행 (국가교통DB 시간표) | ✅ 키 필요 없음 (엔진을 띄워야 함) | 아래 2 |
 | JEV 설명 (LLM) | Gemini API 무료 티어 | ❌ 키 없음 (점수는 동작, 설명은 규칙 기반) | 아래 3 |
 | 소셜 로그인 | 네이버·구글·카카오 | ❌ 키 없음 (아이디 로그인은 동작) | 아래 4 |
 | 로그인 토큰 | `APP_JWT_SECRET` | ⚠ 비어 있음 → 재시작마다 로그아웃 | 아래 5 |
@@ -44,18 +44,14 @@
 > LH 임대 공고도 같다 — 응답의 겉 구조는 명세에 없어 `PAN_NM` 이 든 배열을 찾아 읽는다. 승인 후 임대주택 공고 화면이
 > 비어 있으면 `RentalNoticeService.java` 를 실제 응답에 맞춘다.
 
-## 2. ODsay LAB (대중교통 시간)
+## 2. 대중교통 시간 — 키 없음 (직접 띄우는 MOTIS 엔진)
 
-1. https://lab.odsay.com 회원가입 → **애플리케이션 등록**
-2. 플랫폼: **Server** 선택, 서버 IP 에 **내 공인 IP** 입력 (https://www.myip.com 등에서 확인)
-   - 배포하면 배포 서버의 공인 IP 도 추가해야 합니다
-3. 발급된 키를 `.env` 에
+ODsay LAB 무료 요금제는 하루 30번뿐이라 쓰지 않습니다. 대신 국가교통DB 전국 시간표로 길찾기 엔진(MOTIS)을 직접 띄웁니다 —
+키도 호출 한도도 없습니다. 띄우는 법은 [`hw_transit/README.md`](../hw_transit/README.md), `.env` 에는
 
 ```properties
-ODSAY_API_KEY=발급받은키
+MOTIS_URL=http://localhost:8090
 ```
-
-4. 무료 플랜은 하루 호출량 제한이 있습니다. 같은 직장·단지 조합은 30일 캐시하므로 반복 검색은 호출하지 않습니다
 
 ## 3. Gemini API (JEV 설명)
 
@@ -133,5 +129,5 @@ APP_JWT_SECRET=위에서_나온_값
 
 - `APP_FRONTEND_URL`, `APP_CORS_ALLOWED_ORIGINS` 를 실제 프론트 주소로
 - 각 소셜 서비스에 운영 도메인의 콜백 URL 을 추가
-- ODsay 에 배포 서버 IP 추가
+- 서버에서 대중교통 엔진 데이터 준비 (`hw_transit/README.md` 의 "서버")
 - DB 는 `docs/oracle-cloud-setup.md`

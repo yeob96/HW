@@ -134,10 +134,32 @@ class GeocodeAndCommuteTest {
 		}
 	}
 
+	private MotisClient motis(String url) {
+		return new MotisClient(objectMapper, url, java.time.Clock.systemUTC());
+	}
+
 	@Test
-	@DisplayName("출퇴근: 키가 없으면 검색 전에 NOT_CONFIGURED — 자차는 카카오 키, 대중교통은 ODsay 키")
+	@DisplayName("출퇴근 대중교통: MOTIS 의 가장 빠른 경로 시간(분)을 쓰고, 단지 → 직장(출근) 방향으로 묻는다")
+	void commuteTransit() throws Exception {
+		String id = "c" + UUID.randomUUID().toString().substring(0, 8);
+		try (FakeHttpServer server = new FakeHttpServer(
+				uri -> FakeHttpServer.Reply.json(RouteServiceTest.TRANSIT_OK))) {
+			CommuteService service = new CommuteService(objectMapper, commuteCache, tx, Runnable::run,
+					motis(server.baseUrl()), "");
+
+			Map<String, Integer> minutes = service.minutes(37.61, 127.21, CommuteService.Mode.TRANSIT,
+					List.of(new CommuteService.Target(id, 37.5, 127.0)));
+
+			assertThat(minutes).containsExactly(Map.entry(id, 42));
+			assertThat(server.requests).singleElement().asString()
+					.contains("fromPlace=37.5,127.0", "toPlace=37.61,127.21");
+		}
+	}
+
+	@Test
+	@DisplayName("출퇴근: 키가 없으면 검색 전에 NOT_CONFIGURED — 자차는 카카오 키, 대중교통은 MOTIS_URL")
 	void commuteRequiresKeys() {
-		CommuteService none = new CommuteService(objectMapper, commuteCache, tx, Runnable::run, "", " ");
+		CommuteService none = new CommuteService(objectMapper, commuteCache, tx, Runnable::run, motis(" "), "");
 		assertThatThrownBy(() -> none.requireConfigured(CommuteService.Mode.CAR))
 				.isInstanceOfSatisfying(PublicApiException.class, e -> {
 					assertThat(e.code()).isEqualTo(PublicApiException.Code.NOT_CONFIGURED);
@@ -147,7 +169,7 @@ class GeocodeAndCommuteTest {
 				.isInstanceOfSatisfying(PublicApiException.class,
 						e -> assertThat(e.api()).isEqualTo(CommuteService.TRANSIT_API));
 
-		CommuteService carOnly = new CommuteService(objectMapper, commuteCache, tx, Runnable::run, "kakao", "");
+		CommuteService carOnly = new CommuteService(objectMapper, commuteCache, tx, Runnable::run, motis(""), "kakao");
 		carOnly.requireConfigured(CommuteService.Mode.CAR);
 		assertThatThrownBy(() -> carOnly.requireConfigured(CommuteService.Mode.TRANSIT))
 				.isInstanceOf(PublicApiException.class);
@@ -162,7 +184,7 @@ class GeocodeAndCommuteTest {
 			commuteCache.save(new CommuteCache("CAR|37.402,127.108|" + a, 23));
 			commuteCache.save(new CommuteCache("CAR|37.402,127.108|" + b, null));
 		});
-		CommuteService service = new CommuteService(objectMapper, commuteCache, tx, Runnable::run, "kakao", "");
+		CommuteService service = new CommuteService(objectMapper, commuteCache, tx, Runnable::run, motis(""), "kakao");
 
 		// 37.40249 → 37.402, 127.10751 → 127.108 (같은 격자)
 		Map<String, Integer> minutes = service.minutes(37.40249, 127.10751, CommuteService.Mode.CAR,

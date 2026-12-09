@@ -38,6 +38,9 @@ app:
     item-geocode:
       initial-delay: PT24H
       interval: PT24H
+  # 대중교통 길찾기 엔진(MOTIS)은 테스트마다 가짜 서버를 직접 넘긴다
+  transit:
+    motis-url: ''
   registry:
     storage-dir: ./build/test-registry
   alert:

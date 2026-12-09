@@ -97,7 +97,7 @@ Docker 로 띄우면 콜백도 프론트 주소를 거칩니다 (nginx → 백�
 - [ ] **도메인 · HTTPS** — 도메인을 사고 TLS 를 어디서 끊을지 (로드밸런서/리버스 프록시). TLS 를 앞단에서 끊으면 nginx 가 `X-Forwarded-Proto` 를 앞단 값 그대로 넘기도록 바꾼다
 - [ ] **소셜 로그인 콘솔 등록** — 정한 도메인으로 네이버·구글·카카오 콜백 URL(`https://도메인/login/oauth2/code/{naver|google|kakao}`)과 서비스 URL 을 등록. 카카오는 [플랫폼 → Web] 사이트 도메인에도 추가
 - [ ] **`APP_JWT_SECRET`** — 운영용 32바이트 이상 무작위 값을 만들어 배포 환경의 비밀 저장소(시크릿 매니저/CI 시크릿)에 둔다. 비우면 재시작마다 모두 로그아웃된다
-- [ ] **나머지 비밀값 보관 위치** — 공공데이터포털·카카오·ODsay·Gemini 키, DB 비밀번호, Oracle 지갑을 배포 환경에 어떻게 넣을지
+- [ ] **나머지 비밀값 보관 위치** — 공공데이터포털·카카오·Gemini 키, DB 비밀번호, Oracle 지갑을 배포 환경에 어떻게 넣을지
 - [ ] **`APP_FRONTEND_URL` / `APP_CORS_ALLOWED_ORIGINS`** — 운영 도메인으로
 - [ ] **업로드 파일 보관** — 등기부등본 원문(`/app/data/registry`)을 볼륨으로 둘지 오브젝트 스토리지로 옮길지
 - [x] **JEV 에이전트(hw_ai) 이미지** — `hw_ai/Dockerfile`

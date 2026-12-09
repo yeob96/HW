@@ -85,7 +85,11 @@ nano ~/HW/deploy/.env
 ## 4. 띄우기
 
 ```bash
+# 대중교통 길찾기 엔진 데이터 — 처음 한 번 (약 500MB 내려받고 1~2분 가공, hw_transit/README.md)
+cd ~/HW/hw_transit && ./setup.sh
 cd ~/HW/deploy
+docker compose run --rm --user 0:0 transit /motis import -c config.yml -d data/motis
+
 docker compose up -d --build      # 첫 빌드 5~10분 (Gradle·npm·pip)
 docker compose ps                 # backend 가 healthy 가 될 때까지 1~2분
 docker compose logs -f backend

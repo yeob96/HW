@@ -1,8 +1,6 @@
 package com.gongmae.backend.realestate;
 
 import java.net.URI;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -26,11 +24,11 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <ul>
  *   <li>자차: 카카오모빌리티 길찾기 (KAKAO_REST_API_KEY). 도로 선을 그대로 받는다</li>
- *   <li>대중교통: ODsay searchPubTransPathT 로 가장 빠른 경로를 고르고, loadLane 으로 노선 모양을 받는다.
- *       loadLane 이 실패하면 정류장·역 좌표를 이은 선으로 대신한다. 도보 구간은 좌표를 주지 않아 직선으로 잇는다</li>
+ *   <li>대중교통: 직접 띄운 MOTIS 엔진 ({@link MotisClient}) — 국가교통DB 시간표 + OpenStreetMap 걷는 길.
+ *       시간표에 노선 모양(shapes)이 없어 버스·지하철 선은 지나는 정류장·역을 이은 것이다</li>
  * </ul>
  * 출퇴근 시간만 필요하면 {@link CommuteService} 를 쓴다 (DB 에 30일 캐시). 이 서비스는 선이 커서
- * 메모리에만 잠깐(6시간) 둔다 — 같은 매물을 다시 열 때 API 를 또 부르지 않을 만큼.
+ * 메모리에만 잠깐(6시간) 둔다 — 같은 매물을 다시 열 때 다시 계산하지 않을 만큼.
  */
 @Service
 public class RouteService {
@@ -66,15 +64,11 @@ public class RouteService {
 
 	static final Duration TTL = Duration.ofHours(6);
 	static final int CACHE_SIZE = 300;
-	/** ODsay 가 도보 구간 시간만 줄 때 쓰는 걸음 속도 (분당 약 70m) */
-	static final double WALK_M_PER_MIN = 70;
-
 	private final RestClient restClient = RestClient.create();
 	private final ObjectMapper objectMapper;
 	private final String kakaoKey;
-	private final String odsayKey;
 	private final String kakaoBaseUrl;
-	private final String odsayBaseUrl;
+	private final MotisClient motis;
 	private final Clock clock;
 
 	private record Cached(Optional<Route> route, Instant at) {
@@ -89,21 +83,17 @@ public class RouteService {
 	};
 
 	@Autowired
-	public RouteService(ObjectMapper objectMapper,
+	public RouteService(ObjectMapper objectMapper, MotisClient motis,
 			@Value("${app.kakao.rest-api-key:}") String kakaoKey,
-			@Value("${app.odsay.api-key:}") String odsayKey,
-			@Value("${app.kakao.mobility-base-url:https://apis-navi.kakaomobility.com/v1}") String kakaoBaseUrl,
-			@Value("${app.odsay.base-url:https://api.odsay.com/v1/api}") String odsayBaseUrl) {
-		this(objectMapper, kakaoKey, odsayKey, kakaoBaseUrl, odsayBaseUrl, Clock.systemUTC());
+			@Value("${app.kakao.mobility-base-url:https://apis-navi.kakaomobility.com/v1}") String kakaoBaseUrl) {
+		this(objectMapper, motis, kakaoKey, kakaoBaseUrl, Clock.systemUTC());
 	}
 
-	RouteService(ObjectMapper objectMapper, String kakaoKey, String odsayKey, String kakaoBaseUrl,
-			String odsayBaseUrl, Clock clock) {
+	RouteService(ObjectMapper objectMapper, MotisClient motis, String kakaoKey, String kakaoBaseUrl, Clock clock) {
 		this.objectMapper = objectMapper;
+		this.motis = motis;
 		this.kakaoKey = kakaoKey;
-		this.odsayKey = odsayKey;
 		this.kakaoBaseUrl = kakaoBaseUrl.replaceAll("/$", "");
-		this.odsayBaseUrl = odsayBaseUrl.replaceAll("/$", "");
 		this.clock = clock;
 	}
 
@@ -113,9 +103,8 @@ public class RouteService {
 			throw new PublicApiException(PublicApiException.Code.NOT_CONFIGURED, CommuteService.CAR_API,
 					".env 의 KAKAO_REST_API_KEY 가 비어 있습니다.");
 		}
-		if (mode == CommuteService.Mode.TRANSIT && blank(odsayKey)) {
-			throw new PublicApiException(PublicApiException.Code.NOT_CONFIGURED, CommuteService.TRANSIT_API,
-					"대중교통 경로를 그리려면 .env 에 ODSAY_API_KEY 가 필요합니다. (docs/setup-keys.md 참고)");
+		if (mode == CommuteService.Mode.TRANSIT) {
+			motis.requireConfigured("대중교통 경로를 그리려면");
 		}
 	}
 
@@ -180,164 +169,49 @@ public class RouteService {
 	// ───────────────────────── 대중교통 ─────────────────────────
 
 	private Optional<Route> transit(double fromLat, double fromLng, double toLat, double toLng) {
-		URI uri = URI.create(odsayBaseUrl + "/searchPubTransPathT?SX=" + fromLng + "&SY=" + fromLat + "&EX=" + toLng
-				+ "&EY=" + toLat + "&apiKey=" + enc(odsayKey));
-		JsonNode root = get(uri, CommuteService.TRANSIT_API, null);
-		JsonNode best = root.path("result").path("path").path(0);
-		if (best.isMissingNode()) {
-			return odsayError(root, fromLat, fromLng, toLat, toLng);
+		Optional<MotisClient.Plan> found = motis.plan(fromLat, fromLng, toLat, toLng);
+		if (found.isEmpty()) {
+			return Optional.empty();
 		}
-		JsonNode info = best.path("info");
-		double[] origin = { fromLng, fromLat };
-		double[] destination = { toLng, toLat };
-		JsonNode subPaths = best.path("subPath");
-
-		// 노선 모양 (지하철·버스 구간마다 하나씩, 순서대로). 못 받으면 정류장 좌표로 그린다
-		List<List<double[]>> lanes = laneShapes(info.path("mapObj").asString(""));
-		int transitCount = 0;
-		for (JsonNode sp : subPaths) {
-			if (sp.path("trafficType").asInt() != 3) {
-				transitCount++;
-			}
-		}
-		boolean useLanes = lanes.size() == transitCount;
-
+		MotisClient.Plan plan = found.get();
 		List<Leg> legs = new ArrayList<>();
-		double[] cursor = origin;
-		int transitIndex = 0;
-		for (int i = 0; i < subPaths.size(); i++) {
-			JsonNode sp = subPaths.get(i);
-			int type = sp.path("trafficType").asInt();
-			int minutes = sp.path("sectionTime").asInt(0);
-			int distance = (int) Math.round(num(sp.path("distance")));
-			if (type == 3) {
-				double[] to = nextStart(subPaths, i + 1).orElse(destination);
-				if (minutes == 0 && distance == 0) {
-					continue;
-				}
-				legs.add(new Leg(LegType.WALK, minutes, distance, null, null, null, null,
-						RouteGeometry.round(List.of(cursor, to)), true));
-				cursor = to;
+		for (MotisClient.Leg l : plan.legs()) {
+			LegType type = legType(l.mode());
+			int minutes = (int) Math.round(l.seconds() / 60.0);
+			List<double[]> line = l.path();
+			boolean straight = false;
+			if (line.size() < 2) {
+				// 선을 못 받은 구간 — 타는 곳과 내리는 곳을 직선으로
+				line = List.of(l.start(), l.end());
+				straight = true;
+			}
+			line = RouteGeometry.round(RouteGeometry.simplify(line, RouteGeometry.DEFAULT_TOLERANCE_DEG));
+			int distance = type == LegType.WALK && l.distanceM() > 0 ? l.distanceM() : RouteGeometry.lengthMeters(line);
+			// 같은 정류장 안에서 갈아타는 0분짜리 도보는 뺀다
+			if (type == LegType.WALK && minutes == 0 && distance < 30) {
 				continue;
 			}
-			double[] start = point(sp, "startX", "startY");
-			double[] end = point(sp, "endX", "endY");
-			List<double[]> line;
-			boolean straight = false;
-			if (useLanes) {
-				line = lanes.get(transitIndex);
-			} else {
-				line = new ArrayList<>();
-				for (JsonNode st : sp.path("passStopList").path("stations")) {
-					line.add(new double[] { num(st.path("x")), num(st.path("y")) });
-				}
-				if (line.size() < 2) {
-					line = List.of(start, end);
-					straight = true;
-				}
-			}
-			transitIndex++;
-			line = RouteGeometry.round(RouteGeometry.simplify(line, RouteGeometry.DEFAULT_TOLERANCE_DEG));
-			legs.add(new Leg(legType(type), minutes, distance, laneName(sp), sp.path("startName").asString(null),
-					sp.path("endName").asString(null), intOrNull(sp.path("stationCount")), line, straight));
-			cursor = end;
+			legs.add(new Leg(type, Math.max(1, minutes), distance, l.name(), l.from(), l.to(), l.stops(), line,
+					straight));
+		}
+		if (legs.isEmpty()) {
+			return Optional.of(trivial(CommuteService.Mode.TRANSIT, LegType.WALK, fromLat, fromLng, toLat, toLng,
+					Math.max(1, (int) Math.round(plan.seconds() / 60.0))));
 		}
 		List<double[]> path = RouteGeometry.concat(legs.stream().map(Leg::path).toList());
-		int transfers = Math.max(0,
-				info.path("busTransitCount").asInt(0) + info.path("subwayTransitCount").asInt(0) - 1);
-		int totalDistance = info.has("totalDistance") ? (int) Math.round(num(info.path("totalDistance")))
-				: RouteGeometry.lengthMeters(path);
-		return Optional.of(new Route(CommuteService.Mode.TRANSIT, info.path("totalTime").asInt(), totalDistance,
-				intOrNull(info.path("payment")), transfers, path, RouteGeometry.bbox(path), legs,
-				CommuteService.TRANSIT_API));
+		return Optional.of(new Route(CommuteService.Mode.TRANSIT, Math.max(1, (int) Math.round(plan.seconds() / 60.0)),
+				RouteGeometry.lengthMeters(path), null, plan.transfers(), path, RouteGeometry.bbox(path), legs,
+				MotisClient.API));
 	}
 
-	/** 길이 없을 때 ODsay 가 주는 오류. 가까운 거리(-98)는 걸어가는 경로로 본다 */
-	private Optional<Route> odsayError(JsonNode root, double fromLat, double fromLng, double toLat, double toLng) {
-		JsonNode error = root.path("error");
-		if (error.isArray()) {
-			error = error.path(0);
-		}
-		String code = error.path("code").asString("");
-		String message = error.path("message").asString(error.path("msg").asString(""));
-		// -98: 출발·도착지가 700m 이내
-		if ("-98".equals(code)) {
-			int meters = (int) Math.round(Geo.km(fromLat, fromLng, toLat, toLng) * 1000);
-			int minutes = (int) Math.max(1, Math.round(meters / WALK_M_PER_MIN));
-			return Optional.of(trivial(CommuteService.Mode.TRANSIT, LegType.WALK, fromLat, fromLng, toLat, toLng,
-					minutes));
-		}
-		if (message.contains("ApiKeyAuthFailed") || "-401".equals(code)) {
-			throw new PublicApiException(PublicApiException.Code.NOT_REGISTERED, CommuteService.TRANSIT_API,
-					"ODsay 키 인증에 실패했습니다. ODsay LAB 에 서버 IP(또는 URI)를 등록했는지 확인하세요.");
-		}
-		if ("500".equals(code) || "-8".equals(code) || "-9".equals(code)) {
-			throw new PublicApiException(PublicApiException.Code.UPSTREAM_ERROR, CommuteService.TRANSIT_API,
-					"ODsay 오류 " + code + ": " + message);
-		}
-		return Optional.empty();
-	}
-
-	/** ODsay loadLane — 지하철·버스 구간마다 노선 모양. 어떤 이유로든 실패하면 빈 목록 (정류장 좌표로 대신 그린다) */
-	private List<List<double[]>> laneShapes(String mapObj) {
-		if (mapObj.isBlank()) {
-			return List.of();
-		}
-		try {
-			URI uri = URI.create(odsayBaseUrl + "/loadLane?mapObject=" + enc("0:0@" + mapObj) + "&apiKey="
-					+ enc(odsayKey));
-			JsonNode lanes = get(uri, CommuteService.TRANSIT_API, null).path("result").path("lane");
-			List<List<double[]>> out = new ArrayList<>();
-			for (JsonNode lane : lanes) {
-				List<double[]> points = new ArrayList<>();
-				for (JsonNode section : lane.path("section")) {
-					for (JsonNode pos : section.path("graphPos")) {
-						points.add(new double[] { num(pos.path("x")), num(pos.path("y")) });
-					}
-				}
-				if (points.size() < 2) {
-					return List.of();
-				}
-				out.add(points);
-			}
-			return out;
-		} catch (PublicApiException e) {
-			if (e.code() == PublicApiException.Code.QUOTA_EXCEEDED) {
-				throw e;
-			}
-			return List.of();
-		}
-	}
-
-	private static Optional<double[]> nextStart(JsonNode subPaths, int from) {
-		for (int i = from; i < subPaths.size(); i++) {
-			JsonNode sp = subPaths.get(i);
-			if (sp.path("trafficType").asInt() != 3) {
-				return Optional.of(point(sp, "startX", "startY"));
-			}
-		}
-		return Optional.empty();
-	}
-
-	static LegType legType(int trafficType) {
-		return switch (trafficType) {
-			case 1 -> LegType.SUBWAY;
-			case 2, 5, 6 -> LegType.BUS;
-			case 3 -> LegType.WALK;
+	/** MOTIS 구간 종류 → 지도에 쓰는 종류. 배·비행기는 드물어 열차와 같이 그린다 */
+	static LegType legType(String mode) {
+		return switch (mode) {
+			case "WALK" -> LegType.WALK;
+			case "BUS", "COACH" -> LegType.BUS;
+			case "SUBWAY", "METRO", "TRAM" -> LegType.SUBWAY;
 			default -> LegType.TRAIN;
 		};
-	}
-
-	/** 지하철은 노선명, 버스는 번호 (같은 구간을 다니는 버스가 여럿이면 세 개까지) */
-	private static String laneName(JsonNode subPath) {
-		List<String> names = new ArrayList<>();
-		for (JsonNode lane : subPath.path("lane")) {
-			String name = lane.has("busNo") ? lane.path("busNo").asString("") : lane.path("name").asString("");
-			if (!name.isBlank() && !names.contains(name) && names.size() < 3) {
-				names.add(name);
-			}
-		}
-		return names.isEmpty() ? null : String.join(", ", names);
 	}
 
 	// ───────────────────────── 공통 ─────────────────────────
@@ -351,7 +225,7 @@ public class RouteService {
 		Leg leg = new Leg(type, minutes, meters, null, null, null, null, path, true);
 		return new Route(mode, minutes, meters, null, mode == CommuteService.Mode.TRANSIT ? 0 : null, path,
 				RouteGeometry.bbox(path), List.of(leg),
-				mode == CommuteService.Mode.CAR ? CommuteService.CAR_API : CommuteService.TRANSIT_API);
+				mode == CommuteService.Mode.CAR ? CommuteService.CAR_API : MotisClient.API);
 	}
 
 	private JsonNode get(URI uri, String api, String authorization) {
@@ -381,11 +255,7 @@ public class RouteService {
 		}
 	}
 
-	private static double[] point(JsonNode node, String x, String y) {
-		return new double[] { num(node.path(x)), num(node.path(y)) };
-	}
-
-	/** ODsay 는 좌표를 문자열("127.02")로, 카카오는 숫자로 준다 */
+	/** 숫자든 문자열("127.02")이든 */
 	static double num(JsonNode node) {
 		if (node == null || node.isMissingNode() || node.isNull()) {
 			return 0;
@@ -416,9 +286,6 @@ public class RouteService {
 		return String.valueOf(Math.round(value * 10_000) / 10_000.0);
 	}
 
-	private static String enc(String value) {
-		return URLEncoder.encode(value, StandardCharsets.UTF_8);
-	}
 
 	private static boolean blank(String value) {
 		return value == null || value.isBlank();

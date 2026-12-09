@@ -19,7 +19,7 @@ import com.gongmae.backend.realestate.RouteService.Route;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.json.JsonMapper;
 
-/** 길찾기 — 카카오모빌리티·ODsay 는 가짜 서버로 바꿔 실제 HTTP 왕복으로 확인한다 */
+/** 길찾기 — 카카오모빌리티·MOTIS 는 가짜 서버로 바꿔 실제 HTTP 왕복으로 확인한다 */
 class RouteServiceTest {
 
 	private final ObjectMapper objectMapper = JsonMapper.builder().build();
@@ -45,8 +45,8 @@ class RouteServiceTest {
 	}
 
 	private RouteService service(FakeHttpServer server, Clock clock) {
-		return new RouteService(objectMapper, "kakao-key", "odsay-key", server.baseUrl() + "/kakao",
-				server.baseUrl() + "/odsay", clock);
+		return new RouteService(objectMapper, new MotisClient(objectMapper, server.baseUrl() + "/motis", clock),
+				"kakao-key", server.baseUrl() + "/kakao", clock);
 	}
 
 	private static double[] p(double x, double y) {
@@ -61,30 +61,61 @@ class RouteServiceTest {
 			    {"vertexes":[127.001,37.0,127.001,37.001]}]}]}]}
 			""";
 
-	static final String TRANSIT_OK = """
-			{"result":{"path":[{"pathType":3,
-			  "info":{"totalTime":42,"payment":1500,"busTransitCount":1,"subwayTransitCount":1,
-			          "totalDistance":15000,"mapObj":"2:2:300:310@1234:1:5:9"},
-			  "subPath":[
-			    {"trafficType":3,"distance":300,"sectionTime":5},
-			    {"trafficType":2,"distance":5000,"sectionTime":15,"stationCount":6,
-			     "lane":[{"busNo":"146"},{"busNo":"341"},{"busNo":"146"}],
-			     "startName":"A정류장","startX":127.01,"startY":37.01,"endName":"B정류장","endX":127.05,"endY":37.05,
-			     "passStopList":{"stations":[{"x":"127.01","y":"37.01"},{"x":"127.03","y":"37.02"},{"x":"127.05","y":"37.05"}]}},
-			    {"trafficType":3,"distance":0,"sectionTime":0},
-			    {"trafficType":1,"distance":9000,"sectionTime":18,"stationCount":5,
-			     "lane":[{"name":"수도권 2호선","subwayCode":2}],
-			     "startName":"B역","startX":"127.05","startY":"37.05","endName":"C역","endX":"127.1","endY":"37.1",
-			     "passStopList":{"stations":[{"x":"127.05","y":"37.05"},{"x":"127.1","y":"37.1"}]}},
-			    {"trafficType":3,"distance":200,"sectionTime":4}]}]}}
-			""";
+	/** Google 폴리라인 인코딩 (MOTIS 가 주는 형태) — 테스트용 */
+	static String encode(int precision, double[]... lngLat) {
+		double factor = Math.pow(10, precision);
+		StringBuilder out = new StringBuilder();
+		long prevLat = 0;
+		long prevLng = 0;
+		for (double[] pt : lngLat) {
+			long lat = Math.round(pt[1] * factor);
+			long lng = Math.round(pt[0] * factor);
+			for (long d : new long[] { lat - prevLat, lng - prevLng }) {
+				long v = d < 0 ? ~(d << 1) : d << 1;
+				while (v >= 0x20) {
+					out.append((char) ((0x20 | (v & 0x1f)) + 63));
+					v >>= 5;
+				}
+				out.append((char) (v + 63));
+			}
+			prevLat = lat;
+			prevLng = lng;
+		}
+		return out.toString();
+	}
 
-	static final String LANES_OK = """
-			{"result":{"lane":[
-			  {"class":2,"section":[{"graphPos":[{"x":127.01,"y":37.01},{"x":127.02,"y":37.04},{"x":127.05,"y":37.05}]}]},
-			  {"class":1,"section":[{"graphPos":[{"x":127.05,"y":37.05},{"x":127.08,"y":37.06}]},
-			                        {"graphPos":[{"x":127.08,"y":37.06},{"x":127.1,"y":37.1}]}]}]}}
-			""";
+	static String geometry(double[]... lngLat) {
+		return "{\"points\":\"" + encode(6, lngLat).replace("\\", "\\\\") + "\",\"precision\":6,\"length\":"
+				+ lngLat.length + "}";
+	}
+
+	static String place(String name, double lng, double lat) {
+		return "{\"name\":\"" + name + "\",\"lat\":" + lat + ",\"lon\":" + lng + "}";
+	}
+
+	/** 느린 직행(50분, 환승 0) · 빠른 경로(42분, 환승 1) · 걷기만(90분). 빠른 것을 골라야 한다 */
+	static final String TRANSIT_OK = """
+			{"itineraries":[
+			  {"duration":3000,"transfers":0,"legs":[
+			    {"mode":"BUS","duration":3000,"routeShortName":"9999","from":%s,"to":%s,"legGeometry":%s}]},
+			  {"duration":2520,"transfers":1,"legs":[
+			    {"mode":"WALK","duration":300,"distance":320.4,"from":%s,"to":%s,"legGeometry":%s},
+			    {"mode":"BUS","duration":900,"routeShortName":"146","from":%s,"to":%s,
+			     "intermediateStops":[{"name":"x"},{"name":"y"}],"legGeometry":%s},
+			    {"mode":"WALK","duration":0,"distance":0,"from":%s,"to":%s,"legGeometry":%s},
+			    {"mode":"SUBWAY","duration":1080,"routeShortName":"서울2호선","from":%s,"to":%s,
+			     "intermediateStops":[],"legGeometry":{"points":"","precision":6,"length":0}},
+			    {"mode":"WALK","duration":240,"distance":200,"from":%s,"to":%s,"legGeometry":%s}]}],
+			 "direct":[{"duration":5400,"transfers":0,"legs":[
+			    {"mode":"WALK","duration":5400,"distance":9000,"from":%s,"to":%s,"legGeometry":%s}]}]}
+			""".formatted(
+			place("A", 127.0, 37.0), place("Z", 127.11, 37.11), geometry(new double[] { 127.0, 37.0 }, new double[] { 127.11, 37.11 }),
+			place("START", 127.0, 37.0), place("A정류장", 127.01, 37.01), geometry(new double[] { 127.0, 37.0 }, new double[] { 127.005, 37.008 }, new double[] { 127.01, 37.01 }),
+			place("A정류장", 127.01, 37.01), place("B정류장", 127.05, 37.05), geometry(new double[] { 127.01, 37.01 }, new double[] { 127.02, 37.04 }, new double[] { 127.05, 37.05 }),
+			place("B정류장", 127.05, 37.05), place("B역", 127.05, 37.05), geometry(new double[] { 127.05, 37.05 }, new double[] { 127.05, 37.05 }),
+			place("B역", 127.05, 37.05), place("C역", 127.1, 37.1),
+			place("C역", 127.1, 37.1), place("END", 127.11, 37.11), geometry(new double[] { 127.1, 37.1 }, new double[] { 127.11, 37.11 }),
+			place("START", 127.0, 37.0), place("END", 127.11, 37.11), geometry(new double[] { 127.0, 37.0 }, new double[] { 127.11, 37.11 }));
 
 	@Test
 	@DisplayName("자차: 도로 선을 이어 단순화하고, 시간(분)·거리·통행료를 준다. 출발·도착은 경도,위도 순서로 보낸다")
@@ -128,92 +159,91 @@ class RouteServiceTest {
 	}
 
 	@Test
-	@DisplayName("대중교통: 도보 → 버스 → 지하철 → 도보. 노선 모양(loadLane)으로 그리고, 도보는 앞뒤 정류장을 직선으로 잇는다")
+	@DisplayName("대중교통: 가장 빠른 경로(도보 → 버스 → 지하철 → 도보). 선은 MOTIS 폴리라인, 선이 없는 구간은 타고 내리는 곳을 직선으로")
 	void transit() throws Exception {
-		try (FakeHttpServer server = new FakeHttpServer(
-				uri -> Reply.json(uri.startsWith("/odsay/loadLane") ? LANES_OK : TRANSIT_OK))) {
+		try (FakeHttpServer server = new FakeHttpServer(uri -> Reply.json(TRANSIT_OK))) {
 			Route route = service(server, Clock.systemUTC()).route(37.0, 127.0, 37.11, 127.11,
 					CommuteService.Mode.TRANSIT).orElseThrow();
 
 			assertThat(route.minutes()).isEqualTo(42);
-			assertThat(route.fare()).isEqualTo(1500);
+			assertThat(route.fare()).as("시간표에 요금이 없다").isNull();
 			assertThat(route.transfers()).isEqualTo(1);
-			assertThat(route.distanceM()).isEqualTo(15000);
+			assertThat(route.source()).isEqualTo(MotisClient.API);
 			assertThat(route.legs()).extracting(RouteService.Leg::type)
 					.as("시간·거리가 0 인 도보(같은 역 환승)는 뺀다")
 					.containsExactly(LegType.WALK, LegType.BUS, LegType.SUBWAY, LegType.WALK);
 
 			var walkIn = route.legs().get(0);
-			assertThat(walkIn.path()).containsExactly(p(127.0, 37.0), p(127.01, 37.01));
-			assertThat(walkIn.straight()).isTrue();
+			assertThat(walkIn.path()).containsExactly(p(127.0, 37.0), p(127.005, 37.008), p(127.01, 37.01));
+			assertThat(walkIn.straight()).isFalse();
 			assertThat(walkIn.minutes()).isEqualTo(5);
+			assertThat(walkIn.distanceM()).isEqualTo(320);
+			assertThat(walkIn.name()).isNull();
 
 			var bus = route.legs().get(1);
-			assertThat(bus.name()).as("같은 번호는 한 번만").isEqualTo("146, 341");
+			assertThat(bus.name()).isEqualTo("146");
 			assertThat(bus.from()).isEqualTo("A정류장");
 			assertThat(bus.to()).isEqualTo("B정류장");
-			assertThat(bus.stops()).isEqualTo(6);
+			assertThat(bus.stops()).as("중간 정류장 2 + 1").isEqualTo(3);
+			assertThat(bus.minutes()).isEqualTo(15);
 			assertThat(bus.path()).containsExactly(p(127.01, 37.01), p(127.02, 37.04), p(127.05, 37.05));
-			assertThat(bus.straight()).isFalse();
 
 			var subway = route.legs().get(2);
-			assertThat(subway.name()).isEqualTo("수도권 2호선");
-			assertThat(subway.path()).as("loadLane 의 여러 section 을 잇는다")
-					.containsExactly(p(127.05, 37.05), p(127.08, 37.06), p(127.1, 37.1));
+			assertThat(subway.name()).isEqualTo("서울2호선");
+			assertThat(subway.stops()).isEqualTo(1);
+			assertThat(subway.path()).containsExactly(p(127.05, 37.05), p(127.1, 37.1));
+			assertThat(subway.straight()).isTrue();
 
-			assertThat(route.legs().get(3).path()).containsExactly(p(127.1, 37.1), p(127.11, 37.11));
 			assertThat(route.path()).first().isEqualTo(p(127.0, 37.0));
 			assertThat(route.path()).last().isEqualTo(p(127.11, 37.11));
 			assertThat(route.bbox()).containsExactly(127.0, 37.0, 127.11, 37.11);
 
-			assertThat(server.requests).hasSize(2);
-			assertThat(server.requests.get(0)).startsWith("/odsay/searchPubTransPathT?")
-					.contains("SX=127.0", "SY=37.0", "EX=127.11", "EY=37.11", "apiKey=odsay-key");
-			assertThat(server.requests.get(1)).startsWith("/odsay/loadLane?")
-					.contains("mapObject=0:0@2:2:300:310@1234:1:5:9");
+			assertThat(server.requests).singleElement().asString().startsWith("/motis/api/v6/plan?")
+					.contains("fromPlace=37.0,127.0", "toPlace=37.11,127.11", "time=");
 		}
 	}
 
 	@Test
-	@DisplayName("대중교통: 노선 모양을 못 받으면 정류장·역 좌표를 이어 그린다")
-	void transitWithoutLanes() throws Exception {
-		try (FakeHttpServer server = new FakeHttpServer(uri -> uri.startsWith("/odsay/loadLane")
-				? new Reply(500, "application/json", "{}")
-				: Reply.json(TRANSIT_OK))) {
-			Route route = service(server, Clock.systemUTC()).route(37.0, 127.0, 37.11, 127.11,
-					CommuteService.Mode.TRANSIT).orElseThrow();
-
-			assertThat(route.legs().get(1).path()).containsExactly(p(127.01, 37.01), p(127.03, 37.02),
-					p(127.05, 37.05));
-			assertThat(route.legs().get(2).path()).containsExactly(p(127.05, 37.05), p(127.1, 37.1));
-		}
-	}
-
-	@Test
-	@DisplayName("대중교통: 700m 이내(-98)는 걷는 경로, 길 없음은 empty, 키 인증 실패는 NOT_REGISTERED")
-	void transitErrors() throws Exception {
+	@DisplayName("대중교통: 걷기만 하는 편이 빠르면 도보 경로, 시간표에 길이 없으면(빈 결과·4xx) empty")
+	void transitWalkAndNoRoute() throws Exception {
+		String walkOnly = """
+				{"itineraries":[{"duration":1200,"transfers":0,"legs":[]}],
+				 "direct":[{"duration":420,"transfers":0,"legs":[
+				   {"mode":"WALK","duration":420,"distance":500,"from":%s,"to":%s,"legGeometry":%s}]}]}
+				""".formatted(place("START", 127.0, 37.0), place("END", 127.003, 37.0),
+				geometry(new double[] { 127.0, 37.0 }, new double[] { 127.003, 37.0 }));
 		try (FakeHttpServer server = new FakeHttpServer(uri -> {
-			if (uri.contains("EX=127.003")) {
-				return Reply.json("{\"error\":[{\"code\":\"-98\",\"message\":\"출, 도착지가 700m이내입니다.\"}]}");
+			if (uri.contains("toPlace=37.0,127.003")) {
+				return Reply.json(walkOnly);
 			}
-			if (uri.contains("EX=128.0")) {
-				return Reply.json("{\"error\":[{\"code\":\"500\",\"message\":\"[ApiKeyAuthFailed] ApiKey authentication failed.\"}]}");
+			if (uri.contains("toPlace=37.5,128.0")) {
+				return new Reply(400, "application/json", "{\"error\":\"no match\"}");
 			}
-			return Reply.json("{\"error\":{\"code\":\"-99\",\"msg\":\"검색결과가 없습니다.\"}}");
+			return Reply.json("{\"itineraries\":[],\"direct\":[]}");
 		})) {
 			RouteService service = service(server, Clock.systemUTC());
 
 			Route walk = service.route(37.0, 127.0, 37.0, 127.003, CommuteService.Mode.TRANSIT).orElseThrow();
 			assertThat(walk.legs()).singleElement().extracting(RouteService.Leg::type).isEqualTo(LegType.WALK);
-			// 약 266m ÷ 분당 70m ≈ 4분
-			assertThat(walk.minutes()).isEqualTo(4);
+			assertThat(walk.minutes()).isEqualTo(7);
 			assertThat(walk.transfers()).isZero();
 
 			assertThat(service.route(37.0, 127.0, 37.5, 127.5, CommuteService.Mode.TRANSIT)).isEmpty();
-			assertThatThrownBy(() -> service.route(37.0, 127.0, 37.5, 128.0, CommuteService.Mode.TRANSIT))
-					.isInstanceOfSatisfying(PublicApiException.class,
-							e -> assertThat(e.code()).isEqualTo(PublicApiException.Code.NOT_REGISTERED));
+			assertThat(service.route(37.0, 127.0, 37.5, 128.0, CommuteService.Mode.TRANSIT)).isEmpty();
 		}
+	}
+
+	@Test
+	@DisplayName("대중교통: 엔진이 꺼져 있으면 UPSTREAM_ERROR")
+	void transitEngineDown() {
+		RouteService service = new RouteService(objectMapper,
+				new MotisClient(objectMapper, "http://127.0.0.1:1", Clock.systemUTC()), "kakao", "http://127.0.0.1:1",
+				Clock.systemUTC());
+		assertThatThrownBy(() -> service.route(37.0, 127.0, 37.1, 127.1, CommuteService.Mode.TRANSIT))
+				.isInstanceOfSatisfying(PublicApiException.class, e -> {
+					assertThat(e.code()).isEqualTo(PublicApiException.Code.UPSTREAM_ERROR);
+					assertThat(e.api()).isEqualTo(MotisClient.API);
+				});
 	}
 
 	@Test
@@ -236,8 +266,8 @@ class RouteServiceTest {
 	@Test
 	@DisplayName("키가 없으면 부르기 전에 NOT_CONFIGURED, 한도 초과(429)는 QUOTA_EXCEEDED")
 	void keysAndQuota() throws Exception {
-		RouteService none = new RouteService(objectMapper, "", "", "http://127.0.0.1:1", "http://127.0.0.1:1",
-				Clock.systemUTC());
+		RouteService none = new RouteService(objectMapper, new MotisClient(objectMapper, "", Clock.systemUTC()), "",
+				"http://127.0.0.1:1", Clock.systemUTC());
 		assertThatThrownBy(() -> none.route(37.0, 127.0, 37.1, 127.1, CommuteService.Mode.CAR))
 				.isInstanceOfSatisfying(PublicApiException.class, e -> {
 					assertThat(e.code()).isEqualTo(PublicApiException.Code.NOT_CONFIGURED);
@@ -256,12 +286,13 @@ class RouteServiceTest {
 	}
 
 	@Test
-	@DisplayName("ODsay 구간 종류: 1 지하철, 2·5·6 버스, 3 도보, 그 밖은 열차")
+	@DisplayName("MOTIS 구간 종류: 버스·고속버스 → 버스, 지하철 → 지하철, 도보 → 도보, 그 밖(열차·KTX·배·비행기)은 열차")
 	void legTypes() {
-		assertThat(RouteService.legType(1)).isEqualTo(LegType.SUBWAY);
-		assertThat(RouteService.legType(2)).isEqualTo(LegType.BUS);
-		assertThat(RouteService.legType(6)).isEqualTo(LegType.BUS);
-		assertThat(RouteService.legType(3)).isEqualTo(LegType.WALK);
-		assertThat(RouteService.legType(4)).isEqualTo(LegType.TRAIN);
+		assertThat(RouteService.legType("SUBWAY")).isEqualTo(LegType.SUBWAY);
+		assertThat(RouteService.legType("BUS")).isEqualTo(LegType.BUS);
+		assertThat(RouteService.legType("COACH")).isEqualTo(LegType.BUS);
+		assertThat(RouteService.legType("WALK")).isEqualTo(LegType.WALK);
+		assertThat(RouteService.legType("HIGHSPEED_RAIL")).isEqualTo(LegType.TRAIN);
+		assertThat(RouteService.legType("FERRY")).isEqualTo(LegType.TRAIN);
 	}
 }

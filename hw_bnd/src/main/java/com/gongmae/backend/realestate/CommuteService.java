@@ -1,8 +1,6 @@
 package com.gongmae.backend.realestate;
 
 import java.net.URI;
-import java.net.URLEncoder;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -29,9 +27,9 @@ import tools.jackson.databind.ObjectMapper;
  *
  * <ul>
  *   <li>자차: 카카오모빌리티 길찾기 (KAKAO_REST_API_KEY 그대로 사용)</li>
- *   <li>대중교통: ODsay LAB 대중교통 길찾기 (ODSAY_API_KEY 필요)</li>
+ *   <li>대중교통: 직접 띄운 MOTIS 엔진 ({@link MotisClient}, 국가교통DB 시간표 — 키·호출 한도 없음)</li>
  * </ul>
- * 결과는 직장 좌표를 약 100m 격자로 반올림해 30일 캐시한다 — 같은 직장으로 다시 검색하면 API 를 부르지 않는다.
+ * 결과는 직장 좌표를 약 100m 격자로 반올림해 30일 캐시한다 — 같은 직장으로 다시 검색하면 다시 계산하지 않는다.
  */
 @Service
 public class CommuteService {
@@ -41,7 +39,7 @@ public class CommuteService {
 	}
 
 	public static final String CAR_API = "카카오모빌리티 길찾기";
-	public static final String TRANSIT_API = "ODsay 대중교통 길찾기";
+	public static final String TRANSIT_API = MotisClient.API;
 	private static final Duration TTL = Duration.ofDays(30);
 
 	private final RestClient restClient = RestClient.create();
@@ -50,18 +48,17 @@ public class CommuteService {
 	private final TransactionTemplate tx;
 	private final Executor executor;
 	private final String kakaoKey;
-	private final String odsayKey;
+	private final MotisClient motis;
 
 	public CommuteService(ObjectMapper objectMapper, CommuteCacheRepository cache, TransactionTemplate tx,
-			@Qualifier("publicApiExecutor") Executor executor,
-			@Value("${app.kakao.rest-api-key:}") String kakaoKey,
-			@Value("${app.odsay.api-key:}") String odsayKey) {
+			@Qualifier("publicApiExecutor") Executor executor, MotisClient motis,
+			@Value("${app.kakao.rest-api-key:}") String kakaoKey) {
 		this.objectMapper = objectMapper;
 		this.cache = cache;
 		this.tx = tx;
 		this.executor = executor;
 		this.kakaoKey = kakaoKey;
-		this.odsayKey = odsayKey;
+		this.motis = motis;
 	}
 
 	public record Target(String id, double lat, double lng) {
@@ -73,9 +70,9 @@ public class CommuteService {
 			throw new PublicApiException(PublicApiException.Code.NOT_CONFIGURED, CAR_API,
 					".env 의 KAKAO_REST_API_KEY 가 비어 있습니다.");
 		}
-		if (mode == Mode.TRANSIT && blank(odsayKey)) {
+		if (mode == Mode.TRANSIT && !motis.configured()) {
 			throw new PublicApiException(PublicApiException.Code.NOT_CONFIGURED, TRANSIT_API,
-					"대중교통 시간을 계산하려면 .env 에 ODSAY_API_KEY 가 필요합니다. (docs/setup-keys.md 참고) 자차 기준으로는 지금 바로 검색할 수 있습니다.");
+					"대중교통 시간을 계산하려면 .env 에 MOTIS_URL 이 필요합니다 (hw_transit/README.md 참고). 자차 기준으로는 지금 바로 검색할 수 있습니다.");
 		}
 	}
 
@@ -134,32 +131,9 @@ public class CommuteService {
 	}
 
 	private Integer transit(double fromLat, double fromLng, double toLat, double toLng) {
-		URI uri = URI.create("https://api.odsay.com/v1/api/searchPubTransPathT?SX=" + fromLng + "&SY=" + fromLat
-				+ "&EX=" + toLng + "&EY=" + toLat + "&apiKey=" + URLEncoder.encode(odsayKey, StandardCharsets.UTF_8));
-		JsonNode root = get(uri, TRANSIT_API, null);
-		JsonNode path = root.path("result").path("path").path(0);
-		if (!path.isMissingNode()) {
-			return path.path("info").path("totalTime").asInt();
-		}
-		JsonNode error = root.path("error");
-		if (error.isArray()) {
-			error = error.path(0);
-		}
-		String code = error.path("code").asString("");
-		// -98: 출발·도착지가 700m 이내 → 걷는 시간으로 본다 (분당 약 70m)
-		if ("-98".equals(code)) {
-			double km = Geo.km(fromLat, fromLng, toLat, toLng);
-			return (int) Math.max(1, Math.round(km * 1000 / 70));
-		}
-		if ("500".equals(code) || "-8".equals(code) || "-9".equals(code)) {
-			throw new PublicApiException(PublicApiException.Code.UPSTREAM_ERROR, TRANSIT_API,
-					"ODsay 오류 " + code + ": " + error.path("message").asString(error.path("msg").asString("")));
-		}
-		if (error.path("message").asString("").contains("ApiKeyAuthFailed") || "-401".equals(code)) {
-			throw new PublicApiException(PublicApiException.Code.NOT_REGISTERED, TRANSIT_API,
-					"ODsay 키 인증에 실패했습니다. ODsay LAB 에 서버 IP(또는 URI)를 등록했는지 확인하세요.");
-		}
-		return null;
+		return motis.plan(fromLat, fromLng, toLat, toLng)
+				.map(p -> (int) Math.max(1, Math.round(p.seconds() / 60.0)))
+				.orElse(null);
 	}
 
 	private JsonNode get(URI uri, String api, String authorization) {

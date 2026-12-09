@@ -52,7 +52,7 @@
 |---|---|---|
 | 실거래가 단지 시세 지도 | `/`, `/apt/:id` | 국토교통부 아파트 매매·전월세 실거래가 |
 | 분양 정보 | `/presale` | 청약홈 분양정보 |
-| JEV 매물 점수 검색 | `/jev` | 실거래 단지 + 카카오모빌리티·ODsay 출퇴근 시간 + JEV 에이전트(`hw_ai`) |
+| JEV 매물 점수 검색 | `/jev` | 실거래 단지 + 카카오모빌리티·MOTIS 출퇴근 시간 + JEV 에이전트(`hw_ai`) |
 | 등기부등본 권리분석 | `/analysis` | 업로드한 등기부 PDF → 규칙 엔진 + JEV 쉬운 설명 |
 
 처음 만든 목업 화면(지역 찾기, 법원경매 목업)은 메뉴에서 빼고 `/legacy/region`, `/legacy/auction` 에 남겨 두었습니다.
@@ -67,7 +67,7 @@
 | 백엔드 (`hw_bnd`) | Java 25, Spring Boot 4.1 (Web MVC, Data JPA, Validation, Security + OAuth2 Client/Resource Server, Actuator), springdoc-openapi, PDFBox |
 | DB | Oracle Autonomous Database(Always Free, `oracle`, 기본) · PostgreSQL(`postgres`, docker-compose) · 테스트는 H2 인메모리 |
 | 에이전트 (`hw_ai`) | Python, FastAPI, LangGraph, Gemini API 무료 티어 |
-| 외부 데이터 | 공공데이터포털(온비드 공매 API, 국토교통부 건축물대장·실거래가, 청약홈), 카카오 로컬·모빌리티, ODsay |
+| 외부 데이터 | 공공데이터포털(온비드 공매 API, 국토교통부 건축물대장·실거래가, 청약홈), 카카오 로컬·모빌리티, 국가교통DB GTFS + MOTIS(대중교통 길찾기 직접 실행) |
 
 ---
 
@@ -162,7 +162,7 @@ flowchart LR
    - `DATA_GO_KR_SERVICE_KEY` — 공공데이터포털. 온비드 API 5종 + 물건상세, 건축물대장, 실거래가는 **각각 활용신청**이 필요합니다
    - `KAKAO_REST_API_KEY` — 카카오 로컬 (좌표·PNU)
    - `APP_JWT_SECRET` — 로그인 토큰 서명키 (비우면 재시작마다 로그아웃)
-   - 선택: `NAVER_CLIENT_ID`·`GOOGLE_CLIENT_ID`·`KAKAO_LOGIN_CLIENT_ID` 와 각 `_SECRET`, `ODSAY_API_KEY`, `GEMINI_API_KEY`
+   - 선택: `NAVER_CLIENT_ID`·`GOOGLE_CLIENT_ID`·`KAKAO_LOGIN_CLIENT_ID` 와 각 `_SECRET`, `GEMINI_API_KEY`
    - DB (필수): `ORACLE_WALLET_DIR`, `ORACLE_TNS_ALIAS`, `ORACLE_DB_USER`, `ORACLE_DB_PASSWORD` ([docs/oracle-cloud-setup.md](docs/oracle-cloud-setup.md))
 3. 실행
 

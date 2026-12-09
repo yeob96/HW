@@ -24,7 +24,7 @@ cd hw_bnd
   `systemProperty 'spring.profiles.active', 'test'`, IDE 는 `src/test/resources/config/application.yml` 의 `spring.profiles.default: test`.
   H2 는 `testRuntimeOnly` 라 실행용 jar 에는 들어가지 않는다.
 - 테스트 설정이 온비드·카카오 키를 비우고 수집 스케줄러를 24시간 뒤로 미룬다. 외부 API 를 부르지 않는다.
-- **주의:** `application.yml` 이 저장소 루트 `.env` 를 읽는다. 국토부(`DATA_GO_KR_SERVICE_KEY`)·ODsay 키는 테스트 설정이 비우지 않으므로,
+- **주의:** `application.yml` 이 저장소 루트 `.env` 를 읽는다. 국토부(`DATA_GO_KR_SERVICE_KEY`) 키는 테스트 설정이 비우지 않으므로 (`MOTIS_URL` 은 비운다),
   `.env` 가 있는 PC 에서 그 키를 쓰는 API(실거래 단지 목록·분양 등)를 MockMvc 로 부르면 실제 호출이 나간다.
   그래서 그런 API 는 **외부 호출 전에 끝나는 입력 검증만** MockMvc 로 보고, 클라이언트 자체는 아래 가짜 서버로 따로 본다.
 - 외부 API 클라이언트(국토부·카카오·청약홈·건축물대장·온비드 상세·JEV 에이전트)는 `realestate/FakeHttpServer`
@@ -114,4 +114,4 @@ registry 분기의 0.4%p 차이는 분석 작업자 스레드의 실행 순서�
 - `PUT /api/favorites/{type}/{id}` 는 식별자 앞뒤 공백을 지워 저장하지만 `DELETE` 는 지우지 않아 공백이 섞인 요청은 빠지지 않는다.
 - `POST /api/favorites/import` 는 트랜잭션이 아니라 중간에 잘못된 식별자가 있으면 400 이 나도 앞의 것은 저장된다.
 - `ErrorCode.of` 는 따로 정하지 않은 4xx(410 등)를 400 으로 바꾼다 — 응답 상태코드도 400 이 된다.
-- 아직 낮은 곳: `messaging`(아웃박스, 아직 쓰는 곳이 적다), `health`, `knowledge`, `RtmsSyncService`(실거래 동기화 70%), `CommuteService` 의 실제 길찾기 응답 해석(카카오모빌리티·ODsay 주소가 코드에 고정돼 가짜 서버로 돌릴 수 없다).
+- 아직 낮은 곳: `messaging`(아웃박스, 아직 쓰는 곳이 적다), `health`, `knowledge`, `RtmsSyncService`(실거래 동기화 70%), `CommuteService` 의 자차 응답 해석(카카오모빌리티 주소가 코드에 고정돼 가짜 서버로 돌릴 수 없다. 대중교통은 `MotisClient` 에 가짜 서버를 넘겨 본다).

@@ -35,3 +35,7 @@ hw_bnd/data/
 *.sw?
 
 .vercel
+
+# 대중교통 길찾기 엔진(MOTIS) — 내려받은 시간표·지도·실행 파일과 가공 결과는 크고 다시 만들 수 있어 올리지 않는다 (hw_transit/README.md)
+hw_transit/data/
+hw_transit/bin/

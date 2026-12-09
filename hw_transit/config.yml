@@ -1,0 +1,21 @@
+# MOTIS 길찾기 엔진 설정 — hw_transit 폴더에서 실행한다 (README.md)
+# 지도 타일·주소 검색·실시간 열차 위치는 쓰지 않아 끈다 (메모리 절약)
+server:
+  port: 8090
+osm: data/south-korea-latest.osm.pbf
+timetable:
+  first_day: TODAY
+  num_days: 365
+  railviz: false
+  with_shapes: false
+  adjust_footpaths: true
+  link_stop_distance: 100
+  max_footpath_length: 15
+  default_transfer_time: 2
+  datasets:
+    kr:
+      path: data/korea-gtfs.zip
+street_routing: true
+osr_footpath: false
+geocoding: false
+reverse_geocoding: false

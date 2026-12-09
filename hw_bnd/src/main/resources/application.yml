@@ -86,11 +86,9 @@ app:
   # JEV 에이전트 (hw_ai/ 폴더, FastAPI + LangGraph)
   agent:
     base-url: ${JEV_AGENT_URL:http://localhost:8001}
-  # ODsay LAB 대중교통 길찾기 키 (docs/setup-keys.md)
-  odsay:
-    api-key: ${ODSAY_API_KEY:}
-    # 대중교통 길찾기(searchPubTransPathT)·노선 모양(loadLane) — RouteService
-    base-url: https://api.odsay.com/v1/api
+  # 대중교통 길찾기 — 직접 띄운 MOTIS 엔진 주소 (hw_transit/README.md). 비우면 대중교통은 NOT_CONFIGURED
+  transit:
+    motis-url: ${MOTIS_URL:}
   analysis:
     # 분석 결과를 재사용하는 기간. 이 시간이 지난 뒤 다시 요청하면 수집부터 새로 돈다
     cache-ttl: PT24H
