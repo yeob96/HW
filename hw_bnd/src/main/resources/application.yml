@@ -69,6 +69,8 @@ app:
     # 32바이트 이상 무작위 문자열. 비우면 재시작마다 로그인이 풀린다
     jwt-secret: ${APP_JWT_SECRET:}
     token-ttl: P7D
+    # 관리자 아이디 (쉼표로 여럿). 수집·정리 실행 API(POST /api/collector/**)를 부를 수 있다
+    admin-login-ids: ${APP_ADMIN_LOGIN_IDS:}
   # 네이버·구글·카카오 로그인. 키를 채운 서비스만 켜진다 (docs/setup-keys.md)
   oauth:
     google:

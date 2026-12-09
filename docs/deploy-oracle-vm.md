@@ -13,7 +13,8 @@
 - 백엔드는 `prod,oracle` 프로파일로 뜬다. Swagger·헬스 상세는 닫힌다
 - **자동 수집과 수집 실행 API 는 일단 모두 꺼진 채로 뜬다.** 같은 DB·같은 공공데이터 키를 쓰므로 수집은 한 곳에서만 돌린다.
   서버가 자리 잡으면 `deploy/.env` 에 `APP_SCHEDULING_ENABLED=true` 를 넣고 `docker compose up -d backend`.
-  `APP_COLLECTOR_RUN_ENABLED`(손으로 돌리는 `POST /api/collector/**`)는 관리자 로그인이 생기기 전까지 켜지 않는다
+  손으로 돌리는 `POST /api/collector/**` 는 관리자만 — `deploy/.env` 의 `APP_ADMIN_LOGIN_IDS` 에 관리자 아이디를 적는다.
+  `APP_COLLECTOR_RUN_ENABLED`(로그인 없이 누구나)는 로컬·테스트용이라 켜지 않는다
 - 비용: Always Free 한도(Ampere 합계 4 OCPU·24GB, 부트 볼륨 200GB) 안이면 0원
 
 ## 1. VM 만들기 (Oracle Cloud 콘솔 — 직접)

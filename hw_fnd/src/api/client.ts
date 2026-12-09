@@ -24,7 +24,7 @@ export const BACKEND_ORIGIN = BASE_URL || (import.meta.env.DEV ? 'http://localho
 let tokenProvider: () => string | null = () => null
 let onUnauthorized: () => void = () => {}
 
-/** authStore 가 등록한다. 요청마다 최신 토큰을 싣고, 토큰이 거절되면 로그아웃시킨다 */
+/** authStore 가 등록한다. 요청마다 최신 토큰을 싣고, 토큰이 거절되면 로그아웃하고 다시 로그인하게 안내한다 */
 export function setAuthTokenProvider(provider: () => string | null, unauthorized: () => void) {
   tokenProvider = provider
   onUnauthorized = unauthorized
@@ -401,6 +401,8 @@ export interface MeView {
   defaultRegions?: string[]
   /** 직장 — 매물에서 출퇴근 시간을 잴 도착지. 정하지 않았으면 null (예전 서버면 없음) */
   workplace?: Workplace | null
+  /** 관리자(APP_ADMIN_LOGIN_IDS) — 수집·정리 실행 API 를 부를 수 있다 */
+  admin?: boolean
 }
 
 export interface Workplace {

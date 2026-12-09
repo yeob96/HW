@@ -25,6 +25,8 @@ import {
   unlinkSocial as apiUnlinkSocial,
   updateMe,
 } from '../api/client'
+import { isTokenExpired, tokenExpiresAt } from '../utils/jwt'
+import { useUiStore } from './uiStore'
 
 /**
  * 로그인 상태. 회원 정보는 백엔드(Spring Security + JWT)에 있고, 여기에는 토큰과 내 정보 사본만 둔다.
@@ -315,11 +317,42 @@ export const useAuthStore = create<AuthState>()(
   ),
 )
 
+export const SESSION_EXPIRED_MESSAGE = '로그인이 만료됐어요. 다시 로그인해 주세요.'
+
+/** 토큰이 끝났거나 서버가 거절했다 — 조용히 로그아웃하고 로그인 창으로 다시 로그인하게 안내한다 */
+function expireSession() {
+  if (!useAuthStore.getState().token) return
+  useAuthStore.getState().logout()
+  useUiStore.getState().openAuthModal(SESSION_EXPIRED_MESSAGE)
+}
+
 // API 클라이언트가 요청마다 최신 토큰을 싣고, 401 이 오면 로그아웃시킨다
-setAuthTokenProvider(
-  () => useAuthStore.getState().token,
-  () => useAuthStore.getState().logout(),
-)
+setAuthTokenProvider(() => useAuthStore.getState().token, expireSession)
+
+// 만료 시각(로그인 후 7일)에 맞춰 스스로 로그아웃한다. 탭을 오래 재워 두면 타이머가 늦으므로 다시 볼 때도 확인한다
+let expiryTimer: ReturnType<typeof setTimeout> | undefined
+function watchExpiry(token: string | null) {
+  clearTimeout(expiryTimer)
+  if (!token) return
+  if (isTokenExpired(token)) {
+    expireSession()
+    return
+  }
+  const exp = tokenExpiresAt(token)
+  if (exp == null) return
+  // setTimeout 은 약 24.8일이 한도 — 그보다 길면 그때 다시 잰다
+  const wait = Math.min(exp - 30_000 - Date.now(), 2 ** 31 - 1)
+  expiryTimer = setTimeout(() => watchExpiry(useAuthStore.getState().token), Math.max(wait, 0))
+}
+useAuthStore.subscribe((s, prev) => {
+  if (s.token !== prev.token) watchExpiry(s.token)
+})
+watchExpiry(useAuthStore.getState().token)
+if (typeof document !== 'undefined') {
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') watchExpiry(useAuthStore.getState().token)
+  })
+}
 
 export type CurrentUser = MeView & Preferences & { /** 화면 표기용 이름 */ id: string; memberId: string }
 

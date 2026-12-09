@@ -30,10 +30,12 @@ public class AuthController {
 	private final SocialProviders providers;
 	private final SocialLoginFlow socialFlow;
 	private final WorkplaceService workplaces;
+	private final AdminAccess admins;
 
 	public AuthController(MemberService members, JwtService jwt, SocialProviders providers,
-			SocialLoginFlow socialFlow, WorkplaceService workplaces) {
+			SocialLoginFlow socialFlow, WorkplaceService workplaces, AdminAccess admins) {
 		this.members = members;
+		this.admins = admins;
 		this.workplaces = workplaces;
 		this.jwt = jwt;
 		this.providers = providers;
@@ -60,10 +62,11 @@ public class AuthController {
 
 	/**
 	 * @param defaultRegions 지역 검색 기본값 ("시도>시군구" 경로). 비어 있으면 전국
+	 * @param admin 관리자(APP_ADMIN_LOGIN_IDS) — 수집·정리 실행 API 를 부를 수 있다
 	 */
 	public record MeView(String id, String loginId, String displayName, String email, String phone, String address,
 			boolean hasPassword, List<SocialView> socialAccounts, List<String> defaultRegions,
-			Member.Workplace workplace) {
+			Member.Workplace workplace, boolean admin) {
 	}
 
 	public record DefaultRegionsRequest(List<String> regions) {
@@ -158,7 +161,8 @@ public class AuthController {
 				.map(s -> new SocialView(s.getProvider(), s.getEmail(), s.getNickname(), s.getLinkedAt()))
 				.toList();
 		return new MeView(m.getId().toString(), m.getLoginId(), m.displayName(), m.getEmail(), m.getPhone(),
-				m.getAddress(), m.getPasswordHash() != null, socials, m.defaultRegions(), m.workplace());
+				m.getAddress(), m.getPasswordHash() != null, socials, m.defaultRegions(), m.workplace(),
+				admins.isAdmin(m));
 	}
 
 	static UUID memberId(Jwt principal) {
