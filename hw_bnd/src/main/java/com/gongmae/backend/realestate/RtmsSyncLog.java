@@ -28,8 +28,12 @@ public class RtmsSyncLog {
 	}
 
 	public RtmsSyncLog(String id, int rowCount) {
+		this(id, rowCount, Instant.now());
+	}
+
+	RtmsSyncLog(String id, int rowCount, Instant syncedAt) {
 		this.id = id;
-		this.syncedAt = Instant.now();
+		this.syncedAt = syncedAt;
 		this.rowCount = rowCount;
 	}
 

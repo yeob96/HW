@@ -8,11 +8,15 @@ import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
+import java.util.function.Consumer;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -27,7 +31,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * 실거래가를 필요할 때 받아 DB 에 쌓는다 (온디맨드 + 캐시).
  *
  * <p>(시군구, 계약월) 단위로 받아 통째로 교체한다. 최근 두 달은 신고·해제가 계속 들어오므로 12시간,
- * 그 전 달은 7일이 지나면 다시 받는다.
+ * 석 달째까지는 7일, 그보다 오래된 달은 거의 바뀌지 않아 30일이 지나면 다시 받는다.
+ *
+ * <p>한 달이라도 받아 둔 시군구는 DB 에 있는 것을 바로 쓰고, 오래된 달·새로 넘어간 달은 뒤에서 받는다 —
+ * 화면이 기다리는 건 처음 보는 시군구뿐이다. 뒤에서 받다 실패하면 다음 요청 때 또 시도한다.
  *
  * <p>공매 시세 비교용으로 오피스텔·연립다세대 매매({@link HouseTrade})도 같은 방식으로 받는다.
  */
@@ -48,6 +55,8 @@ public class RtmsSyncService {
 	private final TransactionTemplate tx;
 	private final Executor executor;
 	private final int months;
+	/** 뒤에서 다시 받는 중인 (종류, 시군구, 월) — 같은 달을 여러 요청이 겹쳐 부르지 않게 */
+	private final Set<String> refreshing = ConcurrentHashMap.newKeySet();
 
 	public RtmsSyncService(MolitClient molit, AptComplexRepository complexes, AptTradeRepository trades,
 			AptRentRepository rents, RtmsSyncLogRepository syncLog, HouseTradeRepository houseTrades, MolitQuota quota,
@@ -92,23 +101,32 @@ public class RtmsSyncService {
 		apis.forEach((kind, api) -> quota.restore(api, (int) syncLog.countSyncedSince(kind + "|", since)));
 	}
 
-	/** 여러 시군구의 매매 실거래를 최신으로 맞춘다. 실패하면 PublicApiException */
+	/**
+	 * 여러 시군구의 매매 실거래를 맞춘다 — 처음 보는 시군구만 기다리고, 받아 둔 시군구는 오래된 달·새 달 모두 뒤에서 받는다.
+	 * 처음 보는 시군구를 받다 실패하면 PublicApiException
+	 */
 	public void ensureTrades(Collection<String> lawdCds) {
 		List<CompletableFuture<Void>> jobs = new ArrayList<>();
 		for (String lawd : lawdCds) {
-			for (String ym : recentMonths()) {
-				if (isFresh("TRADE", lawd, ym)) {
-					continue;
-				}
-				jobs.add(CompletableFuture.runAsync(() -> syncTrades(lawd, ym), executor));
+			Map<String, State> states = states("TRADE", lawd, recentMonths());
+			boolean known = isKnown(states);
+			if (!known) {
+				log.info("처음 보는 시군구 {} — 매매 실거래 {}개월을 받는 동안 기다립니다", lawd, states.size());
 			}
+			states.forEach((ym, state) -> {
+				if (state == State.MISSING && !known) {
+					jobs.add(CompletableFuture.runAsync(() -> syncTrades(lawd, ym), executor));
+				} else if (state != State.FRESH) {
+					refreshLater("TRADE", lawd, ym, () -> syncTrades(lawd, ym));
+				}
+			});
 		}
 		join(jobs);
 	}
 
 	/** 한 시군구의 아파트 매매 실거래를 지정한 달만 맞춘다 (공매 시세 비교). 실패하면 PublicApiException */
 	public void ensureTrades(String lawdCd, List<String> yearMonths) {
-		ensure("TRADE", lawdCd, yearMonths, ym -> syncTrades(lawdCd, ym));
+		ensure("TRADE", lawdCd, yearMonths, true, ym -> syncTrades(lawdCd, ym));
 	}
 
 	/**
@@ -116,24 +134,51 @@ public class RtmsSyncService {
 	 * 활용신청이 안 돼 있으면 PublicApiException(NOT_REGISTERED).
 	 */
 	public void ensureHouseTrades(String kind, String lawdCd, List<String> yearMonths) {
-		ensure(kind, lawdCd, yearMonths, ym -> syncHouseTrades(kind, lawdCd, ym));
+		ensure(kind, lawdCd, yearMonths, true, ym -> syncHouseTrades(kind, lawdCd, ym));
 	}
 
 	/**
-	 * 오래된 달만 받는다. 아직 받은 달이 하나도 없으면 가장 최근 달을 먼저 혼자 불러 본다 —
-	 * 활용신청이 안 됐거나 한도를 넘었을 때 같은 오류로 여러 번 부르지 않기 위해서다.
+	 * 오래된 달은 뒤에서 다시 받는다. 받은 적 없는 달은 — 처음 보는 시군구면 기다려 받고, 받아 둔 시군구면
+	 * {@code waitForMissing} 일 때만 기다린다 (공매 시세 비교처럼 그 달이 꼭 있어야 하는 경우).
+	 * 처음 보는 시군구는 가장 최근 달을 먼저 혼자 불러 본다 — 활용신청이 안 됐거나 한도를 넘었을 때 같은 오류로
+	 * 여러 번 부르지 않기 위해서다.
 	 */
-	private void ensure(String kind, String lawd, List<String> yearMonths, java.util.function.Consumer<String> sync) {
-		List<String> stale = yearMonths.stream().filter(ym -> !isFresh(kind, lawd, ym)).toList();
-		if (stale.isEmpty()) {
+	private void ensure(String kind, String lawd, List<String> yearMonths, boolean waitForMissing,
+			Consumer<String> sync) {
+		Map<String, State> states = states(kind, lawd, yearMonths);
+		boolean known = isKnown(states);
+		List<String> wait = new ArrayList<>();
+		states.forEach((ym, state) -> {
+			if (state == State.MISSING && (!known || waitForMissing)) {
+				wait.add(ym);
+			} else if (state != State.FRESH) {
+				refreshLater(kind, lawd, ym, () -> sync.accept(ym));
+			}
+		});
+		if (wait.isEmpty()) {
 			return;
 		}
-		List<String> rest = stale;
-		if (stale.size() == yearMonths.size() && stale.size() > 1) {
-			sync.accept(stale.get(0));
-			rest = stale.subList(1, stale.size());
+		log.info("{} {} — 받은 적 없는 {}개월을 받는 동안 기다립니다", kind, lawd, wait.size());
+		List<String> rest = wait;
+		if (!known && wait.size() > 1) {
+			sync.accept(wait.get(0));
+			rest = wait.subList(1, wait.size());
 		}
 		join(rest.stream().map(ym -> CompletableFuture.runAsync(() -> sync.accept(ym), executor)).toList());
+	}
+
+	/** 달마다 상태 (넣은 순서대로) */
+	private Map<String, State> states(String kind, String lawd, List<String> yearMonths) {
+		Map<String, State> states = new LinkedHashMap<>();
+		for (String ym : yearMonths) {
+			states.put(ym, state(kind, lawd, ym));
+		}
+		return states;
+	}
+
+	/** 한 달이라도 받아 둔 시군구 — 화면은 있는 것으로 바로 보여 준다 */
+	private static boolean isKnown(Map<String, State> states) {
+		return states.values().stream().anyMatch(s -> s != State.MISSING);
 	}
 
 	private void syncHouseTrades(String kind, String lawd, String ym) {
@@ -148,25 +193,57 @@ public class RtmsSyncService {
 	}
 
 	/**
-	 * 전월세 실거래를 맞춘다. 활용신청이 안 돼 있으면 PublicApiException(NOT_REGISTERED).
+	 * 전월세 실거래를 맞춘다 (매매와 같이 처음 보는 시군구만 기다린다).
+	 * 활용신청이 안 돼 있으면 PublicApiException(NOT_REGISTERED).
 	 */
 	public void ensureRents(String lawdCd) {
-		List<CompletableFuture<Void>> jobs = new ArrayList<>();
-		for (String ym : recentMonths()) {
-			if (isFresh("RENT", lawdCd, ym)) {
-				continue;
-			}
-			jobs.add(CompletableFuture.runAsync(() -> syncRents(lawdCd, ym), executor));
-		}
-		join(jobs);
+		ensure("RENT", lawdCd, recentMonths(), false, ym -> syncRents(lawdCd, ym));
 	}
 
-	private boolean isFresh(String kind, String lawd, String ym) {
-		return syncLog.findById(key(kind, lawd, ym)).map(log -> {
-			boolean recent = YearMonth.parse(ym, YM).isAfter(YearMonth.now(KST).minusMonths(2));
-			Duration ttl = recent ? Duration.ofHours(12) : Duration.ofDays(7);
-			return log.getSyncedAt().plus(ttl).isAfter(Instant.now());
-		}).orElse(false);
+	enum State {
+		/** 받은 적 없음 — 처음 보는 시군구면 기다려 받는다 */
+		MISSING,
+		/** 받았지만 오래됨 — 있는 것을 쓰고 뒤에서 다시 받는다 */
+		STALE,
+		FRESH
+	}
+
+	State state(String kind, String lawd, String ym) {
+		return syncLog.findById(key(kind, lawd, ym))
+				.map(log -> log.getSyncedAt().plus(ttl(ym)).isAfter(Instant.now()) ? State.FRESH : State.STALE)
+				.orElse(State.MISSING);
+	}
+
+	/** 최근 두 달 12시간, 석 달째까지 7일, 그 전 30일 */
+	static Duration ttl(String ym) {
+		YearMonth month = YearMonth.parse(ym, YM);
+		YearMonth now = YearMonth.now(KST);
+		if (month.isAfter(now.minusMonths(2))) {
+			return Duration.ofHours(12);
+		}
+		return month.isAfter(now.minusMonths(3)) ? Duration.ofDays(7) : Duration.ofDays(30);
+	}
+
+	/** 뒤에서 다시 받는다. 이미 받는 중이면 건너뛰고, 실패하면 기록만 남긴다 (있는 데이터를 계속 쓴다) */
+	private void refreshLater(String kind, String lawd, String ym, Runnable sync) {
+		String key = key(kind, lawd, ym);
+		if (!refreshing.add(key)) {
+			return;
+		}
+		try {
+			CompletableFuture.runAsync(() -> {
+				try {
+					sync.run();
+				} catch (RuntimeException e) {
+					log.info("실거래 다시 받기 실패 {} — 있는 데이터를 그대로 씁니다: {}", key, e.getMessage());
+				} finally {
+					refreshing.remove(key);
+				}
+			}, executor);
+		} catch (RuntimeException e) {
+			// 작업 대기열이 가득 차 받아 주지 않으면 다음 요청 때 다시
+			refreshing.remove(key);
+		}
 	}
 
 	private void syncTrades(String lawd, String ym) {
