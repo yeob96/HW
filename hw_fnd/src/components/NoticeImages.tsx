@@ -41,11 +41,28 @@ function planPics(p: FloorPlan, broken: ReadonlySet<string>): Pic[] {
   return pics
 }
 
-const chip = (on: boolean) =>
-  `shrink-0 cursor-pointer rounded-lg border px-3 py-1.5 text-sm font-medium transition-colors ${
+/**
+ * 밑줄 탭 — 공매·경매 목록의 종류 탭(KindTabs)과 같은 모양. 줄은 칸 폭 끝까지, 탭은 칸 폭을 똑같이 나눠 가진다
+ * (글자가 길어 다 안 들어가면 가로로 밀어 본다). big 은 단지 줄 (한 단계 위)
+ */
+/** 넘칠 때만 보이는 얇은 가로 스크롤 줄 (굵은 기본 줄은 탭 밑줄과 겹쳐 보여서) */
+const thinBar = '[scrollbar-width:thin] [scrollbar-color:var(--color-neutral-400)_transparent]'
+const tabRow = `flex overflow-x-auto overflow-y-hidden border-b border-neutral-200 dark:border-neutral-800 ${thinBar}`
+const underTab = (on: boolean, big = false) =>
+  [
+    '-mb-px flex-1 shrink-0 cursor-pointer border-b-2 px-3 text-center whitespace-nowrap transition-colors',
+    big ? 'pb-2 text-base font-bold' : 'py-2 text-sm font-semibold',
+    on
+      ? 'border-orange-600 text-neutral-900 dark:border-orange-400 dark:text-neutral-50'
+      : 'border-transparent text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200',
+  ].join(' ')
+
+/** 주택형 고르기 — 탭 두 줄 아래의 작은 알약 (탭과 헷갈리지 않게) */
+const typePill = (on: boolean) =>
+  `shrink-0 cursor-pointer rounded-full border px-3 py-1 text-xs font-medium whitespace-nowrap transition-colors ${
     on
       ? 'border-orange-500 bg-orange-500 text-white'
-      : 'border-neutral-200 text-neutral-700 hover:border-neutral-300 dark:border-neutral-700 dark:text-neutral-200 dark:hover:border-neutral-600'
+      : 'border-neutral-200 text-neutral-600 hover:border-neutral-300 dark:border-neutral-700 dark:text-neutral-300 dark:hover:border-neutral-600'
   }`
 
 export function NoticeImages({ images: allImages, floorPlans: allPlans }: { images: NoticeImage[]; floorPlans: FloorPlan[] }) {
@@ -78,7 +95,7 @@ export function NoticeImages({ images: allImages, floorPlans: allPlans }: { imag
   return (
     <DetailSection title="단지 이미지" aside={`${total}장`}>
       {complexes.length > 1 && (
-        <div className="mb-3 flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="단지">
+        <div className={`${tabRow} mb-1`} role="tablist" aria-label="단지">
           {complexes.map((c) => (
             <button
               key={c}
@@ -90,18 +107,18 @@ export function NoticeImages({ images: allImages, floorPlans: allPlans }: { imag
                 setTab(null)
                 setTypeAt(0)
               }}
-              className={chip(c === complex)}
+              className={underTab(c === complex, true)}
             >
               {c || '단지'}
             </button>
           ))}
         </div>
       )}
-      <div className="flex gap-1.5 overflow-x-auto pb-1" role="tablist" aria-label="이미지 종류">
+      <div className={tabRow} role="tablist" aria-label="이미지 종류">
         {tabs.map((t) => (
-          <button key={t} type="button" role="tab" aria-selected={t === current} onClick={() => setTab(t)} className={chip(t === current)}>
+          <button key={t} type="button" role="tab" aria-selected={t === current} onClick={() => setTab(t)} className={underTab(t === current)}>
             {t}
-            <span className={`ml-1 text-xs ${t === current ? 'text-white/80' : 'text-neutral-400'}`}>{countOf(t)}</span>
+            <span className={`ml-1 text-xs font-normal ${t === current ? 'text-orange-600 dark:text-orange-400' : 'text-neutral-400'}`}>{countOf(t)}</span>
           </button>
         ))}
       </div>
@@ -109,7 +126,7 @@ export function NoticeImages({ images: allImages, floorPlans: allPlans }: { imag
       {plan && (
         <div className="mt-3">
           {myPlans.length > 1 && (
-            <div className="flex gap-1 overflow-x-auto overflow-y-hidden border-b border-neutral-200 dark:border-neutral-700" role="tablist" aria-label="주택형">
+            <div className={`flex gap-1.5 overflow-x-auto pb-1.5 ${thinBar}`} role="tablist" aria-label="주택형">
               {myPlans.map((p, i) => {
                 const on = p === plan
                 return (
@@ -119,9 +136,7 @@ export function NoticeImages({ images: allImages, floorPlans: allPlans }: { imag
                     role="tab"
                     aria-selected={on}
                     onClick={() => setTypeAt(i)}
-                    className={`-mb-px shrink-0 cursor-pointer border-b-2 px-3 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
-                      on ? 'border-orange-500 text-orange-600 dark:text-orange-400' : 'border-transparent text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100'
-                    }`}
+                    className={typePill(on)}
                   >
                     {p.type}
                   </button>
@@ -130,28 +145,43 @@ export function NoticeImages({ images: allImages, floorPlans: allPlans }: { imag
             </div>
           )}
           <p className="mt-3 text-sm font-semibold">{plan.type}</p>
-          <ul className={`mt-2 grid gap-3 ${planPics(plan, broken).length > 1 ? 'sm:grid-cols-2' : ''}`}>
-            {planPics(plan, broken).map((pic, i) => (
-              <li key={pic.fileId}>
-                <PicButton pic={pic} tall onOpen={() => setOpen(i)} onBroken={markBroken} />
-              </li>
-            ))}
-          </ul>
+          <PicList pics={planPics(plan, broken)} tall onOpen={setOpen} onBroken={markBroken} />
         </div>
       )}
 
       {grid.length > 0 && (
-        <ul className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-3">
-          {grid.map((img, i) => (
-            <li key={img.fileId}>
-              <PicButton pic={{ fileId: img.fileId, caption: caption(img) }} onOpen={() => setOpen((plan ? planPics(plan, broken).length : 0) + i)} onBroken={markBroken} />
-            </li>
-          ))}
-        </ul>
+        <PicList
+          pics={grid.map((i) => ({ fileId: i.fileId, caption: caption(i) }))}
+          onOpen={(i) => setOpen((plan ? planPics(plan, broken).length : 0) + i)}
+          onBroken={markBroken}
+        />
       )}
       <p className="mt-2 text-xs text-neutral-400">이미지를 누르면 크게 볼 수 있어요 · 출처 LH 청약플러스</p>
       {lightboxAt != null && <Lightbox images={shown} index={lightboxAt} onIndex={setOpen} onClose={() => setOpen(null)} />}
     </DetailSection>
+  )
+}
+
+/**
+ * 그림 줄 — 한 장이면 가운데, 두 장이면 반씩, 세 장부터는 가로로 밀어 보기.
+ * tall(형의 평면도·투시도)은 크게: 한 장이면 칸의 2/3, 두 장이면 모바일에선 위아래로
+ */
+function PicList({ pics, tall, onOpen, onBroken }: { pics: Pic[]; tall?: boolean; onOpen: (i: number) => void; onBroken: (fileId: string) => void }) {
+  const item = (pic: Pic, i: number, className = '') => (
+    <li key={pic.fileId} className={className}>
+      <PicButton pic={pic} tall={tall} onOpen={() => onOpen(i)} onBroken={onBroken} />
+    </li>
+  )
+  if (pics.length === 1) {
+    return <ul className="mt-3 flex justify-center">{item(pics[0], 0, tall ? 'w-full sm:w-2/3' : 'w-1/2 sm:w-1/3')}</ul>
+  }
+  if (pics.length === 2) {
+    return <ul className={`mt-3 grid gap-3 ${tall ? 'sm:grid-cols-2' : 'grid-cols-2'}`}>{pics.map((p, i) => item(p, i))}</ul>
+  }
+  return (
+    <ul className={`mt-3 flex snap-x gap-3 overflow-x-auto pb-2 ${thinBar}`} aria-label="옆으로 밀어 더 보기">
+      {pics.map((p, i) => item(p, i, 'w-[45%] shrink-0 snap-start sm:w-[31%]'))}
+    </ul>
   )
 }
 
