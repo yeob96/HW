@@ -21,7 +21,8 @@ import {
 } from '../components/ListTemplate'
 import { useEligibilityStore } from '../store/eligibilityStore'
 import { NoticeHeatMap } from '../components/NoticeHeatMap'
-import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
+import { RegionMultiPicker } from '../components/RegionMultiPicker'
+import { MultiSelectField } from '../components/MultiSelectField'
 import { currentDefaultRegions } from '../utils/defaultRegions'
 import { rentalFavorite } from '../utils/favoriteSnapshots'
 import { itemsOn } from '../utils/calendarItems'
@@ -83,8 +84,8 @@ interface Filters {
   /** 공급 주체 — 민간(준비 중)·공공(LH) */
   kinds: { private: boolean; public: boolean }
   areas: string[]
-  /** '' 전체 · 공고중 · 접수중 · 접수마감 */
-  status: string
+  /** 공고 상태 — 여러 개 골라 하나라도 맞으면 (공고중은 정정공고중도). 비우면 전체 */
+  statuses: string[]
   q: string
   /** 공급 유형 (행복주택·국민임대 …) — 비우면 전체 */
   types: string[]
@@ -100,7 +101,13 @@ interface Filters {
   hideOngoing: boolean
 }
 
-const EMPTY: Filters = { kinds: { private: true, public: true }, areas: [], status: '', q: '', types: [], suppliers: [], closeWithin: '', postedWithin: '', hideClosed: false, hideOngoing: true }
+const STATUS_OPTIONS = [
+  { value: '공고중', label: '공고중' },
+  { value: '접수중', label: '접수중' },
+  { value: '접수마감', label: '접수마감' },
+] as const
+
+const EMPTY: Filters = { kinds: { private: true, public: true }, areas: [], statuses: [], q: '', types: [], suppliers: [], closeWithin: '', postedWithin: '', hideClosed: false, hideOngoing: true }
 
 const VIEWS = ['calendar', 'list', 'map'] as const
 
@@ -145,7 +152,7 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
     const q = filters.q.trim()
     const list = all.filter((n) => {
       if (!matchesAreas(filters.areas, n.region, null, n.region?.startsWith('전국'))) return false
-      if (filters.status && n.status !== filters.status && !(filters.status === '공고중' && n.status === '정정공고중')) return false
+      if (filters.statuses.length > 0 && !filters.statuses.some((s) => n.status === s || (s === '공고중' && n.status === '정정공고중'))) return false
       if (q && ![n.name, n.address].some((v) => v?.includes(q))) return false
       if (filters.types.length > 0 && !(n.type && filters.types.includes(n.type))) return false
       if (filters.suppliers.length > 0 && !(n.supplier && filters.suppliers.includes(n.supplier))) return false
@@ -209,12 +216,12 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
       <SummaryGrid>
         <SummaryCell>
           <SummaryBadge solid>오늘</SummaryBadge>
-          <SummaryJump label="접수중 공고" disabled={!known} onClick={() => jump({ status: '접수중' })}>
+          <SummaryJump label="접수중 공고" disabled={!known} onClick={() => jump({ statuses: ['접수중'] })}>
             <span className="text-neutral-500 dark:text-neutral-400">접수중</span>
             {/* 민간(준비 중)이거나 못 받았으면 0 대신 — */}
             <span className={`text-lg font-bold ${known ? '' : 'text-neutral-300 dark:text-neutral-600'}`}>{known ? receiving.toLocaleString() : '—'}건</span>
           </SummaryJump>
-          <SummaryJump label="공고중 공고" disabled={!known} onClick={() => jump({ status: '공고중' })}>
+          <SummaryJump label="공고중 공고" disabled={!known} onClick={() => jump({ statuses: ['공고중'] })}>
             <span className="text-neutral-500 dark:text-neutral-400">공고중</span>
             <span className="font-semibold">{known ? announcing.toLocaleString() : '—'}건</span>
           </SummaryJump>
@@ -247,17 +254,13 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
         label="임대주택 공고 검색"
         region={<RegionMultiPicker regions={SIDO_ONLY} sidoOnly value={filters.areas} onChange={(areas) => update({ areas })} />}
         second={
-          <select
-            className={`${fieldClass} w-full min-w-0 ${filters.status ? 'border-orange-500 dark:border-orange-400' : ''}`}
-            value={filters.status}
-            onChange={(e) => update({ status: e.target.value })}
-            aria-label="공고 상태"
-          >
-            <option value="">공고 상태 전체</option>
-            <option value="공고중">공고중</option>
-            <option value="접수중">접수중</option>
-            <option value="접수마감">접수마감</option>
-          </select>
+          <MultiSelectField
+            label="공고 상태"
+            allLabel="공고 상태 전체"
+            options={STATUS_OPTIONS}
+            value={filters.statuses}
+            onChange={(statuses) => update({ statuses })}
+          />
         }
         query={filters.q}
         onQuery={(q) => update({ q })}

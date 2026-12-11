@@ -22,10 +22,11 @@ import {
 } from '../components/ListTemplate'
 import { useEligibilityStore } from '../store/eligibilityStore'
 import { NoticeHeatMap } from '../components/NoticeHeatMap'
-import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
+import { RegionMultiPicker } from '../components/RegionMultiPicker'
 import { currentDefaultRegions } from '../utils/defaultRegions'
 import { presaleFavorite } from '../utils/favoriteSnapshots'
 import { StepRangePicker } from '../components/StepRangePicker'
+import { MultiSelectField } from '../components/MultiSelectField'
 import { formatManwon } from '../utils/format'
 import { popularRange, scoreDetail } from '../utils/popular'
 import { itemsOn } from '../utils/calendarItems'
@@ -50,6 +51,13 @@ import { useStoredView } from '../utils/useStoredView'
 
 /** 청약 진행 — 접수 시작 전 · 접수 중 · 접수 끝 */
 type Stage = 'upcoming' | 'open' | 'closed' | 'unknown'
+type StageFilter = Exclude<Stage, 'unknown'> | 'soon'
+const STAGE_OPTIONS: readonly { value: StageFilter; label: string }[] = [
+  { value: 'open', label: '청약 접수중' },
+  { value: 'upcoming', label: '접수 예정' },
+  { value: 'soon', label: '7일 안 접수 시작' },
+  { value: 'closed', label: '접수 마감' },
+]
 const STAGE_LABEL: Record<Stage, string> = { upcoming: '접수 예정', open: '청약 접수중', closed: '접수 마감', unknown: '일정 미정' }
 
 type Sort = 'newest' | 'receiptSoon' | 'households'
@@ -63,9 +71,8 @@ interface Filters {
   /** 공급 주체 — 민간(민영)·공공(국민) */
   kinds: { private: boolean; public: boolean }
   areas: string[]
-  /** '' 전체 · upcoming · open · closed */
-  /** soon — 7일 안에 접수를 시작하는 공고 (요약의 '7일 안 접수') */
-  stage: '' | Exclude<Stage, 'unknown'> | 'soon'
+  /** 청약 상태 — 여러 개 골라 하나라도 맞으면. 비우면 전체. soon 은 7일 안에 접수를 시작하는 공고 (요약의 '7일 안 접수') */
+  stages: StageFilter[]
   q: string
   /** 주택 구분 (APT · 오피스텔 …) — 비우면 전체 */
   houseTypes: string[]
@@ -82,7 +89,7 @@ interface Filters {
 const HOUSEHOLD_STEPS = [0, 50, 100, 200, 300, 500, 700, 1000, 1500, 2000, 3000]
 const HH_LAST = HOUSEHOLD_STEPS.length - 1
 
-const EMPTY: Filters = { kinds: { private: true, public: true }, areas: [], stage: '', q: '', houseTypes: [], minHh: 0, maxHh: HH_LAST, announcedWithin: '', moveIn: '' }
+const EMPTY: Filters = { kinds: { private: true, public: true }, areas: [], stages: [], q: '', houseTypes: [], minHh: 0, maxHh: HH_LAST, announcedWithin: '', moveIn: '' }
 
 const VIEWS = ['calendar', 'list', 'map'] as const
 
@@ -124,9 +131,7 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
     const q = filters.q.trim()
     const list = mine.filter((p) => {
       if (!matchesAreas(filters.areas, p.area, p.address)) return false
-      if (filters.stage === 'soon') {
-        if (!startsWithinWeek(p, today)) return false
-      } else if (filters.stage && stageOf(p, today) !== filters.stage) return false
+      if (filters.stages.length > 0 && !filters.stages.some((s) => (s === 'soon' ? startsWithinWeek(p, today) : stageOf(p, today) === s))) return false
       if (q && ![p.houseName, p.address, p.builder].some((v) => v?.includes(q))) return false
       if (filters.houseTypes.length > 0 && !(p.houseType && filters.houseTypes.includes(p.houseType))) return false
       const hh = p.totalHouseholds
@@ -188,12 +193,12 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
       <SummaryGrid>
         <SummaryCell>
           <SummaryBadge solid>오늘</SummaryBadge>
-          <SummaryJump label="청약 접수중 공고" disabled={error != null} onClick={() => jump({ stage: 'open' }, 'receiptSoon')}>
+          <SummaryJump label="청약 접수중 공고" disabled={error != null} onClick={() => jump({ stages: ['open'] }, 'receiptSoon')}>
             <span className="text-neutral-500 dark:text-neutral-400">청약 접수중</span>
             {/* 못 받았으면 0 대신 — */}
             <span className="text-lg font-bold">{error != null ? '—' : open.toLocaleString()}건</span>
           </SummaryJump>
-          <SummaryJump label="7일 안에 접수를 시작하는 공고" disabled={error != null} onClick={() => jump({ stage: 'soon' }, 'receiptSoon')}>
+          <SummaryJump label="7일 안에 접수를 시작하는 공고" disabled={error != null} onClick={() => jump({ stages: ['soon'] }, 'receiptSoon')}>
             <span className="text-neutral-500 dark:text-neutral-400">7일 안 접수</span>
             <span className="font-semibold">{error != null ? '—' : startingThisWeek.toLocaleString()}건</span>
           </SummaryJump>
@@ -227,18 +232,13 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
         label="분양 공고 검색"
         region={<RegionMultiPicker regions={regions} value={filters.areas} onChange={(areas) => update({ areas })} />}
         second={
-          <select
-            className={`${fieldClass} w-full min-w-0 ${filters.stage ? 'border-orange-500 dark:border-orange-400' : ''}`}
-            value={filters.stage}
-            onChange={(e) => update({ stage: e.target.value as Filters['stage'] })}
-            aria-label="청약 상태"
-          >
-            <option value="">청약 상태 전체</option>
-            <option value="open">청약 접수중</option>
-            <option value="upcoming">접수 예정</option>
-            <option value="soon">7일 안 접수 시작</option>
-            <option value="closed">접수 마감</option>
-          </select>
+          <MultiSelectField
+            label="청약 상태"
+            allLabel="청약 상태 전체"
+            options={STAGE_OPTIONS}
+            value={filters.stages}
+            onChange={(stages) => update({ stages })}
+          />
         }
         query={filters.q}
         onQuery={(q) => update({ q })}
