@@ -4,6 +4,8 @@ import { collapseAttribution } from './collapseAttribution'
 import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, addIsoPlaceLabels, isoCamera, isoStyle, setupIsoRegions, slabPx, watchIsoView } from './isoMap'
 import { mountMapViewToggle } from './mapViewToggle'
 import { isEmdMap, isNearMap } from './mapScale'
+import { RAIL_ATTRIBUTION } from './isoRail'
+import { mountRailToggle } from './railToggle'
 
 /**
  * 사이트 공통 지도 — 공매 지도(OnbidMap)와 같은 아이소메트릭 판(시 단위, 건물·도로 없음, 마우스를 올린 구역이 떠오름).
@@ -94,16 +96,18 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     touchPitch: false,
     cooperativeGestures: options.cooperativeGestures ?? false,
     locale: options.cooperativeGestures ? COOPERATIVE_LOCALE : undefined,
-    attributionControl: { compact: true, customAttribution: ISO_ATTRIBUTION },
+    attributionControl: { compact: true, customAttribution: [ISO_ATTRIBUTION, RAIL_ATTRIBUTION] },
   })
   collapseAttribution(map)
   map.touchZoomRotate.disableRotation()
   map.keyboard.disableRotation()
   map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
-  // 2D/3D 보기 — 확대·축소 버튼 왼쪽. 바꾸면 기울기와 판 위 선·마커 높이를 그 자리에서 다시 맞춘다
-  const removeToggle = mountMapViewToggle(container)
-
   let iso: IsoRegions | null = null
+  // 철도 노선도 — 확대·축소 버튼 바로 왼쪽 (공매 지도와 같다). 기본은 꺼짐
+  const rail = mountRailToggle(container, map, isDarkTheme(), () => iso)
+  // 2D/3D 보기 — 철도 노선도 버튼 왼쪽. 바꾸면 기울기와 판 위 선·마커 높이를 그 자리에서 다시 맞춘다
+  const removeToggle = mountMapViewToggle(container, 80)
+
   let labelsDark: ((dark: boolean) => void) | null = null
   /** 지도가 뜨기 전에 받은 히트맵 좌표 */
   let heat: readonly [number, number][] | null = null
@@ -118,6 +122,8 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
         place(marker, t.code)
       }
       // 판·경계는 경계를 받은 뒤에 쌓이므로 지명을 다시 맨 위로
+      // 노선도는 판을 다 올린 뒤에 그려야 판 위에 보인다 — 그 전에 켰으면 지금 그린다
+      rail.onReady(regions)
       if (map.getLayer('iso-place-label')) map.moveLayer('iso-place-label')
       options.onReady?.(regions)
     })
@@ -190,6 +196,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
 
   const themeWatch = new MutationObserver(() => {
     iso?.setDark(isDarkTheme())
+    rail.setDark(isDarkTheme())
     labelsDark?.(isDarkTheme())
   })
   themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
@@ -215,6 +222,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     clearFocus: () => setFocus(null),
     destroy() {
       removeToggle()
+      rail.destroy()
       themeWatch.disconnect()
       iso?.destroy()
       tracked.clear()

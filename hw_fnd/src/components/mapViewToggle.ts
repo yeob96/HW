@@ -6,7 +6,7 @@ import { useMapViewStore } from '../store/mapViewStore'
  * 사이트의 모든 판 지도가 같이 바뀐다 (각 지도는 isoMap 의 watchIsoView 로 따라간다).
  *
  * 확대·축소 버튼(오른쪽 위, 29px)과 같은 모양. right 는 지도 오른쪽 끝에서 버튼 오른쪽 끝까지 (px) —
- * 확대·축소 버튼 바로 왼쪽이면 45, 그 왼쪽에 버튼이 하나 더 있으면(공매 지도의 철도 노선도) 80.
+ * 확대·축소 버튼 바로 왼쪽이면 45, 그 사이에 철도 노선도 버튼이 있으면(모든 판 지도) 80.
  * 돌려준 함수로 떼어 낸다
  */
 export function mountMapViewToggle(container: HTMLElement, right = 45): () => void {
