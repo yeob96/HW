@@ -2,16 +2,18 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { login as verifyPassword } from '../api/client'
 import { AuctionFavoriteList } from '../components/AuctionFavoriteList'
+import { MemberInfoEditor } from '../components/MemberInfoEditor'
 import { SocialLinkSection } from '../components/SocialLinkSection'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 
 const inputClass =
   'w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-400'
 
-type Tab = 'profile' | 'auctions'
+type Tab = 'profile' | 'info' | 'auctions'
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'profile', label: '회원정보 수정' },
+  { key: 'info', label: '추가 정보 (임대·분양)' },
   { key: 'auctions', label: '관심 공매 물건' },
 ]
 
@@ -92,7 +94,7 @@ export function ProfilePage() {
   }
 
   return (
-    <div className="mx-auto max-w-lg px-6 py-10">
+    <div className={`mx-auto px-6 py-10 ${activeTab === 'info' ? 'max-w-3xl' : 'max-w-lg'}`}>
       <h1 className="text-lg font-semibold text-slate-900">회원정보 수정</h1>
 
       {!isUnlocked ? (
@@ -206,6 +208,8 @@ export function ProfilePage() {
               {deleteError && <p className="mt-2 text-right text-xs text-red-500">{deleteError}</p>}
             </>
           )}
+
+          {activeTab === 'info' && <MemberInfoEditor />}
 
           {activeTab === 'auctions' && <AuctionFavoriteList ids={user.likedAuctionIds} onRemove={toggleLikeAuction} />}
         </>

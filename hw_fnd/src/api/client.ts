@@ -323,7 +323,7 @@ export interface CollectorStatus {
   lastRunError: string | null
 }
 
-async function apiSend<T>(path: string, method: string, body?: unknown): Promise<T | null> {
+export async function apiSend<T>(path: string, method: string, body?: unknown): Promise<T | null> {
   const res = await fetch(`${BASE_URL}${path}`, {
     method,
     headers: {

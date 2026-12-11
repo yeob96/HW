@@ -3,7 +3,10 @@ package com.gongmae.backend.member;
 import java.time.Instant;
 import java.util.UUID;
 
+import com.gongmae.backend.member.info.MemberDetails;
+
 import jakarta.persistence.Column;
+import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
@@ -67,6 +70,13 @@ public class Member {
 	@Column(name = "workplace_lng")
 	private Double workplaceLng;
 
+	/**
+	 * 내 정보 — 임대·분양 자격 판단에 다시 쓰는 생년월일·혼인·청약·복지 (같은 app_member 줄의 칸).
+	 * 칸이 모두 비면 JPA 가 null 로 읽으므로 {@link #details()} 로 꺼낸다
+	 */
+	@Embedded
+	private MemberDetails details;
+
 	protected Member() {
 		// JPA
 	}
@@ -90,6 +100,11 @@ public class Member {
 
 	public static Member fromSocial(String nickname, String email) {
 		return new Member(null, null, nickname, email);
+	}
+
+	/** 내 정보의 주소(주민등록상 주소)를 고칠 때 — 빈 값이면 지운다 */
+	public void setAddress(String address) {
+		this.address = address;
 	}
 
 	public void updateProfile(String email, String phone, String address) {
@@ -165,6 +180,13 @@ public class Member {
 
 	public Instant getCreatedAt() {
 		return createdAt;
+	}
+
+	public MemberDetails details() {
+		if (details == null) {
+			details = new MemberDetails();
+		}
+		return details;
 	}
 
 	/** 화면에 보일 이름 — 아이디가 있으면 아이디, 없으면 소셜 닉네임 */

@@ -153,6 +153,13 @@
 | PATCH | `/api/auth/me` 🔒 | 내 정보 수정 |
 | PUT | `/api/auth/me/workplace` 🔒 | 직장 저장 `{name, address, lat, lng}` — 좌표 없이 주소만 주면 주소로 좌표를 찾는다. 국내 좌표만 |
 | DELETE | `/api/auth/me/workplace` 🔒 | 직장 지우기 |
+| GET | `/api/auth/me/info` 🔒 | 추가 정보(임대·분양 자격 판단용) 전체 + 사람별·세대 합계(`summary`). 동의 전이면 `consented:false` — [member-info.md](member-info.md) |
+| POST | `/api/auth/me/info/consent` 🔒 | 추가 정보 수집·이용 동의 |
+| DELETE | `/api/auth/me/info` 🔒 | 동의 철회 — 추가 정보·신청 기록 모두 지움 (회원 주소·직장은 그대로) |
+| PUT | `/api/auth/me/info/{basic\|household\|family\|career\|income\|finance\|property\|welfare}` 🔒 | 묶음 하나 저장 (목록은 받은 대로 맞춤: id 있으면 고침, 없으면 새로, 빠진 것은 지움). 동의 전 409 |
+| GET | `/api/auth/me/info/logs` 🔒 | 최근 열람·변경 이력 50건 (값 없이 무엇을 언제) |
+| POST·GET | `/api/auth/me/info/snapshots` 🔒 | 공고 신청 시점 기록 남기기 `{noticeType, noticeId, noticeTitle, verdict, reasons[]}` · 목록 |
+| GET·DELETE | `/api/auth/me/info/snapshots/{id}` 🔒 | 기록 하나 (그때의 추가 정보 JSON 포함) · 지우기 |
 | POST | `/api/auth/me/credentials` 🔒 | 소셜 전용 회원이 아이디·비밀번호 만들기 |
 | POST | `/api/auth/me/delete` 🔒 | 탈퇴 (구독·알림·관심 목록 함께 삭제) |
 | POST | `/api/auth/social/link-start` 🔒 | 소셜 계정 연동 시작 → `/oauth2/authorization/{provider}?link=코드` |
