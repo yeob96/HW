@@ -171,12 +171,15 @@ function PicButton({ pic, tall, onOpen, onBroken }: { pic: Pic; tall?: boolean; 
   )
 }
 
+/** 작은 원본을 키우는 최대 배율 — 이보다 키우면 깨진 티가 난다 */
+const MAX_UPSCALE = 2
+
 /**
- * 크게 보기 크기 — 원본 비율 그대로 화면(가로 92% · 세로 80%)에 꽉 차게. LH 원본은 230px 짜리도 있어 작게 두면 안 보인다
- * (작은 원본은 늘린 만큼 조금 흐려진다)
+ * 크게 보기 크기 — 원본 비율 그대로 화면(가로 92% · 세로 80%) 안에서 키운다. LH 원본은 230px 짜리도 있어 원본 크기로는 안 보이고,
+ * 너무 키우면 깨져 보여 원본의 {@link MAX_UPSCALE}배까지만
  */
 function fitSize(w: number, h: number): { width: number; height: number } {
-  const scale = Math.min((window.innerWidth * 0.92) / w, (window.innerHeight * 0.8) / h)
+  const scale = Math.min((window.innerWidth * 0.92) / w, (window.innerHeight * 0.8) / h, MAX_UPSCALE)
   return { width: Math.round(w * scale), height: Math.round(h * scale) }
 }
 
