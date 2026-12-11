@@ -83,7 +83,7 @@ export function OnbidLocationMap({
     if (!map || !handle || !route) return
     // 핀·'직장' 이름표는 위로 솟고 오른쪽 위에는 확대 단추가 있다 — 그만큼 여백을 더 둔다
     const padding = large ? { top: 144, bottom: 56, left: 120, right: 120 } : { top: 56, bottom: 40, left: 44, right: 56 }
-    drawRoute(map, route, { translate: slabShift(), fitOptions: { ...isoCamera(), padding } })
+    drawRoute(map, route, { translate: slabShift(), fitOptions: { ...isoCamera(map), padding } })
     let pin: Marker | null = null
     if (wpLat != null && wpLng != null) {
       const eta = large ? `${route.mode === 'CAR' ? '자차' : '대중교통'} 예상 ${formatMinutes(route.minutes)}` : null
@@ -95,7 +95,7 @@ export function OnbidLocationMap({
       // 지도가 이미 없어졌으면(물건을 바꿔 새 지도) 할 일이 없다
       if (handleRef.current?.map !== map) return
       clearRoute(map)
-      map.easeTo({ center: [lng, lat], zoom: baseZoom(approx, large), duration: 500, ...isoCamera() })
+      map.easeTo({ center: [lng, lat], zoom: baseZoom(approx, large), duration: 500, ...isoCamera(map) })
     }
   }, [map, route, wpLat, wpLng, wpName, lat, lng, approx, large])
 

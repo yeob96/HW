@@ -175,8 +175,9 @@ export function isoStyle(): StyleSpecification {
   return { version: 8, sources: {}, layers: [] }
 }
 
-export function isoCamera() {
-  return { pitch: isFlatView() ? 0 : ISO_PITCH, bearing: ISO_BEARING }
+/** 기울기(보기에 따라)와 방향. map 을 주면 지금 방향을 그대로 — 모바일에서 두 손가락으로 돌려 둔 방향을 옮길 때 풀지 않는다 */
+export function isoCamera(map?: MapLibreMap) {
+  return { pitch: isFlatView() ? 0 : ISO_PITCH, bearing: map ? map.getBearing() : ISO_BEARING }
 }
 
 /** 판 윗면에 맞춰 옮겨 둔 층의 옮김 속성 — 투명한 그림자(iso-shadow)는 판과 상관없어 빼고 모두 판 윗면 높이로 */
@@ -190,7 +191,7 @@ const NOT_ON_SLAB = new Set(['iso-shadow'])
 export function watchIsoView(map: MapLibreMap, onChange?: () => void): () => void {
   const apply = () => {
     if (!map.getStyle()) return
-    map.easeTo({ ...isoCamera(), duration: 450 })
+    map.easeTo({ ...isoCamera(map), duration: 450 })
     const lineUp = lineShift(SLAB_PX)
     const textUp: [number, number] = [0, -slabTopPx()]
     for (const layer of map.getStyle().layers) {

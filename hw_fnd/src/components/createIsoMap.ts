@@ -1,6 +1,7 @@
 import { type LngLat, Map as MapLibreMap, type MapOptions, type Marker, NavigationControl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { collapseAttribution } from './collapseAttribution'
+import { MobileCompass } from './mapCompass'
 import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, addIsoPlaceLabels, isoCamera, isoStyle, setupIsoRegions, slabPx, watchIsoView } from './isoMap'
 import { mountMapViewToggle } from './mapViewToggle'
 import { isEmdMap, isNearMap } from './mapScale'
@@ -97,9 +98,10 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     attributionControl: { compact: true, customAttribution: ISO_ATTRIBUTION },
   })
   collapseAttribution(map)
-  map.touchZoomRotate.disableRotation()
   map.keyboard.disableRotation()
   map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
+  // 모바일에서만 두 손가락 회전 + 그 아래 주황 나침반
+  map.addControl(new MobileCompass(), 'top-right')
   // 2D/3D 보기 — 확대·축소 버튼 왼쪽. 바꾸면 기울기와 판 위 선·마커 높이를 그 자리에서 다시 맞춘다
   const removeToggle = mountMapViewToggle(container)
 
@@ -145,7 +147,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
         [box[0], box[1]],
         [box[2], box[3]],
       ],
-      { padding: 40, duration, ...isoCamera() },
+      { padding: 40, duration, ...isoCamera(map) },
     )
   let focusCity: string | null = null
   /** 마지막으로 눌러 맞춘 시도 */
