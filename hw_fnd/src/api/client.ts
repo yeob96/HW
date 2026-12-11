@@ -612,7 +612,11 @@ export interface Presale {
   builder: string | null
   homepage: string | null
   pblancUrl: string | null
+  /** 어느 API 에서 왔는지 — 청약홈 APT · 무순위·잔여(REMNDR) · 임의공급(OPT) · 오피스텔·도시형(URBTY), LH 분양주택(LH) */
+  category: PresaleCategory
 }
+
+export type PresaleCategory = 'APT' | 'REMNDR' | 'OPT' | 'URBTY' | 'LH'
 
 export interface PresaleModel {
   houseType: string | null
@@ -758,6 +762,31 @@ export interface RentalNoticeDetail {
   office: { address: string | null; detail: string | null; phone: string | null; guide: string | null } | null
   /** 기타 안내 (줄바꿈 그대로) */
   notes: string | null
+  /** 단지 이미지 — 평면도·조감도·배치도 … (그림은 {@link lhImageUrl}) */
+  images: NoticeImage[]
+  /** 주택형별 평면도 (LH 공고 화면에서) — 없으면 빈 목록 */
+  floorPlans: FloorPlan[]
+}
+
+/** 주택형 하나의 평면도 — type 은 16형(대학생) · 29형(주거급여) …, perspectiveFileId 는 투시도 (없으면 null) */
+export interface FloorPlan {
+  complex: string | null
+  type: string
+  planFileId: string
+  perspectiveFileId: string | null
+}
+
+/** LH 단지 이미지 하나 — kind 는 LH 구분 (평면도 · 호실사진 · 지역조감도 · 단지조감도 · 단지배치도 · 동호배치도 · 위치도 …) */
+export interface NoticeImage {
+  complex: string | null
+  kind: string | null
+  name: string | null
+  fileId: string
+}
+
+/** LH 단지 이미지 그림 주소 — 백엔드가 LH 의 실제 그림으로 넘겨 준다 (img src 로 바로) */
+export function lhImageUrl(fileId: string): string {
+  return `${BASE_URL}/api/rental-notices/lh-image/${encodeURIComponent(fileId)}`
 }
 
 export function fetchRentalNoticeDetail(id: string, signal?: AbortSignal): Promise<RentalNoticeDetail> {
@@ -770,8 +799,9 @@ export function fetchPresale(houseManageNo: string, pblancNo: string | null, sig
   return apiGet<Presale>(`/api/presales/${encodeURIComponent(houseManageNo)}${query}`, { signal })
 }
 
-export function fetchPresaleModels(houseManageNo: string): Promise<PresaleModel[]> {
-  return apiGet<PresaleModel[]>(`/api/presales/${encodeURIComponent(houseManageNo)}/models`)
+/** 주택형별 공급 세대·분양가 — 종류마다 API 가 달라 category 를 같이 보낸다 (LH 는 없어 빈 목록) */
+export function fetchPresaleModels(houseManageNo: string, category: PresaleCategory = 'APT'): Promise<PresaleModel[]> {
+  return apiGet<PresaleModel[]>(`/api/presales/${encodeURIComponent(houseManageNo)}/models?category=${category}`)
 }
 
 // ───────────────────────── JEV 검색 ─────────────────────────

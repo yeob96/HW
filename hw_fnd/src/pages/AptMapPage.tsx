@@ -1,7 +1,7 @@
 import type { LngLat } from 'maplibre-gl'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { type ComplexSummary, type FavoriteSnapshot, POPULAR_BASIS, type Sigungu, fetchComplexes, fetchPopularComplexes, fetchRegions } from '../api/client'
+import { type ComplexSummary, type FavoriteSnapshot, type Sigungu, fetchComplexes, fetchPopularComplexes, fetchRegions } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { ComplexMap } from '../components/ComplexMap'
@@ -9,7 +9,7 @@ import { TopTenCell } from '../components/PopularPanel'
 import type { IsoPick } from '../components/isoMap'
 import { formatManwon } from '../utils/format'
 import { useRecordView } from '../utils/useRecordView'
-import { popularRange, scoreDetail, scoreText } from '../utils/popular'
+import { popularRange, scoreDetail } from '../utils/popular'
 import { useLoad } from '../utils/useLoad'
 
 type Sort = 'name' | 'priceAsc' | 'priceDesc' | 'trades' | 'newest'
@@ -166,7 +166,6 @@ export function AptMapPage() {
           <TopTenCell
             size="sm"
             className="rounded-lg border border-slate-200"
-            basis={POPULAR_BASIS}
             loadKey={code}
             load={(period, signal) => fetchPopularComplexes(code, period, signal)}
             toRows={(d) => ({
@@ -178,7 +177,6 @@ export function AptMapPage() {
                   rank: p.rank,
                   title: c?.aptNm ?? '단지 정보 없음',
                   sub: [c && `${c.umdNm} · ${formatManwon(c.stats.price)}`, scoreDetail(p)].filter(Boolean).join(' · '),
-                  metric: scoreText(p),
                   onClick: c ? () => setSelectedId(c.id) : undefined,
                   active: p.complexId === selectedId,
                   change: d.prevTo ? p.change : undefined,

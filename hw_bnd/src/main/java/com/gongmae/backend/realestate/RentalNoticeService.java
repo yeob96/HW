@@ -15,6 +15,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -43,7 +46,7 @@ import tools.jackson.databind.ObjectMapper;
  * <p>TODO(임대주택 확장, 당장은 아님): LH 외 SH·GH·지방 도시공사 공고까지 모으고(마이홈포털 통합 소스 검토),
  * 유형(국민임대·행복주택·영구임대 …)별 필터와 공고 단지 좌표를 더해 공매처럼 지도로 보이게 한다 — 화면 쪽 TODO 는 RentalNoticePage.tsx.
  */
-@Tag(name = "임대주택 공고", description = "공공 임대주택 모집공고 (마이홈포털 · LH)")
+@Tag(name = "임대주택 공고", description = "공공 임대주택 모집공고 (마이홈포털 · LH) + 공공지원민간임대 (청약홈)")
 @RestController
 @RequestMapping("/api/rental-notices")
 public class RentalNoticeService {
@@ -76,7 +79,7 @@ public class RentalNoticeService {
 	 * @param households   공급 호수 합계
 	 * @param deposit      임대보증금 최저 (원, 0 은 비움)
 	 * @param monthlyRent  월 임대료 최저 (원)
-	 * @param id           상세 화면 주소용 (마이홈 MH공고번호 · LH 공고번호 · 샘플)
+	 * @param id           상세 화면 주소용 (마이홈 MH공고번호 · LH 공고번호 · 청약홈 PR주택관리번호)
 	 * @param contact      문의처 (마이홈)
 	 * @param myhomeUrl    마이홈포털 공고 상세
 	 * @param complexes    단지별 공급 내역 (마이홈만, 목록·상세 같이)
@@ -116,9 +119,9 @@ public class RentalNoticeService {
 	private final String serviceKey;
 	private final Map<String, Cached> cache = new ConcurrentHashMap<>();
 
-	/** 로컬 화면 확인용 — 공공데이터 API 가 막혀 있으면 샘플을 대신 내준다 (SampleRealEstateData). 서버에서는 false */
-	@Value("${app.sample-data.enabled:false}")
-	private boolean sampleData;
+	/** 민간 임대 — 청약홈 공공지원민간임대. 없거나 실패하면 공공만 */
+	@Autowired(required = false)
+	private ApplyhomeRentalSource privateRentals;
 
 	/** 공공 임대 주 소스 — 마이홈포털(LH·지방 공사 공고를 모아 접수 기간까지 준다). 없거나 실패하면 LH 공고문 API 로 */
 	@Autowired(required = false)
@@ -171,6 +174,18 @@ public class RentalNoticeService {
 		return lhDetail == null ? LhNoticeDetailSource.NoticeDetail.EMPTY : lhDetail.detail(n.url());
 	}
 
+	/**
+	 * LH 단지 이미지(평면도·조감도·배치도 …) — 상세의 images[].fileId 로 부르면 LH 서버의 실제 그림으로 넘겨 준다(302).
+	 * LH 링크는 그림을 감싼 HTML 이라 화면이 &lt;img&gt; 로 바로 쓸 수 없다. 파일 번호(숫자)만 받는다
+	 */
+	@Operation(summary = "LH 단지 이미지", description = "공고 상세 images[].fileId 의 실제 그림(apply.lh.or.kr/upload/…)으로 넘겨 준다.")
+	@GetMapping("/lh-image/{fileId}")
+	public ResponseEntity<Void> lhImage(@PathVariable String fileId) {
+		URI to = (lhDetail == null ? java.util.Optional.<String>empty() : lhDetail.imageUrl(fileId)).map(URI::create)
+				.orElseThrow(() -> ApiException.notFound("이미지를 찾지 못했습니다: " + fileId));
+		return ResponseEntity.status(HttpStatus.FOUND).location(to).cacheControl(CacheControl.maxAge(Duration.ofDays(1))).build();
+	}
+
 	/** 최근 석 달 임대 공고 전부 (30분 캐시) */
 	private List<RentalNotice> recent() {
 		LocalDate today = LocalDate.now();
@@ -179,12 +194,25 @@ public class RentalNoticeService {
 		if (hit != null && hit.at().plus(CACHE_TTL).isAfter(Instant.now())) {
 			return hit.value();
 		}
+		List<RentalNotice> all = new ArrayList<>(publicNotices(today));
+		if (privateRentals != null) {
+			try {
+				all.addAll(privateRentals.fetch(today.minusMonths(3), today));
+			} catch (RuntimeException e) {
+				log.warn("청약홈 공공지원민간임대 공고를 받지 못해 공공 임대만 보여 줍니다: {}", e.getMessage());
+			}
+		}
+		all.sort(Comparator.comparing((RentalNotice n) -> n.postedDate() == null ? "" : n.postedDate()).reversed());
+		cache.clear();
+		cache.put(key, new Cached(List.copyOf(all), Instant.now()));
+		return all;
+	}
+
+	/** 공공 임대 — 마이홈포털, 안 되면 LH 공고문 */
+	private List<RentalNotice> publicNotices(LocalDate today) {
 		if (myHome != null) {
 			try {
-				List<RentalNotice> got = myHome.fetch(today);
-				cache.clear();
-				cache.put(key, new Cached(List.copyOf(got), Instant.now()));
-				return got;
+				return myHome.fetch(today);
 			} catch (PublicApiException e) {
 				log.warn("마이홈 공고를 받지 못해 LH 공고문으로 대신합니다: {}", e.getMessage());
 			}
@@ -194,23 +222,12 @@ public class RentalNoticeService {
 			String query = "?PG_SZ=" + PAGE_SIZE + "&PAGE=" + page + "&UPP_AIS_TP_CD=" + RENTAL
 					+ "&PAN_NT_ST_DT=" + enc(today.minusMonths(3).format(LH_DATE))
 					+ "&CLSG_DT=" + enc(today.plusYears(1).format(LH_DATE));
-			List<RentalNotice> got;
-			try {
-				got = parse(call(query));
-			} catch (PublicApiException e) {
-				if (!sampleData) {
-					throw e;
-				}
-				return SampleRealEstateData.rentals(today);
-			}
+			List<RentalNotice> got = parse(call(query));
 			all.addAll(got);
 			if (got.size() < PAGE_SIZE) {
 				break;
 			}
 		}
-		all.sort(Comparator.comparing((RentalNotice n) -> n.postedDate() == null ? "" : n.postedDate()).reversed());
-		cache.clear();
-		cache.put(key, new Cached(List.copyOf(all), Instant.now()));
 		return all;
 	}
 

@@ -93,7 +93,7 @@ registry 분기의 0.4%p 차이는 분석 작업자 스레드의 실행 순서�
 | `jev/AgentClientTest` | JEV 에이전트 호출 | 요청 JSON, 오류 응답, 꺼져 있을 때 안내·health DOWN |
 | `realestate/MolitClientTest` | 국토부 실거래 XML | 쉼표 금액·해제 거래·잘못된 날짜 거르기, 1,000건 쪽 나눔, 게이트웨이 봉투(30·20·22·기타), resultCode, 깨진 XML·DOCTYPE(XXE 차단)·HTTP 500, 일일 한도·한국 자정 초기화 |
 | `realestate/KakaoLocalClientTest` | 카카오 로컬 | 좌표, PNU 19자리(산 구분·자릿수 검증), 장소 → 주소 대체 검색, 429·401·깨진 JSON |
-| `realestate/PresaleServiceTest` | 청약홈 분양 | 최근 공고 순, 숫자 정리, 1시간 캐시, -4·-401 미신청, 기타 오류 |
+| `realestate/PresaleServiceTest` | 청약홈 분양 | 네 종류를 한 목록으로 최근 순, yyyyMMdd 날짜, 일부 실패 허용(APT 실패는 오류), LH 중복 빼기, 오피스텔 주택형, 1시간 캐시, -4·-401 미신청 |
 | `realestate/GeocodeAndCommuteTest` | 좌표·출퇴근 캐시 | 지번 → 키워드 → 실패 순서, 찾은·못 찾은 결과 모두 캐시(200자 넘는 주소 포함), 한도 초과 전파, 출퇴근 키 확인·100m 격자 캐시, 하버사인, 시군구 근접 검색 |
 | `realestate/ComplexServiceTest` | 단지 목록·상세 | 월별 중앙값(해제 제외), 면적 목록, 전월세 미신청 안내, 좌표 없을 때 법정동 좌표 |
 | `auction/BuildingRegisterClientTest`, `OnbidDetailClientTest` | 건축물대장·온비드 상세 | PNU → 쿼리, 4xx 에 실린 미등록 봉투, 상세 전용 호출 한도 |

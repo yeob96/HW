@@ -16,8 +16,8 @@ export interface PopularRow {
   rank: number
   title: string
   sub?: string | null
-  /** 오른쪽 숫자 (입찰 3명 · 거래 12건 · 관심 4) */
-  metric: ReactNode
+  /** 오른쪽 숫자 (입찰 3명 · 거래 12건 · 관심 4) — 주간 랭킹(TopTenCell)에는 보이지 않는다 */
+  metric?: ReactNode
   /** 상세 화면 — 새 탭으로 */
   href?: string | null
   /** href 대신 이 화면에서 고르기 (아파트 시세: 지도에서 그 단지) */
@@ -196,7 +196,6 @@ const TICK_MS = 3000
  * 목록이 칸 밖으로 나와야 하므로 이 칸을 감싼 쪽은 overflow-hidden 이 아니어야 한다.
  */
 export function TopTenCell<T>({
-  basis,
   loadKey,
   load,
   toRows,
@@ -204,7 +203,6 @@ export function TopTenCell<T>({
   size = 'md',
   className = '',
 }: {
-  basis: string
   /** 기간 말고도 바뀌면 다시 받을 것 (아파트 시세의 시군구) */
   loadKey?: string
   load: (period: PopularPeriod, signal: AbortSignal) => Promise<T>
@@ -254,7 +252,8 @@ export function TopTenCell<T>({
   const periodLabel = PERIODS.find((p) => p.value === period)?.label
 
   return (
-    <div ref={boxRef} className={`relative ${className}`} onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)}>
+    // min-w-0 — 좁은 화면의 한 줄 그리드에서 긴 제목이 칸을 넓혀 상자 밖으로 나가지 않고 … 로 잘리게
+    <div ref={boxRef} className={`relative min-w-0 ${className}`} onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
@@ -295,10 +294,9 @@ export function TopTenCell<T>({
       </button>
 
       {open && (
-        <div className="absolute top-full right-0 z-30 mt-1.5 w-full min-w-72 rounded-xl border border-neutral-200 bg-white p-3 text-sm shadow-xl dark:border-neutral-700 dark:bg-neutral-900">
+        <div className="absolute top-full right-0 z-50 mt-1.5 w-full min-w-72 rounded-xl border border-neutral-200 bg-white/90 p-3 text-sm shadow-xl backdrop-blur-sm dark:border-neutral-700 dark:bg-neutral-900/90">
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <h3 className="font-semibold text-neutral-900 dark:text-neutral-50">TOP 10</h3>
-            <span className="text-xs text-neutral-400">{basis}</span>
             <PeriodTabs value={period} onChange={setPeriod} />
           </div>
           {view?.range && <p className="mt-1 text-xs text-neutral-400">{view.range}</p>}
@@ -325,7 +323,7 @@ export function TopTenCell<T>({
   )
 }
 
-/** 1. 이름 ……… 입찰 12명  ▲2 */
+/** 1. 이름 ………  ▲2 (점수는 보이지 않는다) */
 function TopTenRow({ row: r, onPick }: { row: PopularRow; onPick: () => void }) {
   const body = (
     <>
@@ -334,7 +332,6 @@ function TopTenRow({ row: r, onPick }: { row: PopularRow; onPick: () => void }) 
         <span className="block truncate font-medium text-neutral-900 dark:text-neutral-50">{r.title}</span>
         {r.sub && <span className="block truncate text-xs text-neutral-500 dark:text-neutral-400">{r.sub}</span>}
       </span>
-      <span className="shrink-0 text-xs whitespace-nowrap text-neutral-500 dark:text-neutral-400">{r.metric}</span>
       <span className="w-9 shrink-0 text-right text-xs font-semibold">
         <RankChange change={r.change} />
       </span>

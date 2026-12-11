@@ -1,5 +1,5 @@
-import { Map as MapLibreMap, Marker, NavigationControl } from 'maplibre-gl'
-import 'maplibre-gl/dist/maplibre-gl.css'
+import type { Map as MapLibreMap } from 'maplibre-gl'
+import { Marker } from 'maplibre-gl'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
@@ -16,11 +16,10 @@ import { useLoad } from '../utils/useLoad'
 import { ApiProblem } from './ApiProblem'
 import { CautionBadges } from './CautionBadges'
 import { MapScaleBar } from './MapScaleBar'
-import { isEmdMap, isNearMap } from './mapScale'
-import { collapseAttribution } from './collapseAttribution'
-import { RAIL_ATTRIBUTION, type IsoRail, type RailHover, setupIsoRail } from './isoRail'
-import { ISO_ATTRIBUTION, ISO_SEA, type IsoPick, type IsoRegions, fitKorea, isoCamera, isoStyle, setupIsoRegions, slabPx, slabTopPx, watchIsoView } from './isoMap'
-import { mountMapViewToggle } from './mapViewToggle'
+import { isNearMap } from './mapScale'
+import { type IsoMapHandle, createIsoMap } from './createIsoMap'
+import { type IsoPick, type IsoRegions, fitKorea, isoCamera, slabPx, slabTopPx } from './isoMap'
+import { IsoSea } from './IsoSea'
 
 /**
  * 마지막으로 본 지도 위치 — 손으로 움직였으면 목록 ↔ 지도를 오갈 때 그 자리에서 다시 연다.
@@ -83,8 +82,8 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
   /** 지금 점을 찍는 시군구 (지도 효과 안에서 지금 값을 보려고 ref 로도 둔다) */
   const cityFocusRef = useRef<IsoPick | null>(null)
   const isoRef = useRef<IsoRegions | null>(null)
-  /** 철도 노선도 — 축척 1km/2km 이하에서만 보인다 */
-  const railRef = useRef<IsoRail | null>(null)
+  /** createIsoMap 으로 만든 지도 — 구역 고르기·풀기, 히트맵 */
+  const handleRef = useRef<IsoMapHandle | null>(null)
   /** 물건 → 든 구역 코드 (판이 떠오르면 그 안의 마커도 같이 올린다) */
   const regionOfRef = useRef(new Map<number, string | null>())
   /** 히트맵 좌표 — 지도가 늦게 뜨면 뜬 뒤에 칠한다 */
@@ -108,13 +107,8 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
   const [hoverRegion, setHoverRegion] = useState<(IsoPick & { count?: number }) | null>(null)
   /** 경계를 받아 판을 다 올린 구역들 — 화면을 그릴 때(시군구 물건 거르기) 쓰려고 상태로도 둔다 */
   const [isoReady, setIsoReady] = useState<IsoRegions | null>(null)
-  /** 마우스를 올린 철도 노선·역 */
-  const [railHover, setRailHover] = useState<RailHover | null>(null)
-  /** 철도 노선도 켜기 — 오른쪽 위 지하철 버튼. 기본은 꺼짐, 새로고침하면 다시 꺼진다 */
-  const [railOn, setRailOn] = useState(false)
   /** 축척 2.5km/5km 이하 — 숲·강을 칠하므로 판 밖 바다 자리를 남색으로 */
   const [sea, setSea] = useState(false)
-  const railOnRef = useRef(false)
   /** 시도별 물건 수 — 시도에 마우스를 올리면 보인다 */
   /**
    * 눌러서 옮겨 간 시군구 — 그 시군구 물건을 모두 점으로 찍고 목록도 그 물건으로 좁힌다 (시군구 범위로 따로 불러온다).
@@ -124,29 +118,66 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
   /** 화면 안에 보이는 물건 (지도를 옮기거나 물건을 새로 받으면 다시 잰다) */
   const [visibleIds, setVisibleIds] = useState<ReadonlySet<number> | null>(null)
 
-  // 지도는 한 번만 만든다
+  // 지도는 한 번만 만든다 — 다른 판 지도와 같은 createIsoMap (버튼·노선도·2D/3D·나침반·구역 누르기·다크 모드가 한곳에서).
+  // 여기는 물건 점·히트맵·검색 범위만 맡는다
   useEffect(() => {
     const container = containerRef.current
     if (!container) return
     // 같은 페이지에서 다시 열면 보던 자리, 새로고침했으면 대한민국 전체 (만든 뒤 fitKorea 로 꽉 차게 맞춘다)
     const start = lastView ?? { lng: 127.8, lat: 35.9, zoom: 6.5 }
-    let map: MapLibreMap
+    // 새로고침했으면 대한민국 전체로. 만든 직후엔 지도 칸 크기가 아직 덜 잡혀 있을 수 있어 다 뜬 뒤(load) 한 번 더 맞춘다
+    // — 그 사이 손으로 움직였으면 그대로 둔다
+    const fitOnLoad = !lastView
+    let touched = false
+    const dots = dotsRef.current
+    let handle: IsoMapHandle
     try {
-      map = new MapLibreMap({
-        container,
-        // 아이소메트릭 — 건물·도로 없이 시 단위 판만 (components/isoMap.ts)
-        style: isoStyle(),
+      handle = createIsoMap(container, {
         center: [start.lng, start.lat],
         zoom: start.zoom,
-        ...isoCamera(),
         // 좁은 화면에서도 대한민국 전체가 들어오도록 조금 더 멀리까지
         minZoom: 5,
         maxBounds: MAX_BOUNDS,
-        // 각도는 고정 — 돌리거나 눕히지 않는다
-        dragRotate: false,
-        pitchWithRotate: false,
-        touchPitch: false,
-        attributionControl: { compact: true, customAttribution: [ISO_ATTRIBUTION, RAIL_ATTRIBUTION] },
+        // 축척 1km/2km 이하면 읍면동 경계, 2.5km/5km 이하면 히트맵 대신 숲·강 + 판 밖 바다
+        zoomDetail: true,
+        onSea: setSea,
+        onHover: (pick) =>
+          setHoverRegion(pick && pick.kind === 'city' ? { ...pick, count: isoRef.current?.countOf(pick.code) ?? 0 } : pick),
+        onReady: (iso) => {
+          // 경계를 받기 전에 만든 마커는 구역을 모른다 — 받으면 다시 맞춘다
+          isoRef.current = iso
+          regionOfRef.current.clear()
+          setIsoReady(iso)
+          syncRef.current()
+        },
+        // 구역을 누르면 그 구역이 화면 가운데에 꽉 차게 — 넓게 볼 때는 시도, 그보다 가까이서는 시군구.
+        // 시군구면 그 물건을 모두 점으로 찍고 목록도 그 물건으로("○○의 물건 n건"). 손으로 움직이면 풀린다
+        focusOnClick: true,
+        onFocus: (city) => {
+          // 옮기기(fitBounds) 끝의 moveend 가 ref 를 보므로 바로 바꿔 둔다
+          cityFocusRef.current = city
+          setCityFocus(city)
+          if (!city) setSpotIds(null)
+        },
+        onRegionClick: () => {
+          touched = true
+          setHoverRegion(null)
+          // 검색줄에서 지역을 골라 두었으면 풀어서 지도에 보이는 범위로 검색한다
+          if (areasRef.current) onClearAreasRef.current?.()
+        },
+        // 지도를 손으로 움직이면(끌기·휠·두 손가락·두 번 눌러 확대) 요약 카드는 스르륵 닫는다
+        onUserMove: () => {
+          touched = true
+          setSelectedId(null)
+        },
+        // 2D/3D 를 바꾸면 점을 판 높이에 다시 맞추고, 목록에서 띄운 핀은 내린다 (다음에 올릴 때 새 높이로)
+        onViewChange: () => {
+          for (const { marker, members } of dots.values()) {
+            const first = members[0]
+            marker.setOffset(offsetFor(regionOf(first.onbidCltrno, first.lng, first.lat)))
+          }
+          previewPinRef.current?.remove()
+        },
       })
     } catch {
       // WebGL 을 못 쓰는 브라우저 등 — 지도를 만들어 봐야 알 수 있어 만드는 effect 안에서 알린다
@@ -154,19 +185,11 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
       setMapFailed(true)
       return
     }
-    collapseAttribution(map)
-    map.touchZoomRotate.disableRotation()
-    map.keyboard.disableRotation()
-    // 새로고침했으면 대한민국 전체로. 만든 직후엔 지도 칸 크기가 아직 덜 잡혀 있을 수 있어 다 뜬 뒤(load) 한 번 더 맞춘다
-    // — 그 사이 손으로 움직였으면 그대로 둔다
-    const fitOnLoad = !lastView
-    let touched = false
-    if (fitOnLoad) fitKorea(map)
-    map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
-    // 2D/3D 보기 — 철도 노선도 버튼 왼쪽
-    const removeViewToggle = mountMapViewToggle(container, 80)
+    const map = handle.map
+    handleRef.current = handle
     mapRef.current = map
-    const dots = dotsRef.current
+    if (fitOnLoad) fitKorea(map)
+    if (heatRef.current) handle.setHeat(heatRef.current)
 
     /** 그 마커가 선 구역이 떠오른 만큼 마커도 올린다 */
     const regionOf = (id: number, lng: number, lat: number) => {
@@ -212,7 +235,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
             const here = regionOf(current[0].onbidCltrno, current[0].lng, current[0].lat)
             if (focus && here && here !== focus.code) {
               const pick = isoRef.current?.cityPick(here)
-              if (pick) focusRegion(pick)
+              if (pick) handle.focusRegion(pick)
             }
             if (current.length === 1) {
               setSpotIds(null)
@@ -290,32 +313,14 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
       setMapInstance(map)
     })
     map.once('load', () => {
-      // 경계를 받기 전에 만든 마커는 구역을 모른다 — 받으면 다시 맞춘다
-      const onHover = (pick: IsoPick | null) =>
-        setHoverRegion(pick && pick.kind === 'city' ? { ...pick, count: isoRef.current?.countOf(pick.code) ?? 0 } : pick)
-      const iso = setupIsoRegions(map, isDark(), onHover, () => {
-        regionOfRef.current.clear()
-        setIsoReady(isoRef.current)
-        sync()
-        // 노선도는 판을 다 올린 뒤에 그려야 판 위에 보인다 — 그 전에 켰으면 지금 그린다
-        railRef.current?.setVisible(railOnRef.current)
-        isoRef.current?.setFlat(railOnRef.current)
-      })
-      railRef.current = setupIsoRail(map, isDark(), setRailHover)
-      isoRef.current = iso
-      if (heatRef.current) iso.setHeat(heatRef.current)
-      // 축척 1km/2km 이하로 가까이 보면 읍면동 경계를 긋고 시군구 경계를 진하게
-      iso.setNear(isEmdMap(map))
-      // 축척 2.5km/5km 이하면 주황 히트맵 대신 숲·풀밭·강·호수
-      iso.setNature(isNearMap(map))
-      setSea(isNearMap(map))
+      isoRef.current = handle.iso()
       // 아이소메트릭 설정이 시야각(FOV)을 바꿔 화면에 찍히는 자리가 달라진다 — 그 뒤에 대한민국 전체로 다시 맞춘다
       if (fitOnLoad && !touched) {
         map.resize()
         fitKorea(map)
       }
       // 판이 오르내리면 그 구역 안의 점도 같이
-      iso.onLift((moving) => {
+      handle.iso()?.onLift((moving) => {
         for (const { marker, members } of dots.values()) {
           const first = members[0]
           const code = regionOf(first.onbidCltrno, first.lng, first.lat)
@@ -324,95 +329,25 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
       })
     })
     map.on('moveend', () => {
-      isoRef.current?.setNear(isEmdMap(map))
-      isoRef.current?.setNature(isNearMap(map))
-      // 숲·강을 칠할 때는 판 밖(바다)도 남색으로
-      setSea(isNearMap(map))
       sync()
       // 확대·이동이 멈추면 기다리지 않고 바로 그 범위로 찾는다 (moveend 는 움직임이 끝날 때 한 번 — 연달아 오면 앞 요청은 취소된다).
       // 시군구 점 모드는 시군구 범위로 불러와 두었으므로 지도를 옮겨도 다시 부르지 않는다. 범위가 그대로여도(제자리 맞추기 등) 안 부른다
       readBounds()
     })
-    // 지도를 손으로 움직이면(끌기·휠·두 손가락·두 번 눌러 확대) — 요약 카드는 스르륵 닫고,
-    // 시군구를 눌러 점을 찍고 있었으면 풀어서 다시 지도 범위 안의 물건으로 검색한다.
-    // 코드가 옮기는 것(시군구에 맞추기, 목록에서 골라 그 시군구로 가기)은 originalEvent 가 없어 건드리지 않는다
-    const onUserMove = () => {
-      touched = true
-      setSelectedId(null)
-      if (cityFocusRef.current) {
-        cityFocusRef.current = null
-        setCityFocus(null)
-        setSpotIds(null)
-      }
-    }
-    map.on('dragstart', onUserMove)
-    map.on('wheel', onUserMove)
-    map.on('zoomstart', (e) => {
-      if (e.originalEvent) onUserMove()
-    })
-    /**
-     * 구역을 고른다 — 그 구역이 화면 가운데에 꽉 차게 옮기고, 시군구면 그 물건을 점으로 찍고 목록도 그 물건으로("○○의 물건 n건"),
-     * 시도면 범위 전체로. 지도 빈 곳을 누를 때와, 시군구를 보던 중 다른 시군구의 점을 누를 때 쓴다
-     */
-    const focusRegion = (pick: IsoPick) => {
-      touched = true
-      const [w, s, east, n] = pick.bbox
-      map.fitBounds(
-        [
-          [w, s],
-          [east, n],
-        ],
-        { padding: 40, duration: 900, ...isoCamera() },
-      )
-      setHoverRegion(null)
-      // 옮기기(fitBounds) 끝의 moveend 가 ref 를 보므로 먼저 바꿔 둔다
-      const next = pick.kind === 'city' ? pick : null
-      cityFocusRef.current = next
-      setCityFocus(next)
-      // 검색줄에서 지역을 골라 두었으면 풀어서 지도에 보이는 범위로 검색한다
-      if (areasRef.current) onClearAreasRef.current?.()
-    }
-
+    // 빈 곳을 누르면 선택을 푼다 (마커를 누른 건 마커가 처리, 구역 옮기기는 createIsoMap 이)
     map.on('click', (e) => {
-      // 빈 곳을 누르면 선택을 푼다 (마커를 누른 건 마커가 처리)
-      if (!(e.originalEvent.target as HTMLElement | null)?.closest('.maplibregl-marker')) {
-        setSelectedId(null)
-        setSpotIds(null)
-        // 구역을 누르면 그 구역이 화면 가운데에 꽉 차게 옮긴다 — 넓게 볼 때는 시도, 그보다 가까이서는 시군구.
-        // 배율은 누른 구역에 맞춰 다시 잡는다 (더 확대해 보고 있었어도). 검색 조건은 그대로라 지도에 보이는 물건이 다 나온다.
-        // 지금 점을 찍고 있는 시군구 안을 누른 건(빈 곳을 눌러 선택을 풀 때 등) 움직이지 않는다 — 확대해 둔 그대로
-        const pick = isoRef.current?.pickAt(e.point.x, e.point.y)
-        if (pick && !(pick.kind === 'city' && pick.code === cityFocusRef.current?.code)) focusRegion(pick)
-      }
+      if ((e.originalEvent.target as HTMLElement | null)?.closest('.maplibregl-marker')) return
+      setSelectedId(null)
+      setSpotIds(null)
     })
     // 범위는 바탕 타일을 기다리지 않고 바로 읽어 첫 검색을 시작한다
     readBounds()
 
-    // 2D/3D 를 바꾸면 점을 판 높이에 다시 맞추고, 목록에서 띄운 핀은 내린다 (다음에 올릴 때 새 높이로)
-    watchIsoView(map, () => {
-      for (const { marker, members } of dots.values()) {
-        const first = members[0]
-        marker.setOffset(offsetFor(regionOf(first.onbidCltrno, first.lng, first.lat)))
-      }
-      previewPinRef.current?.remove()
-    })
-
-    // 다크 모드는 <html class="dark"> — 바뀌면 판 색을 바꾼다
-    const themeWatch = new MutationObserver(() => {
-      isoRef.current?.setDark(isDark())
-      railRef.current?.setDark(isDark())
-    })
-    themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
-
     return () => {
-      removeViewToggle()
-      themeWatch.disconnect()
-      isoRef.current?.destroy()
+      handle.destroy()
+      handleRef.current = null
       isoRef.current = null
       setIsoReady(null)
-      railRef.current?.destroy()
-      railRef.current = null
-      map.remove()
       mapRef.current = null
       syncRef.current = () => {}
       paintDotsRef.current = () => {}
@@ -461,14 +396,13 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
     const map = mapRef.current
     const box = areas ? isoRef.current?.boxOfAreas(areas.split(',')) : null
     if (!map || !box) return
-    cityFocusRef.current = null
-    setCityFocus(null)
+    handleRef.current?.clearFocus()
     map.fitBounds(
       [
         [box[0], box[1]],
         [box[2], box[3]],
       ],
-      { padding: 40, duration: 900, ...isoCamera() },
+      { padding: 40, duration: 900, ...isoCamera(map) },
     )
   }, [areas])
 
@@ -483,7 +417,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
     fetchOnbidPoints(JSON.parse(queryKey) as OnbidSearch, controller.signal)
       .then(({ points }) => {
         heatRef.current = points
-        isoRef.current?.setHeat(points)
+        handleRef.current?.setHeat(points)
       })
       .catch(() => {
         // 못 받으면 히트맵 없이 — 판은 빈 땅 색
@@ -607,7 +541,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
           [box[0], box[1]],
           [box[2], box[3]],
         ],
-        { padding: 40, duration: 700, ...isoCamera() },
+        { padding: 40, duration: 700, ...isoCamera(map) },
       )
     } else {
       map.easeTo({ center: [item.lng, item.lat], duration: 500 })
@@ -644,13 +578,8 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
 
       <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="relative isolate h-[58vh] min-h-[320px] overflow-hidden rounded-xl border border-neutral-200 bg-[radial-gradient(ellipse_at_50%_40%,#e7e5e4_0%,#c9c6c3_70%,#b5b1ad_100%)] lg:h-[640px] dark:border-neutral-800 dark:bg-[radial-gradient(ellipse_at_50%_40%,#2a2826_0%,#1c1b1a_70%,#141312_100%)]">
-          {/* 바다 — 숲·강을 칠할 만큼 확대하면 판 밖 빈 곳을 바다색으로: 라이트는 밝은 하늘빛, 다크는 남색.
-              지도의 바다 가리개(isoMap iso-sea-mask)와 같은 단색이어야 이음매가 안 보여 그라데이션·서서히 바꾸기 없이 */}
-          <div
-            aria-hidden
-            style={{ '--sea-light': ISO_SEA.light, '--sea-dark': ISO_SEA.dark } as React.CSSProperties}
-            className={`pointer-events-none absolute inset-0 bg-(--sea-light) dark:bg-(--sea-dark) ${sea ? '' : 'hidden'}`}
-          />
+          {/* 바다 — 숲·강을 칠할 만큼 확대하면 판 밖 빈 곳을 바다색으로 (다른 판 지도와 같은 IsoSea) */}
+          <IsoSea show={sea} />
           {/* maplibre 가 컨테이너에 position: relative 를 걸므로 한 겹 감싼다. 확대 버튼·출처는 마커보다 위로 
               isolate — 안의 z-40·50 이 지도 상자 안에서만 쌓이게 (위 요약의 TOP 10 목록을 덮지 않도록) */}
           {/* 넓게 볼 때 시도에 마우스를 올리면 점·핀을 숨긴다 */}
@@ -703,55 +632,6 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
             </p>
           )}
 
-          {/* 철도 — 마우스를 올린 노선(역이면 역 이름과 지나는 노선들). 커서 옆에, 오른쪽 끝 가까이면 왼쪽에 */}
-          {railHover && (
-            <div
-              className="pointer-events-none absolute z-40 max-w-60 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs shadow dark:bg-neutral-900/95"
-              style={
-                railHover.flip
-                  ? { right: `calc(100% - ${railHover.x - 14}px)`, top: railHover.y + 14 }
-                  : { left: railHover.x + 14, top: railHover.y + 14 }
-              }
-            >
-              {railHover.station && (
-                <p className="mb-1 font-semibold text-neutral-900 dark:text-neutral-50">
-                  {railHover.station.endsWith('역') ? railHover.station : `${railHover.station}역`}
-                </p>
-              )}
-              <ul className="flex flex-wrap gap-1">
-                {railHover.lines.map((l) => (
-                  <li key={l.name} className="flex items-center gap-1 whitespace-nowrap text-neutral-700 dark:text-neutral-200">
-                    <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: l.color }} />
-                    {l.name}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-
-          {/* 철도 노선도 켜고 끄기 — 확대·축소 버튼 왼쪽. 기본은 꺼짐 */}
-          {mapReady && !mapFailed && (
-            <button
-              type="button"
-              onClick={() => {
-                const next = !railOn
-                railOnRef.current = next
-                setRailOn(next)
-                // 판을 다 올렸으면 바로, 아직이면 판을 올릴 때(onReady) 켠다
-                if (mapInstance.getLayer('iso-top')) railRef.current?.setVisible(next)
-                isoRef.current?.setFlat(next)
-              }}
-              aria-pressed={railOn}
-              aria-label={railOn ? '철도 노선도 끄기' : '철도 노선도 켜기'}
-              title={railOn ? '철도 노선도 끄기' : '철도 노선도 켜기'}
-              className={`absolute top-[10px] right-[45px] z-40 flex h-[29px] w-[29px] cursor-pointer items-center justify-center rounded-[4px] shadow-[0_0_0_2px_rgba(0,0,0,0.1)] transition-colors ${
-                railOn ? 'bg-orange-500 text-white hover:bg-orange-600' : 'bg-[#fff] text-[#404040] hover:bg-[#f2f2f2]'
-              }`}
-            >
-              <SubwayIcon />
-            </button>
-          )}
-
           {/* 거리 축척 — 물건 카드가 열리면 그 자리를 내준다 */}
           {mapReady && !mapFailed && !cardItem && <MapScaleBar map={mapInstance} className="absolute bottom-3 left-3 z-40" />}
 
@@ -783,11 +663,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
               </span>
               <button
                 type="button"
-                onClick={() => {
-                  cityFocusRef.current = null
-                  setCityFocus(null)
-                  setSpotIds(null)
-                }}
+                onClick={() => handleRef.current?.clearFocus()}
                 className="shrink-0 cursor-pointer font-medium text-orange-600 hover:underline dark:text-orange-400"
               >
                 범위 전체 보기
@@ -1183,21 +1059,6 @@ function createPreviewPin(): HTMLElement {
 
 
 /** 지하철 — 앞에서 본 전동차 */
-function SubwayIcon() {
-  return (
-    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-      <rect x="5" y="3" width="14" height="14" rx="3" />
-      <path d="M5 10h14" />
-      <path d="M9 14h.01M15 14h.01" />
-      <path d="m8 21 1.5-4M16 21l-1.5-4" />
-    </svg>
-  )
-}
-
-function isDark(): boolean {
-  return document.documentElement.classList.contains('dark')
-}
-
 function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v))
 }

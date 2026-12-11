@@ -1,9 +1,12 @@
-import { type LngLat, Map as MapLibreMap, type MapOptions, type Marker, NavigationControl } from 'maplibre-gl'
+import { LngLat, Map as MapLibreMap, type MapOptions, type Marker, NavigationControl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { collapseAttribution } from './collapseAttribution'
+import { MobileCompass } from './mapCompass'
 import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, addIsoPlaceLabels, isoCamera, isoStyle, setupIsoRegions, slabPx, watchIsoView } from './isoMap'
 import { mountMapViewToggle } from './mapViewToggle'
 import { isEmdMap, isNearMap } from './mapScale'
+import { RAIL_ATTRIBUTION } from './isoRail'
+import { mountRailToggle } from './railToggle'
 
 /**
  * 사이트 공통 지도 — 공매 지도(OnbidMap)와 같은 아이소메트릭 판(시 단위, 건물·도로 없음, 마우스를 올린 구역이 떠오름).
@@ -26,6 +29,8 @@ export interface IsoMapHandle {
   fitRegion(code: string): boolean
   /** 고른 시군구를 푼다 (onFocus(null)) — "범위 전체 보기" */
   clearFocus(): void
+  /** 그 구역을 누른 것처럼 — 꽉 차게 옮기고, 시군구면 고른 시군구로 (focusOnClick 과 같다). 다른 시군구의 점을 눌렀을 때 등 */
+  focusRegion(pick: IsoPick): void
   destroy(): void
 }
 
@@ -60,6 +65,8 @@ export interface IsoMapOptions {
    * 코드가 옮기는 것(고른 단지로 날아가기·구역 맞추기)은 originalEvent 가 없어 부르지 않는다
    */
   onUserMove?: () => void
+  /** 2D/3D 를 바꿔 기울기와 판 높이를 다시 맞춘 뒤 — 등록한 마커(track)는 알아서 맞추므로 그 밖의 것만 */
+  onViewChange?: () => void
 }
 
 const COOPERATIVE_LOCALE = {
@@ -94,16 +101,19 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     touchPitch: false,
     cooperativeGestures: options.cooperativeGestures ?? false,
     locale: options.cooperativeGestures ? COOPERATIVE_LOCALE : undefined,
-    attributionControl: { compact: true, customAttribution: ISO_ATTRIBUTION },
+    attributionControl: { compact: true, customAttribution: [ISO_ATTRIBUTION, RAIL_ATTRIBUTION] },
   })
   collapseAttribution(map)
-  map.touchZoomRotate.disableRotation()
   map.keyboard.disableRotation()
   map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
-  // 2D/3D 보기 — 확대·축소 버튼 왼쪽. 바꾸면 기울기와 판 위 선·마커 높이를 그 자리에서 다시 맞춘다
-  const removeToggle = mountMapViewToggle(container)
-
+  // 모바일에서만 두 손가락 회전 + 그 아래 주황 나침반
+  map.addControl(new MobileCompass(), 'top-right')
   let iso: IsoRegions | null = null
+  // 철도 노선도 — 확대·축소 버튼 바로 왼쪽 (공매 지도와 같다). 기본은 꺼짐
+  const rail = mountRailToggle(container, map, isDarkTheme(), () => iso)
+  // 2D/3D 보기 — 철도 노선도 버튼 왼쪽. 바꾸면 기울기와 판 위 선·마커 높이를 그 자리에서 다시 맞춘다
+  const removeToggle = mountMapViewToggle(container, 80)
+
   let labelsDark: ((dark: boolean) => void) | null = null
   /** 지도가 뜨기 전에 받은 히트맵 좌표 */
   let heat: readonly [number, number][] | null = null
@@ -118,6 +128,8 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
         place(marker, t.code)
       }
       // 판·경계는 경계를 받은 뒤에 쌓이므로 지명을 다시 맨 위로
+      // 노선도는 판을 다 올린 뒤에 그려야 판 위에 보인다 — 그 전에 켰으면 지금 그린다
+      rail.onReady(regions)
       if (map.getLayer('iso-place-label')) map.moveLayer('iso-place-label')
       options.onReady?.(regions)
     })
@@ -145,7 +157,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
         [box[0], box[1]],
         [box[2], box[3]],
       ],
-      { padding: 40, duration, ...isoCamera() },
+      { padding: 40, duration, ...isoCamera(map) },
     )
   let focusCity: string | null = null
   /** 마지막으로 눌러 맞춘 시도 */
@@ -154,6 +166,13 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     if ((city?.code ?? null) === focusCity) return
     focusCity = city?.code ?? null
     options.onFocus?.(city)
+  }
+  const focusRegion = (pick: IsoPick, at: LngLat) => {
+    lastSido = pick.kind === 'sido' ? pick.code : null
+    fit(pick.bbox, 900)
+    options.onHover?.(null)
+    setFocus(pick.kind === 'city' ? pick : null)
+    options.onRegionClick?.(pick, at)
   }
   if (options.focusOnClick) {
     map.on('click', (e) => {
@@ -165,11 +184,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
         pick = (code && iso?.cityPick(code)) || pick
       }
       if (!pick || (pick.kind === 'city' && pick.code === focusCity)) return
-      lastSido = pick.kind === 'sido' ? pick.code : null
-      fit(pick.bbox, 900)
-      options.onHover?.(null)
-      setFocus(pick.kind === 'city' ? pick : null)
-      options.onRegionClick?.(pick, e.lngLat)
+      focusRegion(pick, e.lngLat)
     })
   }
   // 손으로 움직이면 — 고른 시군구를 풀고(focusOnClick) 화면에도 알린다. 코드가 옮기는 것(구역 맞추기·목록에서 고르기)은 originalEvent 가 없어 건드리지 않는다
@@ -186,10 +201,12 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
 
   watchIsoView(map, () => {
     for (const [marker, t] of tracked) place(marker, t.code)
+    options.onViewChange?.()
   })
 
   const themeWatch = new MutationObserver(() => {
     iso?.setDark(isDarkTheme())
+    rail.setDark(isDarkTheme())
     labelsDark?.(isDarkTheme())
   })
   themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
@@ -213,8 +230,13 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       return box != null
     },
     clearFocus: () => setFocus(null),
+    focusRegion(pick) {
+      const [w, s, e, n] = pick.bbox
+      focusRegion(pick, new LngLat((w + e) / 2, (s + n) / 2))
+    },
     destroy() {
       removeToggle()
+      rail.destroy()
       themeWatch.disconnect()
       iso?.destroy()
       tracked.clear()

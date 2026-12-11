@@ -68,4 +68,70 @@ class LhNoticeDetailSourceTest {
 		assertThat(d.noticeFile()).isNull();
 		assertThat(d.office()).isNull();
 	}
+
+	@Test
+	void parsesPresaleComplexFieldsAndGuessesPresaleCode() {
+		assertThat(LhNoticeDetailSource.splCandidates("05", "05")).first().isEqualTo("050");
+		NoticeDetail d = LhNoticeDetailSource.parse(JsonMapper.builder().build().readTree("""
+				[{"dsSch":[{"PAN_ID":"0000061218"}]},
+				 {"dsSbd":[{"BZDT_NM":"화성동탄2 C-27블록","LCT_ARA_ADR":"경기도 화성시 오산동","LCT_ARA_DTL_ADR":"C-27블록",
+				   "SUM_TOT_HSH_CNT":"312","MIN_MAX_RSDN_DDO_AR":"21.9~49.8","HTN_FMLA_DS_CD_NM":"개별난방","MVIN_XPC_YM":"2029.03"}]}]
+				"""));
+		assertThat(d.complexes()).singleElement().satisfies(c -> {
+			assertThat(c.name()).isEqualTo("화성동탄2 C-27블록");
+			assertThat(c.address()).isEqualTo("경기도 화성시 오산동 C-27블록");
+			assertThat(c.totalHouseholds()).isEqualTo(312);
+			assertThat(c.exclusiveArea()).isEqualTo("21.9~49.8");
+			assertThat(c.heating()).isEqualTo("개별난방");
+		});
+	}
+
+	@Test
+	void parsesComplexImagesAndFindsRealImage() {
+		NoticeDetail d = LhNoticeDetailSource.parse(JsonMapper.builder().build().readTree("""
+				[{"dsSch":[{"PAN_ID":"2015122300021145"}]},
+				 {"dsSbdAhfl":[
+				   {"LCC_NT_NM":"서울휘경 행복주택","LS_SPL_INF_UPL_FL_DS_CD_NM":"단지조감도","CMN_AHFL_NM":"단지조감도.jpg",
+				    "AHFL_URL":"https://apply.lh.or.kr/lhapply/lhImageView2.do?fileid=38175060"},
+				   {"LCC_NT_NM":"서울휘경 행복주택","LS_SPL_INF_UPL_FL_DS_CD_NM":"호실사진","CMN_AHFL_NM":"44평면.jpg",
+				    "AHFL_URL":"https://apply.lh.or.kr/lhapply/lhImageView2.do?fileid=54881469"},
+				   {"LCC_NT_NM":"x","LS_SPL_INF_UPL_FL_DS_CD_NM":"기타","CMN_AHFL_NM":"bad","AHFL_URL":"https://evil.example/a.jpg"}]}]
+				"""));
+		assertThat(d.images().stream().map(i -> i.kind() + "/" + i.fileId()).toList())
+				.containsExactly("단지조감도/38175060", "호실사진/54881469");
+		assertThat(d.images().get(0).complex()).isEqualTo("서울휘경 행복주택");
+
+		assertThat(LhNoticeDetailSource.imageSrc("<body>\n<img src=\"/upload/Files/upload_dec/2023/LSE/10/26/2023102654881469.jpg\" alt=\"\"/>"))
+				.contains("https://apply.lh.or.kr/upload/Files/upload_dec/2023/LSE/10/26/2023102654881469.jpg");
+		assertThat(LhNoticeDetailSource.imageSrc("<img src=\"https://evil.example/x.jpg\">")).isEmpty();
+		assertThat(LhNoticeDetailSource.imageSrc(null)).isEmpty();
+	}
+	/** LH 공고 화면 HTML 의 주택형별 평면도 — 주석 줄은 건너뛰고, 단지 이름은 단지 탭 제목에서 (2026-12-11 서울가좌·휘경 공고 모양) */
+	@Test
+	void parsesFloorPlansFromNoticePage() {
+		String html = """
+				<div id="wrtancSbdTab0">
+					<h4 class="tit2">서울가좌역 행복주택</h4>
+				</div>
+				<div id="wrtancSbdTab1">
+					<h4 class="tit2">서울휘경 행복주택</h4>
+				</div>
+				<script>
+				// 	var wrtancFloorplan = JSON.parse('[[{"htyNna":"옛것","cmnAhflSn":1}]]');
+					var wrtancFloorplan = JSON.parse('[[{"htyNna":"16형(대학생)","cmnAhflSn":26401697,"perspective":"Y","persCmnAhflSn":26401709},{"htyNna":"36형(신혼부부)","cmnAhflSn":26398695,"perspective":"N","persCmnAhflSn":26398696},{"htyNna":"나쁜것","cmnAhflSn":"../x"}],[{"htyNna":"14A(대학생)","cmnAhflSn":38175343,"perspective":"Y","persCmnAhflSn":38175345}]]');
+				</script>
+				""";
+		var plans = LhNoticeDetailSource.parseFloorPlans(html, java.util.List.of("API단지1", "API단지2"), JsonMapper.builder().build());
+		assertThat(plans.stream().map(p -> p.complex() + "/" + p.type() + "/" + p.planFileId() + "/" + p.perspectiveFileId()).toList())
+				.containsExactly("서울가좌역 행복주택/16형(대학생)/26401697/26401709", "서울가좌역 행복주택/36형(신혼부부)/26398695/null",
+						"서울휘경 행복주택/14A(대학생)/38175343/38175345");
+
+		// 단지 탭이 없으면 API 단지 순서로, 목록이 없거나 깨졌으면 빈 목록
+		var noTabs = LhNoticeDetailSource.parseFloorPlans("var wrtancFloorplan = JSON.parse('[[{\"htyNna\":\"59A\",\"cmnAhflSn\":5}]]');",
+				java.util.List.of("API단지1"), JsonMapper.builder().build());
+		assertThat(noTabs).singleElement().satisfies(p -> assertThat(p.complex()).isEqualTo("API단지1"));
+		assertThat(LhNoticeDetailSource.parseFloorPlans("<html></html>", java.util.List.of(), JsonMapper.builder().build())).isEmpty();
+		assertThat(LhNoticeDetailSource.parseFloorPlans("var wrtancFloorplan = JSON.parse('[[{oops');", java.util.List.of(), JsonMapper.builder().build())).isEmpty();
+		assertThat(LhNoticeDetailSource.parseFloorPlans(null, java.util.List.of(), JsonMapper.builder().build())).isEmpty();
+	}
 }

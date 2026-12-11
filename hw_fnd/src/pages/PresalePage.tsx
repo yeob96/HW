@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { POPULAR_BASIS, type Presale, type PresaleModel, favoriteHref, fetchOnbidRegions, fetchPopularPresales, fetchPresaleModels, fetchPresalePoints, fetchPresales } from '../api/client'
+import { type Presale, type PresaleCategory, type PresaleModel, favoriteHref, fetchOnbidRegions, fetchPopularPresales, fetchPresaleModels, fetchPresalePoints, fetchPresales } from '../api/client'
 import { TopTenCell } from '../components/PopularPanel'
 import { ApiProblem } from '../components/ApiProblem'
 import { FavoriteButton } from '../components/FavoriteButton'
@@ -13,7 +13,6 @@ import {
   LabeledRange,
   LabeledSelect,
   ListPage,
-  NotReadyNotice,
   ResultHeader,
   SearchPanel,
   SummaryBadge,
@@ -23,12 +22,13 @@ import {
 } from '../components/ListTemplate'
 import { useEligibilityStore } from '../store/eligibilityStore'
 import { NoticeHeatMap } from '../components/NoticeHeatMap'
-import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
+import { RegionMultiPicker } from '../components/RegionMultiPicker'
 import { currentDefaultRegions } from '../utils/defaultRegions'
 import { presaleFavorite } from '../utils/favoriteSnapshots'
 import { StepRangePicker } from '../components/StepRangePicker'
+import { MultiSelectField } from '../components/MultiSelectField'
 import { formatManwon } from '../utils/format'
-import { popularRange, scoreDetail, scoreText } from '../utils/popular'
+import { popularRange, scoreDetail } from '../utils/popular'
 import { itemsOn } from '../utils/calendarItems'
 import { type Judgement, judgePresale } from '../utils/eligibility'
 import { matchesAreas } from '../utils/regionMatch'
@@ -37,18 +37,27 @@ import { useLoad } from '../utils/useLoad'
 import { useStoredView } from '../utils/useStoredView'
 
 /**
- * 분양 — 청약홈(한국부동산원) 아파트 분양 모집공고, 최근 6개월. 공매 목록과 같은 틀(ListTemplate).
+ * 분양 — 최근 6개월 모집공고. 공매 목록과 같은 틀(ListTemplate).
+ * 청약홈(한국부동산원) APT 분양 · 무순위·잔여세대 · 임의공급 · 오피스텔·도시형 + LH 분양주택 공고(청약홈과 겹치는 건 서버가 뺀다).
+ * 주택 구분 칩(APT · 무순위 · 임의공급 · 오피스텔 · LH 공공분양 …)은 받은 공고에 있는 값으로.
  * 민간·공공은 탭 대신 상세 검색 체크박스(기본 둘 다). 보기는 갤러리(달력 — 청약 접수일만 날마다, 앞 동그라미는 민·공)·목록·지도.
- * 민간 = 주택상세구분 "민영", 공공 = "국민"(공공분양). 전국을 한 번 받아 지역·상태·조건은 화면에서 거른다.
+ * 공공 = 주택상세구분 "국민"(청약홈 공공분양·LH), 나머지는 민간. 전국을 한 번 받아 지역·상태·조건은 화면에서 거른다.
+ * LH 공고는 목록에 접수 기간이 없어(마감일만) 달력에 안 나온다.
  *
  * TODO(분양 확장):
- *  - 공공 분양에 LH·SH·GH 분양 공고(LH 분양임대공고문의 분양주택 유형 등)도 더하기 — 지금은 청약홈의 국민(공공분양)만
- *  - 지도로 보기 — 공고 단지 좌표(주소 → 카카오 좌표)를 받아 공매 지도처럼 점·히트맵으로. 지금은 지도만 띄우고 "준비 중"
+ *  - SH·GH 분양 공고 — 공고 오픈API 를 찾지 못했다 (임대 쪽 TODO 와 같음)
  *  - 분양가 범위로 거르기 — 분양가는 주택형(models)마다 따로라 목록에서 바로 거르지 못한다
  */
 
 /** 청약 진행 — 접수 시작 전 · 접수 중 · 접수 끝 */
 type Stage = 'upcoming' | 'open' | 'closed' | 'unknown'
+type StageFilter = Exclude<Stage, 'unknown'> | 'soon'
+const STAGE_OPTIONS: readonly { value: StageFilter; label: string }[] = [
+  { value: 'open', label: '청약 접수중' },
+  { value: 'upcoming', label: '접수 예정' },
+  { value: 'soon', label: '7일 안 접수 시작' },
+  { value: 'closed', label: '접수 마감' },
+]
 const STAGE_LABEL: Record<Stage, string> = { upcoming: '접수 예정', open: '청약 접수중', closed: '접수 마감', unknown: '일정 미정' }
 
 type Sort = 'newest' | 'receiptSoon' | 'households'
@@ -62,9 +71,8 @@ interface Filters {
   /** 공급 주체 — 민간(민영)·공공(국민) */
   kinds: { private: boolean; public: boolean }
   areas: string[]
-  /** '' 전체 · upcoming · open · closed */
-  /** soon — 7일 안에 접수를 시작하는 공고 (요약의 '7일 안 접수') */
-  stage: '' | Exclude<Stage, 'unknown'> | 'soon'
+  /** 청약 상태 — 여러 개 골라 하나라도 맞으면. 비우면 전체. soon 은 7일 안에 접수를 시작하는 공고 (요약의 '7일 안 접수') */
+  stages: StageFilter[]
   q: string
   /** 주택 구분 (APT · 오피스텔 …) — 비우면 전체 */
   houseTypes: string[]
@@ -81,7 +89,7 @@ interface Filters {
 const HOUSEHOLD_STEPS = [0, 50, 100, 200, 300, 500, 700, 1000, 1500, 2000, 3000]
 const HH_LAST = HOUSEHOLD_STEPS.length - 1
 
-const EMPTY: Filters = { kinds: { private: true, public: true }, areas: [], stage: '', q: '', houseTypes: [], minHh: 0, maxHh: HH_LAST, announcedWithin: '', moveIn: '' }
+const EMPTY: Filters = { kinds: { private: true, public: true }, areas: [], stages: [], q: '', houseTypes: [], minHh: 0, maxHh: HH_LAST, announcedWithin: '', moveIn: '' }
 
 const VIEWS = ['calendar', 'list', 'map'] as const
 
@@ -107,7 +115,7 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
   }, [])
 
   // 전국 최근 6개월을 한 번 받는다 (서버 1시간 캐시) — 민간·공공·지역·상태는 아래에서 거른다
-  const loaded = useLoad('all', (signal) => fetchPresales('', signal, 500))
+  const loaded = useLoad('all', (signal) => fetchPresales('', signal, 2000))
   const { loading, error } = loaded
   const all = useMemo(() => loaded.data?.items ?? [], [loaded.data])
 
@@ -123,9 +131,7 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
     const q = filters.q.trim()
     const list = mine.filter((p) => {
       if (!matchesAreas(filters.areas, p.area, p.address)) return false
-      if (filters.stage === 'soon') {
-        if (!startsWithinWeek(p, today)) return false
-      } else if (filters.stage && stageOf(p, today) !== filters.stage) return false
+      if (filters.stages.length > 0 && !filters.stages.some((s) => (s === 'soon' ? startsWithinWeek(p, today) : stageOf(p, today) === s))) return false
       if (q && ![p.houseName, p.address, p.builder].some((v) => v?.includes(q))) return false
       if (filters.houseTypes.length > 0 && !(p.houseType && filters.houseTypes.includes(p.houseType))) return false
       const hh = p.totalHouseholds
@@ -187,12 +193,12 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
       <SummaryGrid>
         <SummaryCell>
           <SummaryBadge solid>오늘</SummaryBadge>
-          <SummaryJump label="청약 접수중 공고" disabled={error != null} onClick={() => jump({ stage: 'open' }, 'receiptSoon')}>
+          <SummaryJump label="청약 접수중 공고" disabled={error != null} onClick={() => jump({ stages: ['open'] }, 'receiptSoon')}>
             <span className="text-neutral-500 dark:text-neutral-400">청약 접수중</span>
             {/* 못 받았으면 0 대신 — */}
             <span className="text-lg font-bold">{error != null ? '—' : open.toLocaleString()}건</span>
           </SummaryJump>
-          <SummaryJump label="7일 안에 접수를 시작하는 공고" disabled={error != null} onClick={() => jump({ stage: 'soon' }, 'receiptSoon')}>
+          <SummaryJump label="7일 안에 접수를 시작하는 공고" disabled={error != null} onClick={() => jump({ stages: ['soon'] }, 'receiptSoon')}>
             <span className="text-neutral-500 dark:text-neutral-400">7일 안 접수</span>
             <span className="font-semibold">{error != null ? '—' : startingThisWeek.toLocaleString()}건</span>
           </SummaryJump>
@@ -206,7 +212,6 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
           </SummaryJump>
         </SummaryCell>
         <TopTenCell
-          basis={POPULAR_BASIS}
           load={fetchPopularPresales}
           toRows={(d) => ({
             range: popularRange(d),
@@ -215,7 +220,6 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
               rank: n.rank,
               title: n.title ?? n.id,
               sub: [n.subtitle, scoreDetail(n)].filter(Boolean).join(' · '),
-              metric: scoreText(n),
               href: favoriteHref('PRESALE', n.id),
               change: d.prevTo ? n.change : undefined,
             })),
@@ -228,18 +232,13 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
         label="분양 공고 검색"
         region={<RegionMultiPicker regions={regions} value={filters.areas} onChange={(areas) => update({ areas })} />}
         second={
-          <select
-            className={`${fieldClass} w-full min-w-0 ${filters.stage ? 'border-orange-500 dark:border-orange-400' : ''}`}
-            value={filters.stage}
-            onChange={(e) => update({ stage: e.target.value as Filters['stage'] })}
-            aria-label="청약 상태"
-          >
-            <option value="">청약 상태 전체</option>
-            <option value="open">청약 접수중</option>
-            <option value="upcoming">접수 예정</option>
-            <option value="soon">7일 안 접수 시작</option>
-            <option value="closed">접수 마감</option>
-          </select>
+          <MultiSelectField
+            label="청약 상태"
+            allLabel="청약 상태 전체"
+            options={STAGE_OPTIONS}
+            value={filters.stages}
+            onChange={(stages) => update({ stages })}
+          />
         }
         query={filters.q}
         onQuery={(q) => update({ q })}
@@ -335,9 +334,7 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
           {loading && <p className="py-10 text-center text-sm text-neutral-400">불러오는 중…</p>}
           {!loading && error == null && !kinds.private && !kinds.public && <EmptyResult>상세 검색에서 민간·공공 분양 중 하나 이상 골라 주세요.</EmptyResult>}
           {!loading && error == null && mine.length === 0 && kinds.public && !kinds.private && all.length > 0 && (
-            <NotReadyNotice title="공공 분양 공고가 없어요">
-              청약홈 공고 중 국민(공공분양)으로 표시된 것이 없어요. LH·SH 등 공공 분양 공고 연결은 준비 중이에요.
-            </NotReadyNotice>
+            <EmptyResult>최근 6개월 청약홈 국민(공공분양)·LH 분양주택 공고가 없어요.</EmptyResult>
           )}
           {!loading && error == null && mine.length > 0 && items.length === 0 && <EmptyResult>조건에 맞는 공고가 없어요.</EmptyResult>}
           {view === 'calendar' ? (
@@ -457,27 +454,27 @@ function PresaleCard({ p, today, verdict }: { p: Presale; today: string; verdict
         </button>
         {p.pblancUrl && (
           <a href={p.pblancUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-orange-600 hover:underline dark:text-orange-400">
-            청약홈 공고 ↗
+            {p.category === 'LH' ? 'LH 공고' : '청약홈 공고'} ↗
           </a>
         )}
       </div>
-      {open && p.houseManageNo && <Models houseManageNo={p.houseManageNo} />}
+      {open && p.houseManageNo && <Models houseManageNo={p.houseManageNo} category={p.category} />}
     </li>
   )
 }
 
 /** 주택형별 공급 세대·최고 분양가 — 펼칠 때 한 번 부른다 */
-export function Models({ houseManageNo }: { houseManageNo: string }) {
+export function Models({ houseManageNo, category }: { houseManageNo: string; category: PresaleCategory }) {
   const [models, setModels] = useState<PresaleModel[] | 'loading' | 'error'>('loading')
   useEffect(() => {
     let alive = true
-    fetchPresaleModels(houseManageNo)
+    fetchPresaleModels(houseManageNo, category)
       .then((list) => alive && setModels(list))
       .catch(() => alive && setModels('error'))
     return () => {
       alive = false
     }
-  }, [houseManageNo])
+  }, [houseManageNo, category])
   if (models === 'loading') return <p className="mt-2 text-xs text-neutral-400">주택형 불러오는 중…</p>
   if (models === 'error') return <p className="mt-2 text-xs text-red-500">주택형 정보를 불러오지 못했어요.</p>
   return (

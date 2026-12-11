@@ -281,3 +281,14 @@ html.dark body {
     }
   }
 }
+
+/* 지도 오른쪽 위 버튼(확대·축소·나침반·2D/3D·철도 노선도) — 모든 지도에서 살짝 비치게, 마우스를 올리면 또렷하게 */
+.maplibregl-ctrl-top-right .maplibregl-ctrl-group,
+.iso-map-btn {
+  opacity: 0.8;
+  transition: opacity 0.15s, background-color 0.15s, color 0.15s;
+}
+.maplibregl-ctrl-top-right .maplibregl-ctrl-group:hover,
+.iso-map-btn:hover {
+  opacity: 1;
+}
