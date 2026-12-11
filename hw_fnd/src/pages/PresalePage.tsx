@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { POPULAR_BASIS, type Presale, type PresaleModel, favoriteHref, fetchOnbidRegions, fetchPopularPresales, fetchPresaleModels, fetchPresalePoints, fetchPresales } from '../api/client'
+import { type Presale, type PresaleModel, favoriteHref, fetchOnbidRegions, fetchPopularPresales, fetchPresaleModels, fetchPresalePoints, fetchPresales } from '../api/client'
 import { TopTenCell } from '../components/PopularPanel'
 import { ApiProblem } from '../components/ApiProblem'
 import { FavoriteButton } from '../components/FavoriteButton'
@@ -28,7 +28,7 @@ import { currentDefaultRegions } from '../utils/defaultRegions'
 import { presaleFavorite } from '../utils/favoriteSnapshots'
 import { StepRangePicker } from '../components/StepRangePicker'
 import { formatManwon } from '../utils/format'
-import { popularRange, scoreDetail, scoreText } from '../utils/popular'
+import { popularRange, scoreDetail } from '../utils/popular'
 import { itemsOn } from '../utils/calendarItems'
 import { type Judgement, judgePresale } from '../utils/eligibility'
 import { matchesAreas } from '../utils/regionMatch'
@@ -206,7 +206,6 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
           </SummaryJump>
         </SummaryCell>
         <TopTenCell
-          basis={POPULAR_BASIS}
           load={fetchPopularPresales}
           toRows={(d) => ({
             range: popularRange(d),
@@ -215,7 +214,6 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
               rank: n.rank,
               title: n.title ?? n.id,
               sub: [n.subtitle, scoreDetail(n)].filter(Boolean).join(' · '),
-              metric: scoreText(n),
               href: favoriteHref('PRESALE', n.id),
               change: d.prevTo ? n.change : undefined,
             })),

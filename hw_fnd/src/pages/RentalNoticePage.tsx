@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { POPULAR_BASIS, type RentalNotice, favoriteHref, fetchPopularRentals, fetchRentalNotices, fetchRentalPoints } from '../api/client'
+import { type RentalNotice, favoriteHref, fetchPopularRentals, fetchRentalNotices, fetchRentalPoints } from '../api/client'
 import { TopTenCell } from '../components/PopularPanel'
 import { ApiProblem } from '../components/ApiProblem'
 import { FavoriteButton } from '../components/FavoriteButton'
@@ -28,7 +28,7 @@ import { rentalFavorite } from '../utils/favoriteSnapshots'
 import { itemsOn } from '../utils/calendarItems'
 import { type Judgement, judgeRental } from '../utils/eligibility'
 import { formatWon } from '../utils/format'
-import { popularRange, scoreDetail, scoreText } from '../utils/popular'
+import { popularRange, scoreDetail } from '../utils/popular'
 import { RENTAL_TYPES, rentalTypeTone } from '../utils/rentalTone'
 import { matchesAreas } from '../utils/regionMatch'
 import { useEligibility } from '../utils/useEligibility'
@@ -227,7 +227,6 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
           </SummaryJump>
         </SummaryCell>
         <TopTenCell
-          basis={POPULAR_BASIS}
           load={fetchPopularRentals}
           toRows={(d) => ({
             range: popularRange(d),
@@ -236,7 +235,6 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
               rank: n.rank,
               title: n.title ?? n.id,
               sub: [n.subtitle, scoreDetail(n)].filter(Boolean).join(' · '),
-              metric: scoreText(n),
               href: favoriteHref('RENTAL', n.id),
               change: d.prevTo ? n.change : undefined,
             })),

@@ -16,7 +16,6 @@ import {
   fetchOnbidRegions,
   fetchOnbidSummary,
   fetchPopularAuctions,
-  POPULAR_BASIS,
 } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
 import { CautionBadges, LevelHint } from '../components/CautionBadges'
@@ -31,7 +30,7 @@ import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
 import { currentDefaultRegions } from '../utils/defaultRegions'
 import { formatWon } from '../utils/format'
-import { popularRange, scoreDetail, scoreText } from '../utils/popular'
+import { popularRange, scoreDetail } from '../utils/popular'
 import { TopTenCell } from '../components/PopularPanel'
 import { FavoriteButton } from '../components/FavoriteButton'
 
@@ -604,7 +603,6 @@ function SummaryBar({ summary, onJump }: { summary: OnbidSummary; onJump: (patch
         </SummaryJump>
       </div>
       <TopTenCell
-        basis={POPULAR_BASIS}
         load={fetchPopularAuctions}
         toRows={(d) => ({
           range: popularRange(d),
@@ -613,7 +611,6 @@ function SummaryBar({ summary, onJump }: { summary: OnbidSummary; onJump: (patch
             rank: i.rank,
             title: i.cltrNm,
             sub: [i.usgMclsNm, scoreDetail(i)].filter(Boolean).join(' · '),
-            metric: scoreText(i),
             href: `/auction/${i.onbidCltrno}`,
             change: d.prevTo ? i.change : undefined,
           })),
