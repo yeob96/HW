@@ -152,6 +152,18 @@ public class MemberService {
 				});
 	}
 
+	/** 이 소셜 계정으로 가입한 회원이 아직 없으면 true — 로그인이 곧 가입이 된다 */
+	@Transactional(readOnly = true)
+	public boolean isNewSocial(SocialProfile profile) {
+		return socials.findByProviderAndProviderUserId(profile.provider(), profile.providerUserId()).isEmpty();
+	}
+
+	/** 이 이메일로 가입한 회원이 있으면 true — 소셜 첫 로그인 때 새 계정 대신 기존 계정 연동을 권한다 */
+	@Transactional(readOnly = true)
+	public boolean emailInUse(String email) {
+		return email != null && !email.isBlank() && members.existsByEmailIgnoreCase(email.trim());
+	}
+
 	/** 로그인한 회원에게 소셜 계정을 붙인다 */
 	@Transactional
 	public Member link(UUID memberId, SocialProfile profile) {

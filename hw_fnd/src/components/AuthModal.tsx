@@ -1,11 +1,14 @@
 import { useEffect, useState } from 'react'
-import { type SocialProvider, fetchSocialProviders, socialLoginUrl } from '../api/client'
+import { useNavigate } from 'react-router-dom'
+import { type SocialProvider, fetchSocialProviders, signupPendingSocial, socialLoginUrl } from '../api/client'
 import { useAuthStore } from '../store/authStore'
+import { SOCIAL_NAMES, clearPendingSocial, readPendingSocial } from '../utils/pendingSocial'
+import type { ProfileNotice } from './PendingSocialLinker'
 
-const SOCIAL_LABELS: Record<SocialProvider, { label: string; className: string }> = {
-  naver: { label: '네이버로 계속하기', className: 'bg-[#03C75A] text-white hover:brightness-95' },
-  kakao: { label: '카카오로 계속하기', className: 'bg-[#FEE500] text-[#191919] hover:brightness-95' },
-  google: { label: 'Google로 계속하기', className: 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50' },
+const SOCIAL_STYLE: Record<SocialProvider, { name: string; className: string }> = {
+  naver: { name: '네이버', className: 'bg-[#03C75A] text-white hover:brightness-95' },
+  kakao: { name: '카카오', className: 'bg-[#FEE500] text-[#191919] hover:brightness-95' },
+  google: { name: 'Google', className: 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50' },
 }
 
 interface AuthModalProps {
@@ -23,6 +26,10 @@ const inputClass =
 export function AuthModal({ open, onClose, message }: AuthModalProps) {
   const login = useAuthStore((s) => s.login)
   const signup = useAuthStore((s) => s.signup)
+  const acceptToken = useAuthStore((s) => s.acceptToken)
+  const navigate = useNavigate()
+  /** 같은 이메일 계정이 있어 연결을 기다리는 소셜 계정 — 로그인하면 App 의 PendingSocialLinker 가 연결한다 */
+  const [pending, setPending] = useState(() => readPendingSocial())
 
   const [mode, setMode] = useState<Mode>('login')
   /** 닫히는 중 — 흐려지는 동안(0.2초)만 판을 남긴다. 열려 있으면 늘 띄우므로 남은 타이머가 열린 창을 내리지 못한다 */
@@ -48,6 +55,7 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
   if (open !== prevOpen) {
     setPrevOpen(open)
     if (open) {
+      setPending(readPendingSocial())
       setMode('login')
       setError('')
       setLoginId('')
@@ -271,28 +279,79 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
           </div>
         )}
 
-        {mode === 'login' && (
+        {mode === 'login' && pending && (
+          <div className="mt-4 rounded-lg bg-slate-50 px-3 py-2.5 text-xs text-slate-500">
+            같은 이메일 계정이 다른 사람 것이라면{' '}
+            <button
+              type="button"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true)
+                setError('')
+                try {
+                  const res = await signupPendingSocial(pending.code)
+                  clearPendingSocial()
+                  const result = await acceptToken(res.token)
+                  if (!result.ok) throw new Error(result.error)
+                  onClose()
+                  navigate('/profile', { state: { notice: { kind: 'welcome', provider: pending.provider } satisfies ProfileNotice } })
+                } catch (e) {
+                  clearPendingSocial()
+                  setPending(null)
+                  setError(e instanceof Error && e.message ? e.message : '가입하지 못했어요. 소셜 로그인을 다시 해 주세요.')
+                } finally {
+                  setBusy(false)
+                }
+              }}
+              className="cursor-pointer font-medium text-slate-700 underline hover:text-slate-900"
+            >
+              {SOCIAL_NAMES[pending.provider]} 계정으로 새로 가입
+            </button>
+            {' · '}
+            <button
+              type="button"
+              onClick={() => {
+                clearPendingSocial()
+                setPending(null)
+              }}
+              className="cursor-pointer underline hover:text-slate-700"
+            >
+              연결 안 함
+            </button>
+          </div>
+        )}
+
+        {(mode === 'login' || mode === 'signup') && (
           <div className="mt-5 border-t border-slate-100 pt-4">
-            <p className="mb-2 text-center text-xs text-slate-400">또는 소셜 계정으로</p>
+            <p className="mb-2 text-center text-xs text-slate-400">
+              {mode === 'login' ? '간편 로그인' : '간편 회원가입 — 아이디·비밀번호 없이 소셜 계정으로 바로'}
+            </p>
             {providers === null ? null : providers.length === 0 ? (
               <p className="text-center text-xs text-slate-400">
                 소셜 로그인은 백엔드에 네이버·구글·카카오 키를 넣으면 켜져요 (docs/setup-keys.md)
               </p>
             ) : (
               <div className="space-y-2">
-                {providers.map((p) => (
-                  <a
-                    key={p}
-                    href={socialLoginUrl(p)}
-                    className={[
-                      'block w-full rounded-lg py-2.5 text-center text-sm font-medium',
-                      SOCIAL_LABELS[p].className,
-                    ].join(' ')}
-                  >
-                    {SOCIAL_LABELS[p].label}
-                  </a>
-                ))}
+                {/* 연결을 기다리는 소셜은 빼고 — 다시 누르면 같은 안내로 돌아온다 */}
+                {providers
+                  .filter((p) => p !== pending?.provider)
+                  .map((p) => (
+                    <a
+                      key={p}
+                      href={socialLoginUrl(p)}
+                      className={['block w-full rounded-lg py-2.5 text-center text-sm font-medium', SOCIAL_STYLE[p].className].join(' ')}
+                    >
+                      {SOCIAL_STYLE[p].name}로 {mode === 'login' ? '로그인' : '가입하기'}
+                    </a>
+                  ))}
               </div>
+            )}
+            {mode === 'signup' && providers && providers.length > 0 && (
+              <p className="mt-2 text-center text-[11px] leading-relaxed text-slate-400">
+                소셜에서는 닉네임과 (주는 경우) 이메일만 받아요. 전화번호·주소는 비워 두고, 나중에 회원정보 수정에서 채울 수 있어요.
+                <br />
+                이미 가입했다면 로그인한 뒤 회원정보에서 소셜 계정을 연결하세요.
+              </p>
             )}
           </div>
         )}

@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { login as verifyPassword } from '../api/client'
 import { AuctionFavoriteList } from '../components/AuctionFavoriteList'
+import type { ProfileNotice } from '../components/PendingSocialLinker'
 import { SocialLinkSection } from '../components/SocialLinkSection'
+import { SOCIAL_NAMES } from '../utils/pendingSocial'
+import { missingProfileFields } from '../utils/profileFields'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 
 const inputClass =
@@ -15,8 +18,29 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'auctions', label: '관심 공매 물건' },
 ]
 
+function NoticeBanner({ notice, missing }: { notice?: ProfileNotice; missing: string[] }) {
+  const name = (p: string) => SOCIAL_NAMES[p as keyof typeof SOCIAL_NAMES] ?? p
+  if (notice?.kind === 'error') return <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-xs text-red-600">{notice.text}</p>
+  if (notice?.kind === 'linked')
+    return (
+      <p className="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-xs text-emerald-700">
+        {name(notice.provider)} 계정을 연결했어요. 이제 연결된 어느 버튼으로 로그인해도 이 계정으로 들어와요.
+      </p>
+    )
+  if (notice?.kind === 'welcome')
+    return (
+      <p className="mt-4 rounded-lg bg-emerald-50 px-3 py-2 text-xs leading-relaxed break-keep text-emerald-700">
+        {name(notice.provider)} 계정으로 가입했어요. 소셜에서는 로그인에 필요한 정보(닉네임{missing.includes('이메일') ? '' : '·이메일'})만 받았어요.
+        {missing.length > 0 && <> {missing.join('·')}은(는) 비워 뒀어요 — 지금 아래에서 채우거나 나중에 언제든 회원정보 수정에서 고칠 수 있어요.</>}
+      </p>
+    )
+  return null
+}
+
 export function ProfilePage() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const notice = (location.state as { notice?: ProfileNotice } | null)?.notice
   const user = useCurrentUser()
   const updateProfile = useAuthStore((s) => s.updateProfile)
   const deleteAccount = useAuthStore((s) => s.deleteAccount)
@@ -94,6 +118,7 @@ export function ProfilePage() {
   return (
     <div className="mx-auto max-w-lg px-6 py-10">
       <h1 className="text-lg font-semibold text-slate-900">회원정보 수정</h1>
+      <NoticeBanner notice={notice} missing={missingProfileFields(user)} />
 
       {!isUnlocked ? (
         <div className="mt-6 space-y-3 rounded-lg border border-slate-200 p-4">
@@ -140,6 +165,11 @@ export function ProfilePage() {
                 <p className="text-sm font-medium text-slate-700">
                   <span className="text-slate-900">{user.id}</span> 님
                 </p>
+                {missingProfileFields(user).length > 0 && (
+                  <p className="rounded-md bg-amber-50 px-2.5 py-1.5 text-xs text-amber-700">
+                    비어 있는 정보: {missingProfileFields(user).join('·')} — 채워 두면 연락·알림에 쓸 수 있어요 (선택)
+                  </p>
+                )}
                 <div>
                   <label className="mb-1 block text-xs text-slate-500">이메일</label>
                   <input

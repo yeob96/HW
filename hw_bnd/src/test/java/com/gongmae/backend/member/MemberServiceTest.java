@@ -126,10 +126,12 @@ class MemberServiceTest {
 	}
 
 	@Test
-	@DisplayName("소셜 로그인: 같은 소셜 계정으로 다시 들어오면 새 회원을 만들지 않는다")
+	@DisplayName("소셜 로그인: 처음엔 가입, 같은 소셜 계정으로 다시 들어오면 새 회원을 만들지 않는다")
 	void socialLoginReusesMember() {
 		SocialProfile p = profile("kakao");
+		assertThat(service.isNewSocial(p)).as("처음이면 간편 회원가입").isTrue();
 		Member first = service.socialLogin(p);
+		assertThat(service.isNewSocial(p)).as("두 번째부터는 로그인").isFalse();
 		Member again = service.socialLogin(p);
 
 		assertThat(again.getId()).isEqualTo(first.getId());

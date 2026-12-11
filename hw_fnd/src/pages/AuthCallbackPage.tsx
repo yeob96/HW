@@ -1,17 +1,24 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
+import type { SocialProvider } from '../api/client'
+import type { ProfileNotice } from '../components/PendingSocialLinker'
 import { useAuthStore } from '../store/authStore'
+import { useUiStore } from '../store/uiStore'
+import { SOCIAL_NAMES, pendingMessage, readPendingSocial, savePendingSocial } from '../utils/pendingSocial'
 
 /**
  * 소셜 로그인·연동이 끝나면 백엔드가 여기로 돌려보낸다.
  *   /auth/callback#token=...            로그인 성공
+ *   /auth/callback?joined=kakao#token=  처음 보는 소셜 계정 — 간편 회원가입 (소셜에서 받은 닉네임·이메일만 넣고 나머지는 빈 칸)
  *   /auth/callback?linked=kakao#token=  계정 연동 성공
+ *   /auth/callback?pending=naver#code=  같은 이메일로 가입한 계정이 있음 — 새로 만들지 않고 기존 계정 로그인 → 연결 (utils/pendingSocial)
  *   /auth/callback?error=...            실패
  * 토큰은 서버 로그에 남지 않도록 # 뒤(프래그먼트)로 받는다.
  */
 export function AuthCallbackPage() {
   const navigate = useNavigate()
   const acceptToken = useAuthStore((s) => s.acceptToken)
+  const openAuthModal = useUiStore((s) => s.openAuthModal)
   const [error, setError] = useState<string | null>(null)
   const handled = useRef(false)
 
@@ -31,6 +38,15 @@ export function AuthCallbackPage() {
       setError(failure)
       return
     }
+    const pending = params.get('pending') as SocialProvider | null
+    const code = fragment.get('code')
+    if (pending && code && pending in SOCIAL_NAMES) {
+      savePendingSocial(code, pending)
+      // 이미 로그인한 상태면 App 의 PendingSocialLinker 가 바로 연결하고, 아니면 로그인 창을 띄운다
+      if (!useAuthStore.getState().me) openAuthModal(pendingMessage(readPendingSocial()!))
+      navigate('/', { replace: true })
+      return
+    }
     if (!token) {
       setError('로그인 정보를 받지 못했어요.')
       return
@@ -40,9 +56,15 @@ export function AuthCallbackPage() {
         setError(result.error)
         return
       }
-      navigate(params.get('linked') ? '/profile' : '/', { replace: true })
+      const joined = params.get('joined')
+      const linked = params.get('linked')
+      // 간편 회원가입이면 회원정보로 — 비어 있는 칸을 지금 채우거나 나중에 고칠 수 있다고 알려 준다
+      if (joined || linked) {
+        const notice: ProfileNotice = { kind: joined ? 'welcome' : 'linked', provider: (joined ?? linked)! }
+        navigate('/profile', { replace: true, state: { notice } })
+      } else navigate('/', { replace: true })
     })
-  }, [acceptToken, navigate])
+  }, [acceptToken, navigate, openAuthModal])
 
   return (
     <div className="mx-auto max-w-md px-6 py-20 text-center">

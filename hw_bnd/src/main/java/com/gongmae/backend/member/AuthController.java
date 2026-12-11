@@ -141,6 +141,23 @@ public class AuthController {
 	}
 
 	/** 소셜 계정 연동 시작. 받은 코드를 붙여 /oauth2/authorization/{provider}?link=코드 로 이동한다 */
+	public record PendingRequest(String code) {
+	}
+
+	/** 소셜 첫 로그인에서 같은 이메일 회원이 있어 미뤄 둔 소셜 계정을, 지금 로그인한 계정에 붙인다 */
+	@PostMapping("/social/link-pending")
+	public MeView linkPending(@AuthenticationPrincipal Jwt principal, @RequestBody PendingRequest request) {
+		UUID memberId = memberId(principal);
+		return view(members.link(memberId, socialFlow.takePending(request.code())));
+	}
+
+	/** 미뤄 둔 소셜 계정으로 그냥 새로 가입 (같은 이메일 회원이 내 계정이 아닐 때) */
+	@PostMapping("/social-pending/signup")
+	public TokenResponse signupPending(@RequestBody PendingRequest request) {
+		Member member = members.socialLogin(socialFlow.takePending(request.code()));
+		return new TokenResponse(jwt.issue(member), view(member));
+	}
+
 	@PostMapping("/social/link-start")
 	public java.util.Map<String, String> linkStart(@AuthenticationPrincipal Jwt principal) {
 		UUID memberId = memberId(principal);

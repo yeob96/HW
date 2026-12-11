@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AuthModal } from './components/AuthModal'
 import { NavIcon, type NavIconName } from './components/NavIcon'
+import { PendingSocialLinker } from './components/PendingSocialLinker'
 import { ThemeMenu } from './components/ThemeMenu'
 import { AlertsPage } from './pages/AlertsPage'
 import { AnalysisPage } from './pages/AnalysisPage'
@@ -21,6 +22,7 @@ import { ProfilePage } from './pages/ProfilePage'
 import { TestPage } from './pages/TestPage'
 import { useAuthStore, useCurrentUser } from './store/authStore'
 import { useUiStore } from './store/uiStore'
+import { missingProfileFields } from './utils/profileFields'
 
 /**
  * 상단 메뉴 — 아이콘만 보이고 마우스를 올리면 이름이 뜬다.
@@ -52,6 +54,8 @@ function AuthArea() {
     return () => window.removeEventListener('mousedown', onClickOutside)
   }, [menuOpen])
 
+  const missing = user ? missingProfileFields(user) : []
+
   if (!user) {
     return (
       <button
@@ -70,6 +74,7 @@ function AuthArea() {
         className="cursor-pointer rounded-lg px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:text-neutral-200 dark:hover:bg-neutral-800"
       >
         {user.id}님
+        {missing.length > 0 && <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-orange-500 align-middle" title={`비어 있는 회원정보: ${missing.join('·')}`} />}
       </button>
       {menuOpen && (
         <div className="absolute right-0 z-50 mt-1 w-40 overflow-hidden rounded-lg border border-slate-200 bg-white py-1 shadow-lg">
@@ -81,6 +86,7 @@ function AuthArea() {
             className="block w-full cursor-pointer px-3 py-2 text-left text-sm text-slate-700 hover:bg-slate-50"
           >
             회원정보 수정
+            {missing.length > 0 && <span className="mt-0.5 block text-[11px] text-orange-600">{missing.join('·')} 채우기</span>}
           </button>
           <button
             onClick={() => {
@@ -183,6 +189,7 @@ function App() {
         <Route path="/TEST" element={<TestPage />} />
       </Routes>
       <AuthModal open={authModalOpen} onClose={closeAuthModal} message={authModalMessage} />
+      <PendingSocialLinker />
     </>
   )
 }

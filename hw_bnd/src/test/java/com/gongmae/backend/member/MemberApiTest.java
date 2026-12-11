@@ -41,6 +41,9 @@ class MemberApiTest {
 	@Autowired
 	JwtService jwt;
 
+	@Autowired
+	SocialLoginFlow socialFlow;
+
 	MockMvc mvc;
 
 	@BeforeEach
@@ -148,6 +151,49 @@ class MemberApiTest {
 				.andExpect(status().isOk())
 				.andExpect(jsonPath("$.linkCode").value(Matchers.matchesPattern("[0-9a-f]{36}")));
 		expectError(mvc.perform(delete("/api/auth/social/naver").header("Authorization", token)), 404, "NOT_FOUND");
+	}
+
+	@Test
+	@DisplayName("같은 이메일 회원이 있는 소셜 첫 로그인: 기존 계정으로 로그인해 연동하면 그 소셜로도 같은 계정에 로그인된다")
+	void pendingSocialLink() throws Exception {
+		String email = "p_" + UUID.randomUUID().toString().substring(0, 8) + "@x.com";
+		String body = mvc.perform(post("/api/auth/signup").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"loginId\":\"" + newLoginId() + "\",\"password\":\"password-123\",\"email\":\"" + email + "\"}"))
+				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		String token = "Bearer " + JsonPath.read(body, "$.token");
+		String memberId = JsonPath.read(body, "$.me.id");
+		SocialProfile naver = new SocialProfile("naver", UUID.randomUUID().toString(), email.toUpperCase(), "네이버");
+
+		org.assertj.core.api.Assertions.assertThat(members.emailInUse(naver.email())).isTrue();
+		String code = socialFlow.issuePending(naver);
+		// 로그인 없이는 연동 못 함
+		expectError(mvc.perform(post("/api/auth/social/link-pending").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"code\":\"" + code + "\"}")), 401, "UNAUTHORIZED");
+		mvc.perform(post("/api/auth/social/link-pending").header("Authorization", token)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"" + code + "\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.socialAccounts[0].provider").value("naver"));
+		// 코드는 한 번만
+		expectError(mvc.perform(post("/api/auth/social/link-pending").header("Authorization", token)
+				.contentType(MediaType.APPLICATION_JSON).content("{\"code\":\"" + code + "\"}")), 400, "BAD_REQUEST");
+		// 이제 네이버 로그인은 새 회원이 아니라 같은 계정
+		org.assertj.core.api.Assertions.assertThat(members.isNewSocial(naver)).isFalse();
+		org.assertj.core.api.Assertions.assertThat(members.socialLogin(naver).getId().toString()).isEqualTo(memberId);
+	}
+
+	@Test
+	@DisplayName("같은 이메일 회원이 남의 계정이면 미뤄 둔 소셜 계정으로 새로 가입할 수 있다")
+	void pendingSocialSignup() throws Exception {
+		SocialProfile google = new SocialProfile("google", UUID.randomUUID().toString(), "a@x.com", "구글");
+		String code = socialFlow.issuePending(google);
+		mvc.perform(post("/api/auth/social-pending/signup").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"code\":\"" + code + "\"}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.token").isString())
+				.andExpect(jsonPath("$.me.hasPassword").value(false))
+				.andExpect(jsonPath("$.me.socialAccounts[0].provider").value("google"));
+		expectError(mvc.perform(post("/api/auth/social-pending/signup").contentType(MediaType.APPLICATION_JSON)
+				.content("{\"code\":\"nope\"}")), 400, "BAD_REQUEST");
 	}
 
 	@Test
