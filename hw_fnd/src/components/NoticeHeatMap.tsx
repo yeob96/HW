@@ -57,8 +57,10 @@ export function NoticeHeatMap({
   /** 지금 지도에 보이는 범위 [서, 남, 동, 북] */
   const [view, setView] = useState<[number, number, number, number] | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
-  /** 목록 줄에 마우스를 올린 점 */
+  /** 마우스를 올린 점 — 목록 줄에 올렸든 지도의 점에 올렸든. 그 점에 이름 박스를 세우고 목록 줄을 칠한다 */
   const [active, setActive] = useState<string | null>(null)
+  /** 지도의 점에 마우스를 올렸을 때만 목록을 그 줄까지 굴린다 (목록에서 올린 건 이미 보인다) */
+  const activeFromMapRef = useRef(false)
 
   // 지도는 한 번만 — 대한민국 전체가 보이게
   useEffect(() => {
@@ -115,16 +117,28 @@ export function NoticeHeatMap({
     markers.clear()
     handle.untrackAll()
     for (const p of spots) {
-      // 마커 바깥 칸은 maplibre 가 자리(transform)를 잡으므로 모양은 안쪽 버튼에만 — 바깥 style 을 통째로 바꾸면 자리가 날아간다
+      // 마커 바깥 칸은 maplibre 가 자리(transform)를 잡으므로 모양은 안쪽 버튼(점 + 이름 박스)에만 — 바깥 style 을 통째로 바꾸면 자리가 날아간다
       const wrap = document.createElement('div')
       const el = document.createElement('button')
       el.type = 'button'
-      el.title = p.label ?? ''
       el.setAttribute('aria-label', p.label ?? noun)
+      const dot = document.createElement('span')
+      dot.setAttribute('aria-hidden', 'true')
+      // 이름 박스 — 공매 지도의 핀처럼 점 위로 얇은 선과 라벨(이름만)
+      const box = document.createElement('span')
+      box.setAttribute('aria-hidden', 'true')
+      box.innerHTML = `<span class="${PIN_LABEL}"></span><span class="${PIN_LINE}"></span>`
+      box.firstElementChild!.textContent = p.label ?? noun
+      el.append(dot, box)
       el.addEventListener('click', (e) => {
         e.stopPropagation()
         setSelected(p.key)
       })
+      el.addEventListener('mouseenter', () => {
+        activeFromMapRef.current = true
+        setActive(p.key)
+      })
+      el.addEventListener('mouseleave', () => setActive((k) => (k === p.key ? null : k)))
       wrap.append(el)
       const marker = new Marker({ element: wrap }).setLngLat([p.lng, p.lat]).addTo(handle.map)
       handle.track(marker, p.lng, p.lat)
@@ -137,12 +151,19 @@ export function NoticeHeatMap({
     for (const p of spots) {
       const wrap = markersRef.current.get(p.key)?.getElement()
       const el = wrap?.firstElementChild as HTMLElement | null | undefined
-      if (!wrap || !el) continue
+      const [dot, box] = (el?.children ?? []) as unknown as [HTMLElement?, HTMLElement?]
+      if (!wrap || !el || !dot || !box) continue
       const on = p.key === selected || p.key === active
       const show = on || near || (city != null && p.code === city.code)
       const size = on ? 18 : 12
-      el.style.cssText = `display:block;width:${size}px;height:${size}px;border-radius:9999px;background:${color};border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4);cursor:pointer;padding:0`
-      wrap.style.zIndex = on ? '30' : '1'
+      // 누르기·올리기 쉽게 점보다 조금 넓은 버튼
+      el.style.cssText = 'position:relative;display:flex;align-items:center;justify-content:center;padding:4px;cursor:pointer;background:none;border:0'
+      dot.style.cssText = `display:block;width:${size}px;height:${size}px;border-radius:9999px;background:${on ? PIN_COLOR : color};border:2px solid #fff;box-shadow:0 1px 3px rgba(0,0,0,.4);transition:width .12s,height .12s`
+      // 이름 박스 — 마우스를 올렸거나(지도·목록) 고른 점만. 지도 위쪽 끝이면 아래로 뒤집는다
+      box.className = `pointer-events-none absolute left-1/2 flex -translate-x-1/2 items-center ${on ? 'visible' : 'invisible'}`
+      if (on) placePin(wrap, box)
+      // 마우스를 올린 점이 고른 점보다도 위에 — 이름이 이웃 점에 가리지 않게
+      wrap.style.zIndex = p.key === active ? '40' : on ? '30' : '1'
       wrap.style.visibility = show && hover?.kind !== 'sido' ? 'visible' : 'hidden'
     }
   }, [spots, near, city, selected, active, color, hover, map])
@@ -158,8 +179,15 @@ export function NoticeHeatMap({
   // 점을 고르면 목록의 그 줄이 보이게
   useEffect(() => {
     if (!selected) return
-    listRef.current?.querySelector(`[data-key="${CSS.escape(selected)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+    scrollListTo(listRef.current, selected)
   }, [selected])
+
+  // 지도의 점에 마우스를 올리면 목록의 그 줄도 보이게 (목록에서 올린 건 굴리지 않는다)
+  useEffect(() => {
+    if (!active || !activeFromMapRef.current) return
+    activeFromMapRef.current = false
+    scrollListTo(listRef.current, active)
+  }, [active])
 
   /** 목록에서 고르면 — 상세는 새 탭으로(줄이 링크), 지도는 그 점이 든 시군구가 꽉 차게만. 이미 그 시군구를 보고 있으면 그대로 */
   const focus = (p: Spot) => {
@@ -258,15 +286,25 @@ export function NoticeHeatMap({
               {listed.map((p) => {
                 const row = rowOf(p.id)
                 const on = p.key === selected
+                // 지도의 점에 마우스를 올린 줄 — 왼쪽에 주황 막대를 세워 어느 공고인지 보이게
+                const hot = p.key === active
                 const body = (
                   <>
                     <span className="block truncate text-sm font-semibold text-neutral-900 dark:text-neutral-50">{p.label}</span>
                     {row?.sub && <span className="mt-0.5 block truncate text-xs text-neutral-500 dark:text-neutral-400">{row.sub}</span>}
                   </>
                 )
-                const cls = `block w-full px-3 py-2.5 text-left transition-colors ${on ? 'bg-orange-50 dark:bg-orange-500/10' : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/60'}`
+                const cls = `block w-full border-l-4 px-3 py-2.5 text-left transition-colors ${hot ? 'border-[#9F1239]' : 'border-transparent'} ${on ? 'bg-orange-50 dark:bg-orange-500/10' : hot ? 'bg-neutral-50 dark:bg-neutral-800/60' : 'hover:bg-neutral-50 dark:hover:bg-neutral-800/60'}`
                 return (
-                  <li key={p.key} data-key={p.key} onMouseEnter={() => setActive(p.key)} onMouseLeave={() => setActive(null)}>
+                  <li
+                    key={p.key}
+                    data-key={p.key}
+                    onMouseEnter={() => {
+                      activeFromMapRef.current = false
+                      setActive(p.key)
+                    }}
+                    onMouseLeave={() => setActive(null)}
+                  >
                     {row?.href ? (
                       <a href={row.href} target="_blank" rel="noopener" onClick={() => focus(p)} className={cls}>
                         {body}
@@ -285,4 +323,38 @@ export function NoticeHeatMap({
       </div>
     </div>
   )
+}
+
+/**
+ * 점 위 이름 박스 — 공매 지도(OnbidMap)의 핀과 같은 모양: 크림슨 라벨 + 얇은 세로선.
+ * 색은 고정값(hex) — dark-palette.css 가 다크 모드에서 팔레트 눈금을 뒤집지 않게
+ */
+const PIN_COLOR = '#9F1239'
+const PIN_LABEL =
+  'max-w-[180px] truncate rounded-md bg-[#9F1239] px-1.5 py-0.5 text-[11px] leading-4 font-bold whitespace-nowrap text-[#fffbeb] shadow-md dark:ring-1 dark:ring-[#fffbeb]/50'
+const PIN_LINE = 'h-5 w-px bg-[#9F1239]'
+/** 박스(선 20px + 라벨 20px)가 지도 위쪽 끝에 잘리면 아래로 뒤집는 기준 (화면 px) */
+const PIN_FLIP_PX = 48
+
+/** 점이 지도 위쪽 끝 가까이면 박스를 아래로 뒤집는다 — 지도에 붙어 있을 때만 잰다 */
+function placePin(wrap: HTMLElement, box: HTMLElement) {
+  const mapEl = wrap.closest('.maplibregl-map')
+  const flip = mapEl != null && wrap.getBoundingClientRect().top - mapEl.getBoundingClientRect().top < PIN_FLIP_PX
+  box.classList.toggle('bottom-1/2', !flip)
+  box.classList.toggle('flex-col', !flip)
+  box.classList.toggle('top-1/2', flip)
+  box.classList.toggle('flex-col-reverse', flip)
+}
+
+/**
+ * 목록 안에서만 그 줄이 보이게 굴린다 — scrollIntoView 는 페이지까지 굴려(좁은 화면에선 목록이 지도 아래)
+ * 마우스 밑의 지도가 밀려 나간다
+ */
+function scrollListTo(list: HTMLElement | null, key: string) {
+  const row = list?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key)}"]`)
+  if (!list || !row) return
+  const top = row.getBoundingClientRect().top - list.getBoundingClientRect().top + list.scrollTop
+  const bottom = top + row.offsetHeight
+  if (top < list.scrollTop) list.scrollTo({ top, behavior: 'smooth' })
+  else if (bottom > list.scrollTop + list.clientHeight) list.scrollTo({ top: bottom - list.clientHeight, behavior: 'smooth' })
 }
