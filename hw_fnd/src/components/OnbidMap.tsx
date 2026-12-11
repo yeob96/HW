@@ -18,7 +18,8 @@ import { CautionBadges } from './CautionBadges'
 import { MapScaleBar } from './MapScaleBar'
 import { isEmdMap, isNearMap } from './mapScale'
 import { RAIL_ATTRIBUTION, type IsoRail, type RailHover, setupIsoRail } from './isoRail'
-import { ISO_ATTRIBUTION, ISO_SEA, type IsoPick, type IsoRegions, SLAB_PX, fitKorea, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
+import { ISO_ATTRIBUTION, ISO_SEA, type IsoPick, type IsoRegions, fitKorea, isoCamera, isoStyle, setupIsoRegions, slabPx, slabTopPx, watchIsoView } from './isoMap'
+import { mountMapViewToggle } from './mapViewToggle'
 
 /**
  * 마지막으로 본 지도 위치 — 손으로 움직였으면 목록 ↔ 지도를 오갈 때 그 자리에서 다시 연다.
@@ -160,6 +161,8 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
     let touched = false
     if (fitOnLoad) fitKorea(map)
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
+    // 2D/3D 보기 — 철도 노선도 버튼 왼쪽
+    const removeViewToggle = mountMapViewToggle(container, 80)
     mapRef.current = map
     const dots = dotsRef.current
 
@@ -241,7 +244,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
       const visible = new Set<number>()
       for (const item of itemsRef.current.values()) {
         const p = map.project([item.lng, item.lat])
-        const y = p.y - SLAB_PX // 판 윗면에 그려진다
+        const y = p.y - slabTopPx() // 판 윗면에 그려진다 (2D 면 바닥 그대로)
         if (p.x >= 0 && p.x <= w && y >= 0 && y <= h) visible.add(item.onbidCltrno)
       }
       setVisibleIds(visible)
@@ -383,6 +386,15 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
     // 범위는 바탕 타일을 기다리지 않고 바로 읽어 첫 검색을 시작한다
     readBounds()
 
+    // 2D/3D 를 바꾸면 점을 판 높이에 다시 맞추고, 목록에서 띄운 핀은 내린다 (다음에 올릴 때 새 높이로)
+    watchIsoView(map, () => {
+      for (const { marker, members } of dots.values()) {
+        const first = members[0]
+        marker.setOffset(offsetFor(regionOf(first.onbidCltrno, first.lng, first.lat)))
+      }
+      previewPinRef.current?.remove()
+    })
+
     // 다크 모드는 <html class="dark"> — 바뀌면 판 색을 바꾼다
     const themeWatch = new MutationObserver(() => {
       isoRef.current?.setDark(isDark())
@@ -391,6 +403,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
     themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
 
     return () => {
+      removeViewToggle()
       themeWatch.disconnect()
       isoRef.current?.destroy()
       isoRef.current = null
@@ -730,7 +743,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
               aria-label={railOn ? '철도 노선도 끄기' : '철도 노선도 켜기'}
               title={railOn ? '철도 노선도 끄기' : '철도 노선도 켜기'}
               className={`absolute top-[10px] right-[45px] z-40 flex h-[29px] w-[29px] cursor-pointer items-center justify-center rounded-[4px] shadow-[0_0_0_2px_rgba(0,0,0,0.1)] transition-colors ${
-                railOn ? 'bg-orange-500 text-white hover:bg-orange-600' : 'bg-white text-neutral-700 hover:bg-neutral-100'
+                railOn ? 'bg-orange-500 text-white hover:bg-orange-600' : 'bg-[#fff] text-[#404040] hover:bg-[#f2f2f2]'
               }`}
             >
               <SubwayIcon />

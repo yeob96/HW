@@ -1,6 +1,7 @@
 import { type LngLat, Map as MapLibreMap, type MapOptions, type Marker, NavigationControl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
-import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, addIsoPlaceLabels, isoCamera, isoStyle, setupIsoRegions, slabPx } from './isoMap'
+import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, addIsoPlaceLabels, isoCamera, isoStyle, setupIsoRegions, slabPx, watchIsoView } from './isoMap'
+import { mountMapViewToggle } from './mapViewToggle'
 import { isEmdMap, isNearMap } from './mapScale'
 
 /**
@@ -97,6 +98,8 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   map.touchZoomRotate.disableRotation()
   map.keyboard.disableRotation()
   map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
+  // 2D/3D 보기 — 확대·축소 버튼 왼쪽. 바꾸면 기울기와 판 위 선·마커 높이를 그 자리에서 다시 맞춘다
+  const removeToggle = mountMapViewToggle(container)
 
   let iso: IsoRegions | null = null
   let labelsDark: ((dark: boolean) => void) | null = null
@@ -179,6 +182,10 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     if (e.originalEvent) onUserMove()
   })
 
+  watchIsoView(map, () => {
+    for (const [marker, t] of tracked) place(marker, t.code)
+  })
+
   const themeWatch = new MutationObserver(() => {
     iso?.setDark(isDarkTheme())
     labelsDark?.(isDarkTheme())
@@ -205,6 +212,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     },
     clearFocus: () => setFocus(null),
     destroy() {
+      removeToggle()
       themeWatch.disconnect()
       iso?.destroy()
       tracked.clear()

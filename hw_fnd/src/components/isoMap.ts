@@ -4,6 +4,7 @@ import type {
   MapLayerMouseEvent,
   StyleSpecification,
 } from 'maplibre-gl'
+import { useMapViewStore } from '../store/mapViewStore'
 import { isWideMap } from './mapScale'
 
 /**
@@ -145,8 +146,22 @@ const OUTLINE: ExpressionSpecification = ['boolean', ['feature-state', 'outline'
 /** 그 구역 판의 화면 높이 (px) */
 const SLAB: ExpressionSpecification = ['+', SLAB_PX, ['*', LIFT_PX, LIFT]]
 
-/** 바닥에 그리는 선을 화면에서 px 만큼 올리려면 땅 위에서 얼마나 옮기는지 (기울어 보이는 만큼 늘린다) */
+/**
+ * 2D 보기 — 위에서 똑바로 내려다본다. 판 윗면이 바닥과 같은 자리에 보이므로 선·마커·글자를 올리지 않는다.
+ * 사용자가 지도 위 2D/3D 버튼으로 고른다 (store/mapViewStore). 판 높이(m)는 그대로 두어 3D 로 돌아가면 바로 떠 보인다
+ */
+export function isFlatView(): boolean {
+  return useMapViewStore.getState().view === '2d'
+}
+
+/** 판 윗면이 바닥보다 화면에서 위로 보이는 높이 (px) — 2D 면 0 */
+export function slabTopPx(): number {
+  return isFlatView() ? 0 : SLAB_PX
+}
+
+/** 바닥에 그리는 선을 화면에서 px 만큼 올리려면 땅 위에서 얼마나 옮기는지 (기울어 보이는 만큼 늘린다). 2D 면 옮기지 않는다 */
 function lineShift(px: number): [number, number] {
+  if (isFlatView()) return [0, 0]
   return [0, -px / COS]
 }
 
@@ -161,7 +176,39 @@ export function isoStyle(): StyleSpecification {
 }
 
 export function isoCamera() {
-  return { pitch: ISO_PITCH, bearing: ISO_BEARING }
+  return { pitch: isFlatView() ? 0 : ISO_PITCH, bearing: ISO_BEARING }
+}
+
+/** 판 윗면에 맞춰 옮겨 둔 층의 옮김 속성 — 투명한 그림자(iso-shadow)는 판과 상관없어 빼고 모두 판 윗면 높이로 */
+const TRANSLATE_PROPS = ['line-translate', 'circle-translate', 'fill-translate', 'text-translate'] as const
+const NOT_ON_SLAB = new Set(['iso-shadow'])
+
+/**
+ * 2D/3D 보기를 바꾸면 지도를 다시 만들지 않고 그 자리에서 — 기울기를 바꾸고, 판 윗면에 맞춰 올려 둔 선·점·글자를 다시 맞춘다.
+ * 마커는 지도마다 따로 두므로 onChange 에서 다시 올린다 (slabPx 가 이미 새 보기 값을 준다). 지도가 닫히면 저절로 그만 듣는다
+ */
+export function watchIsoView(map: MapLibreMap, onChange?: () => void): () => void {
+  const apply = () => {
+    if (!map.getStyle()) return
+    map.easeTo({ ...isoCamera(), duration: 450 })
+    const lineUp = lineShift(SLAB_PX)
+    const textUp: [number, number] = [0, -slabTopPx()]
+    for (const layer of map.getStyle().layers) {
+      if (NOT_ON_SLAB.has(layer.id)) continue
+      const paint = (layer as { paint?: Record<string, unknown> }).paint
+      if (!paint) continue
+      for (const prop of TRANSLATE_PROPS) {
+        if (paint[prop] === undefined) continue
+        map.setPaintProperty(layer.id, prop, prop === 'text-translate' ? textUp : lineUp)
+      }
+    }
+    onChange?.()
+  }
+  const unsubscribe = useMapViewStore.subscribe((state, prev) => {
+    if (state.view !== prev.view) apply()
+  })
+  map.once('remove', unsubscribe)
+  return unsubscribe
 }
 
 type Ring = [number, number][]
@@ -662,7 +709,7 @@ export function setupIsoRegions(
    * 판 윗면은 바닥보다 떠 있어 마우스 아래의 바닥 좌표가 판 높이만큼 어긋난다 — 그만큼 아래를 본다
    */
   const keyAt = (x: number, y: number): string | null => {
-    const ground = map.unproject([x, y + SLAB_PX + LIFT_PX * hoveredLift()])
+    const ground = map.unproject([x, y + slabPx(hoveredLift())])
     const code = regionAt(ground.lng, ground.lat)
     if (!code) return null
     if (!isWideMap(map)) return `c:${code}`
@@ -809,6 +856,7 @@ export function setupIsoRegions(
 
 /** 판 높이(화면 px) — 그 구역이 떠오른 정도까지 더한 것. 마커를 이만큼 올린다 */
 export function slabPx(lift: number): number {
+  if (isFlatView()) return 0
   return SLAB_PX + LIFT_PX * lift
 }
 
@@ -906,7 +954,7 @@ export function fitKorea(map: MapLibreMap) {
     const pts = KOREA_EXTREMES.map((p) => map.project(p))
     const minX = Math.min(...pts.map((p) => p.x))
     const maxX = Math.max(...pts.map((p) => p.x))
-    const minY = Math.min(...pts.map((p) => p.y)) - SLAB_PX
+    const minY = Math.min(...pts.map((p) => p.y)) - slabTopPx()
     const maxY = Math.max(...pts.map((p) => p.y))
     const scale = Math.min((w - 2 * pad) / (maxX - minX), (h - 2 * pad) / (maxY - minY))
     const mid = map.unproject([(minX + maxX) / 2, (minY + maxY) / 2])
@@ -965,7 +1013,7 @@ export function addIsoPlaceLabels(map: MapLibreMap, dark: boolean): (dark: boole
       'text-padding': 4,
     },
     // 판 윗면 높이만큼 올린다 (글자는 화면을 보고 서 있어 화면 px 그대로)
-    paint: { 'text-color': c.text, 'text-halo-color': c.halo, 'text-halo-width': 1.4, 'text-translate': [0, -SLAB_PX], 'text-translate-anchor': 'viewport' },
+    paint: { 'text-color': c.text, 'text-halo-color': c.halo, 'text-halo-width': 1.4, 'text-translate': [0, -slabTopPx()], 'text-translate-anchor': 'viewport' },
   })
   void loadSouthKoreaShape().then((shape) => {
     // 모양을 못 받았으면 지명을 아예 띄우지 않는다 (북한 지명이 섞이는 것보다 낫다)
