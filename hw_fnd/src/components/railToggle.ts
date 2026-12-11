@@ -74,7 +74,7 @@ export function mountRailToggle(container: HTMLElement, map: MapLibreMap, dark: 
     button.title = label
     button.setAttribute('aria-label', label)
     button.setAttribute('aria-pressed', String(on))
-    button.className = `absolute top-[10px] right-[45px] z-40 flex h-[29px] w-[29px] cursor-pointer items-center justify-center rounded-[4px] shadow-[0_0_0_2px_rgba(0,0,0,0.1)] transition-colors ${on ? ON : OFF}`
+    button.className = `iso-map-btn absolute top-[10px] right-[45px] z-40 flex h-[29px] w-[29px] cursor-pointer items-center justify-center rounded-[4px] shadow-[0_0_0_2px_rgba(0,0,0,0.1)] transition-colors ${on ? ON : OFF}`
   }
   render()
   button.addEventListener('click', (e) => {

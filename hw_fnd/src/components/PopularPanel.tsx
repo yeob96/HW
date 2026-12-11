@@ -254,7 +254,8 @@ export function TopTenCell<T>({
   const periodLabel = PERIODS.find((p) => p.value === period)?.label
 
   return (
-    <div ref={boxRef} className={`relative ${className}`} onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)}>
+    // min-w-0 — 좁은 화면의 한 줄 그리드에서 긴 제목이 칸을 넓혀 상자 밖으로 나가지 않고 … 로 잘리게
+    <div ref={boxRef} className={`relative min-w-0 ${className}`} onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)}>
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
