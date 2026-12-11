@@ -131,10 +131,15 @@ public class LhNoticeDetailSource {
 				out.add("061");
 			}
 			case "06/40" -> out.add("064");
+			// 분양주택 (2026-12-11 LH 분양 공고 목록의 SPL_INF_TP_CD)
+			case "05/05" -> out.add("050");
 			case "39/42" -> out.add("063");
 			case "13/36" -> out.add("133");
 			default -> {
 			}
+		}
+		if ("05".equals(upp)) {
+			out.addAll(List.of("050", "052"));
 		}
 		if ("13".equals(upp)) {
 			out.addAll(List.of("132", "136", "144", "135", "141", "142", "131", "134"));
@@ -151,6 +156,10 @@ public class LhNoticeDetailSource {
 		return objectMapper.readTree(body == null ? "[]" : body);
 	}
 
+	private static String first(String a, String b) {
+		return a != null ? a : b;
+	}
+
 	/** 응답은 [{dsSch:[..]}, {dsAhflInfo:[..], dsSbd:[..], dsCtrtPlc:[..], dsEtcInfo:[..], ...}] — 이름으로 찾는다 */
 	static NoticeDetail parse(JsonNode root) {
 		List<NoticeFile> files = new ArrayList<>();
@@ -165,11 +174,17 @@ public class LhNoticeDetailSource {
 				.orElse(null);
 
 		List<NoticeComplex> complexes = new ArrayList<>();
+		// 임대는 LCC_NT_NM·LGDN_ADR·HSH_CNT, 분양주택(05)은 BZDT_NM·LCT_ARA_ADR(+상세)·SUM_TOT_HSH_CNT (2026-12-11 확인)
 		for (JsonNode c : list(root, "dsSbd")) {
-			String hh = s(c, "HSH_CNT");
+			String hh = first(s(c, "HSH_CNT"), s(c, "SUM_TOT_HSH_CNT"));
 			Integer households = hh != null && hh.matches("\\d+") ? Integer.valueOf(hh) : null;
-			complexes.add(new NoticeComplex(s(c, "LCC_NT_NM"), s(c, "LGDN_ADR"), households, s(c, "DDO_AR"),
-					s(c, "HTN_FMLA_DESC"), s(c, "MVIN_XPC_YM")));
+			String address = s(c, "LGDN_ADR");
+			if (address == null && s(c, "LCT_ARA_ADR") != null) {
+				address = s(c, "LCT_ARA_DTL_ADR") == null ? s(c, "LCT_ARA_ADR") : s(c, "LCT_ARA_ADR") + " " + s(c, "LCT_ARA_DTL_ADR");
+			}
+			complexes.add(new NoticeComplex(first(s(c, "LCC_NT_NM"), s(c, "BZDT_NM")), address, households,
+					first(s(c, "DDO_AR"), s(c, "MIN_MAX_RSDN_DDO_AR")), first(s(c, "HTN_FMLA_DESC"), s(c, "HTN_FMLA_DS_CD_NM")),
+					s(c, "MVIN_XPC_YM")));
 		}
 
 		NoticeOffice office = null;

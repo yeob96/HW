@@ -33,13 +33,8 @@ import { useUiStore } from './uiStore'
  *
  * 관심 단지·관심 물건은 서버(favorite 테이블)에 저장한다. 예전 버전에서 브라우저에만 저장했던 것은
  * 로그인할 때 한 번 서버로 옮기고 지운다.
- * 예전 목업 화면(/legacy)의 지역·거래 좋아요는 여전히 브라우저에만 남긴다.
  */
 interface Preferences {
-  likedDongCodes: string[]
-  dislikedDongCodes: string[]
-  likedTransactionIds: string[]
-  dislikedTransactionIds: string[]
   /** 관심 경매·공매 물건 */
   likedAuctionIds: string[]
   /** 관심 아파트 단지 */
@@ -47,10 +42,6 @@ interface Preferences {
 }
 
 const EMPTY_PREFS: Preferences = {
-  likedDongCodes: [],
-  dislikedDongCodes: [],
-  likedTransactionIds: [],
-  dislikedTransactionIds: [],
   likedAuctionIds: [],
   likedComplexIds: [],
 }
@@ -83,10 +74,6 @@ interface AuthState {
   setWorkplace: (workplace: { name?: string | null; address?: string | null; lat?: number | null; lng?: number | null } | null) => Promise<Result>
   unlinkSocial: (provider: string) => Promise<Result>
   deleteAccount: (currentPassword: string) => Promise<Result>
-  toggleLike: (dongCode: string) => void
-  toggleDislike: (dongCode: string) => void
-  toggleLikeTransaction: (transactionId: string) => void
-  toggleDislikeTransaction: (transactionId: string) => void
   toggleLikeAuction: (auctionId: string) => void
   toggleLikeComplex: (complexId: string) => void
   /** 관심 넣고 빼기. 넣을 때 이름·주소·좌표를 함께 보내면 관심 탭 지도에 바로 보인다 */
@@ -100,21 +87,6 @@ function errorText(err: unknown): string {
   if (err instanceof Error) return err.message
   return '요청을 처리하지 못했어요.'
 }
-
-/** liked/disliked 두 목록 중 하나에서 id를 토글하고, 반대쪽 목록에서는 제거한다. */
-function toggleExclusive(likedList: string[], dislikedList: string[], id: string, addToLiked: boolean) {
-  if (addToLiked) {
-    return {
-      liked: likedList.includes(id) ? likedList.filter((v) => v !== id) : [...likedList, id],
-      disliked: dislikedList.filter((v) => v !== id),
-    }
-  }
-  return {
-    liked: likedList.filter((v) => v !== id),
-    disliked: dislikedList.includes(id) ? dislikedList.filter((v) => v !== id) : [...dislikedList, id],
-  }
-}
-
 
 export const useAuthStore = create<AuthState>()(
   persist(
@@ -282,26 +254,6 @@ export const useAuthStore = create<AuthState>()(
           }
         },
 
-        toggleLike: (dongCode) =>
-          updatePrefs((p) => {
-            const { liked, disliked } = toggleExclusive(p.likedDongCodes, p.dislikedDongCodes, dongCode, true)
-            return { likedDongCodes: liked, dislikedDongCodes: disliked }
-          }),
-        toggleDislike: (dongCode) =>
-          updatePrefs((p) => {
-            const { liked, disliked } = toggleExclusive(p.likedDongCodes, p.dislikedDongCodes, dongCode, false)
-            return { likedDongCodes: liked, dislikedDongCodes: disliked }
-          }),
-        toggleLikeTransaction: (id) =>
-          updatePrefs((p) => {
-            const { liked, disliked } = toggleExclusive(p.likedTransactionIds, p.dislikedTransactionIds, id, true)
-            return { likedTransactionIds: liked, dislikedTransactionIds: disliked }
-          }),
-        toggleDislikeTransaction: (id) =>
-          updatePrefs((p) => {
-            const { liked, disliked } = toggleExclusive(p.likedTransactionIds, p.dislikedTransactionIds, id, false)
-            return { likedTransactionIds: liked, dislikedTransactionIds: disliked }
-          }),
         toggleLikeAuction: (id) => void toggleFavorite('AUCTION', id),
         toggleLikeComplex: (id) => void toggleFavorite('COMPLEX', id),
         toggleFavorite: (type, id, snapshot) => void toggleFavorite(type, id, snapshot),

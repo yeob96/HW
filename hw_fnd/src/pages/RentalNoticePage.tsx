@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react'
-import { POPULAR_BASIS, type RentalNotice, favoriteHref, fetchPopularRentals, fetchRentalNotices, fetchRentalPoints } from '../api/client'
+import { type RentalNotice, favoriteHref, fetchPopularRentals, fetchRentalNotices, fetchRentalPoints } from '../api/client'
 import { TopTenCell } from '../components/PopularPanel'
 import { ApiProblem } from '../components/ApiProblem'
 import { FavoriteButton } from '../components/FavoriteButton'
@@ -12,7 +12,6 @@ import {
   EmptyResult,
   LabeledSelect,
   ListPage,
-  NotReadyNotice,
   ResultHeader,
   SearchPanel,
   SummaryBadge,
@@ -28,7 +27,7 @@ import { rentalFavorite } from '../utils/favoriteSnapshots'
 import { itemsOn } from '../utils/calendarItems'
 import { type Judgement, judgeRental } from '../utils/eligibility'
 import { formatWon } from '../utils/format'
-import { popularRange, scoreDetail, scoreText } from '../utils/popular'
+import { popularRange, scoreDetail } from '../utils/popular'
 import { RENTAL_TYPES, rentalTypeTone } from '../utils/rentalTone'
 import { matchesAreas } from '../utils/regionMatch'
 import { useEligibility } from '../utils/useEligibility'
@@ -41,17 +40,15 @@ import { useStoredView } from '../utils/useStoredView'
  * 공급 유형 칩은 검색 칸 첫 줄 아래에 늘 보이고, 고른 칩은 갤러리 띠와 같은 색으로 칠해진다 (utils/rentalTone.ts).
  *  - 공공 임대: 마이홈포털 공공주택 모집공고 (LH·지방 공사, 청약 접수 기간·임대료까지). 안 되면 LH 분양임대공고문(최근 석 달)으로.
  *    전부 한 번 받아 지역(여러 곳)·상태·유형·마감은 화면에서 거른다. 공고를 누르면 LH 청약플러스 공고가 새 탭으로.
- *  - 민간 임대: 같은 화면을 데이터 없이 (경매 탭처럼).
+ *  - 민간 임대: 청약홈 공공지원민간임대 모집공고 (최근 석 달, 접수 기간·사업주체·주소). 서버 id 가 PR 로 시작한다.
  *
  * TODO(SH·GH 공고, 2026-12-04 확인): 마이홈포털 API 에 SH(서울주택도시공사)·GH(경기주택도시공사) 공고가 없다
  *  (받은 공급기관: LH·경북개발공사·안양도시공사·광주도시공사·강원개발공사). 두 기관은 공고 오픈API 를 찾지 못했다 —
  *  SH 는 서울 열린데이터광장에 연 단위 공급 현황 파일뿐, GH 는 공공데이터포털·경기데이터드림에서 다시 찾아보고
  *  없으면 기관에 문의. 생기면 MyHomeRentalSource 옆에 소스를 더해 공급기관 SH·GH 로 합친다.
  * TODO(임대주택 확장, 당장은 아님 — 2026-12-02 요청):
- *  - 민간 임대: 청약홈 공공지원민간임대 분양정보(getPblPvtRentLttotPblancDetail 등)를 이어 이 탭에 넣기
  *  - 공공 임대 공급기관 확대: LH 만이 아니라 SH(서울주택도시공사)·GH(경기주택도시공사)·지방 도시공사 등 (마이홈포털 통합 소스 검토)
  *  - 유형 전부: 국민임대·행복주택·영구임대·장기전세·매입임대·전세임대 … (지금 유형 칩은 받은 공고에 있는 유형만)
- *  - 지도로 보기 — 공고 단지 위치를 받아 공매 지도처럼 점·히트맵으로, 목록과 연동. 지금은 지도만 띄우고 "준비 중"
  */
 
 type Sort = 'newest' | 'closeSoon'
@@ -125,10 +122,13 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
   const [view, setView] = useStoredView('hw-rental-view', VIEWS)
   const [day, setDay] = useState<string | null>(null)
 
-  // 공공(LH) 공고를 한 번 받는다 (서버 30분 캐시). 민간은 TODO — 데이터 없음
+  // 공고를 한 번 받는다 (서버 30분 캐시) — 공공(마이홈·LH) + 민간(청약홈 공공지원민간임대). 민간·공공은 화면에서 가른다
   const loaded = useLoad('lh', (signal) => fetchRentalNotices({}, signal))
   const { loading, error } = loaded
-  const all = useMemo(() => (pub ? (loaded.data?.items ?? []) : []), [pub, loaded.data])
+  const all = useMemo(
+    () => (loaded.data?.items ?? []).filter((n) => (isPrivateRental(n) ? kinds.private : pub)),
+    [pub, kinds.private, loaded.data],
+  )
 
   const today = todayIso()
   // 공급 유형 칩 — 고정 유형 전부(공고 없으면 흐리게) + 받은 공고에만 있는 유형. 건수는 받은 공고 전체 기준
@@ -196,7 +196,7 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
   }
   const detailCount = [!(kinds.private && kinds.public), filters.suppliers.length > 0, filters.closeWithin, filters.postedWithin, filters.hideClosed, !filters.hideOngoing].filter(Boolean).length
 
-  const known = pub && error == null
+  const known = (pub || kinds.private) && error == null
   const receiving = all.filter((n) => n.status === '접수중').length
   const announcing = all.filter((n) => n.status === '공고중' || n.status === '정정공고중').length
   const closingWeek = all.filter((n) => {
@@ -227,7 +227,6 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
           </SummaryJump>
         </SummaryCell>
         <TopTenCell
-          basis={POPULAR_BASIS}
           load={fetchPopularRentals}
           toRows={(d) => ({
             range: popularRange(d),
@@ -236,7 +235,6 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
               rank: n.rank,
               title: n.title ?? n.id,
               sub: [n.subtitle, scoreDetail(n)].filter(Boolean).join(' · '),
-              metric: scoreText(n),
               href: favoriteHref('RENTAL', n.id),
               change: d.prevTo ? n.change : undefined,
             })),
@@ -271,7 +269,7 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
         always={
           <div className="space-y-2.5">
             <EligibilityFilter counts={verdictCounts} />
-            {pub && (
+            {(pub || kinds.private) && (
               <ChipGroup label="공급 유형">
                 <Chip active={filters.types.length === 0} onClick={() => update({ types: [] })}>
                   전체
@@ -281,7 +279,7 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
                     key={t}
                     tone={rentalTypeTone(t)}
                     disabled={count === 0 && !filters.types.includes(t)}
-                    title={count === 0 ? (t === '공공지원민간임대' ? '민간 임대는 준비 중이에요' : '지금 받은 공고가 없어요') : `${count}건`}
+                    title={count === 0 ? '지금 받은 공고가 없어요' : `${count}건`}
                     active={filters.types.includes(t)}
                     onClick={() => update({ types: filters.types.includes(t) ? filters.types.filter((x) => x !== t) : [...filters.types, t] })}
                   >
@@ -297,7 +295,7 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
               <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">공급 주체</span>
               <CheckOption checked={kinds.private} onChange={(v) => update({ kinds: { ...kinds, private: v } })}>
-                민간 임대 <span className="text-xs text-neutral-400">(준비 중)</span>
+                민간 임대
               </CheckOption>
               <CheckOption checked={kinds.public} onChange={(v) => update({ kinds: { ...kinds, public: v } })}>
                 공공 임대
@@ -365,14 +363,8 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
           {points.error != null && <ApiProblem error={points.error} />}
           <NoticeHeatMap points={mapPoints} rowOf={pointRow} noun="단지" loading={points.loading} />
         </div>
-      ) : !pub ? (
-        kinds.private ? (
-          <NotReadyNotice title="민간 임대 공고는 아직 준비 중이에요">
-            검색 조건은 미리 골라 볼 수 있지만, 민간 임대(공공지원민간임대 등) 데이터를 연결하기 전이라 결과는 아직 없어요. 상세 검색에서 공공 임대를 켜면 LH 공고를 볼 수 있어요.
-          </NotReadyNotice>
-        ) : (
-          <EmptyResult>상세 검색에서 민간·공공 임대 중 하나 이상 골라 주세요.</EmptyResult>
-        )
+      ) : !pub && !kinds.private ? (
+        <EmptyResult>상세 검색에서 민간·공공 임대 중 하나 이상 골라 주세요.</EmptyResult>
       ) : (
         <div className="mt-3">
           {error != null && <ApiProblem error={error} />}
@@ -442,8 +434,8 @@ function rentalEvent(n: RentalNotice, i: number, verdict?: Judgement): CalEvent<
       start,
       end,
       label: n.name,
-      // 지금은 공공 임대(마이홈·LH)뿐 — 민간 임대를 이으면 그 공고는 '민'
-      badge: '공',
+      // 민간 = 청약홈 공공지원민간임대, 나머지는 공공(마이홈·LH)
+      badge: isPrivateRental(n) ? '민' : '공',
       tone: rentalTypeTone(n.type),
       // 공매 매물처럼 우리 상세 화면을 새 탭으로 — 원문은 상세에서
       href: rentalHref(n),
@@ -463,6 +455,11 @@ function rentalEvent(n: RentalNotice, i: number, verdict?: Judgement): CalEvent<
 }
 
 /** 상시·수시 모집 — 청약 접수 기간이 60일을 넘는다 (정례·상시 모집은 몇 달~몇 년) */
+/** 민간 임대 — 청약홈 공공지원민간임대 (서버 id 가 PR 로 시작) */
+function isPrivateRental(n: RentalNotice): boolean {
+  return n.id?.startsWith('PR') === true
+}
+
 function isOngoing(n: RentalNotice): boolean {
   return !!n.receiptStart && !!n.receiptEnd && daysBetween(n.receiptStart, n.receiptEnd) > 60
 }

@@ -68,4 +68,21 @@ class LhNoticeDetailSourceTest {
 		assertThat(d.noticeFile()).isNull();
 		assertThat(d.office()).isNull();
 	}
+
+	@Test
+	void parsesPresaleComplexFieldsAndGuessesPresaleCode() {
+		assertThat(LhNoticeDetailSource.splCandidates("05", "05")).first().isEqualTo("050");
+		NoticeDetail d = LhNoticeDetailSource.parse(JsonMapper.builder().build().readTree("""
+				[{"dsSch":[{"PAN_ID":"0000061218"}]},
+				 {"dsSbd":[{"BZDT_NM":"화성동탄2 C-27블록","LCT_ARA_ADR":"경기도 화성시 오산동","LCT_ARA_DTL_ADR":"C-27블록",
+				   "SUM_TOT_HSH_CNT":"312","MIN_MAX_RSDN_DDO_AR":"21.9~49.8","HTN_FMLA_DS_CD_NM":"개별난방","MVIN_XPC_YM":"2029.03"}]}]
+				"""));
+		assertThat(d.complexes()).singleElement().satisfies(c -> {
+			assertThat(c.name()).isEqualTo("화성동탄2 C-27블록");
+			assertThat(c.address()).isEqualTo("경기도 화성시 오산동 C-27블록");
+			assertThat(c.totalHouseholds()).isEqualTo(312);
+			assertThat(c.exclusiveArea()).isEqualTo("21.9~49.8");
+			assertThat(c.heating()).isEqualTo("개별난방");
+		});
+	}
 }

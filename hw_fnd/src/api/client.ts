@@ -612,7 +612,11 @@ export interface Presale {
   builder: string | null
   homepage: string | null
   pblancUrl: string | null
+  /** 어느 API 에서 왔는지 — 청약홈 APT · 무순위·잔여(REMNDR) · 임의공급(OPT) · 오피스텔·도시형(URBTY), LH 분양주택(LH) */
+  category: PresaleCategory
 }
+
+export type PresaleCategory = 'APT' | 'REMNDR' | 'OPT' | 'URBTY' | 'LH'
 
 export interface PresaleModel {
   houseType: string | null
@@ -770,8 +774,9 @@ export function fetchPresale(houseManageNo: string, pblancNo: string | null, sig
   return apiGet<Presale>(`/api/presales/${encodeURIComponent(houseManageNo)}${query}`, { signal })
 }
 
-export function fetchPresaleModels(houseManageNo: string): Promise<PresaleModel[]> {
-  return apiGet<PresaleModel[]>(`/api/presales/${encodeURIComponent(houseManageNo)}/models`)
+/** 주택형별 공급 세대·분양가 — 종류마다 API 가 달라 category 를 같이 보낸다 (LH 는 없어 빈 목록) */
+export function fetchPresaleModels(houseManageNo: string, category: PresaleCategory = 'APT'): Promise<PresaleModel[]> {
+  return apiGet<PresaleModel[]>(`/api/presales/${encodeURIComponent(houseManageNo)}/models?category=${category}`)
 }
 
 // ───────────────────────── JEV 검색 ─────────────────────────

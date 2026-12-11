@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { POPULAR_BASIS, type Presale, type PresaleModel, favoriteHref, fetchOnbidRegions, fetchPopularPresales, fetchPresaleModels, fetchPresalePoints, fetchPresales } from '../api/client'
+import { type Presale, type PresaleCategory, type PresaleModel, favoriteHref, fetchOnbidRegions, fetchPopularPresales, fetchPresaleModels, fetchPresalePoints, fetchPresales } from '../api/client'
 import { TopTenCell } from '../components/PopularPanel'
 import { ApiProblem } from '../components/ApiProblem'
 import { FavoriteButton } from '../components/FavoriteButton'
@@ -13,7 +13,6 @@ import {
   LabeledRange,
   LabeledSelect,
   ListPage,
-  NotReadyNotice,
   ResultHeader,
   SearchPanel,
   SummaryBadge,
@@ -28,7 +27,7 @@ import { currentDefaultRegions } from '../utils/defaultRegions'
 import { presaleFavorite } from '../utils/favoriteSnapshots'
 import { StepRangePicker } from '../components/StepRangePicker'
 import { formatManwon } from '../utils/format'
-import { popularRange, scoreDetail, scoreText } from '../utils/popular'
+import { popularRange, scoreDetail } from '../utils/popular'
 import { itemsOn } from '../utils/calendarItems'
 import { type Judgement, judgePresale } from '../utils/eligibility'
 import { matchesAreas } from '../utils/regionMatch'
@@ -37,13 +36,15 @@ import { useLoad } from '../utils/useLoad'
 import { useStoredView } from '../utils/useStoredView'
 
 /**
- * 분양 — 청약홈(한국부동산원) 아파트 분양 모집공고, 최근 6개월. 공매 목록과 같은 틀(ListTemplate).
+ * 분양 — 최근 6개월 모집공고. 공매 목록과 같은 틀(ListTemplate).
+ * 청약홈(한국부동산원) APT 분양 · 무순위·잔여세대 · 임의공급 · 오피스텔·도시형 + LH 분양주택 공고(청약홈과 겹치는 건 서버가 뺀다).
+ * 주택 구분 칩(APT · 무순위 · 임의공급 · 오피스텔 · LH 공공분양 …)은 받은 공고에 있는 값으로.
  * 민간·공공은 탭 대신 상세 검색 체크박스(기본 둘 다). 보기는 갤러리(달력 — 청약 접수일만 날마다, 앞 동그라미는 민·공)·목록·지도.
- * 민간 = 주택상세구분 "민영", 공공 = "국민"(공공분양). 전국을 한 번 받아 지역·상태·조건은 화면에서 거른다.
+ * 공공 = 주택상세구분 "국민"(청약홈 공공분양·LH), 나머지는 민간. 전국을 한 번 받아 지역·상태·조건은 화면에서 거른다.
+ * LH 공고는 목록에 접수 기간이 없어(마감일만) 달력에 안 나온다.
  *
  * TODO(분양 확장):
- *  - 공공 분양에 LH·SH·GH 분양 공고(LH 분양임대공고문의 분양주택 유형 등)도 더하기 — 지금은 청약홈의 국민(공공분양)만
- *  - 지도로 보기 — 공고 단지 좌표(주소 → 카카오 좌표)를 받아 공매 지도처럼 점·히트맵으로. 지금은 지도만 띄우고 "준비 중"
+ *  - SH·GH 분양 공고 — 공고 오픈API 를 찾지 못했다 (임대 쪽 TODO 와 같음)
  *  - 분양가 범위로 거르기 — 분양가는 주택형(models)마다 따로라 목록에서 바로 거르지 못한다
  */
 
@@ -107,7 +108,7 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
   }, [])
 
   // 전국 최근 6개월을 한 번 받는다 (서버 1시간 캐시) — 민간·공공·지역·상태는 아래에서 거른다
-  const loaded = useLoad('all', (signal) => fetchPresales('', signal, 500))
+  const loaded = useLoad('all', (signal) => fetchPresales('', signal, 2000))
   const { loading, error } = loaded
   const all = useMemo(() => loaded.data?.items ?? [], [loaded.data])
 
@@ -206,7 +207,6 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
           </SummaryJump>
         </SummaryCell>
         <TopTenCell
-          basis={POPULAR_BASIS}
           load={fetchPopularPresales}
           toRows={(d) => ({
             range: popularRange(d),
@@ -215,7 +215,6 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
               rank: n.rank,
               title: n.title ?? n.id,
               sub: [n.subtitle, scoreDetail(n)].filter(Boolean).join(' · '),
-              metric: scoreText(n),
               href: favoriteHref('PRESALE', n.id),
               change: d.prevTo ? n.change : undefined,
             })),
@@ -335,9 +334,7 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
           {loading && <p className="py-10 text-center text-sm text-neutral-400">불러오는 중…</p>}
           {!loading && error == null && !kinds.private && !kinds.public && <EmptyResult>상세 검색에서 민간·공공 분양 중 하나 이상 골라 주세요.</EmptyResult>}
           {!loading && error == null && mine.length === 0 && kinds.public && !kinds.private && all.length > 0 && (
-            <NotReadyNotice title="공공 분양 공고가 없어요">
-              청약홈 공고 중 국민(공공분양)으로 표시된 것이 없어요. LH·SH 등 공공 분양 공고 연결은 준비 중이에요.
-            </NotReadyNotice>
+            <EmptyResult>최근 6개월 청약홈 국민(공공분양)·LH 분양주택 공고가 없어요.</EmptyResult>
           )}
           {!loading && error == null && mine.length > 0 && items.length === 0 && <EmptyResult>조건에 맞는 공고가 없어요.</EmptyResult>}
           {view === 'calendar' ? (
@@ -457,27 +454,27 @@ function PresaleCard({ p, today, verdict }: { p: Presale; today: string; verdict
         </button>
         {p.pblancUrl && (
           <a href={p.pblancUrl} target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-orange-600 hover:underline dark:text-orange-400">
-            청약홈 공고 ↗
+            {p.category === 'LH' ? 'LH 공고' : '청약홈 공고'} ↗
           </a>
         )}
       </div>
-      {open && p.houseManageNo && <Models houseManageNo={p.houseManageNo} />}
+      {open && p.houseManageNo && <Models houseManageNo={p.houseManageNo} category={p.category} />}
     </li>
   )
 }
 
 /** 주택형별 공급 세대·최고 분양가 — 펼칠 때 한 번 부른다 */
-export function Models({ houseManageNo }: { houseManageNo: string }) {
+export function Models({ houseManageNo, category }: { houseManageNo: string; category: PresaleCategory }) {
   const [models, setModels] = useState<PresaleModel[] | 'loading' | 'error'>('loading')
   useEffect(() => {
     let alive = true
-    fetchPresaleModels(houseManageNo)
+    fetchPresaleModels(houseManageNo, category)
       .then((list) => alive && setModels(list))
       .catch(() => alive && setModels('error'))
     return () => {
       alive = false
     }
-  }, [houseManageNo])
+  }, [houseManageNo, category])
   if (models === 'loading') return <p className="mt-2 text-xs text-neutral-400">주택형 불러오는 중…</p>
   if (models === 'error') return <p className="mt-2 text-xs text-red-500">주택형 정보를 불러오지 못했어요.</p>
   return (

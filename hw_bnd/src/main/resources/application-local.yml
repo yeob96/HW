@@ -5,7 +5,3 @@
 app:
   scheduling:
     enabled: ${APP_SCHEDULING_ENABLED:false}
-  # 분양·임대 공고 API(청약홈·LH)가 활용신청 전이라 막혀 있으면 [샘플] 공고를 대신 보여 준다 (화면 확인용)
-  # 실제 API 가 열리면 실데이터가 나오고, 끄려면 .env 에 APP_SAMPLE_DATA=false
-  sample-data:
-    enabled: ${APP_SAMPLE_DATA:true}

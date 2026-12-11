@@ -65,13 +65,26 @@ public class NoticePointService {
 		return locate(wanted);
 	}
 
-	@Operation(summary = "분양 공고 좌표", description = "목록 지도의 히트맵·점. 공고마다 하나.")
+	/** LH 분양주택 공고는 목록에 주소가 없어 공고 상세의 단지 주소로 찾는다 */
+	@org.springframework.beans.factory.annotation.Autowired(required = false)
+	private LhNoticeDetailSource lhDetail;
+
+	@Operation(summary = "분양 공고 좌표", description = "목록 지도의 히트맵·점. 공고마다 하나 (LH 공고는 단지마다).")
 	@GetMapping("/api/presales/points")
 	public List<NoticePoint> presalePoints() {
 		List<String[]> wanted = new ArrayList<>();
-		for (var p : presales.list(null, null, 1, 500).items()) {
-			if (p.houseManageNo() != null && p.address() != null) {
+		for (var p : presales.all(null)) {
+			if (p.houseManageNo() == null) {
+				continue;
+			}
+			if (p.address() != null) {
 				wanted.add(new String[] { p.houseManageNo(), p.houseName(), p.address() });
+			} else if (p.category() == PresaleService.Category.LH && lhDetail != null) {
+				for (var c : lhDetail.detail(p.pblancUrl()).complexes()) {
+					if (c.address() != null && !c.address().isBlank()) {
+						wanted.add(new String[] { p.houseManageNo(), c.name() != null ? c.name() : p.houseName(), c.address() });
+					}
+				}
 			}
 		}
 		return locate(wanted);
