@@ -492,6 +492,16 @@ export async function startSocialLink(provider: SocialProvider): Promise<void> {
   window.location.href = socialLoginUrl(provider, res.linkCode)
 }
 
+/** 소셜 첫 로그인에서 같은 이메일 회원이 있어 미뤄 둔 소셜 계정을, 지금 로그인한 계정에 연결 */
+export function linkPendingSocial(code: string): Promise<MeView> {
+  return apiSend<MeView>('/api/auth/social/link-pending', 'POST', { code }) as Promise<MeView>
+}
+
+/** 미뤄 둔 소셜 계정으로 그냥 새로 가입 (같은 이메일 계정이 내 것이 아닐 때) */
+export function signupPendingSocial(code: string): Promise<TokenResponse> {
+  return apiSend<TokenResponse>('/api/auth/social-pending/signup', 'POST', { code }) as Promise<TokenResponse>
+}
+
 export function unlinkSocial(provider: string): Promise<MeView> {
   return apiSend<MeView>(`/api/auth/social/${provider}`, 'DELETE') as Promise<MeView>
 }

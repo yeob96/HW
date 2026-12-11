@@ -157,6 +157,11 @@
 | POST | `/api/auth/me/delete` 🔒 | 탈퇴 (구독·알림·관심 목록 함께 삭제) |
 | POST | `/api/auth/social/link-start` 🔒 | 소셜 계정 연동 시작 → `/oauth2/authorization/{provider}?link=코드` |
 | DELETE | `/api/auth/social/{provider}` 🔒 | 연동 해제 |
+| POST | `/api/auth/social/link-pending` 🔒 | `{code}` — 소셜 첫 로그인에서 같은 이메일 회원이 있어 미뤄 둔 소셜 계정을 지금 로그인한 계정에 연결. 코드는 5분·한 번만 (지나면 400) |
+| POST | `/api/auth/social-pending/signup` | `{code}` — 미뤄 둔 소셜 계정으로 새로 가입 → `{token, me}` |
+
+> 소셜 로그인 결과(프론트 `/auth/callback`): `#token=`(로그인) · `?joined={provider}#token=`(처음 보는 소셜 계정 = 간편 회원가입, 닉네임·받은 경우 이메일만 저장) · `?linked=`(연동) · `?pending={provider}#code=`(같은 이메일 회원이 있음 — 새로 만들지 않고 기존 계정 로그인 후 연결) · `?error=`.
+> 이메일이 같다고 바로 붙이지 않는다 — 회원 이메일은 확인 없이 적는 값이라 남이 먼저 적어 둘 수 있어서, 기존 계정으로 로그인해 주인임을 확인한 뒤 연결한다.
 | GET | `/api/favorites` 🔒 | 관심 단지·물건 |
 | PUT | `/api/favorites/{type}/{targetId}` 🔒 | 추가 (`COMPLEX`·`AUCTION`, 멱등) |
 | DELETE | `/api/favorites/{type}/{targetId}` 🔒 | 삭제 |
