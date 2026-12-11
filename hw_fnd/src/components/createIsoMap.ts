@@ -1,6 +1,7 @@
 import { type LngLat, Map as MapLibreMap, type MapOptions, type Marker, NavigationControl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { collapseAttribution } from './collapseAttribution'
+import { MobileCompass } from './mapCompass'
 import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, addIsoPlaceLabels, isoCamera, isoStyle, setupIsoRegions, slabPx, watchIsoView } from './isoMap'
 import { mountMapViewToggle } from './mapViewToggle'
 import { isEmdMap, isNearMap } from './mapScale'
@@ -99,9 +100,10 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     attributionControl: { compact: true, customAttribution: [ISO_ATTRIBUTION, RAIL_ATTRIBUTION] },
   })
   collapseAttribution(map)
-  map.touchZoomRotate.disableRotation()
   map.keyboard.disableRotation()
   map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
+  // 모바일에서만 두 손가락 회전 + 그 아래 주황 나침반
+  map.addControl(new MobileCompass(), 'top-right')
   let iso: IsoRegions | null = null
   // 철도 노선도 — 확대·축소 버튼 바로 왼쪽 (공매 지도와 같다). 기본은 꺼짐
   const rail = mountRailToggle(container, map, isDarkTheme(), () => iso)
@@ -151,7 +153,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
         [box[0], box[1]],
         [box[2], box[3]],
       ],
-      { padding: 40, duration, ...isoCamera() },
+      { padding: 40, duration, ...isoCamera(map) },
     )
   let focusCity: string | null = null
   /** 마지막으로 눌러 맞춘 시도 */

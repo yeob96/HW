@@ -20,6 +20,7 @@ import { isEmdMap, isNearMap } from './mapScale'
 import { collapseAttribution } from './collapseAttribution'
 import { RAIL_ATTRIBUTION, type IsoRail, type RailHover, setupIsoRail } from './isoRail'
 import { ISO_ATTRIBUTION, ISO_SEA, type IsoPick, type IsoRegions, fitKorea, isoCamera, isoStyle, setupIsoRegions, slabPx, slabTopPx, watchIsoView } from './isoMap'
+import { MobileCompass } from './mapCompass'
 import { mountMapViewToggle } from './mapViewToggle'
 
 /**
@@ -155,7 +156,6 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
       return
     }
     collapseAttribution(map)
-    map.touchZoomRotate.disableRotation()
     map.keyboard.disableRotation()
     // 새로고침했으면 대한민국 전체로. 만든 직후엔 지도 칸 크기가 아직 덜 잡혀 있을 수 있어 다 뜬 뒤(load) 한 번 더 맞춘다
     // — 그 사이 손으로 움직였으면 그대로 둔다
@@ -163,6 +163,8 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
     let touched = false
     if (fitOnLoad) fitKorea(map)
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
+    // 모바일에서만 두 손가락 회전 + 그 아래 주황 나침반
+    map.addControl(new MobileCompass(), 'top-right')
     // 2D/3D 보기 — 철도 노선도 버튼 왼쪽
     const removeViewToggle = mountMapViewToggle(container, 80)
     mapRef.current = map
@@ -362,7 +364,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
           [w, s],
           [east, n],
         ],
-        { padding: 40, duration: 900, ...isoCamera() },
+        { padding: 40, duration: 900, ...isoCamera(map) },
       )
       setHoverRegion(null)
       // 옮기기(fitBounds) 끝의 moveend 가 ref 를 보므로 먼저 바꿔 둔다
@@ -468,7 +470,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
         [box[0], box[1]],
         [box[2], box[3]],
       ],
-      { padding: 40, duration: 900, ...isoCamera() },
+      { padding: 40, duration: 900, ...isoCamera(map) },
     )
   }, [areas])
 
@@ -607,7 +609,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
           [box[0], box[1]],
           [box[2], box[3]],
         ],
-        { padding: 40, duration: 700, ...isoCamera() },
+        { padding: 40, duration: 700, ...isoCamera(map) },
       )
     } else {
       map.easeTo({ center: [item.lng, item.lat], duration: 500 })
