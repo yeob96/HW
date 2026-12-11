@@ -65,8 +65,6 @@ export function OnbidLocationMap({
     // 끌지 않고 누른 것만 (확대 버튼은 지도 click 이 아니다)
     handle.map.on('click', () => clickRef.current?.())
     handle.map.once('load', () => {
-      // 작은 지도에서는 출처 상자가 펼쳐진 채로 핀을 가린다 — ⓘ 로 접어 둔다
-      if (!large) containerRef.current?.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show')
       setMap(handle.map)
     })
     return () => {
