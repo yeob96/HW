@@ -45,8 +45,12 @@ class SocialLoginFlowTest {
 	}
 
 	private static OAuth2AuthenticationToken google(String sub) {
+		return google(sub, sub + "@example.com");
+	}
+
+	private static OAuth2AuthenticationToken google(String sub, String email) {
 		var user = new DefaultOAuth2User(List.of(new SimpleGrantedAuthority("ROLE_USER")),
-				Map.of("sub", sub, "email", "g@example.com", "name", "구글회원"), "sub");
+				Map.of("sub", sub, "email", email, "name", "구글회원"), "sub");
 		return new OAuth2AuthenticationToken(user, user.getAuthorities(), "google");
 	}
 
@@ -55,7 +59,7 @@ class SocialLoginFlowTest {
 	}
 
 	@Test
-	@DisplayName("처음 보는 소셜 계정 → 회원을 만들고 프론트 콜백으로 토큰을 넘긴다(세션은 버린다)")
+	@DisplayName("처음 보는 소셜 계정 → 회원을 만들고(간편 회원가입) 프론트 콜백으로 ?joined= 와 토큰을 넘긴다(세션은 버린다)")
 	void loginSuccess() throws Exception {
 		MockHttpServletRequest request = new MockHttpServletRequest();
 		MockHttpSession session = new MockHttpSession();
@@ -65,11 +69,40 @@ class SocialLoginFlowTest {
 		flow.onAuthenticationSuccess(request, response, google("g-" + UUID.randomUUID()));
 
 		String redirect = response.getRedirectedUrl();
-		assertThat(redirect).startsWith(FRONT + "/auth/callback#token=");
+		assertThat(redirect).startsWith(FRONT + "/auth/callback?joined=google#token=");
 		String token = redirect.substring(redirect.indexOf("#token=") + 7);
 		UUID memberId = UUID.fromString(jwt.decoder().decode(token).getSubject());
-		assertThat(members.get(memberId).getNickname()).isEqualTo("구글회원");
+		Member created = members.get(memberId);
+		assertThat(created.getNickname()).isEqualTo("구글회원");
+		// 소셜에서 못 받는 정보는 빈 칸
+		assertThat(created.getPhone()).isNull();
+		assertThat(created.getAddress()).isNull();
 		assertThat(session.isInvalid()).isTrue();
+
+		// 같은 소셜 계정으로 다시 오면 그냥 로그인 (?joined 없음)
+		MockHttpServletResponse again = new MockHttpServletResponse();
+		var token2 = google(created.getEmail().replace("@example.com", ""));
+		flow.onAuthenticationSuccess(new MockHttpServletRequest(), again, token2);
+		assertThat(again.getRedirectedUrl()).startsWith(FRONT + "/auth/callback#token=");
+	}
+
+	@Test
+	@DisplayName("같은 이메일로 가입한 회원이 있으면 새 회원을 만들지 않고 ?pending=#code= 로 돌려보내, 기존 계정 로그인 후 연결하게 한다")
+	void pendingWhenEmailExists() throws Exception {
+		String email = "pe_" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
+		Member existing = members.signup("pe_" + UUID.randomUUID().toString().substring(0, 8), "password-123", email,
+				null, null);
+		String sub = "g-" + UUID.randomUUID();
+		MockHttpServletResponse response = new MockHttpServletResponse();
+
+		flow.onAuthenticationSuccess(new MockHttpServletRequest(), response, google(sub, email));
+
+		String redirect = response.getRedirectedUrl();
+		assertThat(redirect).startsWith(FRONT + "/auth/callback?pending=google#code=").doesNotContain("token=");
+		SocialProfile pending = flow.takePending(redirect.substring(redirect.indexOf("#code=") + 6));
+		assertThat(members.isNewSocial(pending)).as("아직 아무 회원에게도 붙지 않았다").isTrue();
+		members.link(existing.getId(), pending);
+		assertThat(members.socialLogin(pending).getId()).isEqualTo(existing.getId());
 	}
 
 	@Test
