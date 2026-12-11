@@ -171,8 +171,26 @@ function PicButton({ pic, tall, onOpen, onBroken }: { pic: Pic; tall?: boolean; 
   )
 }
 
+/**
+ * 크게 보기 크기 — 원본 비율 그대로 화면(가로 92% · 세로 80%)에 꽉 차게. LH 원본은 230px 짜리도 있어 작게 두면 안 보인다
+ * (작은 원본은 늘린 만큼 조금 흐려진다)
+ */
+function fitSize(w: number, h: number): { width: number; height: number } {
+  const scale = Math.min((window.innerWidth * 0.92) / w, (window.innerHeight * 0.8) / h)
+  return { width: Math.round(w * scale), height: Math.round(h * scale) }
+}
+
 function Lightbox({ images, index, onIndex, onClose }: { images: Pic[]; index: number; onIndex: (i: number) => void; onClose: () => void }) {
   const img = images[index]
+  /** 불러온 그림의 원본 크기 (그림이 바뀌면 다시) */
+  const [natural, setNatural] = useState<{ fileId: string; w: number; h: number } | null>(null)
+  const [, setViewport] = useState(0)
+  useEffect(() => {
+    const resize = () => setViewport((v) => v + 1)
+    window.addEventListener('resize', resize)
+    return () => window.removeEventListener('resize', resize)
+  }, [])
+  const size = natural && natural.fileId === img.fileId ? fitSize(natural.w, natural.h) : undefined
   const many = images.length > 1
   const go = (d: number) => onIndex((index + d + images.length) % images.length)
   useEffect(() => {
@@ -192,8 +210,15 @@ function Lightbox({ images, index, onIndex, onClose }: { images: Pic[]; index: n
   const arrow = 'absolute top-1/2 -translate-y-1/2 flex size-10 cursor-pointer items-center justify-center rounded-full bg-black/50 text-white hover:bg-black/70'
   return (
     <div role="dialog" aria-modal="true" aria-label={img.caption} className="fixed inset-0 z-[100] flex items-center justify-center bg-black/80 p-4" onClick={onClose}>
-      <figure className="relative flex max-h-full max-w-5xl flex-col items-center" onClick={(e) => e.stopPropagation()}>
-        <img src={lhImageUrl(img.fileId)} alt={img.caption} className="max-h-[80vh] max-w-full rounded-lg bg-white object-contain" />
+      <figure className="relative flex max-h-full flex-col items-center" onClick={(e) => e.stopPropagation()}>
+        <img
+          key={img.fileId}
+          src={lhImageUrl(img.fileId)}
+          alt={img.caption}
+          style={size}
+          onLoad={(e) => setNatural({ fileId: img.fileId, w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+          className="max-h-[80vh] max-w-[92vw] rounded-lg bg-white object-contain"
+        />
         <figcaption className="mt-2 text-sm text-white">
           {img.caption}
           {many && <span className="ml-2 text-white/60">{index + 1} / {images.length}</span>}
