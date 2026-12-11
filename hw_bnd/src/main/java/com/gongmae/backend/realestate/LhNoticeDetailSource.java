@@ -36,6 +36,11 @@ public class LhNoticeDetailSource {
 
 	private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(LhNoticeDetailSource.class);
 	private static final Duration CACHE_TTL = Duration.ofHours(6);
+	/** 단지 이미지 링크(lhImageView2.do?fileid=…)의 파일 번호 */
+	private static final Pattern IMAGE_FILE = Pattern.compile("lhImageView2\\.do\\?fileid=(\\d{1,15})");
+	/** lhImageView2.do 가 돌려주는 작은 HTML 안의 실제 그림 (/upload/… .jpg) */
+	private static final Pattern IMAGE_SRC = Pattern.compile("<img[^>]+src=\"(/upload/[^\"]+)\"", Pattern.CASE_INSENSITIVE);
+	private static final String LH_ORIGIN = "https://apply.lh.or.kr";
 	private static final Pattern PARAM = Pattern.compile("[?&](panId|ccrCnntSysDsCd|uppAisTpCd|aisTpCd)=([0-9A-Za-z]+)");
 
 	/** 첨부파일 하나 — kind 는 LH 가 붙인 구분 (공고문(PDF) · 공고문(hwp) · 카탈로그 · 기타 첨부파일 …) */
@@ -47,6 +52,13 @@ public class LhNoticeDetailSource {
 			String moveIn) {
 	}
 
+	/**
+	 * 단지 이미지 하나 — kind 는 LH 가 붙인 구분 (평면도 · 호실사진 · 지역조감도 · 단지조감도 · 단지배치도 · 동호배치도 · 위치도 …),
+	 * complex 는 단지 이름, name 은 파일 이름. fileId 로 {@link #imageUrl} 을 불러 실제 그림 주소를 얻는다
+	 */
+	public record NoticeImage(String complex, String kind, String name, String fileId) {
+	}
+
 	/** 접수처(현장 접수·계약 안내) */
 	public record NoticeOffice(String address, String detail, String phone, String guide) {
 	}
@@ -56,8 +68,8 @@ public class LhNoticeDetailSource {
 	 * @param notes      기타 안내 (줄바꿈 그대로)
 	 */
 	public record NoticeDetail(NoticeFile noticeFile, List<NoticeFile> files, List<NoticeComplex> complexes,
-			NoticeOffice office, String notes) {
-		static final NoticeDetail EMPTY = new NoticeDetail(null, List.of(), List.of(), null, null);
+			NoticeOffice office, String notes, List<NoticeImage> images) {
+		static final NoticeDetail EMPTY = new NoticeDetail(null, List.of(), List.of(), null, null, List.of());
 	}
 
 	private record Cached(NoticeDetail value, Instant at) {
@@ -68,6 +80,8 @@ public class LhNoticeDetailSource {
 	private final String baseUrl;
 	private final String serviceKey;
 	private final Map<String, Cached> cache = new ConcurrentHashMap<>();
+	/** 파일 번호 → 실제 그림 주소 (그림은 바뀌지 않는다) */
+	private final Map<String, String> imageCache = new ConcurrentHashMap<>();
 
 	public LhNoticeDetailSource(ObjectMapper objectMapper,
 			@Value("${app.lh.notice-detail-url:https://apis.data.go.kr/B552555/lhLeaseNoticeDtlInfo1/getLeaseNoticeDtlInfo1}") String baseUrl,
@@ -93,7 +107,7 @@ public class LhNoticeDetailSource {
 		for (String spl : splCandidates(k.get("uppAisTpCd"), k.get("aisTpCd"))) {
 			try {
 				NoticeDetail d = parse(call(k, spl));
-				if (!d.files().isEmpty() || !d.complexes().isEmpty()) {
+				if (!d.files().isEmpty() || !d.complexes().isEmpty() || !d.images().isEmpty()) {
 					found = d;
 					break;
 				}
@@ -104,6 +118,39 @@ public class LhNoticeDetailSource {
 		}
 		cache.put(cacheKey, new Cached(found, Instant.now()));
 		return found;
+	}
+
+	/**
+	 * 단지 이미지의 실제 그림 주소 — LH 링크(lhImageView2.do)는 그림이 아니라 그림 한 장을 감싼 HTML 이라
+	 * 그 안의 /upload/… 주소를 꺼낸다. 못 찾으면 빈 값
+	 */
+	public Optional<String> imageUrl(String fileId) {
+		if (fileId == null || !fileId.matches("\\d{1,15}")) {
+			return Optional.empty();
+		}
+		String hit = imageCache.get(fileId);
+		if (hit != null) {
+			return Optional.of(hit);
+		}
+		try {
+			String html = restClient.get().uri(URI.create(LH_ORIGIN + "/lhapply/lhImageView2.do?fileid=" + fileId)).retrieve()
+					.body(String.class);
+			Optional<String> src = imageSrc(html);
+			src.ifPresent(u -> imageCache.put(fileId, u));
+			return src;
+		} catch (Exception e) {
+			log.warn("LH 단지 이미지를 찾지 못했습니다 (fileid={}): {}", fileId, e.getMessage());
+			return Optional.empty();
+		}
+	}
+
+	/** lhImageView2.do 의 HTML 에서 그림 주소 — LH 서버의 /upload/ 아래만 */
+	static Optional<String> imageSrc(String html) {
+		if (html == null) {
+			return Optional.empty();
+		}
+		Matcher m = IMAGE_SRC.matcher(html);
+		return m.find() ? Optional.of(LH_ORIGIN + m.group(1)) : Optional.empty();
 	}
 
 	/** apply.lh.or.kr 링크에서 panId·ccrCnntSysDsCd·uppAisTpCd·aisTpCd */
@@ -200,7 +247,17 @@ public class LhNoticeDetailSource {
 
 		List<JsonNode> etc = list(root, "dsEtcInfo");
 		String notes = etc.isEmpty() ? null : s(etc.get(0), "ETC_CTS");
-		return new NoticeDetail(notice, files, complexes, office, notes);
+
+		// 단지 이미지 — 평면도·조감도·배치도 … (2026-12-11 확인: dsSbdAhfl 의 LS_SPL_INF_UPL_FL_DS_CD_NM 이 구분)
+		List<NoticeImage> images = new ArrayList<>();
+		for (JsonNode f : list(root, "dsSbdAhfl")) {
+			Matcher m = IMAGE_FILE.matcher(String.valueOf(s(f, "AHFL_URL")));
+			if (m.find()) {
+				images.add(new NoticeImage(first(s(f, "LCC_NT_NM"), s(f, "BZDT_NM")),
+						first(s(f, "LS_SPL_INF_UPL_FL_DS_CD_NM"), s(f, "SL_PAN_AHFL_DS_CD_NM")), s(f, "CMN_AHFL_NM"), m.group(1)));
+			}
+		}
+		return new NoticeDetail(notice, files, complexes, office, notes, images);
 	}
 
 	private static boolean isPdf(NoticeFile f) {

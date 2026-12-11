@@ -85,4 +85,25 @@ class LhNoticeDetailSourceTest {
 			assertThat(c.heating()).isEqualTo("개별난방");
 		});
 	}
+
+	@Test
+	void parsesComplexImagesAndFindsRealImage() {
+		NoticeDetail d = LhNoticeDetailSource.parse(JsonMapper.builder().build().readTree("""
+				[{"dsSch":[{"PAN_ID":"2015122300021145"}]},
+				 {"dsSbdAhfl":[
+				   {"LCC_NT_NM":"서울휘경 행복주택","LS_SPL_INF_UPL_FL_DS_CD_NM":"단지조감도","CMN_AHFL_NM":"단지조감도.jpg",
+				    "AHFL_URL":"https://apply.lh.or.kr/lhapply/lhImageView2.do?fileid=38175060"},
+				   {"LCC_NT_NM":"서울휘경 행복주택","LS_SPL_INF_UPL_FL_DS_CD_NM":"호실사진","CMN_AHFL_NM":"44평면.jpg",
+				    "AHFL_URL":"https://apply.lh.or.kr/lhapply/lhImageView2.do?fileid=54881469"},
+				   {"LCC_NT_NM":"x","LS_SPL_INF_UPL_FL_DS_CD_NM":"기타","CMN_AHFL_NM":"bad","AHFL_URL":"https://evil.example/a.jpg"}]}]
+				"""));
+		assertThat(d.images().stream().map(i -> i.kind() + "/" + i.fileId()).toList())
+				.containsExactly("단지조감도/38175060", "호실사진/54881469");
+		assertThat(d.images().get(0).complex()).isEqualTo("서울휘경 행복주택");
+
+		assertThat(LhNoticeDetailSource.imageSrc("<body>\n<img src=\"/upload/Files/upload_dec/2023/LSE/10/26/2023102654881469.jpg\" alt=\"\"/>"))
+				.contains("https://apply.lh.or.kr/upload/Files/upload_dec/2023/LSE/10/26/2023102654881469.jpg");
+		assertThat(LhNoticeDetailSource.imageSrc("<img src=\"https://evil.example/x.jpg\">")).isEmpty();
+		assertThat(LhNoticeDetailSource.imageSrc(null)).isEmpty();
+	}
 }

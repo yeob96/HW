@@ -137,6 +137,8 @@
 | GET | `/api/geo/search?q=` | 장소 검색 (카카오 로컬) |
 | GET | `/api/presales?area=&fromDate=` | 분양 공고 — 청약홈 APT·무순위·임의공급·오피스텔 + LH 분양주택 (`category`) |
 | GET | `/api/presales/{houseManageNo}/models?category=` | 주택형별 공급세대·분양가 (category: APT·REMNDR·OPT·URBTY, LH 는 빈 목록) |
+| GET | `/api/rental-notices/{id}/detail` | LH 임대 공고 원문 상세 — 첨부파일·단지·접수처·`images`(평면도·조감도·배치도 …, `fileId`) |
+| GET | `/api/rental-notices/lh-image/{fileId}` | LH 단지 이미지의 실제 그림으로 302 (LH 링크는 그림을 감싼 HTML) |
 | POST | `/api/jev/search` | 직장·출퇴근·예산·우선순위 → 점수 순위 |
 | GET | `/api/jev/status` | 에이전트·LLM 사용 상태, 오늘 호출 수 |
 

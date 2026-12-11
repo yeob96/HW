@@ -6,6 +6,7 @@ import { ToneDot } from '../components/EventCalendar'
 import { CommunityPanel } from '../components/CommunityPanel'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { LocationPanel } from '../components/LocationPanel'
+import { NoticeImages } from '../components/NoticeImages'
 import { formatWon } from '../utils/format'
 import { rentalTypeTone } from '../utils/rentalTone'
 import { StatusBadge } from './RentalNoticePage'
@@ -17,7 +18,7 @@ import { useLoad } from '../utils/useLoad'
 /**
  * 임대주택 공고 상세 — 갤러리·카드·목록에서 새 탭으로 연다 (공매 상세처럼).
  * 단지별 공급 내역·임대료(보증금 계약금/중도금/잔금)·일정, 공급기관 공고 원문과 마이홈 상세 링크.
- * LH 공고면 원문 상세(공고문 PDF·첨부파일·전용면적·총 세대수·입주 시기·접수처)를 따로 받아 더한다 — 못 받아도 화면은 그대로.
+ * LH 공고면 원문 상세(공고문 PDF·첨부파일·전용면적·총 세대수·입주 시기·접수처·평면도·조감도 같은 단지 이미지)를 따로 받아 더한다 — 못 받아도 화면은 그대로.
  * 신청 자격은 공고 유형·이름으로 '신청 가능한 공고만' 판정과 같은 규칙표에서 요약한다 (utils/eligibility.ts).
  */
 export function RentalDetailPage() {
@@ -119,6 +120,8 @@ function RentalDetail({ n }: { n: RentalNotice }) {
               </div>
             </DetailSection>
           )}
+          {/* 단지 이미지 (평면도·조감도·배치도) — 그림이 하나도 없으면 칸째 안 보인다 */}
+          {d && d.images?.length > 0 && <NoticeImages images={d.images} />}
           {d && (d.office || d.notes) && (
             <DetailSection title="접수·계약 안내">
               {d.office && (

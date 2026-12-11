@@ -15,6 +15,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.CacheControl;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -169,6 +172,18 @@ public class RentalNoticeService {
 	public LhNoticeDetailSource.NoticeDetail detail(@PathVariable String id) {
 		RentalNotice n = one(id);
 		return lhDetail == null ? LhNoticeDetailSource.NoticeDetail.EMPTY : lhDetail.detail(n.url());
+	}
+
+	/**
+	 * LH 단지 이미지(평면도·조감도·배치도 …) — 상세의 images[].fileId 로 부르면 LH 서버의 실제 그림으로 넘겨 준다(302).
+	 * LH 링크는 그림을 감싼 HTML 이라 화면이 &lt;img&gt; 로 바로 쓸 수 없다. 파일 번호(숫자)만 받는다
+	 */
+	@Operation(summary = "LH 단지 이미지", description = "공고 상세 images[].fileId 의 실제 그림(apply.lh.or.kr/upload/…)으로 넘겨 준다.")
+	@GetMapping("/lh-image/{fileId}")
+	public ResponseEntity<Void> lhImage(@PathVariable String fileId) {
+		URI to = (lhDetail == null ? java.util.Optional.<String>empty() : lhDetail.imageUrl(fileId)).map(URI::create)
+				.orElseThrow(() -> ApiException.notFound("이미지를 찾지 못했습니다: " + fileId));
+		return ResponseEntity.status(HttpStatus.FOUND).location(to).cacheControl(CacheControl.maxAge(Duration.ofDays(1))).build();
 	}
 
 	/** 최근 석 달 임대 공고 전부 (30분 캐시) */

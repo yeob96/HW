@@ -762,6 +762,21 @@ export interface RentalNoticeDetail {
   office: { address: string | null; detail: string | null; phone: string | null; guide: string | null } | null
   /** 기타 안내 (줄바꿈 그대로) */
   notes: string | null
+  /** 단지 이미지 — 평면도·조감도·배치도 … (그림은 {@link lhImageUrl}) */
+  images: NoticeImage[]
+}
+
+/** LH 단지 이미지 하나 — kind 는 LH 구분 (평면도 · 호실사진 · 지역조감도 · 단지조감도 · 단지배치도 · 동호배치도 · 위치도 …) */
+export interface NoticeImage {
+  complex: string | null
+  kind: string | null
+  name: string | null
+  fileId: string
+}
+
+/** LH 단지 이미지 그림 주소 — 백엔드가 LH 의 실제 그림으로 넘겨 준다 (img src 로 바로) */
+export function lhImageUrl(fileId: string): string {
+  return `${BASE_URL}/api/rental-notices/lh-image/${encodeURIComponent(fileId)}`
 }
 
 export function fetchRentalNoticeDetail(id: string, signal?: AbortSignal): Promise<RentalNoticeDetail> {
