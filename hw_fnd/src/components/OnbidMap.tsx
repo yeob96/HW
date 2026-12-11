@@ -17,6 +17,7 @@ import { ApiProblem } from './ApiProblem'
 import { CautionBadges } from './CautionBadges'
 import { MapScaleBar } from './MapScaleBar'
 import { isEmdMap, isNearMap } from './mapScale'
+import { collapseAttribution } from './collapseAttribution'
 import { RAIL_ATTRIBUTION, type IsoRail, type RailHover, setupIsoRail } from './isoRail'
 import { ISO_ATTRIBUTION, ISO_SEA, type IsoPick, type IsoRegions, fitKorea, isoCamera, isoStyle, setupIsoRegions, slabPx, slabTopPx, watchIsoView } from './isoMap'
 import { mountMapViewToggle } from './mapViewToggle'
@@ -153,6 +154,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
       setMapFailed(true)
       return
     }
+    collapseAttribution(map)
     map.touchZoomRotate.disableRotation()
     map.keyboard.disableRotation()
     // 새로고침했으면 대한민국 전체로. 만든 직후엔 지도 칸 크기가 아직 덜 잡혀 있을 수 있어 다 뜬 뒤(load) 한 번 더 맞춘다

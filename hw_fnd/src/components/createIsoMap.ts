@@ -1,5 +1,6 @@
 import { type LngLat, Map as MapLibreMap, type MapOptions, type Marker, NavigationControl } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
+import { collapseAttribution } from './collapseAttribution'
 import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, addIsoPlaceLabels, isoCamera, isoStyle, setupIsoRegions, slabPx, watchIsoView } from './isoMap'
 import { mountMapViewToggle } from './mapViewToggle'
 import { isEmdMap, isNearMap } from './mapScale'
@@ -95,6 +96,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     locale: options.cooperativeGestures ? COOPERATIVE_LOCALE : undefined,
     attributionControl: { compact: true, customAttribution: ISO_ATTRIBUTION },
   })
+  collapseAttribution(map)
   map.touchZoomRotate.disableRotation()
   map.keyboard.disableRotation()
   map.addControl(new NavigationControl({ showCompass: false }), 'top-right')

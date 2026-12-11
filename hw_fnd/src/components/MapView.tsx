@@ -7,6 +7,7 @@ import type {
 } from '@maplibre/maplibre-gl-style-spec'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { buildStationPlatforms } from '../utils/rail'
+import { collapseAttribution } from './collapseAttribution'
 import type { RailStationFeatureProperties } from '../utils/rail'
 
 const MAP_STYLE_URL = 'https://tiles.openfreemap.org/styles/liberty'
@@ -392,6 +393,7 @@ export function MapView() {
     map.addControl(new NavigationControl({ showZoom: false, showCompass: true }), 'bottom-right')
     map.addControl(new ScaleControl({ unit: 'metric' }), 'bottom-left')
     map.addControl(new AttributionControl({ compact: true }), 'bottom-left')
+    collapseAttribution(map)
 
     const bottomRightCorner = map.getContainer().querySelector<HTMLElement>('.maplibregl-ctrl-bottom-right')
     if (bottomRightCorner) {
