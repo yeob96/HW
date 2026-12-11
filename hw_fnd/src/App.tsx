@@ -3,8 +3,6 @@ import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-ro
 import { AuthModal } from './components/AuthModal'
 import { NavIcon, type NavIconName } from './components/NavIcon'
 import { ThemeMenu } from './components/ThemeMenu'
-import { AuctionDetailPage } from './pages/AuctionDetailPage'
-import { AuctionListPage } from './pages/AuctionListPage'
 import { AlertsPage } from './pages/AlertsPage'
 import { AnalysisPage } from './pages/AnalysisPage'
 import { AptMapPage } from './pages/AptMapPage'
@@ -12,7 +10,6 @@ import { AuthCallbackPage } from './pages/AuthCallbackPage'
 import { ComplexDetailPage } from './pages/ComplexDetailPage'
 import { FavoritesPage } from './pages/FavoritesPage'
 import { HealthPage } from './pages/HealthPage'
-import { InputPage } from './pages/InputPage'
 import { JevSearchPage } from './pages/JevSearchPage'
 import { OnbidDetailPage } from './pages/OnbidDetailPage'
 import { OnbidListPage } from './pages/OnbidListPage'
@@ -21,8 +18,6 @@ import { PresalePage } from './pages/PresalePage'
 import { RentalDetailPage } from './pages/RentalDetailPage'
 import { RentalNoticePage } from './pages/RentalNoticePage'
 import { ProfilePage } from './pages/ProfilePage'
-import { RegionDetailPage } from './pages/RegionDetailPage'
-import { ResultsPage } from './pages/ResultsPage'
 import { TestPage } from './pages/TestPage'
 import { useAuthStore, useCurrentUser } from './store/authStore'
 import { useUiStore } from './store/uiStore'
@@ -181,12 +176,6 @@ function App() {
         <Route path="/auction/:id" element={<OnbidDetailPage />} />
         <Route path="/favorites" element={<FavoritesPage />} />
         <Route path="/auth/callback" element={<AuthCallbackPage />} />
-        {/* 예전 목업 화면 (지역 찾기·법원경매). 실데이터 화면으로 대체되어 메뉴에서는 뺐다 */}
-        <Route path="/legacy/region" element={<InputPage />} />
-        <Route path="/results" element={<ResultsPage />} />
-        <Route path="/results/:dongCode" element={<RegionDetailPage />} />
-        <Route path="/legacy/auction" element={<AuctionListPage />} />
-        <Route path="/legacy/auction/:id" element={<AuctionDetailPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/alerts" element={<AlertsPage />} />
         <Route path="/analysis" element={<AnalysisPage />} />

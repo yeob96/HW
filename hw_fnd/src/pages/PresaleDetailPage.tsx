@@ -90,9 +90,9 @@ function PresaleDetail({ p }: { p: Presale }) {
               ]}
             />
           </DetailSection>
-          {p.houseManageNo && (
+          {p.houseManageNo && p.category !== 'LH' && (
             <DetailSection title="주택형·분양가">
-              <Models houseManageNo={p.houseManageNo} />
+              <Models houseManageNo={p.houseManageNo} category={p.category} />
             </DetailSection>
           )}
         </div>

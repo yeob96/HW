@@ -135,8 +135,8 @@
 | GET | `/api/regions/{lawdCd}/complexes?areaMin=&areaMax=` | 시군구의 단지 목록. 처음엔 실거래가를 받아 오느라 수 초~수십 초 |
 | GET | `/api/complexes/{id}` | 단지 상세 (월별 시세·매매·전월세) |
 | GET | `/api/geo/search?q=` | 장소 검색 (카카오 로컬) |
-| GET | `/api/presales?area=&fromDate=` | 청약홈 분양 정보 |
-| GET | `/api/presales/{houseManageNo}/models` | 주택형별 공급세대·분양가 |
+| GET | `/api/presales?area=&fromDate=` | 분양 공고 — 청약홈 APT·무순위·임의공급·오피스텔 + LH 분양주택 (`category`) |
+| GET | `/api/presales/{houseManageNo}/models?category=` | 주택형별 공급세대·분양가 (category: APT·REMNDR·OPT·URBTY, LH 는 빈 목록) |
 | POST | `/api/jev/search` | 직장·출퇴근·예산·우선순위 → 점수 순위 |
 | GET | `/api/jev/status` | 에이전트·LLM 사용 상태, 오늘 호출 수 |
 
