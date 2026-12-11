@@ -764,6 +764,16 @@ export interface RentalNoticeDetail {
   notes: string | null
   /** 단지 이미지 — 평면도·조감도·배치도 … (그림은 {@link lhImageUrl}) */
   images: NoticeImage[]
+  /** 주택형별 평면도 (LH 공고 화면에서) — 없으면 빈 목록 */
+  floorPlans: FloorPlan[]
+}
+
+/** 주택형 하나의 평면도 — type 은 16형(대학생) · 29형(주거급여) …, perspectiveFileId 는 투시도 (없으면 null) */
+export interface FloorPlan {
+  complex: string | null
+  type: string
+  planFileId: string
+  perspectiveFileId: string | null
 }
 
 /** LH 단지 이미지 하나 — kind 는 LH 구분 (평면도 · 호실사진 · 지역조감도 · 단지조감도 · 단지배치도 · 동호배치도 · 위치도 …) */

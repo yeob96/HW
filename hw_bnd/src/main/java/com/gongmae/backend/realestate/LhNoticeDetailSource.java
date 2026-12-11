@@ -2,6 +2,7 @@ package com.gongmae.backend.realestate;
 
 import java.net.URI;
 import java.net.URLEncoder;
+import java.net.http.HttpClient;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -16,6 +17,7 @@ import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.client.JdkClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 
@@ -30,6 +32,11 @@ import tools.jackson.databind.ObjectMapper;
  * 거기서 키를 꺼내 부른다. 공급정보구분(SPL_INF_TP_CD)은 링크에 없어 공고 유형으로 짐작하고, 안 되면 몇 개 더 넣어 본다
  * (2026-12-08 LH 공고 목록에서 확인: 행복주택 06/10 → 063, 국민·영구·통합 06/07·09·48 → 062, 06/08 → 060·061, 06/40 → 064).
  * 지방 공사 공고(LH 가 아닌 링크)는 상세가 없다 — 빈 결과.
+ * <p>
+ * 주택형별 평면도(16형(대학생) … 과 투시도)는 공개 API 에 없다 (2026-12-11 확인: 상세정보의 dsSbdAhfl 에도, 공급정보
+ * lhLeaseNoticeSplInfo1 에도 없음). LH 청약플러스 공고 화면이 HTML 안에 {@code var wrtancFloorplan = JSON.parse('…')} 로
+ * 넣어 두는 것을 꺼내 쓴다 — 공고 상세를 열 때 한 번, 상세와 같이 6시간 기억. 이 부분만 공개 API 가 아닌 예외이고,
+ * 화면 구조가 바뀌어 못 찾으면 평면도만 빠진다 (나머지 상세는 그대로).
  */
 @Component
 public class LhNoticeDetailSource {
@@ -41,6 +48,12 @@ public class LhNoticeDetailSource {
 	/** lhImageView2.do 가 돌려주는 작은 HTML 안의 실제 그림 (/upload/… .jpg) */
 	private static final Pattern IMAGE_SRC = Pattern.compile("<img[^>]+src=\"(/upload/[^\"]+)\"", Pattern.CASE_INSENSITIVE);
 	private static final String LH_ORIGIN = "https://apply.lh.or.kr";
+	/** 공고 화면 HTML 의 주택형별 평면도 목록 (주석 처리된 줄은 건너뛴다) */
+	private static final Pattern FLOOR_PLAN_JSON = Pattern
+			.compile("(?m)^[ \\t]*var\\s+wrtancFloorplan\\s*=\\s*JSON\\.parse\\('(.*)'\\);[ \\t\\r]*$");
+	/** 공고 화면에서 단지 탭마다 붙은 단지 이름 — 평면도 목록과 같은 순서 */
+	private static final Pattern COMPLEX_TAB = Pattern
+			.compile("id=\"wrtancSbdTab(\\d+)\"[^>]*>\\s*<h4[^>]*>([^<]+)</h4>");
 	private static final Pattern PARAM = Pattern.compile("[?&](panId|ccrCnntSysDsCd|uppAisTpCd|aisTpCd)=([0-9A-Za-z]+)");
 
 	/** 첨부파일 하나 — kind 는 LH 가 붙인 구분 (공고문(PDF) · 공고문(hwp) · 카탈로그 · 기타 첨부파일 …) */
@@ -59,6 +72,13 @@ public class LhNoticeDetailSource {
 	public record NoticeImage(String complex, String kind, String name, String fileId) {
 	}
 
+	/**
+	 * 주택형 하나의 평면도 — type 은 LH 가 붙인 주택형 이름 (16형(대학생) · 29형(주거급여) …), complex 는 단지 이름.
+	 * planFileId·perspectiveFileId(투시도, 없으면 null)는 {@link #imageUrl} 에 넣는 파일 번호
+	 */
+	public record FloorPlan(String complex, String type, String planFileId, String perspectiveFileId) {
+	}
+
 	/** 접수처(현장 접수·계약 안내) */
 	public record NoticeOffice(String address, String detail, String phone, String guide) {
 	}
@@ -68,14 +88,20 @@ public class LhNoticeDetailSource {
 	 * @param notes      기타 안내 (줄바꿈 그대로)
 	 */
 	public record NoticeDetail(NoticeFile noticeFile, List<NoticeFile> files, List<NoticeComplex> complexes,
-			NoticeOffice office, String notes, List<NoticeImage> images) {
-		static final NoticeDetail EMPTY = new NoticeDetail(null, List.of(), List.of(), null, null, List.of());
+			NoticeOffice office, String notes, List<NoticeImage> images, List<FloorPlan> floorPlans) {
+		static final NoticeDetail EMPTY = new NoticeDetail(null, List.of(), List.of(), null, null, List.of(), List.of());
+
+		NoticeDetail withFloorPlans(List<FloorPlan> plans) {
+			return new NoticeDetail(noticeFile, files, complexes, office, notes, images, plans);
+		}
 	}
 
 	private record Cached(NoticeDetail value, Instant at) {
 	}
 
 	private final RestClient restClient = RestClient.create();
+	/** LH 공고 화면 (평면도) — 늦으면 평면도 없이 상세만 */
+	private final RestClient pageClient = pageClient();
 	private final ObjectMapper objectMapper;
 	private final String baseUrl;
 	private final String serviceKey;
@@ -116,8 +142,74 @@ public class LhNoticeDetailSource {
 				break;
 			}
 		}
+		found = found.withFloorPlans(floorPlans(k, found.complexes()));
 		cache.put(cacheKey, new Cached(found, Instant.now()));
 		return found;
+	}
+
+	private static RestClient pageClient() {
+		JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+				HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build());
+		factory.setReadTimeout(Duration.ofSeconds(10));
+		return RestClient.builder().requestFactory(factory).build();
+	}
+
+	/** LH 공고 화면에서 주택형별 평면도 — 못 받거나 못 찾으면 빈 목록 */
+	private List<FloorPlan> floorPlans(Map<String, String> k, List<NoticeComplex> complexes) {
+		String url = LH_ORIGIN + "/lhapply/apply/wt/wrtanc/selectWrtancInfo.do?panId=" + enc(k.get("panId"))
+				+ "&ccrCnntSysDsCd=" + enc(k.get("ccrCnntSysDsCd")) + "&uppAisTpCd=" + enc(k.get("uppAisTpCd"))
+				+ "&aisTpCd=" + enc(k.get("aisTpCd")) + "&mi=1026";
+		try {
+			String html = pageClient.get().uri(URI.create(url)).retrieve().body(String.class);
+			return parseFloorPlans(html, complexes.stream().map(NoticeComplex::name).toList(), objectMapper);
+		} catch (Exception e) {
+			log.warn("LH 공고 화면에서 평면도를 받지 못했습니다 (panId={}): {}", k.get("panId"), e.getMessage());
+			return List.of();
+		}
+	}
+
+	/**
+	 * 공고 화면 HTML 의 wrtancFloorplan — [[단지1의 주택형…], [단지2의 …]]. 주택형마다 htyNna(이름), cmnAhflSn(평면도),
+	 * perspective=Y 면 persCmnAhflSn(투시도). 단지 이름은 화면의 단지 탭 제목, 없으면 API 의 단지 순서로
+	 */
+	static List<FloorPlan> parseFloorPlans(String html, List<String> complexNames, ObjectMapper objectMapper) {
+		if (html == null) {
+			return List.of();
+		}
+		Matcher m = FLOOR_PLAN_JSON.matcher(html);
+		if (!m.find()) {
+			return List.of();
+		}
+		Map<Integer, String> tabNames = new java.util.HashMap<>();
+		Matcher t = COMPLEX_TAB.matcher(html);
+		while (t.find()) {
+			tabNames.putIfAbsent(Integer.valueOf(t.group(1)), t.group(2).trim());
+		}
+		List<FloorPlan> out = new ArrayList<>();
+		try {
+			JsonNode root = objectMapper.readTree(m.group(1).replace("\\'", "'"));
+			for (int i = 0; i < root.size(); i++) {
+				String complex = tabNames.getOrDefault(i, i < complexNames.size() ? complexNames.get(i) : null);
+				for (JsonNode p : root.get(i)) {
+					String type = s(p, "htyNna");
+					String plan = fileNo(s(p, "cmnAhflSn"));
+					if (type == null || plan == null) {
+						continue;
+					}
+					String pers = "Y".equals(s(p, "perspective")) ? fileNo(s(p, "persCmnAhflSn")) : null;
+					out.add(new FloorPlan(complex, type, plan, pers));
+				}
+			}
+		} catch (Exception e) {
+			log.warn("LH 공고 화면의 평면도 목록을 읽지 못했습니다: {}", e.getMessage());
+			return List.of();
+		}
+		return out;
+	}
+
+	/** 파일 번호는 숫자만 (imageUrl 과 같은 규칙) */
+	private static String fileNo(String v) {
+		return v != null && v.matches("\\d{1,15}") ? v : null;
 	}
 
 	/**
@@ -257,7 +349,7 @@ public class LhNoticeDetailSource {
 						first(s(f, "LS_SPL_INF_UPL_FL_DS_CD_NM"), s(f, "SL_PAN_AHFL_DS_CD_NM")), s(f, "CMN_AHFL_NM"), m.group(1)));
 			}
 		}
-		return new NoticeDetail(notice, files, complexes, office, notes, images);
+		return new NoticeDetail(notice, files, complexes, office, notes, images, List.of());
 	}
 
 	private static boolean isPdf(NoticeFile f) {

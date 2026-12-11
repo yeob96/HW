@@ -106,4 +106,32 @@ class LhNoticeDetailSourceTest {
 		assertThat(LhNoticeDetailSource.imageSrc("<img src=\"https://evil.example/x.jpg\">")).isEmpty();
 		assertThat(LhNoticeDetailSource.imageSrc(null)).isEmpty();
 	}
+	/** LH 공고 화면 HTML 의 주택형별 평면도 — 주석 줄은 건너뛰고, 단지 이름은 단지 탭 제목에서 (2026-12-11 서울가좌·휘경 공고 모양) */
+	@Test
+	void parsesFloorPlansFromNoticePage() {
+		String html = """
+				<div id="wrtancSbdTab0">
+					<h4 class="tit2">서울가좌역 행복주택</h4>
+				</div>
+				<div id="wrtancSbdTab1">
+					<h4 class="tit2">서울휘경 행복주택</h4>
+				</div>
+				<script>
+				// 	var wrtancFloorplan = JSON.parse('[[{"htyNna":"옛것","cmnAhflSn":1}]]');
+					var wrtancFloorplan = JSON.parse('[[{"htyNna":"16형(대학생)","cmnAhflSn":26401697,"perspective":"Y","persCmnAhflSn":26401709},{"htyNna":"36형(신혼부부)","cmnAhflSn":26398695,"perspective":"N","persCmnAhflSn":26398696},{"htyNna":"나쁜것","cmnAhflSn":"../x"}],[{"htyNna":"14A(대학생)","cmnAhflSn":38175343,"perspective":"Y","persCmnAhflSn":38175345}]]');
+				</script>
+				""";
+		var plans = LhNoticeDetailSource.parseFloorPlans(html, java.util.List.of("API단지1", "API단지2"), JsonMapper.builder().build());
+		assertThat(plans.stream().map(p -> p.complex() + "/" + p.type() + "/" + p.planFileId() + "/" + p.perspectiveFileId()).toList())
+				.containsExactly("서울가좌역 행복주택/16형(대학생)/26401697/26401709", "서울가좌역 행복주택/36형(신혼부부)/26398695/null",
+						"서울휘경 행복주택/14A(대학생)/38175343/38175345");
+
+		// 단지 탭이 없으면 API 단지 순서로, 목록이 없거나 깨졌으면 빈 목록
+		var noTabs = LhNoticeDetailSource.parseFloorPlans("var wrtancFloorplan = JSON.parse('[[{\"htyNna\":\"59A\",\"cmnAhflSn\":5}]]');",
+				java.util.List.of("API단지1"), JsonMapper.builder().build());
+		assertThat(noTabs).singleElement().satisfies(p -> assertThat(p.complex()).isEqualTo("API단지1"));
+		assertThat(LhNoticeDetailSource.parseFloorPlans("<html></html>", java.util.List.of(), JsonMapper.builder().build())).isEmpty();
+		assertThat(LhNoticeDetailSource.parseFloorPlans("var wrtancFloorplan = JSON.parse('[[{oops');", java.util.List.of(), JsonMapper.builder().build())).isEmpty();
+		assertThat(LhNoticeDetailSource.parseFloorPlans(null, java.util.List.of(), JsonMapper.builder().build())).isEmpty();
+	}
 }

@@ -120,8 +120,8 @@ function RentalDetail({ n }: { n: RentalNotice }) {
               </div>
             </DetailSection>
           )}
-          {/* 단지 이미지 (평면도·조감도·배치도) — 그림이 하나도 없으면 칸째 안 보인다 */}
-          {d && d.images?.length > 0 && <NoticeImages images={d.images} />}
+          {/* 단지 이미지 (주택형별 평면도·조감도·배치도) — 그림이 하나도 없으면 칸째 안 보인다 */}
+          {d && (d.images?.length > 0 || d.floorPlans?.length > 0) && <NoticeImages images={d.images ?? []} floorPlans={d.floorPlans ?? []} />}
           {d && (d.office || d.notes) && (
             <DetailSection title="접수·계약 안내">
               {d.office && (
