@@ -29,16 +29,16 @@ jobs:
       run:
         working-directory: hw_bnd
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: JDK 25
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '25'
 
       - name: Gradle 캐시
-        uses: gradle/actions/setup-gradle@v4
+        uses: gradle/actions/setup-gradle@v6
 
       # 저장소에 실행권한 없이 들어가 있다 (윈도우에서 커밋)
       - name: gradlew 실행권한
@@ -50,7 +50,7 @@ jobs:
 
       - name: 테스트 리포트 올리기 (실패 시)
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: backend-test-reports
           path: |
@@ -66,10 +66,10 @@ jobs:
       run:
         working-directory: hw_fnd
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Node
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v7
         with:
           node-version-file: hw_fnd/.nvmrc
           cache: npm
