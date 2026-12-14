@@ -8,6 +8,7 @@ import { SocialLinkSection } from '../components/SocialLinkSection'
 import { SOCIAL_NAMES } from '../utils/pendingSocial'
 import { missingProfileFields } from '../utils/profileFields'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
+import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
 
 const inputClass =
   'w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-400'
@@ -48,6 +49,7 @@ export function ProfilePage() {
   const deleteAccount = useAuthStore((s) => s.deleteAccount)
   const logout = useAuthStore((s) => s.logout)
   const toggleLikeAuction = useAuthStore((s) => s.toggleLikeAuction)
+  const openAuthModal = useUiStore((s) => s.openAuthModal)
 
   const [activeTab, setActiveTab] = useState<Tab>('profile')
   const [unlocked, setUnlocked] = useState(false)
@@ -63,9 +65,12 @@ export function ProfilePage() {
   const [confirmingDelete, setConfirmingDelete] = useState(false)
   const [deleteError, setDeleteError] = useState('')
 
+  // 이 화면에서 로그아웃·탈퇴하면 홈으로. 처음부터 로그아웃 상태로 들어오면 아래에서 로그인 안내를 보여 준다
+  const [wasLoggedIn, setWasLoggedIn] = useState(!!user)
+  if (user && !wasLoggedIn) setWasLoggedIn(true)
   useEffect(() => {
-    if (!user) navigate('/', { replace: true })
-  }, [user, navigate])
+    if (!user && wasLoggedIn) navigate('/', { replace: true })
+  }, [user, wasLoggedIn, navigate])
 
   // 회원 정보가 바뀌면(처음 받을 때·저장한 뒤) 입력칸을 그 값으로 — 그리는 중에 바로 맞춘다
   const userKey = user ? `${user.email ?? ''}|${user.phone ?? ''}|${user.address ?? ''}` : null
@@ -77,7 +82,21 @@ export function ProfilePage() {
     setAddress(user.address ?? '')
   }
 
-  if (!user) return null
+  if (!user) {
+    if (wasLoggedIn) return null
+    return (
+      <div className="mx-auto max-w-xl px-6 py-20 text-center">
+        <h1 className="text-lg font-semibold text-slate-900">회원정보 수정</h1>
+        <p className="mt-2 text-sm text-slate-500">회원정보를 보려면 로그인이 필요합니다.</p>
+        <button
+          onClick={() => openAuthModal(AUTH_REQUIRED_MESSAGE)}
+          className="mt-4 cursor-pointer rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+        >
+          로그인
+        </button>
+      </div>
+    )
+  }
 
   // 소셜로만 가입한 회원은 비밀번호가 없다 — 토큰으로 이미 본인 확인이 됐으므로 바로 연다
   const isUnlocked = unlocked || !user.hasPassword
