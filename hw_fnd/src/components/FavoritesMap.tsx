@@ -7,6 +7,7 @@ import { IsoHoverTag } from './IsoHoverTag'
 import type { IsoPick, IsoRegions } from './isoMap'
 import { IsoSea } from './IsoSea'
 import { MapScaleBar } from './MapScaleBar'
+import { FAVORITE_COLOR, FAVORITE_LABEL } from '../utils/favoriteStyle'
 
 export interface FavoritePin {
   key: string
@@ -14,21 +15,6 @@ export interface FavoritePin {
   lat: number
   lng: number
   title: string
-}
-
-/** 종류별 핀 색 — 목록의 점과 같다 */
-export const FAVORITE_COLOR: Record<FavoriteType, string> = {
-  COMPLEX: '#2563eb',
-  AUCTION: '#ea580c',
-  RENTAL: '#16a34a',
-  PRESALE: '#9333ea',
-}
-
-export const FAVORITE_LABEL: Record<FavoriteType, string> = {
-  COMPLEX: '아파트',
-  AUCTION: '경·공매',
-  RENTAL: '임대',
-  PRESALE: '분양',
 }
 
 /**
@@ -114,7 +100,8 @@ export function FavoritesMap({
       for (const p of pins) bounds.extend([p.lng, p.lat])
       map.fitBounds(bounds, { padding: 60, maxZoom: 15, duration: 0 })
     }
-    // pins 는 pinKey 로 비교한다
+    // pins 는 pinKey 로 비교한다 (배열은 그릴 때마다 새로 만들어져 넣으면 핀을 매번 다시 꽂는다)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [map, pinKey])
 
   // 고른 핀 강조 + 그쪽으로
@@ -126,6 +113,8 @@ export function FavoritesMap({
     }
     const pin = pins.find((p) => p.key === selected)
     if (pin && map) map.easeTo({ center: [pin.lng, pin.lat], zoom: Math.max(map.getZoom(), 13), duration: 500 })
+    // pins 는 pinKey 로 비교한다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected, map, pinKey])
 
   return (

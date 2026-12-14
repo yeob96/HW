@@ -68,6 +68,8 @@ export function CommunityPanel({ type, targetId }: { type: FavoriteType; targetI
   // 처음, 로그인 상태가 바뀌면 (내 글 표시·숨긴 사용자가 달라진다), 숨긴 사용자를 바꾸면 다시 받는다
   useEffect(() => {
     const controller = new AbortController()
+    // 서버에서 받아 오는 것 — 상태는 응답이 온 뒤에 바뀐다
+    // eslint-disable-next-line react/set-state-in-effect
     void load(0, controller.signal)
     return () => controller.abort()
   }, [load, loggedIn, hiddenVersion])
