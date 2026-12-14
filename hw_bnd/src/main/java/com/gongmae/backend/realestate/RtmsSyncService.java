@@ -200,6 +200,86 @@ public class RtmsSyncService {
 		ensure("RENT", lawdCd, recentMonths(), false, ym -> syncRents(lawdCd, ym));
 	}
 
+	/** 밤에 미리 받은 결과 — 받은 달 수, 아직 싱싱해 건너뛴 달 수, 실패한 달 수, 멈춘 까닭(종류별) */
+	public record PrefetchResult(int regions, int synced, int fresh, int failed, List<String> stopped) {
+	}
+
+	/**
+	 * 받아 둔 시군구의 최근 {@code monthCount} 개월 매매·전월세를 미리 받는다 (야간 작업 {@link RtmsPrefetchJob}).
+	 * 낮에 처음 들어온 사람도 뒤에서 받는 걸 기다리지 않고 새 자료를 보게 하려는 것이다.
+	 *
+	 * <ul>
+	 *   <li>시군구는 그 종류를 한 달이라도 받아 둔 곳만 — 처음 보는 시군구를 새로 받지는 않는다</li>
+	 *   <li>아직 싱싱한 달(최근 두 달은 12시간)은 건너뛴다</li>
+	 *   <li>하루 한도 중 {@code reserve} 회는 낮 화면용으로 남긴다</li>
+	 *   <li>한 달이 실패하면 기록만 남기고 다음 달로. 한도 초과·키 없음·활용신청 전이면 그 종류는 멈춘다</li>
+	 * </ul>
+	 * 화면 요청과 겹치지 않게 한 달씩 차례로 받는다.
+	 */
+	public PrefetchResult prefetchRecent(int monthCount, int reserve) {
+		List<String> yms = monthsBack(monthCount);
+		Set<String> regions = new java.util.TreeSet<>();
+		int synced = 0;
+		int fresh = 0;
+		int failed = 0;
+		List<String> stopped = new ArrayList<>();
+		Map<String, String> apis = new LinkedHashMap<>();
+		apis.put("TRADE", MolitClient.TRADE_API);
+		apis.put("RENT", MolitClient.RENT_API);
+		kinds:
+		for (Map.Entry<String, String> kind : apis.entrySet()) {
+			for (String lawd : knownRegions(kind.getKey())) {
+				regions.add(lawd);
+				for (String ym : yms) {
+					if (state(kind.getKey(), lawd, ym) == State.FRESH) {
+						fresh++;
+						continue;
+					}
+					if (quota.remaining(kind.getValue()) <= reserve) {
+						stopped.add(kind.getKey() + ": 낮에 쓸 호출 " + reserve + "회를 남기고 멈춤");
+						continue kinds;
+					}
+					String key = key(kind.getKey(), lawd, ym);
+					if (!refreshing.add(key)) {
+						continue;
+					}
+					try {
+						if ("TRADE".equals(kind.getKey())) {
+							syncTrades(lawd, ym);
+						} else {
+							syncRents(lawd, ym);
+						}
+						synced++;
+					} catch (PublicApiException e) {
+						if (e.code() != PublicApiException.Code.UPSTREAM_ERROR) {
+							stopped.add(kind.getKey() + ": " + e.code());
+							continue kinds;
+						}
+						failed++;
+						log.info("미리 받기 실패 {} — 낮에 다시 받습니다: {}", key, e.getMessage());
+					} catch (RuntimeException e) {
+						failed++;
+						log.info("미리 받기 실패 {} — 낮에 다시 받습니다: {}", key, e.getMessage());
+					} finally {
+						refreshing.remove(key);
+					}
+				}
+			}
+		}
+		return new PrefetchResult(regions.size(), synced, fresh, failed, stopped);
+	}
+
+	/** 이 종류를 한 달이라도 받아 둔 시군구 */
+	List<String> knownRegions(String kind) {
+		return syncLog.findIdsByPrefix(kind + "|").stream()
+				.map(id -> id.split("\\|"))
+				.filter(parts -> parts.length == 3)
+				.map(parts -> parts[1])
+				.distinct()
+				.sorted()
+				.toList();
+	}
+
 	enum State {
 		/** 받은 적 없음 — 처음 보는 시군구면 기다려 받는다 */
 		MISSING,

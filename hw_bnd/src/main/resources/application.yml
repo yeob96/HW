@@ -176,6 +176,13 @@ app:
     months: 16
     # 서비스(아파트 매매·전월세·오피스텔·연립다세대)마다 하루 호출 상한. 개발계정은 1,000회 (MolitQuota)
     daily-limit: 900
+    # 새벽에 받아 둔 시군구의 최근 두 달 매매·전월세를 미리 받기 (RtmsPrefetchJob, 주기 작업 스위치를 켠 서버에서만)
+    prefetch:
+      enabled: ${APP_MOLIT_PREFETCH_ENABLED:true}
+      cron: "0 40 3 * * *"
+      months: 2
+      # 하루 한도 중 낮 화면용으로 남길 호출 수
+      reserve: 300
   # 청약홈 분양정보 (같은 공공데이터포털 키, 별도 활용신청)
   applyhome:
     base-url: https://api.odcloud.kr/api/ApplyhomeInfoDetailSvc/v1

@@ -53,6 +53,10 @@ interface RtmsSyncLogRepository extends JpaRepository<RtmsSyncLog, String> {
 	/** 오늘 받은 (종류, 시군구, 월) 수 — 재시작 뒤 호출 한도를 이어 세는 데 쓴다. {@code prefix} 는 "TRADE|" 꼴 */
 	@Query("select count(l) from RtmsSyncLog l where l.id like concat(:prefix, '%') and l.syncedAt >= :since")
 	long countSyncedSince(@Param("prefix") String prefix, @Param("since") java.time.Instant since);
+
+	/** 받아 둔 (종류, 시군구, 월) 키 — {@code prefix} 는 "TRADE|" 꼴 */
+	@Query("select l.id from RtmsSyncLog l where l.id like concat(:prefix, '%')")
+	List<String> findIdsByPrefix(@Param("prefix") String prefix);
 }
 
 interface GeoCacheRepository extends JpaRepository<GeoCache, String> {
