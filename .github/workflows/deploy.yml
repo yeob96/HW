@@ -1,0 +1,63 @@
+# main 에 푸시하면 Oracle Cloud VM 에서 새 코드를 받아 다시 빌드·기동한다 (docs/deploy-oracle-vm.md 의 "자동 배포")
+#
+# 저장소 Settings → Secrets and variables → Actions 에 넣어 둘 값
+#   VM_HOST     서버 공인 IP
+#   VM_USER     접속 계정 (Ubuntu 이미지는 ubuntu)
+#   VM_SSH_KEY  이 배포 전용 개인키 전체 (서버 ~/.ssh/authorized_keys 에 짝 공개키가 있어야 한다)
+#
+# 빌드는 서버에서 한다 (deploy/update.sh → docker compose up -d --build). 서버의 deploy/.env 와 지갑은 그대로 둔다.
+name: deploy
+
+on:
+  push:
+    branches: [main]
+    # 문서만 바뀐 푸시는 다시 띄울 필요가 없다
+    paths-ignore:
+      - '**.md'
+      - 'docs/**'
+  # Actions 탭에서 손으로 다시 돌리기
+  workflow_dispatch:
+
+# 배포가 겹치지 않게 — 돌고 있는 건 끝까지 두고 다음 것은 기다린다
+concurrency:
+  group: deploy-vm
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # A1 에서 Gradle·Vite 첫 빌드가 오래 걸릴 수 있다
+    timeout-minutes: 40
+    steps:
+      - name: SSH 키 준비
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_SSH_KEY: ${{ secrets.VM_SSH_KEY }}
+        run: |
+          install -m 700 -d ~/.ssh
+          printf '%s\n' "$VM_SSH_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          ssh-keyscan -T 15 -H "$VM_HOST" >> ~/.ssh/known_hosts
+
+      - name: 서버에서 받아서 다시 띄우기
+        env:
+          VM_HOST: ${{ secrets.VM_HOST }}
+          VM_USER: ${{ secrets.VM_USER }}
+        run: |
+          ssh -i ~/.ssh/deploy_key -o ServerAliveInterval=30 "$VM_USER@$VM_HOST" 'bash -s' <<'REMOTE'
+          set -euo pipefail
+          ~/HW/deploy/update.sh main
+
+          # 백엔드가 뜰 때까지 기다렸다가 확인 (첫 기동 1~2분)
+          domain=$(grep '^SITE_DOMAIN=' ~/HW/deploy/.env | cut -d= -f2)
+          for i in $(seq 1 36); do
+            if curl -fsS --max-time 5 "https://$domain/api/health" > /dev/null; then
+              echo "✅ 배포 완료 — https://$domain"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "❌ 3분 안에 /api/health 가 응답하지 않았다"
+          cd ~/HW/deploy && docker compose ps && docker compose logs --tail 80 backend
+          exit 1
+          REMOTE

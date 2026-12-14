@@ -66,7 +66,7 @@ exit                                  # docker 그룹 적용을 위해 다시 �
 
 ```powershell
 scp -i C:\경로\ssh-key.key -r C:\oracle\wallet_hwdb ubuntu@공인IP:~/wallet_hwdb
-scp -i C:\경로\ssh-key.key C:\Users\Refine\Desktop\dev\HW\.env ubuntu@공인IP:~/HW/deploy/.env
+scp -i C:\경로\ssh-key.key C:\경로\HW\.env ubuntu@공인IP:~/HW/deploy/.env
 ```
 
 서버에서 `deploy/.env` 에 서버용 값을 추가한다 (`deploy/.env.example` 참고):
@@ -100,6 +100,29 @@ docker compose logs -f backend
 브라우저에서 `https://152-70-1-2.sslip.io` → 사이트가 뜨면 끝.
 
 새 코드 반영: `~/HW/deploy/update.sh` (git pull → 다시 빌드·기동)
+
+## 4-1. 자동 배포 (main 에 푸시하면)
+
+`.github/workflows/deploy.yml` — main 에 푸시되면 GitHub Actions 가 서버에 SSH 로 들어가
+`~/HW/deploy/update.sh main` 을 돌리고 `https://SITE_DOMAIN/api/health` 가 응답할 때까지 기다린다.
+문서(`*.md`, `docs/`)만 바뀐 푸시는 건너뛴다. Actions 탭에서 **Run workflow** 로 손으로 다시 돌릴 수도 있다.
+
+처음 한 번 — 배포 전용 키를 만들어 서버와 GitHub 에 나눠 넣는다 (내 PC 의 키를 GitHub 에 넣지 않는다):
+
+```bash
+# 아무 곳에서나 (Git Bash 등)
+ssh-keygen -t ed25519 -N '' -C hw-deploy -f hw_deploy
+# 공개키 → 서버
+cat hw_deploy.pub | ssh -i 내키.key ubuntu@공인IP 'cat >> ~/.ssh/authorized_keys'
+# 개인키·주소 → GitHub 저장소 Secrets
+gh secret set VM_SSH_KEY < hw_deploy
+gh secret set VM_HOST --body 공인IP
+gh secret set VM_USER --body ubuntu
+rm hw_deploy hw_deploy.pub
+```
+
+서버의 `~/HW` 는 main 을 받아 둔 상태여야 한다 (2번의 `git checkout main`). 서버에서 파일을 고쳐 두면
+`git pull --ff-only` 가 멈추므로, 설정은 깃에 없는 `deploy/.env` 에만 둔다.
 
 ## 5. Vercel 정리
 
