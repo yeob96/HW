@@ -50,6 +50,8 @@ class RtmsSyncServiceTest {
 		}).when(tx).executeWithoutResult(any());
 		when(tx.execute(any())).thenAnswer(a -> ((TransactionCallback<Object>) a.getArgument(0)).doInTransaction(null));
 		when(syncLog.findById(anyString())).thenAnswer(a -> Optional.ofNullable(logs.get(a.<String>getArgument(0))));
+		when(syncLog.findIdsByPrefix(anyString())).thenAnswer(a -> logs.keySet().stream()
+				.filter(id -> id.startsWith(a.<String>getArgument(0))).toList());
 		when(molit.trades(anyString(), anyString())).thenReturn(List.of());
 		when(molit.rents(anyString(), anyString())).thenReturn(List.of());
 		sync = new RtmsSyncService(molit, mock(AptComplexRepository.class), mock(AptTradeRepository.class),
@@ -173,6 +175,52 @@ class RtmsSyncServiceTest {
 		verify(molit).trades(LAWD, months.get(1));
 		verify(molit).trades(LAWD, months.get(2));
 		verify(molit, never()).trades(LAWD, months.get(0));
+	}
+
+	@Test
+	@DisplayName("밤에 미리 받기: 받아 둔 시군구의 오래된 최근 달만 받고, 싱싱한 달·받은 적 없는 종류는 건너뛴다")
+	void prefetchRecentRefreshesStaleKnownMonths() {
+		List<String> months = RtmsSyncService.monthsBack(6);
+		synced("TRADE", months.get(0), Duration.ofHours(13));
+		synced("TRADE", months.get(1), Duration.ofHours(1));
+		synced("TRADE", months.get(4), Duration.ofDays(1));
+
+		RtmsSyncService.PrefetchResult r = sync.prefetchRecent(2, 300);
+
+		assertThat(r.regions()).isEqualTo(1);
+		assertThat(r.synced()).isEqualTo(1);
+		assertThat(r.fresh()).isEqualTo(1);
+		assertThat(r.stopped()).isEmpty();
+		verify(molit).trades(LAWD, months.get(0));
+		verify(molit, times(1)).trades(anyString(), anyString());
+		// 전월세는 이 시군구를 받은 적이 없어 새로 받지 않는다 (상세 화면에서 처음 볼 때 받는다)
+		verify(molit, never()).rents(anyString(), anyString());
+		assertThat(queued).isEmpty();
+	}
+
+	@Test
+	@DisplayName("밤에 미리 받기: 활용신청 전·한도 초과면 그 종류는 멈추고, 낮에 쓸 호출은 남긴다")
+	void prefetchRecentStopsOnApiProblemAndKeepsReserve() {
+		List<String> months = RtmsSyncService.monthsBack(6);
+		synced("TRADE", months.get(0), Duration.ofDays(1));
+		synced("TRADE", months.get(1), Duration.ofDays(1));
+		synced("RENT", months.get(0), Duration.ofDays(1));
+		when(molit.trades(anyString(), anyString())).thenThrow(new PublicApiException(
+				PublicApiException.Code.NOT_REGISTERED, MolitClient.TRADE_API, "활용신청 전"));
+
+		// 매매는 첫 달에서 활용신청 전이 나와 멈추고, 전월세는 따로 계속 받는다 (받은 적 없는 새 달도)
+		RtmsSyncService.PrefetchResult r = sync.prefetchRecent(2, 0);
+		assertThat(r.stopped()).containsExactly("TRADE: NOT_REGISTERED");
+		assertThat(r.synced()).isEqualTo(2);
+		verify(molit, times(1)).trades(anyString(), anyString());
+		verify(molit).rents(LAWD, months.get(0));
+		verify(molit).rents(LAWD, months.get(1));
+
+		// 하루 한도(900)를 모두 낮 화면용으로 남기라 하면 아무것도 부르지 않는다
+		RtmsSyncService.PrefetchResult held = sync.prefetchRecent(2, 900);
+		assertThat(held.stopped()).containsExactly("TRADE: 낮에 쓸 호출 900회를 남기고 멈춤",
+				"RENT: 낮에 쓸 호출 900회를 남기고 멈춤");
+		verify(molit, times(1)).trades(anyString(), anyString());
 	}
 
 	/** 기다리는 쪽(join)이 막혀 있는 동안 모아 둔 일을 대신 해 준다 */
