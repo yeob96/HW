@@ -47,6 +47,21 @@
         "cd /d hw_transit && bin\\motis\\motis.exe server -d data\\motis"
       ],
       "port": 8090
+    },
+    {
+      "name": "hw_fnd_preview",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "hw_fnd",
+        "run",
+        "preview",
+        "--",
+        "--port",
+        "4173",
+        "--strictPort"
+      ],
+      "port": 4173
     }
   ]
 }
