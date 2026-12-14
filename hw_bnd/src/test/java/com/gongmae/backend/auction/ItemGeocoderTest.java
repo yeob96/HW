@@ -12,6 +12,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.gongmae.backend.auction.AuctionItem.GeoStatus;
@@ -37,6 +38,9 @@ class ItemGeocoderTest {
 	@Autowired
 	CollectRunLog runLog;
 
+	@Autowired
+	JdbcTemplate jdbc;
+
 	private final Map<String, double[]> kakao = Map.of(
 			"경기도 평택시 장당동 483-6", new double[] { 37.0601, 127.0557 },
 			"경기도 평택시 비전동", new double[] { 36.9932, 127.0921 },
@@ -44,6 +48,8 @@ class ItemGeocoderTest {
 
 	@BeforeEach
 	void seed() {
+		// 다른 테스트가 켜 둔 관심조건에 걸려 알림이 생겼을 수 있다 (알림 → 물건 외래키). 알림부터 지워야 물건이 지워진다
+		jdbc.update("delete from alert_notification where onbid_cltrno in (?, ?, ?, ?)", FOUND, DONG_ONLY, NOWHERE, NAME_ONLY);
 		List.of(FOUND, DONG_ONLY, NOWHERE, NAME_ONLY).forEach(items::deleteById);
 		writer.upsert(List.of(
 				item(FOUND, "장당동", "4122010200004830006"),

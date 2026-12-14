@@ -58,7 +58,8 @@ class CollectorServiceTest {
 		items.deleteById(SAMPLE_ITEM);
 		items.deleteById(PENDING_ITEM);
 		// 다른 테스트가 넣은 물건이 있어도 "기록 없는 옛 개발 DB" 로 보지 않도록 실패 기록 하나를 깔아 둔다
-		runLog.record(CollectRun.Collector.ITEMS, true, Instant.now(), 0, 0, 0, 0, 0, false, "seed");
+		// 시각을 1분 앞으로 — 바로 뒤 수집과 같은 시각이 찍히면 "가장 최근 기록" 이 이 seed 로 잡혀 테스트가 흔들린다
+		runLog.record(CollectRun.Collector.ITEMS, true, Instant.now().minus(Duration.ofMinutes(1)), 0, 0, 0, 0, 0, false, "seed");
 	}
 
 	@Test
