@@ -28,6 +28,7 @@ import { presaleFavorite } from '../utils/favoriteSnapshots'
 import { StepRangePicker } from '../components/StepRangePicker'
 import { MultiSelectField } from '../components/MultiSelectField'
 import { formatManwon } from '../utils/format'
+import { formatAreaText } from '../utils/area'
 import { popularRange, scoreDetail } from '../utils/popular'
 import { itemsOn } from '../utils/calendarItems'
 import { type Judgement, judgePresale } from '../utils/eligibility'
@@ -491,7 +492,7 @@ export function Models({ houseManageNo, category }: { houseManageNo: string; cat
         {models.map((row, i) => (
           <tr key={i} className="border-t border-neutral-50 dark:border-neutral-800/60">
             <td className="py-1">{row.houseType}</td>
-            <td>{row.supplyArea ? `${row.supplyArea}㎡` : '-'}</td>
+            <td>{row.supplyArea ? formatAreaText(row.supplyArea) : '-'}</td>
             <td>
               {row.households ?? '-'} / {row.specialHouseholds ?? '-'}
             </td>

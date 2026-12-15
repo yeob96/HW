@@ -9,6 +9,7 @@ import { LocationPanel } from '../components/LocationPanel'
 import { NoticeImages } from '../components/NoticeImages'
 import { NoticeFileButton, NoticeFileList } from '../components/NoticeFiles'
 import { formatWon } from '../utils/format'
+import { formatAreaText } from '../utils/area'
 import { rentalTypeTone } from '../utils/rentalTone'
 import { StatusBadge } from './RentalNoticePage'
 import { rentalFavorite } from '../utils/favoriteSnapshots'
@@ -187,7 +188,7 @@ function termRows(n: RentalNotice, d: RentalNoticeDetail | null): [string, React
     ],
     ['월 임대료', n.monthlyRent ? `${formatWon(n.monthlyRent)}부터` : null],
     ['주택 유형', houseTypes.join(' · ') || null],
-    ['전용면적', areas.length ? areas.map((a) => `${a}㎡`).join(' · ') : null],
+    ['전용면적', areas.length ? areas.map(formatAreaText).join(' · ') : null],
     ['공급 호수', n.households ? `${n.households.toLocaleString()}호` : null],
     ['총 세대수', total > 0 ? `${total.toLocaleString()}세대` : null],
     ['난방', heating.join(' · ') || null],

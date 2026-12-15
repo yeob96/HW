@@ -12,6 +12,7 @@ import { Models } from './PresalePage'
 import { presaleFavorite } from '../utils/favoriteSnapshots'
 import { useRecordView } from '../utils/useRecordView'
 import { useLoad } from '../utils/useLoad'
+import { formatAreaText } from '../utils/area'
 
 /**
  * 분양 공고 상세 — 갤러리·카드·목록에서 새 탭으로 연다 (공매 상세처럼).
@@ -101,7 +102,7 @@ function PresaleDetail({ p }: { p: Presale }) {
                 ['공급 주체', pub ? '공공 분양 (국민)' : '민간 분양 (민영)'],
                 ['주택 구분', p.houseType],
                 ['공급 세대', households ? `${households.toLocaleString()}세대` : null],
-                ['전용면적', distinct(complexes.map((c) => c.exclusiveArea), '㎡')],
+                ['전용면적', distinct(complexes.map((c) => c.exclusiveArea && formatAreaText(c.exclusiveArea)))],
                 ['시공사', p.builder],
                 ['입주 예정', moveIn],
               ]}
@@ -119,7 +120,7 @@ function PresaleDetail({ p }: { p: Presale }) {
                   <li key={i} className="py-2 first:pt-0 last:pb-0">
                     <p className="text-sm font-medium">{c.name ?? '-'}</p>
                     <p className="text-xs text-neutral-500 dark:text-neutral-400">
-                      {[c.address, c.totalHouseholds ? `${c.totalHouseholds.toLocaleString()}세대` : null, c.exclusiveArea ? `전용 ${c.exclusiveArea}㎡` : null, c.moveIn ? `${c.moveIn} 입주` : null]
+                      {[c.address, c.totalHouseholds ? `${c.totalHouseholds.toLocaleString()}세대` : null, c.exclusiveArea ? `전용 ${formatAreaText(c.exclusiveArea)}` : null, c.moveIn ? `${c.moveIn} 입주` : null]
                         .filter(Boolean)
                         .join(' · ')}
                     </p>

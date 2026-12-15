@@ -10,6 +10,7 @@ import { TopTenCell } from '../components/PopularPanel'
 import { fieldClass } from '../components/RegionMultiPicker'
 import type { IsoPick } from '../components/isoMap'
 import { formatManwon } from '../utils/format'
+import { formatArea } from '../utils/area'
 import { popularRange, scoreDetail } from '../utils/popular'
 import { useLoad } from '../utils/useLoad'
 import { useRecordView } from '../utils/useRecordView'
@@ -294,10 +295,10 @@ export function AptMapPage() {
             <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
               <LabeledSelect label="전용면적 (대표 평형)" value={filters.area} onChange={(area) => update({ area })}>
                 <option value="">전체</option>
-                <option value="u60">60㎡ 미만 (소형)</option>
-                <option value="60-85">60~85㎡ (국민평형)</option>
-                <option value="85-135">85~135㎡ (중대형)</option>
-                <option value="135+">135㎡ 넘게 (대형)</option>
+                <option value="u60">60㎡(18평) 미만 · 소형</option>
+                <option value="60-85">60~85㎡(18~26평) · 국민평형</option>
+                <option value="85-135">85~135㎡(26~41평) · 중대형</option>
+                <option value="135+">135㎡(41평) 넘게 · 대형</option>
               </LabeledSelect>
               <LabeledSelect label="연식" value={filters.age} onChange={(age) => update({ age })}>
                 <option value="">전체</option>
@@ -404,7 +405,7 @@ function ComplexRow({ c, active, onClick }: { c: ComplexSummary; active: boolean
           <span className="shrink-0 text-sm font-bold text-orange-600 dark:text-orange-400">{formatManwon(c.stats.price)}</span>
         </div>
         <div className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
-          {c.umdNm} · {c.buildYear ? `${c.buildYear}년` : '연식 미상'} · 전용 {c.stats.area.toFixed(0)}㎡ · 1년 거래 {c.stats.tradeCount12m}건
+          {c.umdNm} · {c.buildYear ? `${c.buildYear}년` : '연식 미상'} · 전용 {formatArea(c.stats.area, 0)} · 1년 거래 {c.stats.tradeCount12m}건
           <Growth pct={c.stats.growthPct} prefix=" · " />
         </div>
       </button>
@@ -427,7 +428,7 @@ function SelectedCard({ c }: { c: ComplexSummary }) {
         <FavoriteButton type="COMPLEX" id={c.id} snapshot={() => complexSnapshot(c)} />
       </div>
       <p className="mt-2 text-sm">
-        최근 실거래 중앙값 <b>{formatManwon(c.stats.price)}</b> (전용 {c.stats.area}㎡)
+        최근 실거래 중앙값 <b>{formatManwon(c.stats.price)}</b> (전용 {formatArea(c.stats.area)})
       </p>
       <p className="text-xs text-neutral-500 dark:text-neutral-400">
         마지막 거래 {c.stats.lastDealDate} · {formatManwon(c.stats.lastDealPrice)}
@@ -462,7 +463,7 @@ function ComplexCard({ c }: { c: ComplexSummary }) {
       </p>
       <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
         <dt className="text-neutral-400">대표 전용</dt>
-        <dd>{c.stats.area.toFixed(0)}㎡</dd>
+        <dd>{formatArea(c.stats.area, 0)}</dd>
         <dt className="text-neutral-400">1년 거래</dt>
         <dd>{c.stats.tradeCount12m}건</dd>
         <dt className="text-neutral-400">마지막 거래</dt>
@@ -509,7 +510,7 @@ function ComplexTable({ items }: { items: ComplexSummary[] }) {
               <td className="px-3 py-2 text-right text-xs whitespace-nowrap">
                 <Growth pct={c.stats.growthPct} fallback="-" />
               </td>
-              <td className="px-3 py-2 text-right text-xs">{c.stats.area.toFixed(0)}㎡</td>
+              <td className="px-3 py-2 text-right text-xs">{formatArea(c.stats.area, 0)}</td>
               <td className="px-3 py-2 text-right text-xs">{c.buildYear ?? '-'}</td>
               <td className="px-3 py-2 text-right text-xs">{c.stats.tradeCount12m}건</td>
               <td className="px-3 py-2 text-xs whitespace-nowrap">
@@ -546,7 +547,7 @@ function median(values: number[]): number | null {
 function complexSnapshot(c: ComplexSummary): FavoriteSnapshot {
   return {
     title: c.aptNm,
-    subtitle: `전용 ${c.stats.area.toFixed(0)}㎡ · 최근 실거래 중앙값 ${formatManwon(c.stats.price)}`,
+    subtitle: `전용 ${formatArea(c.stats.area, 0)} · 최근 실거래 중앙값 ${formatManwon(c.stats.price)}`,
     address: [c.sggName, c.umdNm, c.jibun].filter(Boolean).join(' '),
     lat: c.lat,
     lng: c.lng,

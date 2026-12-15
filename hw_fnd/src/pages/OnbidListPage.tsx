@@ -30,6 +30,7 @@ import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
 import { currentDefaultRegions } from '../utils/defaultRegions'
 import { formatWon } from '../utils/format'
+import { formatArea } from '../utils/area'
 import { popularRange, scoreDetail } from '../utils/popular'
 import { TopTenCell } from '../components/PopularPanel'
 import { FavoriteButton } from '../components/FavoriteButton'
@@ -1048,11 +1049,6 @@ function formatAge(i: OnbidItem): string {
 
 function ageTitle(i: OnbidItem): string | undefined {
   return i.useAprDay ? `사용승인일 ${i.useAprDay.slice(0, 4)}.${i.useAprDay.slice(4, 6)}.${i.useAprDay.slice(6, 8)}` : '건축물대장 조회 전'
-}
-
-/** ㎡ → "84.9㎡ (25.7평)" */
-function formatArea(sqms: number): string {
-  return `${sqms.toLocaleString('ko-KR', { maximumFractionDigits: 1 })}㎡ (${(sqms / 3.3058).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}평)`
 }
 
 /** yyyyMMddHHmm → "12.01 10:00" */

@@ -1,12 +1,13 @@
 import { useMemo, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { CartesianGrid, Line, LineChart, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import { type ComplexDetail, fetchComplex } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
 import { CommunityPanel } from '../components/CommunityPanel'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { LocationPanel } from '../components/LocationPanel'
+import { PriceTrendChart } from '../components/PriceTrendChart'
 import { formatManwon } from '../utils/format'
+import { formatArea } from '../utils/area'
 import { useLoad } from '../utils/useLoad'
 import { useRecordView } from '../utils/useRecordView'
 
@@ -36,7 +37,7 @@ export function ComplexDetailPage() {
   /** 면적을 고르면 그 면적 거래로 월별 중앙값을 다시 계산한다 */
   const chart = useMemo(() => {
     if (!detail) return []
-    if (area === 'all') return detail.monthly.map((m) => ({ month: m.month, value: m.medianPrice }))
+    if (area === 'all') return detail.monthly.map((m) => ({ month: m.month, value: m.medianPrice, count: m.count }))
     const byMonth = new Map<string, number[]>()
     for (const t of trades) {
       if (t.cancelled) continue
@@ -48,7 +49,7 @@ export function ComplexDetailPage() {
       .map(([month, prices]) => {
         const s = [...prices].sort((a, b) => a - b)
         const mid = Math.floor(s.length / 2)
-        return { month, value: s.length % 2 ? s[mid] : Math.round((s[mid - 1] + s[mid]) / 2) }
+        return { month, value: s.length % 2 ? s[mid] : Math.round((s[mid - 1] + s[mid]) / 2), count: s.length }
       })
   }, [detail, area, trades])
 
@@ -103,35 +104,17 @@ export function ComplexDetailPage() {
         </button>
         {detail.areas.map((a) => (
           <button key={a} onClick={() => setArea(a)} className={chipClass(area === a)}>
-            {a}㎡
+            {formatArea(a)}
           </button>
         ))}
       </div>
 
       <div className="mt-4 grid gap-6 lg:grid-cols-[2fr_1fr]">
         <div className="rounded-xl border border-slate-200 p-4">
-          <p className="mb-2 text-sm font-medium text-slate-700">월별 매매 중앙값</p>
-          <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={chart} margin={{ top: 8, right: 12, bottom: 0, left: 0 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#94a3b8' }} tickLine={false} />
-                <YAxis
-                  tick={{ fontSize: 11, fill: '#94a3b8' }}
-                  axisLine={false}
-                  tickLine={false}
-                  tickFormatter={(v) => `${(Number(v) / 10000).toFixed(1)}억`}
-                  width={56}
-                  domain={['auto', 'auto']}
-                />
-                <Tooltip
-                  formatter={(v) => formatManwon(Number(v))}
-                  contentStyle={{ fontSize: 12, borderRadius: 8, borderColor: '#e2e8f0' }}
-                />
-                <Line type="monotone" dataKey="value" stroke="#059669" strokeWidth={2} dot={{ r: 3 }} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
+          <p className="mb-2 text-sm font-medium text-slate-700">
+            월별 매매 중앙값 <span className="text-xs font-normal text-slate-400">· 끌어서 기간 상승폭 보기</span>
+          </p>
+          <PriceTrendChart data={chart} />
         </div>
         <LocationPanel
           name={c.aptNm}
@@ -150,7 +133,7 @@ export function ComplexDetailPage() {
             onClick={() => setTab(t)}
             className={[
               '-mb-px cursor-pointer border-b-2 px-1 py-2 text-sm font-medium',
-              tab === t ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-slate-400',
+              tab === t ? 'border-orange-600 text-orange-700' : 'border-transparent text-slate-400',
             ].join(' ')}
           >
             {t === 'trade' ? `매매 ${trades.length}` : `전월세 ${detail.rentStatus.available ? rents.length : ''}`}
@@ -172,7 +155,7 @@ export function ComplexDetailPage() {
             {trades.map((t, i) => (
               <tr key={i} className={['border-t border-slate-50', t.cancelled ? 'text-slate-300 line-through' : ''].join(' ')}>
                 <td className="py-2">{t.dealDate}</td>
-                <td>{t.area}㎡</td>
+                <td>{formatArea(t.area)}</td>
                 <td>{t.floor ?? '-'}</td>
                 <td className="text-right font-medium">
                   {formatManwon(t.price)}
@@ -199,7 +182,7 @@ export function ComplexDetailPage() {
               {rents.map((r, i) => (
                 <tr key={i} className="border-t border-slate-50">
                   <td className="py-2">{r.dealDate}</td>
-                  <td>{r.area}㎡</td>
+                  <td>{formatArea(r.area)}</td>
                   <td>{r.floor ?? '-'}</td>
                   <td className="text-right font-medium">
                     {formatManwon(r.deposit)}
@@ -227,6 +210,6 @@ export function ComplexDetailPage() {
 function chipClass(active: boolean) {
   return [
     'cursor-pointer rounded-full border px-3 py-1 text-xs',
-    active ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-slate-200 text-slate-500 hover:border-slate-300',
+    active ? 'border-orange-600 bg-orange-50 text-orange-700' : 'border-slate-200 text-slate-500 hover:border-slate-300',
   ].join(' ')
 }

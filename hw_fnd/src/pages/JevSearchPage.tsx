@@ -15,6 +15,7 @@ import {
 import { ApiProblem } from '../components/ApiProblem'
 import { ComplexMap } from '../components/ComplexMap'
 import { formatManwon } from '../utils/format'
+import { formatArea } from '../utils/area'
 
 const FACTOR_LABELS: Record<JevFactor, string> = {
   COMMUTE: '출퇴근 시간',
@@ -32,9 +33,9 @@ const DEFAULT_ORDER: Record<JevPurpose, JevFactor[]> = {
 
 const AREA_PRESETS = [
   { label: '전체', min: null, max: null },
-  { label: '소형 (~60㎡)', min: null, max: 60 },
-  { label: '국민평형 (59~85㎡)', min: 59, max: 85 },
-  { label: '중대형 (85㎡~)', min: 85, max: null },
+  { label: '소형 (~60㎡ · 18평)', min: null, max: 60 },
+  { label: '국민평형 (59~85㎡ · 18~26평)', min: 59, max: 85 },
+  { label: '중대형 (85㎡~ · 26평~)', min: 85, max: null },
 ] as const
 
 /**
@@ -409,7 +410,7 @@ export function JevSearchPage() {
                     </div>
                     <p className="text-xs text-slate-500">
                       {r.complex.sggName.split(' ').slice(-1)} {r.complex.umdNm} · {mode === 'CAR' ? '🚗' : '🚇'}{' '}
-                      {r.commuteMinutes}분 · {r.complex.buildYear ?? '?'}년 · 전용 {r.complex.stats.area.toFixed(0)}㎡
+                      {r.commuteMinutes}분 · {r.complex.buildYear ?? '?'}년 · 전용 {formatArea(r.complex.stats.area, 0)}
                     </p>
                     <p className="mt-1 text-sm text-slate-700">{r.reason}</p>
                     <div className="mt-2 grid grid-cols-3 gap-x-3 gap-y-1">
