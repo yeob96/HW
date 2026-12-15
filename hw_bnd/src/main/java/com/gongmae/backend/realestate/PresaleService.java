@@ -195,6 +195,23 @@ public class PresaleService {
 				.orElseThrow(() -> ApiException.notFound("분양 공고를 찾지 못했습니다: " + houseManageNo));
 	}
 
+	@Autowired(required = false)
+	private LhNoticeDetailSource lhDetail;
+
+	/**
+	 * 공고 원문 상세 — LH 분양 공고면 단지(주소·총 세대수·전용면적·입주 예정)·공고문 첨부파일·접수처·단지 이미지.
+	 * LH 공고는 목록에 주소가 없어 상세 화면의 지도·단지 정보를 여기서 채운다. 청약홈 공고는 빈 값
+	 */
+	@GetMapping("/{houseManageNo}/detail")
+	public LhNoticeDetailSource.NoticeDetail detail(@PathVariable String houseManageNo,
+			@RequestParam(required = false) String pblancNo) {
+		Presale p = one(houseManageNo, pblancNo);
+		if (p.category() != Category.LH || lhDetail == null || p.pblancUrl() == null) {
+			return LhNoticeDetailSource.NoticeDetail.EMPTY;
+		}
+		return lhDetail.detail(p.pblancUrl());
+	}
+
 	/**
 	 * 주택형별 공급세대·최고 분양가. LH 공고는 주택형 API 가 없어 빈 목록.
 	 * 오피스텔·도시형(URBTY)은 칸 이름이 달라 주택형 TP, 면적 EXCLUSE_AR(전용), 금액 SUPLY_AMOUNT 를 읽는다

@@ -809,6 +809,12 @@ export function fetchPresale(houseManageNo: string, pblancNo: string | null, sig
   return apiGet<Presale>(`/api/presales/${encodeURIComponent(houseManageNo)}${query}`, { signal })
 }
 
+/** 분양 공고 원문 상세 — LH 공고만 (단지 주소·세대수·첨부파일·이미지). 청약홈 공고는 빈 값 */
+export function fetchPresaleDetail(houseManageNo: string, pblancNo: string | null, signal?: AbortSignal): Promise<RentalNoticeDetail> {
+  const query = pblancNo ? `?pblancNo=${encodeURIComponent(pblancNo)}` : ''
+  return apiGet<RentalNoticeDetail>(`/api/presales/${encodeURIComponent(houseManageNo)}/detail${query}`, { signal })
+}
+
 /** 주택형별 공급 세대·분양가 — 종류마다 API 가 달라 category 를 같이 보낸다 (LH 는 없어 빈 목록) */
 export function fetchPresaleModels(houseManageNo: string, category: PresaleCategory = 'APT'): Promise<PresaleModel[]> {
   return apiGet<PresaleModel[]>(`/api/presales/${encodeURIComponent(houseManageNo)}/models?category=${category}`)
