@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useLayoutEffect, useRef, useState } from 'react'
 import { CartesianGrid, Line, LineChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { MouseHandlerDataParam } from 'recharts'
 
@@ -9,7 +9,9 @@ export interface ChartPoint {
   count: number
 }
 
-const ACCENT = '#5b5bd6'
+/** 사이트 강조색 (Tailwind orange-600 · orange-500) — 선·점·말풍선·구간 모두 주황 */
+const ACCENT = '#ea580c'
+const LINE = '#f97316'
 
 /**
  * 월별 시세 선 그래프.
@@ -19,6 +21,8 @@ const ACCENT = '#5b5bd6'
  */
 export function PriceTrendChart({ data, valueLabel = '중앙값' }: { data: ChartPoint[]; valueLabel?: string }) {
   const [drag, setDrag] = useState<{ from: number; to: number; dragging: boolean } | null>(null)
+  /** 그래프 폭 — 말풍선이 양 끝에서 잘리지 않게 안쪽으로 민다 */
+  const [width, setWidth] = useState(0)
   const indexOf = (s: MouseHandlerDataParam) => {
     const i = Number(s.activeTooltipIndex)
     return Number.isInteger(i) && i >= 0 && i < data.length ? i : null
@@ -29,7 +33,7 @@ export function PriceTrendChart({ data, valueLabel = '중앙값' }: { data: Char
 
   return (
     <div className="h-64 select-none">
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer width="100%" height="100%" onResize={(w) => setWidth(w)}>
         <LineChart
           data={data}
           margin={{ top: 44, right: 12, bottom: 0, left: 0 }}
@@ -59,12 +63,12 @@ export function PriceTrendChart({ data, valueLabel = '중앙값' }: { data: Char
             <ReferenceArea
               x1={data[lo].month}
               x2={data[hi].month}
-              fill="#f97316"
+              fill={LINE}
               fillOpacity={0.12}
               strokeOpacity={0}
               ifOverflow="visible"
               label={(p: { viewBox?: { x?: number; y?: number; width?: number } }) => (
-                <Bubble x={(p.viewBox?.x ?? 0) + (p.viewBox?.width ?? 0) / 2} y={p.viewBox?.y ?? 0} text={rangeText(data[lo], data[hi])} />
+                <Bubble x={(p.viewBox?.x ?? 0) + (p.viewBox?.width ?? 0) / 2} y={p.viewBox?.y ?? 0} width={width} text={rangeText(data[lo], data[hi])} />
               )}
             />
           )}
@@ -73,16 +77,16 @@ export function PriceTrendChart({ data, valueLabel = '중앙값' }: { data: Char
           <Line
             type="monotone"
             dataKey="value"
-            stroke="#059669"
+            stroke={LINE}
             strokeWidth={2}
-            dot={{ r: 3 }}
+            dot={{ r: 3, fill: LINE, stroke: LINE }}
             isAnimationActive={false}
             activeDot={(p: { cx?: number; cy?: number; payload?: ChartPoint }) => (
               <g>
                 <circle cx={p.cx} cy={p.cy} r={6} fill={ACCENT} stroke="#fff" strokeWidth={2} />
                 {/* 구간을 보일 때는 구간 말풍선만 */}
                 {!ranged && p.payload && p.cx != null && p.cy != null && (
-                  <Bubble x={p.cx} y={p.cy - 10} text={`${dotMonth(p.payload.month)} ${valueLabel} ${eok(p.payload.value)} (${p.payload.count}건)`} />
+                  <Bubble x={p.cx} y={p.cy - 10} width={width} text={`${dotMonth(p.payload.month)} ${valueLabel} ${eok(p.payload.value)} (${p.payload.count}건)`} />
                 )}
               </g>
             )}
@@ -93,16 +97,27 @@ export function PriceTrendChart({ data, valueLabel = '중앙값' }: { data: Char
   )
 }
 
-/** 보라 말풍선 — (x, y) 가 꼬리 끝. 글 길이에 맞춰 가운데 정렬 */
-function Bubble({ x, y, text }: { x: number; y: number; text: string }) {
-  const w = 360
+/**
+ * 주황 말풍선 — (x, y) 가 꼬리 끝. 글 상자는 x 가운데에 두되 그래프 폭(width) 안으로 밀어 넣는다 (꼬리는 그대로 x)
+ */
+function Bubble({ x, y, width, text }: { x: number; y: number; width: number; text: string }) {
+  const box = useRef<HTMLSpanElement>(null)
+  const [boxWidth, setBoxWidth] = useState(0)
+  useLayoutEffect(() => {
+    if (box.current) setBoxWidth(box.current.offsetWidth)
+  }, [text])
+  const left = Math.max(0, Math.min(x - boxWidth / 2, (width || x * 2) - boxWidth))
   return (
-    <foreignObject x={x - w / 2} y={y - 36} width={w} height={36} style={{ overflow: 'visible', pointerEvents: 'none' }}>
-      <div className="flex h-full flex-col items-center justify-end">
-        <span className="rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-white shadow-sm" style={{ background: ACCENT }}>
+    <foreignObject x={0} y={y - 36} width={Math.max(width, x + 10)} height={36} style={{ overflow: 'visible', pointerEvents: 'none' }}>
+      <div className="relative h-full">
+        <span
+          ref={box}
+          className="absolute bottom-[5px] rounded-md px-2.5 py-1 text-xs font-semibold whitespace-nowrap text-white shadow-sm"
+          style={{ background: ACCENT, left, visibility: boxWidth ? 'visible' : 'hidden' }}
+        >
           {text}
         </span>
-        <span className="h-0 w-0 border-x-[5px] border-t-[5px] border-x-transparent" style={{ borderTopColor: ACCENT }} />
+        <span className="absolute bottom-0 h-0 w-0 border-x-[5px] border-t-[5px] border-x-transparent" style={{ borderTopColor: ACCENT, left: x - 5 }} />
       </div>
     </foreignObject>
   )

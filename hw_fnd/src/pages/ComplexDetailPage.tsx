@@ -133,7 +133,7 @@ export function ComplexDetailPage() {
             onClick={() => setTab(t)}
             className={[
               '-mb-px cursor-pointer border-b-2 px-1 py-2 text-sm font-medium',
-              tab === t ? 'border-emerald-600 text-emerald-700' : 'border-transparent text-slate-400',
+              tab === t ? 'border-orange-600 text-orange-700' : 'border-transparent text-slate-400',
             ].join(' ')}
           >
             {t === 'trade' ? `매매 ${trades.length}` : `전월세 ${detail.rentStatus.available ? rents.length : ''}`}
@@ -210,6 +210,6 @@ export function ComplexDetailPage() {
 function chipClass(active: boolean) {
   return [
     'cursor-pointer rounded-full border px-3 py-1 text-xs',
-    active ? 'border-emerald-600 bg-emerald-50 text-emerald-700' : 'border-slate-200 text-slate-500 hover:border-slate-300',
+    active ? 'border-orange-600 bg-orange-50 text-orange-700' : 'border-slate-200 text-slate-500 hover:border-slate-300',
   ].join(' ')
 }
