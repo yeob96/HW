@@ -5,7 +5,7 @@ import { useAuthStore } from '../store/authStore'
 import type { CommuteState } from '../utils/useCommute'
 import { useLoad } from '../utils/useLoad'
 import { ApiProblem } from './ApiProblem'
-import { ROUTE_LEG_COLORS, ROUTE_LEG_LABELS, describeLeg, formatDistance, formatMinutes } from './routeLayer'
+import { ROUTE_LEG_LABELS, describeLeg, legColor, formatDistance, formatMinutes } from './routeLayer'
 
 /**
  * 위치 크게 보기 창의 '직장까지' — '직장까지 거리 계산하기' 를 누른 뒤 지도 왼쪽 위에 뜨는 결과 카드.
@@ -122,7 +122,7 @@ function LegStrip({ route }: { route: Route }) {
         {route.legs.map((leg, i) => (
           <span
             key={i}
-            style={{ width: `${(Math.max(leg.minutes, 1) / total) * 100}%`, background: ROUTE_LEG_COLORS[leg.type] }}
+            style={{ width: `${(Math.max(leg.minutes, 1) / total) * 100}%`, background: legColor(leg) }}
             className={leg.type === 'WALK' ? 'opacity-40' : ''}
           />
         ))}
@@ -130,7 +130,7 @@ function LegStrip({ route }: { route: Route }) {
       <ol className="mt-1.5 space-y-0.5">
         {route.legs.map((leg, i) => (
           <li key={i} className="flex items-center gap-1.5 text-[11px] text-neutral-600 dark:text-neutral-300">
-            <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: ROUTE_LEG_COLORS[leg.type] }} aria-label={ROUTE_LEG_LABELS[leg.type]} />
+            <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: legColor(leg) }} aria-label={ROUTE_LEG_LABELS[leg.type]} />
             <span className="truncate" title={describeLeg(leg)}>
               {describeLeg(leg)}
             </span>

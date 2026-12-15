@@ -45,9 +45,10 @@ public class RouteService {
 	 * @param stops    지나는 정류장·역 수
 	 * @param path     [[경도, 위도], …]
 	 * @param straight 실제 길이 아니라 두 점을 직선으로 이은 선인지 (도보 구간, 노선 모양을 못 받은 경우)
+	 * @param color    선 색 "#rrggbb" — 지하철은 노선 색, 버스는 버스 종류 색. 모르면 null (화면이 종류별 기본색)
 	 */
 	public record Leg(LegType type, int minutes, int distanceM, String name, String from, String to, Integer stops,
-			List<double[]> path, boolean straight) {
+			List<double[]> path, boolean straight, String color) {
 	}
 
 	/**
@@ -161,7 +162,7 @@ public class RouteService {
 		int minutes = minutes(num(summary.path("duration")));
 		int distance = (int) Math.round(num(summary.path("distance")));
 		Integer toll = intOrNull(summary.path("fare").path("toll"));
-		Leg leg = new Leg(LegType.CAR, minutes, distance, null, null, null, null, path, false);
+		Leg leg = new Leg(LegType.CAR, minutes, distance, null, null, null, null, path, false, null);
 		return Optional.of(new Route(CommuteService.Mode.CAR, minutes, distance, toll, null, path,
 				RouteGeometry.bbox(path), List.of(leg), CommuteService.CAR_API));
 	}
@@ -192,7 +193,7 @@ public class RouteService {
 				continue;
 			}
 			legs.add(new Leg(type, Math.max(1, minutes), distance, l.name(), l.from(), l.to(), l.stops(), line,
-					straight));
+					straight, TransitColors.of(l.mode(), l.routeId(), l.name())));
 		}
 		if (legs.isEmpty()) {
 			return Optional.of(trivial(CommuteService.Mode.TRANSIT, LegType.WALK, fromLat, fromLng, toLat, toLng,
@@ -222,7 +223,7 @@ public class RouteService {
 		List<double[]> path = RouteGeometry.round(List.of(new double[] { fromLng, fromLat },
 				new double[] { toLng, toLat }));
 		int meters = RouteGeometry.lengthMeters(path);
-		Leg leg = new Leg(type, minutes, meters, null, null, null, null, path, true);
+		Leg leg = new Leg(type, minutes, meters, null, null, null, null, path, true, null);
 		return new Route(mode, minutes, meters, null, mode == CommuteService.Mode.TRANSIT ? 0 : null, path,
 				RouteGeometry.bbox(path), List.of(leg),
 				mode == CommuteService.Mode.CAR ? CommuteService.CAR_API : MotisClient.API);

@@ -1609,6 +1609,8 @@ export interface RouteLeg {
   path: [number, number][]
   /** 실제 길이 아니라 두 점을 직선으로 이은 선 (도보 구간 등) — 점선으로 그린다 */
   straight: boolean
+  /** 선 색 "#rrggbb" — 지하철은 노선 색, 버스는 버스 종류 색. 없으면 종류별 기본색 */
+  color?: string | null
 }
 
 export interface Route {

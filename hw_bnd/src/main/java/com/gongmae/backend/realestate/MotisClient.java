@@ -34,9 +34,9 @@ public class MotisClient {
 	static final ZoneId SEOUL = ZoneId.of("Asia/Seoul");
 	static final LocalTime DEPART_AT = LocalTime.of(8, 0);
 
-	/** 한 구간. start·end 는 [경도, 위도], path 는 [[경도, 위도], …] */
-	public record Leg(String mode, int seconds, int distanceM, String name, String from, String to, Integer stops,
-			double[] start, double[] end, List<double[]> path) {
+	/** 한 구간. start·end 는 [경도, 위도], path 는 [[경도, 위도], …]. routeId 는 노선 ID ("kr_BR_1100_100100148") */
+	public record Leg(String mode, int seconds, int distanceM, String name, String routeId, String from, String to,
+			Integer stops, double[] start, double[] end, List<double[]> path) {
 	}
 
 	public record Plan(int seconds, int transfers, List<Leg> legs) {
@@ -95,7 +95,8 @@ public class MotisClient {
 			String mode = leg.path("mode").asString("");
 			boolean walk = "WALK".equals(mode);
 			legs.add(new Leg(mode, leg.path("duration").asInt(0), (int) Math.round(leg.path("distance").asDouble(0)),
-					walk ? null : name(leg), walk ? null : leg.path("from").path("name").asString(null),
+					walk ? null : name(leg), walk ? null : leg.path("routeId").asString(null),
+						walk ? null : leg.path("from").path("name").asString(null),
 					walk ? null : leg.path("to").path("name").asString(null),
 					walk ? null : (stops.isArray() ? stops.size() + 1 : null), point(leg.path("from")),
 					point(leg.path("to")),

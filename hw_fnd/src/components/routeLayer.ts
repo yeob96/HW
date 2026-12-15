@@ -17,7 +17,10 @@ const CASING = 'hw-route-casing'
 const LINE = 'hw-route-line'
 const DASHED = 'hw-route-dashed'
 
-/** 구간 색 — 지하철·버스는 흔히 쓰는 색(파랑·초록) 계열, 자차는 도착점 '직장' 핀과 같은 붉은색 */
+/**
+ * 구간 기본색 — 서버가 노선 색(leg.color)을 주면 그쪽이 먼저다 ({@link legColor}).
+ * 자차는 도착점 '직장' 핀과 같은 붉은색, 도보는 회색
+ */
 export const ROUTE_LEG_COLORS: Record<RouteLegType, string> = {
   CAR: '#dc2626',
   SUBWAY: '#7c3aed',
@@ -34,6 +37,11 @@ export const ROUTE_LEG_LABELS: Record<RouteLegType, string> = {
   WALK: '도보',
 }
 
+/** 구간 색 — 지하철은 노선 색(2호선 초록 …), 버스는 버스 종류 색(간선 파랑·지선 초록·광역 빨강), 모르면 종류별 기본색 */
+export function legColor(leg: RouteLeg): string {
+  return leg.color || ROUTE_LEG_COLORS[leg.type]
+}
+
 /** 구간마다 Feature 하나. 속성 color·dashed 로 레이어가 모양을 고른다 */
 export function routeToGeoJSON(route: Route): GeoJSON.FeatureCollection<GeoJSON.LineString> {
   return {
@@ -45,7 +53,7 @@ export function routeToGeoJSON(route: Route): GeoJSON.FeatureCollection<GeoJSON.
         properties: {
           index,
           type: leg.type,
-          color: ROUTE_LEG_COLORS[leg.type],
+          color: legColor(leg),
           dashed: leg.straight || leg.type === 'WALK',
         },
         geometry: { type: 'LineString', coordinates: leg.path },
