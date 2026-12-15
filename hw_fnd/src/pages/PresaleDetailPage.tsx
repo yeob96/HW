@@ -1,14 +1,17 @@
 import { useState } from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
-import { type Presale, fetchPresale } from '../api/client'
+import { type Presale, type RentalNoticeDetail, fetchPresale, fetchPresaleDetail } from '../api/client'
 import { DetailSection, DetailShell, ExternalButton, InfoList, Schedule } from '../components/DetailParts'
 import { ToneDot } from '../components/EventCalendar'
 import { CommunityPanel } from '../components/CommunityPanel'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { LocationPanel } from '../components/LocationPanel'
+import { NoticeFileButton, NoticeFileList } from '../components/NoticeFiles'
+import { NoticeImages } from '../components/NoticeImages'
 import { Models } from './PresalePage'
 import { presaleFavorite } from '../utils/favoriteSnapshots'
 import { useRecordView } from '../utils/useRecordView'
+import { useLoad } from '../utils/useLoad'
 
 /**
  * 분양 공고 상세 — 갤러리·카드·목록에서 새 탭으로 연다 (공매 상세처럼).
@@ -39,7 +42,19 @@ function PresaleDetail({ p }: { p: Presale }) {
   useRecordView('PRESALE', fav?.id, fav?.snapshot.title, fav?.snapshot.subtitle)
   const stage =
     !p.receiptStart ? null : today < p.receiptStart ? '접수 예정' : p.receiptEnd && today > p.receiptEnd ? '접수 마감' : '청약 접수중'
-  const moveIn = p.moveInMonth && p.moveInMonth.length >= 6 ? `${p.moveInMonth.slice(0, 4)}.${p.moveInMonth.slice(4, 6)}` : p.moveInMonth
+  // LH 공고는 목록에 주소·세대수가 없어 공고 원문(단지·첨부파일·이미지)으로 채운다. 실패하면 없는 것으로
+  const lh = p.category === 'LH' && !!p.houseManageNo
+  const extra = useLoad(lh ? `presale-detail:${p.houseManageNo}:${p.pblancNo}` : null, (signal) =>
+    fetchPresaleDetail(p.houseManageNo!, p.pblancNo, signal).catch(() => null),
+  )
+  const d: RentalNoticeDetail | null = extra.data ?? null
+  const complexes = (d?.complexes ?? []).filter((c) => c.name || c.address)
+  const located = complexes.find((c) => c.address)
+  const address = p.address ?? located?.address ?? null
+  const addressLine = !p.address && located && complexes.length > 1 ? `${located.address} 외 ${complexes.length - 1}곳` : address
+  const households = p.totalHouseholds ?? (complexes.reduce((sum, c) => sum + (c.totalHouseholds ?? 0), 0) || null)
+  const moveIn =
+    p.moveInMonth && p.moveInMonth.length >= 6 ? `${p.moveInMonth.slice(0, 4)}.${p.moveInMonth.slice(4, 6)}` : (p.moveInMonth ?? distinct(complexes.map((c) => c.moveIn)))
   return (
     <>
       <header className="mt-4">
@@ -58,10 +73,11 @@ function PresaleDetail({ p }: { p: Presale }) {
           <span className="ml-auto text-xs text-neutral-500 dark:text-neutral-400">{p.area ?? ''}</span>
         </div>
         <h1 className="mt-2 text-lg leading-snug font-bold break-keep sm:text-xl">{p.houseName ?? '단지명 없음'}</h1>
-        {p.address && <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{p.address}</p>}
-        {fav && (
+        {addressLine && <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{addressLine}</p>}
+        {(fav || d?.noticeFile) && (
           <div className="mt-4 flex flex-wrap gap-2">
-            <FavoriteButton type="PRESALE" id={fav.id} snapshot={fav.snapshot} variant="label" />
+            {fav && <FavoriteButton type="PRESALE" id={fav.id} snapshot={fav.snapshot} variant="label" />}
+            {d?.noticeFile && <NoticeFileButton file={d.noticeFile} />}
           </div>
         )}
       </header>
@@ -84,7 +100,8 @@ function PresaleDetail({ p }: { p: Presale }) {
               rows={[
                 ['공급 주체', pub ? '공공 분양 (국민)' : '민간 분양 (민영)'],
                 ['주택 구분', p.houseType],
-                ['공급 세대', p.totalHouseholds ? `${p.totalHouseholds.toLocaleString()}세대` : null],
+                ['공급 세대', households ? `${households.toLocaleString()}세대` : null],
+                ['전용면적', distinct(complexes.map((c) => c.exclusiveArea), '㎡')],
                 ['시공사', p.builder],
                 ['입주 예정', moveIn],
               ]}
@@ -95,26 +112,72 @@ function PresaleDetail({ p }: { p: Presale }) {
               <Models houseManageNo={p.houseManageNo} category={p.category} />
             </DetailSection>
           )}
+          {complexes.length > 0 && (
+            <DetailSection title="단지" aside={complexes.length > 1 ? `${complexes.length}곳` : undefined}>
+              <ul className="divide-y divide-neutral-100 dark:divide-neutral-800">
+                {complexes.map((c, i) => (
+                  <li key={i} className="py-2 first:pt-0 last:pb-0">
+                    <p className="text-sm font-medium">{c.name ?? '-'}</p>
+                    <p className="text-xs text-neutral-500 dark:text-neutral-400">
+                      {[c.address, c.totalHouseholds ? `${c.totalHouseholds.toLocaleString()}세대` : null, c.exclusiveArea ? `전용 ${c.exclusiveArea}㎡` : null, c.moveIn ? `${c.moveIn} 입주` : null]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            </DetailSection>
+          )}
+          {/* 단지 이미지 (평면도·조감도·배치도) — 그림이 하나도 없으면 칸째 안 보인다 */}
+          {d && (d.images?.length > 0 || d.floorPlans?.length > 0) && <NoticeImages images={d.images ?? []} floorPlans={d.floorPlans ?? []} />}
+          {d && (d.office || d.notes) && (
+            <DetailSection title="접수·계약 안내">
+              {d.office && (
+                <InfoList
+                  rows={[
+                    ['접수처', [d.office.address, d.office.detail].filter(Boolean).join(' ') || null],
+                    ['전화', d.office.phone],
+                    ['현장 접수', d.office.guide],
+                  ]}
+                />
+              )}
+              {d.notes && <p className={`text-sm leading-relaxed break-keep whitespace-pre-line text-neutral-600 dark:text-neutral-300 ${d.office ? 'mt-4 border-t border-neutral-100 pt-4 dark:border-neutral-800' : ''}`}>{d.notes}</p>}
+            </DetailSection>
+          )}
         </div>
 
         <aside className="min-w-0 space-y-4">
-          <LocationPanel name={p.houseName ?? '분양 단지'} address={p.address} hogangQuery={p.houseName ?? undefined} />
+          {/* LH 공고는 원문에서 단지 주소를 받은 뒤에 찾는다 — 공고 제목으로 먼저 찾으면 못 찾는다 */}
+          {lh && extra.data === undefined ? (
+            <DetailSection title="위치">
+              <p className="text-sm text-neutral-400">위치를 불러오는 중…</p>
+            </DetailSection>
+          ) : (
+            <LocationPanel name={located?.name ?? p.houseName ?? '분양 단지'} address={address} hogangQuery={p.houseName ?? undefined} />
+          )}
           {fav && <CommunityPanel type="PRESALE" targetId={fav.id} />}
           <DetailSection title="공고 원문">
             <div className="space-y-2">
               {p.pblancUrl && (
                 <ExternalButton href={p.pblancUrl} primary>
-                  청약홈 공고 보기
+                  {p.category === 'LH' ? 'LH 청약플러스 공고 보기' : '청약홈 공고 보기'}
                 </ExternalButton>
               )}
               {p.homepage && <ExternalButton href={p.homepage.startsWith('http') ? p.homepage : `https://${p.homepage}`}>분양 홈페이지</ExternalButton>}
               {!p.pblancUrl && !p.homepage && <p className="text-sm text-neutral-400">원문 링크가 없어요.</p>}
             </div>
+            {d && <NoticeFileList files={d.files} />}
           </DetailSection>
         </aside>
       </div>
     </>
   )
+}
+
+/** 단지마다 다른 값을 한 줄로 — 같은 값은 한 번만, 없으면 null */
+function distinct(values: (string | null)[], unit = ''): string | null {
+  const seen = [...new Set(values.filter((v): v is string => !!v))]
+  return seen.length > 0 ? seen.map((v) => v + unit).join(', ') : null
 }
 
 function todayKst(): string {
