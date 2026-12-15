@@ -136,7 +136,8 @@ def describe(item: dict, factor: str) -> str:
             year = item.get("buildYear")
             return f"{year}년 준공" if year else "준공연도 정보 없음"
         case "SIZE":
-            return f"전용 {item.get('area', 0):.0f}㎡"
+            area = item.get("area", 0)
+            return f"전용 {area:.0f}㎡ ({area / 3.3058:.0f}평)"
         case "LIQUIDITY":
             return f"최근 1년 거래 {item.get('tradeCount12m', 0)}건"
         case "GROWTH":

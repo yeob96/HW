@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { ApiError, fetchMarketCompare, type MarketCompare } from '../api/client'
 import { formatWon } from '../utils/format'
+import { formatArea, formatAreaRange } from '../utils/area'
 
 interface MarketComparePanelProps {
   onbidCltrno: string | number
@@ -142,7 +143,7 @@ function Available({ data, maxComparables }: { data: MarketCompare; maxComparabl
       </dl>
 
       <p className="mt-3 text-xs leading-5 text-neutral-500 dark:text-neutral-400">
-        {data.scopeLabel ?? '같은 지역'} {data.propertyTypeLabel ?? ''} · 전용 {fmtArea(data.areaMin)}~{fmtArea(data.areaMax)}㎡
+        {data.scopeLabel ?? '같은 지역'} {data.propertyTypeLabel ?? ''} · 전용 {data.areaMin != null && data.areaMax != null ? formatAreaRange(data.areaMin, data.areaMax) : `${fmtArea(data.areaMin)}~${fmtArea(data.areaMax)}㎡`}
         · {fmtDate(data.periodFrom)}~{fmtDate(data.periodTo)} ({data.periodMonths}개월) ·{' '}
         <span className="font-semibold text-neutral-700 dark:text-neutral-200">표본 {data.sampleCount}건</span>
       </p>
@@ -167,7 +168,7 @@ function Available({ data, maxComparables }: { data: MarketCompare; maxComparabl
                     {t.name ?? '-'}
                     {t.umdNm && <span className="ml-1 text-neutral-400 dark:text-neutral-500">{t.umdNm}</span>}
                   </td>
-                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{fmtArea(t.area)}㎡</td>
+                  <td className="whitespace-nowrap px-3 py-2 text-right tabular-nums">{t.area != null ? formatArea(t.area) : '-'}</td>
                   <td className="px-3 py-2 text-right tabular-nums">{t.floor ?? '-'}</td>
                   <td className="whitespace-nowrap px-3 py-2 text-right font-medium tabular-nums">{formatWon(t.price)}</td>
                 </tr>

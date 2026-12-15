@@ -23,10 +23,8 @@ export function formatYmdDot(v: string | null): string {
   return `${v.slice(0, 4)}.${v.slice(4, 6)}.${v.slice(6, 8)}`
 }
 
-/** ㎡ → "84.9㎡ (25.7평)" */
-export function formatArea(sqms: number): string {
-  return `${sqms.toLocaleString('ko-KR', { maximumFractionDigits: 1 })}㎡ (${(sqms / 3.3058).toLocaleString('ko-KR', { maximumFractionDigits: 1 })}평)`
-}
+/** ㎡ → "84.9㎡ (26평)" — 다른 화면과 같은 규칙 */
+export { formatArea } from './area'
 
 /** yyyyMMddHHmm → "12.01 10:00" */
 export function formatShort(v: string | null): string {
