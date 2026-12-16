@@ -55,8 +55,12 @@ public class RtmsSyncService {
 	private final TransactionTemplate tx;
 	private final Executor executor;
 	private final int months;
-	/** 뒤에서 다시 받는 중인 (종류, 시군구, 월) — 같은 달을 여러 요청이 겹쳐 부르지 않게 */
-	private final Set<String> refreshing = ConcurrentHashMap.newKeySet();
+	/**
+	 * 지금 받는 중인 (종류, 시군구, 월) → 그 작업. 같은 달을 여러 요청이 겹쳐 부르지 않게 — 기다리는 요청은 이미 도는
+	 * 작업을 같이 기다린다. 겹쳐 받으면 공공 API 한도를 두 번 쓰고, 받은 기록(rtms_sync_log)을 둘 다 넣으려다
+	 * 고유키 위반(ORA-00001)으로 한쪽 화면이 실패한다.
+	 */
+	private final Map<String, CompletableFuture<Void>> inFlight = new ConcurrentHashMap<>();
 
 	public RtmsSyncService(MolitClient molit, AptComplexRepository complexes, AptTradeRepository trades,
 			AptRentRepository rents, RtmsSyncLogRepository syncLog, HouseTradeRepository houseTrades, MolitQuota quota,
@@ -115,7 +119,7 @@ public class RtmsSyncService {
 			}
 			states.forEach((ym, state) -> {
 				if (state == State.MISSING && !known) {
-					jobs.add(CompletableFuture.runAsync(() -> syncTrades(lawd, ym), executor));
+					jobs.add(syncOnce(key("TRADE", lawd, ym), () -> syncTrades(lawd, ym)));
 				} else if (state != State.FRESH) {
 					refreshLater("TRADE", lawd, ym, () -> syncTrades(lawd, ym));
 				}
@@ -161,10 +165,11 @@ public class RtmsSyncService {
 		log.info("{} {} — 받은 적 없는 {}개월을 받는 동안 기다립니다", kind, lawd, wait.size());
 		List<String> rest = wait;
 		if (!known && wait.size() > 1) {
-			sync.accept(wait.get(0));
+			String first = wait.get(0);
+			syncNow(key(kind, lawd, first), () -> sync.accept(first));
 			rest = wait.subList(1, wait.size());
 		}
-		join(rest.stream().map(ym -> CompletableFuture.runAsync(() -> sync.accept(ym), executor)).toList());
+		join(rest.stream().map(ym -> syncOnce(key(kind, lawd, ym), () -> sync.accept(ym))).toList());
 	}
 
 	/** 달마다 상태 (넣은 순서대로) */
@@ -240,15 +245,13 @@ public class RtmsSyncService {
 						continue kinds;
 					}
 					String key = key(kind.getKey(), lawd, ym);
-					if (!refreshing.add(key)) {
+					if (inFlight.containsKey(key)) {
 						continue;
 					}
 					try {
-						if ("TRADE".equals(kind.getKey())) {
-							syncTrades(lawd, ym);
-						} else {
-							syncRents(lawd, ym);
-						}
+						Runnable sync = "TRADE".equals(kind.getKey()) ? () -> syncTrades(lawd, ym)
+								: () -> syncRents(lawd, ym);
+						syncNow(key, sync);
 						synced++;
 					} catch (PublicApiException e) {
 						if (e.code() != PublicApiException.Code.UPSTREAM_ERROR) {
@@ -260,8 +263,6 @@ public class RtmsSyncService {
 					} catch (RuntimeException e) {
 						failed++;
 						log.info("미리 받기 실패 {} — 낮에 다시 받습니다: {}", key, e.getMessage());
-					} finally {
-						refreshing.remove(key);
 					}
 				}
 			}
@@ -307,22 +308,49 @@ public class RtmsSyncService {
 	/** 뒤에서 다시 받는다. 이미 받는 중이면 건너뛰고, 실패하면 기록만 남긴다 (있는 데이터를 계속 쓴다) */
 	private void refreshLater(String kind, String lawd, String ym, Runnable sync) {
 		String key = key(kind, lawd, ym);
-		if (!refreshing.add(key)) {
+		if (inFlight.containsKey(key)) {
 			return;
 		}
+		// 작업 대기열이 가득 차 받아 주지 않아도 여기로 온다 — 다음 요청 때 다시
+		syncOnce(key, sync).exceptionally(e -> {
+			log.info("실거래 다시 받기 실패 {} — 있는 데이터를 그대로 씁니다: {}", key, e.getMessage());
+			return null;
+		});
+	}
+
+	/**
+	 * 한 (종류, 시군구, 월)을 받는다. 같은 달을 이미 받는 중이면 새로 부르지 않고 그 작업을 돌려준다.
+	 * 실패는 원래 예외(PublicApiException 등)로 끝난다.
+	 */
+	CompletableFuture<Void> syncOnce(String key, Runnable sync) {
+		return syncOnce(key, sync, executor);
+	}
+
+	/** {@link #syncOnce} 를 이 스레드에서 바로 하고 끝날 때까지 기다린다 (이미 받는 중이면 그걸 기다린다) */
+	private void syncNow(String key, Runnable sync) {
+		join(List.of(syncOnce(key, sync, Runnable::run)));
+	}
+
+	private CompletableFuture<Void> syncOnce(String key, Runnable sync, Executor runner) {
+		CompletableFuture<Void> mine = new CompletableFuture<>();
+		CompletableFuture<Void> running = inFlight.putIfAbsent(key, mine);
+		if (running != null) {
+			return running;
+		}
 		try {
-			CompletableFuture.runAsync(() -> {
-				try {
-					sync.run();
-				} catch (RuntimeException e) {
-					log.info("실거래 다시 받기 실패 {} — 있는 데이터를 그대로 씁니다: {}", key, e.getMessage());
-				} finally {
-					refreshing.remove(key);
-				}
-			}, executor);
+			CompletableFuture.runAsync(sync, runner).whenComplete((ok, e) -> finish(key, mine, e));
 		} catch (RuntimeException e) {
-			// 작업 대기열이 가득 차 받아 주지 않으면 다음 요청 때 다시
-			refreshing.remove(key);
+			finish(key, mine, e);
+		}
+		return mine;
+	}
+
+	private void finish(String key, CompletableFuture<Void> mine, Throwable e) {
+		inFlight.remove(key, mine);
+		if (e == null) {
+			mine.complete(null);
+		} else {
+			mine.completeExceptionally(e instanceof CompletionException && e.getCause() != null ? e.getCause() : e);
 		}
 	}
 

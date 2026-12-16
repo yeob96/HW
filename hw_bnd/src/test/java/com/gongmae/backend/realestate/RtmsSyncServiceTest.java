@@ -178,6 +178,31 @@ class RtmsSyncServiceTest {
 	}
 
 	@Test
+	@DisplayName("같은 달을 두 요청이 동시에 기다리면 한 번만 받고 둘 다 그 결과를 기다린다 (받은 기록 고유키 위반 방지)")
+	void concurrentWaitsShareOneSync() throws Exception {
+		List<String> months = RtmsSyncService.monthsBack(6);
+		synced("TRADE", months.get(0), Duration.ofMinutes(5));
+		List<String> missing = List.of(months.get(1));
+
+		Thread first = new Thread(() -> sync.ensureTrades(LAWD, missing));
+		Thread second = new Thread(() -> sync.ensureTrades(LAWD, missing));
+		first.start();
+		second.start();
+		long deadline = System.nanoTime() + Duration.ofSeconds(5).toNanos();
+		while ((first.getState() != Thread.State.WAITING || second.getState() != Thread.State.WAITING)
+				&& System.nanoTime() < deadline) {
+			Thread.onSpinWait();
+		}
+		assertThat(queued).as("두 번째 요청은 새로 부르지 않는다").hasSize(1);
+
+		runQueued();
+		first.join(5000);
+		second.join(5000);
+		assertThat(first.isAlive() || second.isAlive()).isFalse();
+		verify(molit, times(1)).trades(LAWD, months.get(1));
+	}
+
+	@Test
 	@DisplayName("밤에 미리 받기: 받아 둔 시군구의 오래된 최근 달만 받고, 싱싱한 달·받은 적 없는 종류는 건너뛴다")
 	void prefetchRecentRefreshesStaleKnownMonths() {
 		List<String> months = RtmsSyncService.monthsBack(6);
