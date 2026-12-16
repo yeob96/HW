@@ -608,7 +608,13 @@ export function AptMapPage() {
 
         {/* 목록 — 끌어 내리지 않고 쪽으로 넘긴다. 단지마다 구분선 */}
         <ul ref={listRef} className="min-h-0 flex-1 divide-y divide-neutral-500/20 overflow-hidden px-2">
-          {loading && <li className="px-2 py-6 text-center text-xs text-neutral-500">실거래가를 불러오는 중… 처음 여는 지역은 10초쯤 걸려요</li>}
+          {loading && (
+            <li className="px-2 py-6 text-center text-xs text-neutral-500">
+              실거래가를 불러오는 중…
+              <br />
+              처음 여는 지역은 10초쯤 걸려요
+            </li>
+          )}
           {loadError != null && (
             <li className="px-1 py-2">
               <ApiProblem error={loadError} />
