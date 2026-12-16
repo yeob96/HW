@@ -110,6 +110,67 @@ public class ComplexParcelService {
 		return new Parcels(true, out);
 	}
 
+	/** 미리 받기 결과 — 대상(아직 안 받은 단지), 대지를 찾은 수, 칠할 필지가 없던 수, 실패, 멈춘 까닭(없으면 끝까지 돎) */
+	public record PrefetchResult(int targets, int found, int none, int failed, String stoppedBy) {
+	}
+
+	/**
+	 * 좌표가 있는 단지 중 아직 안 받은 단지의 대지를 브이월드에서 받아 둔다 (ComplexParcelPrefetchRunner).
+	 * 운영 서버(일본 리전)는 브이월드가 해외 IP 를 막아 직접 못 받는다 — 같은 DB 를 쓰는 국내 PC 에서 돌려 채워 둔다.
+	 * 키 오류·호출 한도면 그 자리에서 멈춘다 (다시 돌리면 남은 단지부터). 연달아 실패해도 멈춘다
+	 */
+	public PrefetchResult prefetchAll(int limit, int threads) {
+		if (!vworld.isConfigured()) {
+			return new PrefetchResult(0, 0, 0, 0, "VWORLD_API_KEY 없음");
+		}
+		Set<String> done = new java.util.HashSet<>(cache.findAllComplexIds());
+		List<String> targets = complexes.findLocatedIds().stream().filter(id -> !done.contains(id)).limit(limit).toList();
+		log.info("단지 대지 미리 받기 — 대상 {}개 (받아 둔 단지 {}개), 동시 {}개", targets.size(), done.size(), threads);
+		var found = new java.util.concurrent.atomic.AtomicInteger();
+		var none = new java.util.concurrent.atomic.AtomicInteger();
+		var failed = new java.util.concurrent.atomic.AtomicInteger();
+		var streak = new java.util.concurrent.atomic.AtomicInteger();
+		var stop = new java.util.concurrent.atomic.AtomicReference<String>();
+		var pool = java.util.concurrent.Executors.newFixedThreadPool(threads);
+		try {
+			for (int from = 0; from < targets.size() && stop.get() == null; from += 200) {
+				List<AptComplex> batch = complexes.findAllById(targets.subList(from, Math.min(from + 200, targets.size())));
+				List<java.util.concurrent.Future<?>> jobs = new ArrayList<>();
+				for (AptComplex c : batch) {
+					jobs.add(pool.submit(() -> {
+						if (stop.get() != null) {
+							return;
+						}
+						try {
+							Parcel p = fetch(c);
+							(p.geometry() != null ? found : none).incrementAndGet();
+							streak.set(0);
+						} catch (PublicApiException e) {
+							failed.incrementAndGet();
+							if (e.code() != PublicApiException.Code.UPSTREAM_ERROR) {
+								stop.compareAndSet(null, e.getMessage());
+							} else if (streak.incrementAndGet() >= 20) {
+								stop.compareAndSet(null, "20번 연달아 실패: " + e.getMessage());
+							}
+						}
+					}));
+				}
+				for (var job : jobs) {
+					try {
+						job.get();
+					} catch (Exception e) {
+						failed.incrementAndGet();
+					}
+				}
+				log.info("단지 대지 미리 받기 — {}/{} (찾음 {}, 없음 {}, 실패 {})", Math.min(from + 200, targets.size()),
+						targets.size(), found.get(), none.get(), failed.get());
+			}
+		} finally {
+			pool.shutdownNow();
+		}
+		return new PrefetchResult(targets.size(), found.get(), none.get(), failed.get(), stop.get());
+	}
+
 	private Parcel fetch(AptComplex c) {
 		var found = vworld.parcelAt(c.getLat(), c.getLng());
 		String geometry = null;
