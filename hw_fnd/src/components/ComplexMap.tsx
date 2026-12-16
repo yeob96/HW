@@ -100,6 +100,8 @@ interface ComplexMapProps {
   onParcelHover?: (id: string | null) => void
   /** 단지 대지를 눌렀을 때 — 주면 그 자리의 동 칸·구역 클릭은 하지 않는다 */
   onParcelClick?: (id: string) => void
+  /** 지도가 움직이기 시작할 때 true, 움직임이 끝나 다 그려지면(idle) false — 화면이 '불러오는 중'을 띄운다 */
+  onBusy?: (busy: boolean) => void
 }
 
 /** 고른 시군구 안의 칸(행정동) 층 */
@@ -132,7 +134,7 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, onSubAreaHover, onSubAreaClick, parcels, onParcelHover, onParcelClick }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, onSubAreaHover, onSubAreaClick, parcels, onParcelHover, onParcelClick, onBusy }: ComplexMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
@@ -144,6 +146,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   const onWheelOutRef = useRef(onWheelOut)
   const cityPaddingRef = useRef(cityPadding)
   const onInsideClickRef = useRef(onInsideClick)
+  const onBusyRef = useRef(onBusy)
   /** 그 화면 좌표에 고른 시군구의 칸(동)이 있는지 — 있으면 지도 판(시) 클릭은 칸에 맡긴다. 칸을 그린 뒤 채운다 */
   const subAtRef = useRef<((point: { x: number; y: number }) => boolean) | null>(null)
   /** 그 화면 좌표의 단지 대지 id — 대지를 그린 뒤 채운다 */
@@ -192,10 +195,11 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     onWheelOutRef.current = onWheelOut
     cityPaddingRef.current = cityPadding
     onInsideClickRef.current = onInsideClick
+    onBusyRef.current = onBusy
     selectedRef.current = selectedId
     // 단지를 새로 고르면 날아가야 한다 — 남은 멈춤 표시는 지운다 (이 효과가 아래 center 효과보다 먼저 돈다)
     if (selectedId != null) holdCenterRef.current = false
-  }, [onSelect, onRegionClick, centerZoom, onUserMove, onViewport, onWheelOut, cityPadding, onInsideClick, selectedId])
+  }, [onSelect, onRegionClick, centerZoom, onUserMove, onViewport, onWheelOut, cityPadding, onInsideClick, onBusy, selectedId])
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -231,6 +235,9 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       if (e.originalEvent) touched = true
     }
     handle.map.on('movestart', onUserMove)
+    // 움직이는 동안 ~ 다 그려질 때까지 — 그동안은 마우스를 올려도 판이 늦게 반응한다
+    handle.map.on('movestart', () => onBusyRef.current?.(true))
+    handle.map.on('idle', () => onBusyRef.current?.(false))
     // 화면(창·패널) 크기가 바뀌면 지도는 줌을 그대로 둬 나라가 잘린다 — 전국 보기 중이면 다시 맞춘다
     handle.map.on('resize', () => {
       if (stillWide()) fitWide()

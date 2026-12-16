@@ -15,6 +15,7 @@ import { ApiProblem } from '../components/ApiProblem'
 import { ComplexMap, type ComplexMapControls } from '../components/ComplexMap'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { LabeledRange, LabeledSelect, SearchPanel } from '../components/ListTemplate'
+import { MapLoading } from '../components/MapLoading'
 import { MapToolsMenu } from '../components/MapToolsMenu'
 import { TopTenCell } from '../components/PopularPanel'
 import { PriceRangePicker } from '../components/PriceRangePicker'
@@ -125,6 +126,8 @@ export function AptMapPage() {
   const [hoverId, setHoverId] = useState<string | null>(null)
   /** 지도에서 마우스를 올린 단지 대지 — 왼쪽 목록에서 그 단지를 밝힌다 */
   const [mapHoverId, setMapHoverId] = useState<string | null>(null)
+  /** 지도가 움직이는 중 ~ 다 그려질 때까지 */
+  const [mapBusy, setMapBusy] = useState(false)
   /**
    * 지도에서 누른 단지 — 공매 지도처럼 요약 카드를 띄우고, 카드를 누르면 상세로 (왼쪽 목록을 누르면 바로 상세).
    * open 이 false 가 되면 사라지는 효과 뒤에 치운다. 시군구·칸을 옮기면 닫는다
@@ -447,6 +450,10 @@ export function AptMapPage() {
         ? '시군구를 누르면 그 지역 단지 목록이 열려요 · 휠을 아래로 굴리면 전국 보기'
         : '시도를 누르고, 시군구를 누르면 그 지역 단지가 보여요'
 
+  // 불러오는 중 — 시도·시군구를 눌러 지도가 옮겨 가 다 그려질 때까지, 시군구 단지·동 칸·지역 목록을 받는 동안.
+  // 그동안은 마우스를 올려도 판·칸이 늦게 반응하므로 지도에 '불러오는 중'을 띄운다 (지도 조작은 막지 않는다)
+  const busy = mapBusy || loading || (focus != null && areasData.loading) || (regions.length === 0 && regionsError == null)
+
   /** 목록 창·누른 단지 카드의 위 끝 — 검색창 아래 (접었으면 손잡이 아래) */
   const panelTop = canFold ? (searchFolded ? FOLD_HANDLE_H + 8 : overlayH + 8) : searchBottom + 8
 
@@ -474,6 +481,7 @@ export function AptMapPage() {
         subAreaSelected={area}
         parcels
         onParcelHover={setMapHoverId}
+        onBusy={setMapBusy}
         onParcelClick={(id) => setPicked({ id, open: true })}
         selectedId={picked?.open ? picked.id : null}
         onSubAreaHover={setHoverArea}
@@ -483,6 +491,8 @@ export function AptMapPage() {
         // 왼쪽은 목록 창 자리 — 구역 이름표는 아래 가운데
         hoverTagClassName="absolute bottom-3 left-1/2 z-40 -translate-x-1/2"
       />
+
+      <MapLoading show={busy} />
 
       {/* 지도 위 — 가운데 검색창과 그 아래 안내 한 줄. 빈 자리는 지도를 그대로 누를 수 있게 */}
       {/* 동 칸에 들어가면 위로 접힌다 — 손잡이만 위 메뉴 줄 바로 아래에 남는다 */}
@@ -834,22 +844,19 @@ function PickedCard({ c, open, top, onClose, onClosed }: { c: ComplexSummary; op
         aria-label={`${c.aptNm} 상세 보기`}
         className="group block rounded-[10px] px-3 py-2 transition-[background-color,scale] duration-150 hover:bg-white/45 active:scale-[0.98] dark:hover:bg-neutral-900/45"
       >
-        {/* 위 — 단지 이름·동·준공 (닫기 자리를 비운다) */}
+        {/* 위 — 단지 이름·동·준공·1년 거래 (닫기 자리를 비운다) */}
         <p className="truncate pr-5 text-sm leading-5 font-semibold">
           {c.aptNm}
           <span className="ml-1.5 text-[11px] font-normal text-neutral-500 dark:text-neutral-400">
             {c.umdNm}
-            {c.buildYear ? ` · ${c.buildYear}년` : ''}
+            {c.buildYear ? ` · ${c.buildYear}년` : ''} · 1년 거래 {c.stats.tradeCount12m.toLocaleString()}건
           </span>
         </p>
         <div className="mt-0.5 flex items-end justify-between gap-3">
-          {/* 왼쪽 — 실거래 중앙값·대표 면적·1년 거래 */}
+          {/* 왼쪽 — 실거래 중앙값 */}
           <div className="min-w-0">
             <p className="text-[11px] leading-4 text-neutral-500 dark:text-neutral-400">최근 실거래 중앙값</p>
             <p className="text-lg leading-6 font-bold">{formatManwon(c.stats.price)}</p>
-            <p className="truncate text-[11px] leading-4 text-neutral-500 dark:text-neutral-400">
-              전용 {formatArea(c.stats.area, 0)} · 1년 거래 {c.stats.tradeCount12m.toLocaleString()}건
-            </p>
           </div>
           {/* 오른쪽 — 한 달 오름·내림, 상세 보기 */}
           <div className="flex shrink-0 flex-col items-end gap-1.5">
