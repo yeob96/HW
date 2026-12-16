@@ -84,6 +84,8 @@ export function AptMapPage() {
   const [sort, setSort] = useState<Sort>('popular')
   const [period, setPeriod] = useState<PopularPeriod>('day')
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  /** 왼쪽 목록에서 마우스를 올린 단지 — 지도의 그 자리에 핀 */
+  const [hoverId, setHoverId] = useState<string | null>(null)
   // 단지를 고르면 그 단지 상세를 본 것으로 — 인기 TOP 10 의 조회 1점
   useRecordView('COMPLEX', selectedId)
   const mapControls = useRef<ComplexMapControls>(null)
@@ -319,6 +321,8 @@ export function AptMapPage() {
         complexes={items}
         heatPoints={heatPoints}
         heat={false}
+        pinsOnly
+        previewId={hoverId}
         center={KOREA_CENTER}
         selectedId={selectedId}
         onSelect={select}
@@ -471,7 +475,7 @@ export function AptMapPage() {
                 }
               }),
             })}
-            empty="이 기간에 이 시군구 단지를 본 사람이 없어요"
+            empty="순위 정보 없음"
           />
         )}
 
@@ -502,7 +506,7 @@ export function AptMapPage() {
             <li className="px-2 py-6 text-center text-xs text-neutral-500">{complexes.length > 0 ? '조건에 맞는 단지가 없어요' : '이 시군구에는 실거래 단지가 없어요'}</li>
           )}
           {pageItems.map((c) => (
-            <ComplexRow key={c.id} c={c} active={c.id === selectedId} onClick={() => select(c.id)} />
+            <ComplexRow key={c.id} c={c} active={c.id === selectedId} onClick={() => select(c.id)} onHover={(on) => setHoverId(on ? c.id : null)} />
           ))}
         </ul>
 
@@ -516,10 +520,11 @@ export function AptMapPage() {
 }
 
 /** 목록 한 줄 — 이름·시세, 동·준공, 최근 한 달 오름(빨강)·내림(파랑) */
-function ComplexRow({ c, active, onClick }: { c: ComplexSummary; active: boolean; onClick: () => void }) {
+function ComplexRow({ c, active, onClick, onHover }: { c: ComplexSummary; active: boolean; onClick: () => void; onHover: (on: boolean) => void }) {
   const m = c.stats.growth1mPct
+  const change = m == null ? null : `${m > 0 ? '+' : ''}${m}%`
   return (
-    <li className="relative" style={{ height: ROW_H }}>
+    <li className="relative" style={{ height: ROW_H }} onMouseEnter={() => onHover(true)} onMouseLeave={() => onHover(false)}>
       <button
         type="button"
         onClick={onClick}
@@ -537,11 +542,15 @@ function ComplexRow({ c, active, onClick }: { c: ComplexSummary; active: boolean
             {c.umdNm}
             {c.buildYear ? ` · ${c.buildYear}년` : ''}
           </span>
-          <span
-            className={`shrink-0 font-semibold ${m == null || m === 0 ? 'text-neutral-400' : m > 0 ? 'text-rose-500' : 'text-blue-500'}`}
-            title={m == null ? '최근 한 달 또는 그 앞 한 달에 거래가 없어 견주지 못했어요' : '최근 한 달 ㎡당 가격 — 그 앞 한 달 대비'}
-          >
-            {m == null ? '한 달 —' : `한 달 ${m > 0 ? '+' : ''}${m}%`}
+          {/* 오름(빨강)·내림(파랑) % — 마우스를 올리면 왼쪽에 "한 달 기준 +1.2%" (목록이 잘리지 않게 같은 줄 왼쪽으로) */}
+          <span className={`group/m relative shrink-0 font-semibold ${m == null || m === 0 ? 'text-neutral-400' : m > 0 ? 'text-rose-500' : 'text-blue-500'}`}>
+            {change ?? '—'}
+            <span
+              role="tooltip"
+              className="pointer-events-none absolute top-1/2 right-full mr-1.5 -translate-y-1/2 rounded-md bg-neutral-900/90 px-1.5 py-0.5 text-[11px] font-medium whitespace-nowrap text-white opacity-0 transition-opacity group-hover/m:opacity-100 dark:bg-neutral-100/90 dark:text-neutral-900"
+            >
+              {change ? `한 달 기준 ${change}` : '한 달 기준 견줄 거래 없음'}
+            </span>
           </span>
         </span>
       </button>

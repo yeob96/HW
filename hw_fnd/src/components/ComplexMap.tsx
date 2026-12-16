@@ -70,6 +70,12 @@ interface ComplexMapProps {
   onWheelOut?: () => void
   /** 시군구를 눌러 맞출 때 띄울 여백 (왼쪽 목록 창 자리) */
   cityPadding?: () => number | PaddingOptions
+  /**
+   * 가격 라벨을 지도에 늘어놓지 않는다 — 목록에 마우스를 올린 단지(previewId)와 고른 단지에만 공매 지도와 같은 핀
+   * (점 · 얇은 세로선 · 위에 가격)을 꽂는다 (아파트 시세)
+   */
+  pinsOnly?: boolean
+  previewId?: string | null
 }
 
 /** 억 단위 짧은 가격 라벨 (예: 12.3억) */
@@ -83,7 +89,7 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId }: ComplexMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
@@ -217,6 +223,14 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
 
     for (const c of complexes) {
       if (c.lat == null || c.lng == null) continue
+      if (pinsOnly) {
+        // 핀만 — 마우스를 올린 단지·고른 단지
+        if (c.id !== previewId && c.id !== selectedId) continue
+        const pin = createPin(label ? label(c) : eokLabel(c.stats.price), `${c.aptNm} ${formatManwonShort(c.stats.price)}`)
+        pin.style.zIndex = c.id === previewId ? '45' : '40'
+        add(pin, c.lng, c.lat)
+        continue
+      }
       const el = document.createElement('button')
       const selected = c.id === selectedId
       el.type = 'button'
@@ -247,7 +261,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       el.textContent = `🏢 ${workplace.name}`
       add(el, workplace.lng, workplace.lat)
     }
-  }, [complexes, selectedId, workplace, label, map])
+  }, [complexes, selectedId, workplace, label, map, pinsOnly, previewId])
 
   // 넓게 보면 가격 라벨은 숨기고 히트맵만 (고른 단지·직장은 그대로)
   useEffect(() => {
@@ -282,4 +296,34 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       {map && <MapScaleBar map={map} className="absolute bottom-3 left-3 z-40" />}
     </div>
   )
+}
+
+/** 공매 지도 핀과 같은 색 — 크림슨 점·선, 크림색 글자 */
+const PIN_LABEL =
+  'rounded-md bg-[#9F1239] px-1.5 py-0.5 text-[11px] leading-4 font-bold whitespace-nowrap text-[#fffbeb] shadow-md dark:ring-1 dark:ring-[#fffbeb]/50'
+const PIN_LINE = 'h-7 w-px bg-[#9F1239]'
+
+/**
+ * 공매 지도의 목록 미리보기 핀과 같은 모양 — 좌표에 작은 점, 그 위로 얇은 세로선, 맨 위에 가격.
+ * 점이 가운데에 오도록 아래에도 같은 크기의 빈 칸을 둔다 (마커는 가운데 기준 — 판 높이만큼 올리는 track 이 offset 을 쓴다)
+ */
+function createPin(price: string, label: string): HTMLElement {
+  const wrap = document.createElement('div')
+  wrap.setAttribute('role', 'img')
+  wrap.setAttribute('aria-label', label)
+  wrap.className = 'pointer-events-none'
+  wrap.innerHTML = `
+    <div class="flex flex-col items-center">
+      <span class="flex flex-col items-center"><span data-price class="${PIN_LABEL}"></span><span class="${PIN_LINE}"></span></span>
+      <span class="size-3 rounded-full bg-[#9F1239] ring-2 ring-[#fffbeb]/80"></span>
+      <span class="invisible flex flex-col items-center"><span class="${PIN_LINE}"></span><span class="${PIN_LABEL}">&nbsp;</span></span>
+    </div>`
+  const priceEl = wrap.querySelector<HTMLElement>('[data-price]')
+  if (priceEl) priceEl.textContent = price
+  return wrap
+}
+
+/** 핀 설명용 — 12.3억 */
+function formatManwonShort(manwon: number): string {
+  return `${(manwon / 10000).toFixed(1)}억`
 }
