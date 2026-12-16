@@ -202,7 +202,13 @@ export function TopTenCell<T>({
   empty,
   size = 'md',
   className = '',
+  defaultPeriod = 'week',
+  onPeriod,
 }: {
+  /** 처음 보일 기간 — 아파트 시세 목록 창은 일간 */
+  defaultPeriod?: PopularPeriod
+  /** 기간을 바꿀 때 — 화면이 인기순 정렬에 같은 기간을 쓴다 */
+  onPeriod?: (period: PopularPeriod) => void
   /** 기간 말고도 바뀌면 다시 받을 것 (아파트 시세의 시군구) */
   loadKey?: string
   load: (period: PopularPeriod, signal: AbortSignal) => Promise<T>
@@ -213,7 +219,11 @@ export function TopTenCell<T>({
   className?: string
 }) {
   const [open, setOpen] = useState(false)
-  const [period, setPeriod] = useState<PopularPeriod>('week')
+  const [period, setPeriodState] = useState<PopularPeriod>(defaultPeriod)
+  const setPeriod = (p: PopularPeriod) => {
+    setPeriodState(p)
+    onPeriod?.(p)
+  }
   const { data, error, loading } = useLoad(`${loadKey ?? ''}|${period}`, (signal) => load(period, signal))
   const sm = size === 'sm'
   const line = sm ? 'h-6' : 'h-7'

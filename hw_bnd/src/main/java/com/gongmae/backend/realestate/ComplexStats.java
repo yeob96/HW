@@ -14,9 +14,11 @@ import java.util.List;
  * @param tradeCount12m  최근 12개월 거래 건수 — 환금성
  * @param growthPct      최근 3개월 ㎡당가 평균 ÷ 1년 전 같은 3개월 ㎡당가 평균 - 1 (%). 양쪽에 거래가 2건 이상 없으면 null
  * @param lastDealDate   가장 최근 거래일
+ * @param growth1mPct    최근 한 달 ㎡당가 평균 ÷ 그 앞 한 달 ㎡당가 평균 - 1 (%). 어느 한쪽에 거래가 없으면 null
+ *                       — 아파트 시세 왼쪽 목록의 오름·내림. 한 달은 거래가 적어 한 건씩도 비교한다 (㎡당가라 평형 차이는 덜하다)
  */
 public record ComplexStats(long price, double area, double pricePerM2, int tradeCount12m, Double growthPct,
-		LocalDate lastDealDate, long lastDealPrice) {
+		LocalDate lastDealDate, long lastDealPrice, Double growth1mPct) {
 
 	/**
 	 * @param trades 해제되지 않은 거래들
@@ -51,9 +53,16 @@ public record ComplexStats(long price, double area, double pricePerM2, int trade
 				&& count(scoped, today.minusMonths(15), today.minusMonths(12)) >= MIN_GROWTH_SAMPLES) {
 			growth = Math.round((now / before - 1) * 1000) / 10.0;
 		}
+		// 최근 한 달 대 그 앞 한 달 — 겹치지 않게 앞 구간은 한 달 전 전날까지
+		Double growth1m = null;
+		double lastMonth = average(scoped, today.minusMonths(1), today);
+		double prevMonth = average(scoped, today.minusMonths(2), today.minusMonths(1).minusDays(1));
+		if (lastMonth > 0 && prevMonth > 0) {
+			growth1m = Math.round((lastMonth / prevMonth - 1) * 1000) / 10.0;
+		}
 		AptTrade last = scoped.get(0);
 		return new ComplexStats(price, Math.round(area * 10) / 10.0, Math.round(ppm2 * 10) / 10.0, count12, growth,
-				last.getDealDate(), last.getPrice());
+				last.getDealDate(), last.getPrice(), growth1m);
 	}
 
 	private static final int MIN_GROWTH_SAMPLES = 2;

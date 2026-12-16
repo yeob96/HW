@@ -8,7 +8,7 @@ import { fieldClass } from './RegionMultiPicker'
  * 지도 위에 따로 두던 버튼(createIsoMap 의 오른쪽 위)을 아파트 시세 전체 화면 지도에서는 여기로 모은다 (externalControls).
  * 바깥을 누르거나 Esc 면 닫는다
  */
-export function MapToolsMenu({ controls }: { controls: RefObject<ComplexMapControls | null> }) {
+export function MapToolsMenu({ controls, zoom = true }: { controls: RefObject<ComplexMapControls | null>; /** 확대·축소 버튼 — 손으로 확대하지 못하게 한 지도(아파트 시세)는 뺀다 */ zoom?: boolean }) {
   const [open, setOpen] = useState(false)
   const [rail, setRail] = useState(false)
   const view = useMapViewStore((s) => s.view)
@@ -31,7 +31,7 @@ export function MapToolsMenu({ controls }: { controls: RefObject<ComplexMapContr
     }
   }, [open])
 
-  const items: { key: string; label: string; active?: boolean; onClick: () => void; children: ReactNode }[] = [
+  const all: { key: string; label: string; active?: boolean; onClick: () => void; children: ReactNode }[] = [
     {
       key: 'in',
       label: '확대',
@@ -76,6 +76,8 @@ export function MapToolsMenu({ controls }: { controls: RefObject<ComplexMapContr
       ),
     },
   ]
+
+  const items = zoom ? all : all.filter((it) => it.key !== 'in' && it.key !== 'out')
 
   return (
     <div ref={boxRef} className="relative">

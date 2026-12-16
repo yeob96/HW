@@ -49,4 +49,18 @@ class ComplexStatsTest {
 				trade(TODAY.minusMonths(14), 84, 100_000, false)), TODAY, null, null);
 		assertThat(twoEach.growthPct()).isEqualTo(10.0);
 	}
+
+	@Test
+	void 한달_변동률은_최근_한달과_그_앞_한달의_면적당가로() {
+		var both = ComplexStats.of(List.of(
+				trade(TODAY.minusDays(10), 84, 105_000, false),
+				trade(TODAY.minusDays(45), 84, 100_000, false)), TODAY, null, null);
+		assertThat(both.growth1mPct()).isEqualTo(5.0);
+
+		// 앞 한 달에 거래가 없으면 비교하지 않는다
+		var onlyRecent = ComplexStats.of(List.of(
+				trade(TODAY.minusDays(10), 84, 105_000, false),
+				trade(TODAY.minusDays(90), 84, 100_000, false)), TODAY, null, null);
+		assertThat(onlyRecent.growth1mPct()).isNull();
+	}
 }

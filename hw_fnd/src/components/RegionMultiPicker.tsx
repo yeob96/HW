@@ -44,6 +44,7 @@ export function RegionMultiPicker({
   sidoOnly,
   depth = 3,
   emptyHint = '선택한 지역이 없으면 전국을 봅니다',
+  single,
 }: {
   /** 시도 → 시군구 목록 (/api/auction-items/regions) */
   regions: Record<string, string[]>
@@ -55,6 +56,11 @@ export function RegionMultiPicker({
   depth?: 2 | 3
   /** 아무것도 안 골랐을 때 아래 줄 안내 */
   emptyHint?: string
+  /**
+   * 맨 아래 칸(시군구) 하나만 고른다 — 체크 칸·시도 통째 고르기·아래 칩 줄 없이, 누르면 그 하나로 바꾸고 창을 닫는다 (아파트 시세).
+   * 시도는 눌러서 그 아래 목록을 열기만
+   */
+  single?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -84,6 +90,11 @@ export function RegionMultiPicker({
   const coveredByAncestor = (path: string) => value.some((v) => path.startsWith(v + '>'))
 
   const toggle = (path: string) => {
+    if (single) {
+      onChange([path])
+      close()
+      return
+    }
     if (value.includes(path)) {
       onChange(value.filter((v) => v !== path))
     } else {
@@ -127,13 +138,14 @@ export function RegionMultiPicker({
                 <Row
                   key={name}
                   label={name}
-                  checked={covered(name)}
+                  checked={single ? value.some((v) => v.startsWith(name + '>')) : covered(name)}
                   disabled={false}
                   active={sd === name}
                   hasChildren
+                  noCheck={single}
                   onCheck={() => toggle(name)}
-                  // 열린 시도를 한 번 더 누르면 시도 전체 체크
-                  onOpen={() => (sd === name ? toggle(name) : (setSd(name), setSgg(null)))}
+                  // 열린 시도를 한 번 더 누르면 시도 전체 체크 (하나만 고르는 창은 열기만)
+                  onOpen={() => (sd === name ? !single && toggle(name) : (setSd(name), setSgg(null)))}
                 />
               ))}
             </Column>
@@ -149,6 +161,7 @@ export function RegionMultiPicker({
                     disabled={coveredByAncestor(path)}
                     active={sgg === name}
                     hasChildren={depth === 3}
+                    noCheck={single}
                     onCheck={() => toggle(path)}
                     // 열린 시군구를 한 번 더 누르면 시군구 전체 체크 (시도 전체가 이미 체크돼 있으면 그대로)
                     // 두 칸(시군구까지)이면 열 것이 없으니 바로 체크
@@ -190,6 +203,7 @@ export function RegionMultiPicker({
             />
           )}
 
+          {!single && (
           <div className="flex flex-wrap items-center gap-1.5 border-t border-neutral-100 px-3 py-2.5 dark:border-neutral-800">
             {value.length === 0 && <span className="text-xs text-neutral-400">{emptyHint}</span>}
             {value.map((path) => (
@@ -238,6 +252,7 @@ export function RegionMultiPicker({
               </button>
             </div>
           </div>
+          )}
         </div>
       )}
     </div>
@@ -388,6 +403,7 @@ function Row({
   disabled,
   active,
   hasChildren,
+  noCheck,
   onCheck,
   onOpen,
 }: {
@@ -396,6 +412,8 @@ function Row({
   disabled: boolean
   active: boolean
   hasChildren: boolean
+  /** 체크 칸 없이 이름만 (하나만 고르는 창) */
+  noCheck?: boolean
   onCheck: () => void
   onOpen: () => void
 }) {
@@ -407,14 +425,16 @@ function Row({
         active ? 'bg-neutral-500/15 dark:bg-white/10' : 'hover:bg-neutral-500/10 dark:hover:bg-white/5',
       ].join(' ')}
     >
-      <input
-        type="checkbox"
-        checked={checked}
-        disabled={disabled}
-        onChange={onCheck}
-        aria-label={`${label} 선택`}
-        className="check h-3.5 w-3.5"
-      />
+      {!noCheck && (
+        <input
+          type="checkbox"
+          checked={checked}
+          disabled={disabled}
+          onChange={onCheck}
+          aria-label={`${label} 선택`}
+          className="check h-3.5 w-3.5"
+        />
+      )}
       <button
         type="button"
         onClick={onOpen}

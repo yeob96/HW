@@ -525,6 +525,8 @@ export interface ComplexStats {
   growthPct: number | null
   lastDealDate: string
   lastDealPrice: number
+  /** 최근 한 달 ㎡당가 ÷ 그 앞 한 달 - 1 (%) — 어느 한쪽에 거래가 없으면 null */
+  growth1mPct?: number | null
 }
 
 export interface ComplexSummary {

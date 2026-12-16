@@ -58,7 +58,7 @@ class JevServiceTest {
 
 	private static ComplexSummary complex(String id, long price, Double lat, Double lng) {
 		return new ComplexSummary(id, "단지" + id, "41135", "경기도 성남시분당구", "백현동", "1", 2015, lat, lng, false,
-				new ComplexStats(price, 84.9, price / 84.9, 12, 3.5, LocalDate.of(2026, 11, 1), price));
+				new ComplexStats(price, 84.9, price / 84.9, 12, 3.5, LocalDate.of(2026, 11, 1), price, null));
 	}
 
 	private static SearchRequest request(int maxMinutes, Long budgetMin, Long budgetMax, List<Factor> priorities,

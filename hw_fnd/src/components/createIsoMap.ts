@@ -1,8 +1,8 @@
-import { LngLat, Map as MapLibreMap, type MapOptions, type Marker, NavigationControl } from 'maplibre-gl'
+import { LngLat, Map as MapLibreMap, type MapOptions, type Marker, NavigationControl, type PaddingOptions } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { collapseAttribution } from './collapseAttribution'
 import { MobileCompass } from './mapCompass'
-import { ISO_ATTRIBUTION, type IsoPick, type IsoPlaceLabels, type IsoRegions, addIsoPlaceLabels, isoCamera, isoStyle, setupIsoRegions, slabPx, watchIsoView } from './isoMap'
+import { ISO_ATTRIBUTION, type IsoPick, type IsoPlaceLabels, type IsoRegions, addIsoPlaceLabels, fitKorea, isoCamera, isoStyle, setupIsoRegions, slabPx, watchIsoView } from './isoMap'
 import { mountMapViewToggle } from './mapViewToggle'
 import { isEmdMap, isNearMap } from './mapScale'
 import { RAIL_ATTRIBUTION } from './isoRail'
@@ -29,6 +29,12 @@ export interface IsoMapHandle {
   fitRegion(code: string): boolean
   /** 철도 노선도 켜고 끄기 — externalControls 일 때 바깥 메뉴에서 */
   setRail(on: boolean): void
+  /** 처음 연 화면처럼 전국이 꽉 차게 — 스르륵 (고른 시군구·시도도 푼다) */
+  home(duration?: number): void
+  /** 그 시도가 꽉 차게 — 스르륵. 고른 시군구는 푼다 (시도를 누른 화면으로 돌아가기) */
+  fitSido(name: string, duration?: number): boolean
+  /** 그 좌표가 든 시군구를 누른 것처럼 맞춘다 — 스르륵, cityPadding 을 띄운다. onRegionClick 은 부르지 않는다 */
+  fitCityAt(lng: number, lat: number, duration?: number): IsoPick | null
   /** 고른 시군구를 푼다 (onFocus(null)) — "범위 전체 보기" */
   clearFocus(): void
   /** 그 구역을 누른 것처럼 — 꽉 차게 옮기고, 시군구면 고른 시군구로 (focusOnClick 과 같다). 다른 시군구의 점을 눌렀을 때 등 */
@@ -78,6 +84,14 @@ export interface IsoMapOptions {
    * map.zoomIn/zoomOut · 지도 보기 store · {@link IsoMapHandle.setRail} 로 대신한다 (아파트 시세 전체 화면 지도)
    */
   externalControls?: boolean
+  /**
+   * 지도를 손으로 확대·축소·이동하지 못하게 — 휠·두 번 누르기·두 손가락·키보드 확대와 끌어 옮기기를 끈다 (아파트 시세).
+   * 끌면 저항감 있게 조금 따라오다가 놓으면 튕기듯 제자리로 돌아온다. 휠을 아래로(축소) 굴리면 onWheelOut
+   */
+  locked?: boolean
+  onWheelOut?: () => void
+  /** 시군구를 눌러 맞출 때 띄울 여백 — 왼쪽에 목록 창이 열리는 화면(아파트 시세)은 그만큼 비운다. 기본 40px */
+  cityPadding?: () => number | PaddingOptions
 }
 
 const COOPERATIVE_LOCALE = {
@@ -116,6 +130,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   })
   collapseAttribution(map)
   map.keyboard.disableRotation()
+  const removeLock = options.locked ? lockMap(map, container, () => options.onWheelOut?.()) : () => {}
   const external = options.externalControls ?? false
   if (!external) {
     map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
@@ -167,14 +182,15 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     }
   })
 
-  const fit = (box: [number, number, number, number], duration: number) =>
+  const fit = (box: [number, number, number, number], duration: number, padding: number | PaddingOptions = 40) =>
     map.fitBounds(
       [
         [box[0], box[1]],
         [box[2], box[3]],
       ],
-      { padding: 40, duration, ...isoCamera(map) },
+      { padding, duration, ...isoCamera(map) },
     )
+  const cityPadding = () => options.cityPadding?.() ?? 40
   let focusCity: string | null = null
   /** 마지막으로 눌러 맞춘 시도 */
   let lastSido: string | null = null
@@ -185,7 +201,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   }
   const focusRegion = (pick: IsoPick, at: LngLat) => {
     lastSido = pick.kind === 'sido' ? pick.code : null
-    fit(pick.bbox, 900)
+    fit(pick.bbox, 900, pick.kind === 'city' ? cityPadding() : 40)
     options.onHover?.(null)
     setFocus(pick.kind === 'city' ? pick : null)
     options.onRegionClick?.(pick, at)
@@ -246,12 +262,43 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       return box != null
     },
     setRail: (on) => rail.setOn(on),
+    home(duration = 900) {
+      lastSido = null
+      setFocus(null)
+      options.onHover?.(null)
+      // 전국 맞춤(fitKorea)은 바로 옮기므로 — 도착할 자리만 재고 되돌린 뒤 스르륵 옮긴다
+      const from = { center: map.getCenter(), zoom: map.getZoom() }
+      fitKorea(map)
+      const to = { center: map.getCenter(), zoom: map.getZoom() }
+      map.jumpTo(from)
+      map.easeTo({ ...to, duration })
+    },
+    fitSido(name, duration = 900) {
+      const box = iso?.boxOfAreas([name])
+      if (!box) return false
+      lastSido = null
+      setFocus(null)
+      options.onHover?.(null)
+      fit(box, duration)
+      return true
+    },
+    fitCityAt(lng, lat, duration = 900) {
+      const code = iso?.regionAt(lng, lat)
+      const pick = code ? iso?.cityPick(code) : null
+      if (!pick) return null
+      lastSido = null
+      options.onHover?.(null)
+      fit(pick.bbox, duration, cityPadding())
+      setFocus(pick)
+      return pick
+    },
     clearFocus: () => setFocus(null),
     focusRegion(pick) {
       const [w, s, e, n] = pick.bbox
       focusRegion(pick, new LngLat((w + e) / 2, (s + n) / 2))
     },
     destroy() {
+      removeLock()
       removeToggle()
       rail.destroy()
       themeWatch.disconnect()
@@ -259,5 +306,68 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       tracked.clear()
       map.remove()
     },
+  }
+}
+
+/** 끌어도 이만큼(px)까지만 따라온다 — 멀리 끌수록 덜 따라와 저항감 */
+const RUBBER_MAX_PX = 56
+/** 휠을 여러 칸 굴려도 한 번만 — 이 시간(ms) 안의 휠은 무시 */
+const WHEEL_GAP_MS = 700
+
+/**
+ * 손으로 옮기지 못하는 지도 — 확대·축소(휠·두 번 누르기·두 손가락·키보드·네모 확대)와 끌어 옮기기를 끈다.
+ * 대신 끌면 지도 전체가 저항감 있게 조금 따라오다가(멀리 끌수록 덜), 놓으면 살짝 튕기며 제자리로 돌아온다 (CSS transform — 카메라는 그대로).
+ * 휠을 아래로 굴리면(축소) onWheelOut 을 한 번 부른다. 돌려준 함수로 떼어 낸다
+ */
+function lockMap(map: MapLibreMap, container: HTMLElement, onWheelOut: () => void): () => void {
+  map.scrollZoom.disable()
+  map.dragPan.disable()
+  map.doubleClickZoom.disable()
+  map.touchZoomRotate.disable()
+  map.boxZoom.disable()
+  map.keyboard.disable()
+
+  let lastWheel = 0
+  const onWheel = (e: WheelEvent) => {
+    e.preventDefault()
+    if (e.deltaY <= 0) return
+    const now = performance.now()
+    if (now - lastWheel < WHEEL_GAP_MS) return
+    lastWheel = now
+    onWheelOut()
+  }
+
+  const damp = (d: number) => RUBBER_MAX_PX * Math.tanh(d / (RUBBER_MAX_PX * 4))
+  let start: { x: number; y: number; id: number } | null = null
+  const onDown = (e: PointerEvent) => {
+    if (e.button !== 0 || start) return
+    start = { x: e.clientX, y: e.clientY, id: e.pointerId }
+    container.style.transition = 'none'
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onUp)
+  }
+  const onMove = (e: PointerEvent) => {
+    if (!start || e.pointerId !== start.id) return
+    container.style.transform = `translate(${damp(e.clientX - start.x)}px, ${damp(e.clientY - start.y)}px)`
+  }
+  const onUp = (e: PointerEvent) => {
+    if (!start || e.pointerId !== start.id) return
+    start = null
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', onUp)
+    window.removeEventListener('pointercancel', onUp)
+    // 띠용 — 제자리를 살짝 지나쳤다가 돌아온다
+    container.style.transition = 'transform 520ms cubic-bezier(0.34, 1.56, 0.64, 1)'
+    container.style.transform = ''
+  }
+  container.addEventListener('wheel', onWheel, { passive: false })
+  container.addEventListener('pointerdown', onDown)
+  return () => {
+    container.removeEventListener('wheel', onWheel)
+    container.removeEventListener('pointerdown', onDown)
+    window.removeEventListener('pointermove', onMove)
+    window.removeEventListener('pointerup', onUp)
+    window.removeEventListener('pointercancel', onUp)
   }
 }
