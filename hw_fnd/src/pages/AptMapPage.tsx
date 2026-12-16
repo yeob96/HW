@@ -109,6 +109,8 @@ export function AptMapPage() {
   const navigate = useNavigate()
   /** 왼쪽 목록에서 마우스를 올린 단지 — 지도의 그 자리에 핀 */
   const [hoverId, setHoverId] = useState<string | null>(null)
+  /** 지도에서 마우스를 올린 단지 대지 — 왼쪽 목록에서 그 단지를 밝힌다 */
+  const [mapHoverId, setMapHoverId] = useState<string | null>(null)
   const mapControls = useRef<ComplexMapControls>(null)
 
   // 화면 가득 — 위 메뉴 줄 높이(글꼴·버튼에 따라 57~61px)를 재서 나머지를 모두 지도로. 창 크기가 바뀌면 다시 잰다
@@ -374,6 +376,14 @@ export function AptMapPage() {
   }
   const pageNow = Math.min(page, pageCount - 1)
   const pageItems = sorted.slice(pageNow * pageSize, (pageNow + 1) * pageSize)
+  // 지도에서 마우스를 올린 단지가 다른 쪽에 있으면 그 쪽으로 — 지나가며 스친 대지마다 쪽이 넘어가지 않게 잠깐 머물 때만
+  useEffect(() => {
+    if (!mapHoverId) return
+    const index = sorted.findIndex((c) => c.id === mapHoverId)
+    if (index < 0 || Math.floor(index / pageSize) === pageNow) return
+    const t = window.setTimeout(() => setPage(Math.floor(index / pageSize)), 250)
+    return () => window.clearTimeout(t)
+  }, [mapHoverId, sorted, pageSize, pageNow])
 
 
   // 구역에 마우스를 올리면 뜨는 단지 수 — 받아 둔 시군구 전부의 단지 좌표 (판을 칠하는 히트맵은 끈다: heat={false})
@@ -421,6 +431,8 @@ export function AptMapPage() {
         subAreas={subAreas}
         subAreaSelected={area}
         parcels
+        onParcelHover={setMapHoverId}
+        onParcelClick={(id) => navigate(`/apt/${id}`)}
         onSubAreaHover={setHoverArea}
         onSubAreaClick={enterArea}
         // 시군구를 고른 뒤에는 구역 이름표 대신 동 이름표 (아래)
@@ -625,7 +637,7 @@ export function AptMapPage() {
             <li className="px-2 py-6 text-center text-xs text-neutral-500">{complexes.length > 0 || area ? '조건에 맞는 단지가 없어요' : '이 시군구에는 실거래 단지가 없어요'}</li>
           )}
           {pageItems.map((c) => (
-            <ComplexRow key={c.id} c={c} onHover={(on) => setHoverId(on ? c.id : null)} />
+            <ComplexRow key={c.id} c={c} active={c.id === mapHoverId} onHover={(on) => setHoverId(on ? c.id : null)} />
           ))}
         </ul>
 
@@ -707,13 +719,14 @@ function AgeRangePicker({ min, max, onChange }: { min: string; max: string; onCh
 }
 
 /** 목록 한 줄 — 이름·시세, 동·준공, 최근 한 달 오름(빨강)·내림(파랑) */
-function ComplexRow({ c, onHover }: { c: ComplexSummary; onHover: (on: boolean) => void }) {
+/** active — 지도에서 이 단지 대지에 마우스를 올렸다 (붉게 밝힌다) */
+function ComplexRow({ c, active, onHover }: { c: ComplexSummary; active: boolean; onHover: (on: boolean) => void }) {
   const m = c.stats.growth1mPct
   const change = m == null ? null : `${m > 0 ? '+' : ''}${m}%`
   return (
     // 하트는 줄 안에 나란히 — 마우스를 올리면 담은 수가 펼쳐져 넓어지는데, 위에 겹쳐 두면 시세 글자를 가렸다. 나란히 두면 글자 칸이 그만큼 줄어든다
     <li
-      className="flex items-center gap-1.5 rounded-lg pr-2 transition-colors hover:bg-neutral-500/10"
+      className={`flex items-center gap-1.5 rounded-lg pr-2 transition-colors ${active ? 'bg-red-500/15 ring-1 ring-red-500/60 ring-inset' : 'hover:bg-neutral-500/10'}`}
       style={{ height: ROW_H }}
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}

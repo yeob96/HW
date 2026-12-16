@@ -96,6 +96,10 @@ interface ComplexMapProps {
    * 화면 안 단지의 필지를 서버(브이월드)에서 받아 온다. 고른 단지·목록에 마우스를 올린 단지는 더 진하게
    */
   parcels?: boolean
+  /** 지도에서 단지 대지에 마우스를 올리거나 내릴 때 (아파트 시세: 왼쪽 목록에서 그 단지를 밝힌다) */
+  onParcelHover?: (id: string | null) => void
+  /** 단지 대지를 눌렀을 때 — 주면 그 자리의 동 칸·구역 클릭은 하지 않는다 */
+  onParcelClick?: (id: string) => void
 }
 
 /** 고른 시군구 안의 칸(행정동) 층 */
@@ -109,6 +113,9 @@ const PARCEL_SOURCE = 'apt-parcel'
 const PARCEL_FILL = 'apt-parcel-fill'
 const PARCEL_LINE = 'apt-parcel-line'
 const PARCEL_COLOR = '#dc2626'
+/** 강조한 대지 — 고른 단지·목록에 마우스를 올린 단지·지도에서 마우스를 올린 대지 */
+const PARCEL_STRONG = '#ef4444'
+const PARCEL_STRONG_LINE = '#fecaca'
 /** 받아 둔 단지 대지 — 지도를 다시 열어도 다시 묻지 않는다 (null: 칠할 필지가 없는 단지) */
 const parcelCache = new Map<string, GeoJSON.Geometry | null>()
 /** 서버에 브이월드 키가 없다는 답을 받았으면 이 접속 동안은 더 묻지 않는다 (받아 둔 것만 칠한다) */
@@ -125,7 +132,7 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, onSubAreaHover, onSubAreaClick, parcels }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, onSubAreaHover, onSubAreaClick, parcels, onParcelHover, onParcelClick }: ComplexMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
@@ -139,6 +146,9 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   const onInsideClickRef = useRef(onInsideClick)
   /** 그 화면 좌표에 고른 시군구의 칸(동)이 있는지 — 있으면 지도 판(시) 클릭은 칸에 맡긴다. 칸을 그린 뒤 채운다 */
   const subAtRef = useRef<((point: { x: number; y: number }) => boolean) | null>(null)
+  /** 그 화면 좌표의 단지 대지 id — 대지를 그린 뒤 채운다 */
+  const parcelAtRef = useRef<((point: { x: number; y: number }) => string | null) | null>(null)
+  const onParcelClickRef = useRef(onParcelClick)
   const selectedRef = useRef(selectedId)
   /**
    * 손으로 움직여 고른 단지를 풀면 화면은 center 를 고른 단지에서 지역으로 되돌린다 — 그 한 번은 날아가지 않는다
@@ -148,6 +158,10 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   const [hover, setHover] = useState<IsoPick | null>(null)
   const [iso, setIso] = useState<IsoRegions | null>(null)
   const [map, setMap] = useState<MapLibreMap | null>(null)
+  /** 단지 대지를 칠할 만큼 확대했는지 (축척 1km/2km 이하) — 그때는 핀 대신 대지를 진하게 */
+  const [parcelsShown, setParcelsShown] = useState(false)
+  /** 대지를 새로 받을 때마다 올린다 — 핀을 다시 고른다 */
+  const [parcelTick, setParcelTick] = useState(0)
   const [sea, setSea] = useState(false)
   /** 라벨을 숨길 만큼 넓게 봤는지 — 처음 전국으로 열면 숨긴 채로 */
   const [far, setFar] = useState(!!startWide)
@@ -187,7 +201,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     if (!containerRef.current) return
     const handle = createIsoMap(
       containerRef.current,
-      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, externalControls, locked, onWheelOut: () => onWheelOutRef.current?.(), cityPadding: () => cityPaddingRef.current?.() ?? 40, onInsideClick: (at) => onInsideClickRef.current?.(at), ...(nearDetail ? { emdNear: true, placeLabels: 'near' as const, streets: true } : {}), onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, claimsClick: (point) => subAtRef.current?.(point) ?? false, onRegionClick: (pick, at) => {
+      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, externalControls, locked, onWheelOut: () => onWheelOutRef.current?.(), cityPadding: () => cityPaddingRef.current?.() ?? 40, onInsideClick: (at) => onInsideClickRef.current?.(at), ...(nearDetail ? { emdNear: true, placeLabels: 'near' as const, streets: true } : {}), onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, claimsClick: (point) => (subAtRef.current?.(point) ?? false) || (onParcelClickRef.current != null && parcelAtRef.current?.(point) != null), onRegionClick: (pick, at) => {
           // 구역을 눌러 옮겼으면 더는 "전국 보기"가 아니다 — 창 크기가 바뀌어도 전국으로 되돌리지 않는다
           touched = true
           onRegionRef.current?.(pick, at)
@@ -265,8 +279,9 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     for (const c of complexes) {
       if (c.lat == null || c.lng == null) continue
       if (pinsOnly) {
-        // 핀만 — 마우스를 올린 단지·고른 단지
+        // 핀만 — 마우스를 올린 단지·고른 단지. 대지를 칠해 보이는 단지는 핀 대신 대지를 진하게 (아래 단지 대지)
         if (c.id !== previewId && c.id !== selectedId) continue
+        if (parcelsShown && parcelCache.get(c.id)) continue
         const pin = createPin(label ? label(c) : eokLabel(c.stats.price), `${c.aptNm} ${formatManwonShort(c.stats.price)}`)
         pin.style.zIndex = c.id === previewId ? '45' : '40'
         add(pin, c.lng, c.lat)
@@ -302,7 +317,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       el.textContent = `🏢 ${workplace.name}`
       add(el, workplace.lng, workplace.lat)
     }
-  }, [complexes, selectedId, workplace, label, map, pinsOnly, previewId])
+  }, [complexes, selectedId, workplace, label, map, pinsOnly, previewId, parcelsShown, parcelTick])
 
   // 넓게 보면 가격 라벨은 숨기고 히트맵만 (고른 단지·직장은 그대로)
   useEffect(() => {
@@ -380,6 +395,8 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     m.on('mousemove', (e) => setHover(at(e.point)))
     m.on('mouseout', () => setHover(null))
     m.on('click', (e) => {
+      // 단지 대지 위를 누른 건 대지가 맡는다 (그 단지 상세로)
+      if (onParcelClickRef.current && parcelAtRef.current?.(e.point)) return
       const code = at(e.point)
       if (code) onSubClickRef.current?.(code)
     })
@@ -391,12 +408,33 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   }, [map, subAreaSelected])
 
   // 단지 대지 — 가까이 확대하면 화면 안 단지의 필지 경계를 받아 붉은 반투명으로. 판 윗면 높이에 맞춰 (2D/3D 를 바꾸면 watchIsoView 가 다시 맞춘다)
+  /** 진하게 칠할 단지 — 고른 단지·목록에 마우스를 올린 단지, 지도에서 마우스를 올린 대지 */
+  const parcelStrongRef = useRef<{ list: string[]; hover: string | null }>({ list: [], hover: null })
+  const onParcelHoverRef = useRef(onParcelHover)
+  useEffect(() => {
+    onParcelHoverRef.current = onParcelHover
+    onParcelClickRef.current = onParcelClick
+  }, [onParcelHover, onParcelClick])
+  const paintParcels = (m: MapLibreMap) => {
+    if (!m.getLayer(PARCEL_FILL)) return
+    const { list, hover } = parcelStrongRef.current
+    const ids = hover ? [...list, hover] : list
+    const isStrong: ExpressionSpecification = ['in', ['get', 'id'], ['literal', ids]]
+    m.setPaintProperty(PARCEL_FILL, 'fill-color', ['case', isStrong, PARCEL_STRONG, PARCEL_COLOR])
+    m.setPaintProperty(PARCEL_FILL, 'fill-opacity', ['case', isStrong, 0.7, 0.25])
+    m.setPaintProperty(PARCEL_LINE, 'line-color', ['case', isStrong, PARCEL_STRONG_LINE, PARCEL_COLOR])
+    m.setPaintProperty(PARCEL_LINE, 'line-width', ['case', isStrong, 2.5, 1])
+  }
+  useEffect(() => {
+    parcelStrongRef.current.list = [selectedId, previewId].filter((v): v is string => v != null)
+    if (map) paintParcels(map)
+  }, [map, selectedId, previewId])
+
   useEffect(() => {
     const m = map
     if (!m || !parcels) return
     let alive = true
     let busy = false
-    const strong = new Set([selectedId, previewId].filter((v): v is string => v != null))
     // 판 윗면·땅 덮개 위, 시 경계선 바로 아래로 — 맨 위에 두면 판 윗면(입체)이 그 위에 그려져 가렸다. 건물(입체)은 시 경계선보다 위라 칠 위로 선다.
     // 땅 덮개는 가까이 확대할 때 시 경계선 아래로 끼어 들어오므로 움직임이 끝날 때마다 다시 올린다 (동 칸 다음에 — 칸 채움보다 위)
     const raise = () => {
@@ -409,21 +447,22 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       const features: GeoJSON.Feature[] = []
       for (const c of complexes) {
         const geometry = parcelCache.get(c.id)
-        if (geometry) features.push({ type: 'Feature', geometry, properties: { id: c.id, strong: strong.has(c.id) ? 1 : 0 } })
+        if (geometry) features.push({ type: 'Feature', geometry, properties: { id: c.id } })
       }
       const data: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features }
       const source = m.getSource(PARCEL_SOURCE) as GeoJSONSource | undefined
       if (source) source.setData(data)
       else {
         m.addSource(PARCEL_SOURCE, { type: 'geojson', data })
-        const isStrong: ExpressionSpecification = ['==', ['get', 'strong'], 1]
-        m.addLayer({ id: PARCEL_FILL, type: 'fill', source: PARCEL_SOURCE, paint: { 'fill-color': PARCEL_COLOR, 'fill-opacity': ['case', isStrong, 0.45, 0.28], 'fill-translate': slabShift(), 'fill-translate-anchor': 'viewport' } })
-        m.addLayer({ id: PARCEL_LINE, type: 'line', source: PARCEL_SOURCE, paint: { 'line-color': PARCEL_COLOR, 'line-opacity': 0.9, 'line-width': ['case', isStrong, 2, 1.2], 'line-translate': slabShift(), 'line-translate-anchor': 'viewport' } })
+        m.addLayer({ id: PARCEL_FILL, type: 'fill', source: PARCEL_SOURCE, paint: { 'fill-color': PARCEL_COLOR, 'fill-opacity': 0.25, 'fill-translate': slabShift(), 'fill-translate-anchor': 'viewport' } })
+        m.addLayer({ id: PARCEL_LINE, type: 'line', source: PARCEL_SOURCE, paint: { 'line-color': PARCEL_COLOR, 'line-opacity': 0.9, 'line-width': 1, 'line-translate': slabShift(), 'line-translate-anchor': 'viewport' } })
         raise()
+        paintParcels(m)
       }
-      const visibility = isEmdMap(m) ? 'visible' : 'none'
-      m.setLayoutProperty(PARCEL_FILL, 'visibility', visibility)
-      m.setLayoutProperty(PARCEL_LINE, 'visibility', visibility)
+      const shown = isEmdMap(m)
+      m.setLayoutProperty(PARCEL_FILL, 'visibility', shown ? 'visible' : 'none')
+      m.setLayoutProperty(PARCEL_LINE, 'visibility', shown ? 'visible' : 'none')
+      setParcelsShown(shown)
     }
     /** 화면 안에서 아직 안 물어본 단지 — 좌표를 동 가운데로 어림한 단지는 엉뚱한 필지를 칠하므로 빼고 */
     const pending = () => {
@@ -445,7 +484,9 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
           const r = await fetchComplexParcels(ids)
           if (!r.configured) parcelsOff = true
           for (const p of r.parcels) parcelCache.set(p.id, p.geometry)
-          if (alive) draw()
+          if (!alive) break
+          draw()
+          setParcelTick((n) => n + 1)
           if (r.parcels.length === 0) break
         }
       } catch {
@@ -462,7 +503,40 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       m.off('moveend', load)
       m.off('moveend', raiseLater)
     }
-  }, [map, parcels, complexes, selectedId, previewId])
+  }, [map, parcels, complexes])
+
+  // 대지에 마우스를 올리면 그 대지를 진하게 하고 화면에 알린다(목록에서 그 단지를 밝힌다). 누르면 onParcelClick
+  useEffect(() => {
+    const m = map
+    if (!m || !parcels) return
+    const at = (point: { x: number; y: number }) => {
+      if (!m.getLayer(PARCEL_FILL) || m.getLayoutProperty(PARCEL_FILL, 'visibility') === 'none') return null
+      return (m.queryRenderedFeatures([point.x, point.y], { layers: [PARCEL_FILL] })[0]?.properties?.id as string | undefined) ?? null
+    }
+    parcelAtRef.current = at
+    const setHover = (id: string | null) => {
+      if (id === parcelStrongRef.current.hover) return
+      parcelStrongRef.current.hover = id
+      if (id) m.getCanvas().style.cursor = 'pointer'
+      paintParcels(m)
+      onParcelHoverRef.current?.(id)
+    }
+    const onMove = (e: { point: { x: number; y: number } }) => setHover(at(e.point))
+    const onOut = () => setHover(null)
+    const onClick = (e: { point: { x: number; y: number } }) => {
+      const id = at(e.point)
+      if (id) onParcelClickRef.current?.(id)
+    }
+    m.on('mousemove', onMove)
+    m.on('mouseout', onOut)
+    m.on('click', onClick)
+    return () => {
+      m.off('mousemove', onMove)
+      m.off('mouseout', onOut)
+      m.off('click', onClick)
+      parcelAtRef.current = null
+    }
+  }, [map, parcels])
 
   // 판에 마우스를 올린 구역의 단지 수
   const counts = useMemo(() => countByRegion(iso, heat), [iso, heat])
