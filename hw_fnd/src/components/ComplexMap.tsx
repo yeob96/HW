@@ -170,7 +170,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     if (!containerRef.current) return
     const handle = createIsoMap(
       containerRef.current,
-      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, externalControls, locked, onWheelOut: () => onWheelOutRef.current?.(), cityPadding: () => cityPaddingRef.current?.() ?? 40, onInsideClick: (at) => onInsideClickRef.current?.(at), ...(nearDetail ? { emdNear: true, placeLabels: 'near' as const } : {}), onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, onRegionClick: (pick, at) => {
+      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, externalControls, locked, onWheelOut: () => onWheelOutRef.current?.(), cityPadding: () => cityPaddingRef.current?.() ?? 40, onInsideClick: (at) => onInsideClickRef.current?.(at), ...(nearDetail ? { emdNear: true, placeLabels: 'near' as const, streets: true } : {}), onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, onRegionClick: (pick, at) => {
           // 구역을 눌러 옮겼으면 더는 "전국 보기"가 아니다 — 창 크기가 바뀌어도 전국으로 되돌리지 않는다
           touched = true
           onRegionRef.current?.(pick, at)

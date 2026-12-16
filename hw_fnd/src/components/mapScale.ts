@@ -12,6 +12,15 @@ export const DOTS_SCALE_METERS = 5_000
 /** 축척이 이 거리(m) 이하로 확대되면 (0 · 1km · 2km 부터) 시군구 안의 읍면동 경계선을 긋고 시군구 경계를 진하게 */
 export const EMD_SCALE_METERS = 2_000
 
+/** 축척이 이 거리(m) 이하로 확대되면 (0 · 250m · 500m 부터) 건물·길을 그린다 — 동 하나를 볼 만큼 */
+export const STREET_SCALE_METERS = 500
+
+/** 건물·길을 그릴 만큼 확대했는지 — 축척이 500m(0 · 250m · 500m) 이하 */
+export function isStreetMap(map: MapLibreMap): boolean {
+  const perPx = metersPerPx(map)
+  return perPx != null && scaleMeters(perPx) <= STREET_SCALE_METERS
+}
+
 /** 축척이 이 거리(m) 이상이면 (0 · 5km · 10km 부터) 철도 노선도의 역 점을 숨긴다 — 노선만, 마우스를 올리면 노선 이름만 */
 export const RAIL_STATION_HIDE_SCALE_METERS = 10_000
 

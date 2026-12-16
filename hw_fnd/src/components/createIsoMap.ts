@@ -2,9 +2,9 @@ import { LngLat, Map as MapLibreMap, type MapOptions, type Marker, NavigationCon
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { collapseAttribution } from './collapseAttribution'
 import { MobileCompass } from './mapCompass'
-import { ISO_ATTRIBUTION, type IsoPick, type IsoPlaceLabels, type IsoRegions, addIsoPlaceLabels, fitKorea, isoCamera, isoStyle, setupIsoRegions, slabPx, watchIsoView } from './isoMap'
+import { ISO_ATTRIBUTION, type IsoPick, type IsoPlaceLabels, type IsoRegions, type IsoStreets, addIsoPlaceLabels, addIsoStreets, fitKorea, isoCamera, isoStyle, setupIsoRegions, slabPx, watchIsoView } from './isoMap'
 import { mountMapViewToggle } from './mapViewToggle'
-import { isEmdMap, isNearMap } from './mapScale'
+import { isEmdMap, isNearMap, isStreetMap } from './mapScale'
 import { RAIL_ATTRIBUTION } from './isoRail'
 import { mountRailToggle } from './railToggle'
 
@@ -67,6 +67,11 @@ export interface IsoMapOptions {
    * 읍면동 경계를 축척 2.5km/5km 이하부터 긋는다 (기본은 1km/2km 이하부터) — 아파트 시세: 숲·강을 칠하는 배율부터 동네 경계도 같이
    */
   emdNear?: boolean
+  /**
+   * 많이 확대했을 때(축척 500m 이하, 동 하나를 볼 만큼) 건물과 길을 판 위에 — 3D 는 건물을 높이만큼 세우고 2D 는 바닥 모양만 (아파트 시세).
+   * zoomDetail 과 같이 쓴다
+   */
+  streets?: boolean
   /**
    * 공매 지도처럼 구역을 누르면 그 구역이 화면 가운데에 꽉 차게 옮긴다 — 넓게 볼 때는 시도, 그보다 가까이서는 시군구.
    * 시군구를 누르면 그 시군구를 "고른 시군구"로 삼아 onFocus 로 알리고, 손으로 지도를 움직이면(끌기·휠·두 손가락) 풀어 onFocus(null).
@@ -157,6 +162,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   const removeToggle = external ? () => {} : mountMapViewToggle(container, 80)
 
   let labels: IsoPlaceLabels | null = null
+  let streets: IsoStreets | null = null
   /** 지도가 뜨기 전에 받은 히트맵 좌표 */
   let heat: readonly [number, number][] | null = null
   const tracked = new Map<Marker, { lng: number; lat: number; code: string | null }>()
@@ -172,6 +178,11 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       // 판·경계는 경계를 받은 뒤에 쌓이므로 지명을 다시 맨 위로
       // 노선도는 판을 다 올린 뒤에 그려야 판 위에 보인다 — 그 전에 켰으면 지금 그린다
       rail.onReady(regions)
+      // 건물·길은 판 경계를 받은 뒤에 (판 위로 올려 그린다) — 확대해 있으면 바로 보인다
+      if (options.streets && !streets) {
+        streets = addIsoStreets(map, isDarkTheme())
+        streets.setVisible(isStreetMap(map))
+      }
       if (map.getLayer('iso-place-label')) map.moveLayer('iso-place-label')
       options.onReady?.(regions)
     })
@@ -189,6 +200,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
         regions.setNear(options.emdNear ? close : isEmdMap(map))
         regions.setNature(close)
         if (options.placeLabels === 'near') labels?.setShown(close)
+        streets?.setVisible(isStreetMap(map))
         options.onSea?.(close)
       }
       detail()
@@ -250,6 +262,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   })
 
   watchIsoView(map, () => {
+    streets?.applyView()
     for (const [marker, t] of tracked) place(marker, t.code)
     options.onViewChange?.()
   })
@@ -258,6 +271,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     iso?.setDark(isDarkTheme())
     rail.setDark(isDarkTheme())
     labels?.setDark(isDarkTheme())
+    streets?.setDark(isDarkTheme())
   })
   themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
 

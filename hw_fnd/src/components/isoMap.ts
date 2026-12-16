@@ -1059,3 +1059,124 @@ export function addIsoPlaceLabels(map: MapLibreMap, dark: boolean, shown = true)
     },
   }
 }
+
+/** 건물·길 — 판 위 시가지. 많이 확대했을 때(축척 500m 이하)만 보인다 (createIsoMap streets) */
+export interface IsoStreets {
+  setVisible(visible: boolean): void
+  setDark(dark: boolean): void
+  /** 2D/3D 를 바꾸면 — 3D 는 건물을 높이만큼 세우고, 2D 는 바닥 모양만 (스르륵 솟고 내려앉는다) */
+  applyView(): void
+}
+
+const STREET_LAYERS = ['iso-street', 'iso-building', 'iso-street-name'] as const
+const STREET_COLOR = {
+  light: { minor: '#e6e0d9', major: '#d9d0c6', motorway: '#e6c7a6', building: '#e2dcd5', text: '#57534e', halo: '#ffffffd9' },
+  dark: { minor: '#4a4642', major: '#58524c', motorway: '#6b5444', building: '#4d4844', text: '#d6d3d1', halo: '#1c1b1ad9' },
+}
+/** 높이를 모르는 건물 (m) */
+const BUILDING_DEFAULT_M = 6
+/** 2D 에서 건물 윗면을 판 윗면보다 이만큼(m)만 — 평면으로 보이되 판에 묻히지 않게 */
+const BUILDING_FLAT_M = 0.3
+
+/**
+ * 판 윗면 위에 올린 높이 (m) — 판 두께(heightAt(SLAB_PX))는 줌마다 다른 m 라 줌 보간의 양 끝에 같은 값을 더한다
+ * (줌 식은 맨 바깥 interpolate 의 입력으로만 쓸 수 있다)
+ */
+function onSlab(extra: ExpressionSpecification | number): ExpressionSpecification {
+  const k = METERS_PER_PX_Z0 / SIN
+  return ['interpolate', ['exponential', 0.5], ['zoom'], 0, ['+', k * SLAB_PX, extra], MAX_Z, ['+', (k / 2 ** MAX_Z) * SLAB_PX, extra]]
+}
+
+/**
+ * 건물(바닥 모양·높이)과 길(큰 길은 굵게, 골목은 가늘게, 큰 길 이름) — OpenFreeMap 타일(OpenMapTiles 스키마)의 building · transportation · transportation_name.
+ * 길은 숲·강처럼 판 윗면 높이로 올려 긋고, 건물은 판 윗면 위에 세운다 (3D 는 높이만큼, 2D 는 바닥 모양만).
+ * 판 경계(iso-line)를 받은 뒤에 부른다. 처음에는 숨겨 둔다
+ */
+export function addIsoStreets(map: MapLibreMap, dark: boolean): IsoStreets {
+  if (!map.getSource('iso-nature')) map.addSource('iso-nature', { type: 'vector', url: NATURE_TILES_URL })
+  map.setGlyphs(PLACE_GLYPHS)
+  const before = map.getLayer('iso-emd-line') ? 'iso-emd-line' : map.getLayer('iso-line') ? 'iso-line' : undefined
+  let c = dark ? STREET_COLOR.dark : STREET_COLOR.light
+  const roadClass = ['get', 'class'] as ExpressionSpecification
+  map.addLayer(
+    {
+      id: 'iso-street',
+      type: 'line',
+      source: 'iso-nature',
+      'source-layer': 'transportation',
+      filter: ['match', roadClass, ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor', 'service'], true, false],
+      layout: { visibility: 'none', 'line-cap': 'round', 'line-join': 'round' },
+      paint: {
+        'line-color': ['match', roadClass, ['motorway', 'trunk'], c.motorway, ['primary', 'secondary'], c.major, c.minor],
+        // 큰 길은 굵게, 골목은 가늘게 — 확대할수록 굵게
+        'line-width': [
+          'interpolate',
+          ['linear'],
+          ['zoom'],
+          14,
+          ['match', roadClass, ['motorway', 'trunk'], 3, ['primary', 'secondary'], 2.2, 'tertiary', 1.6, 0.8],
+          17,
+          ['match', roadClass, ['motorway', 'trunk'], 10, ['primary', 'secondary'], 8, 'tertiary', 6, 3],
+        ],
+        'line-translate': lineShift(SLAB_PX),
+        'line-translate-anchor': 'viewport',
+      },
+    },
+    before,
+  )
+  const buildingHeight = (): ExpressionSpecification =>
+    onSlab(isFlatView() ? BUILDING_FLAT_M : ['coalesce', ['get', 'render_height'], BUILDING_DEFAULT_M])
+  const buildingBase = (): ExpressionSpecification => onSlab(isFlatView() ? 0.05 : ['coalesce', ['get', 'render_min_height'], 0])
+  map.addLayer({
+    id: 'iso-building',
+    type: 'fill-extrusion',
+    source: 'iso-nature',
+    'source-layer': 'building',
+    layout: { visibility: 'none' },
+    paint: {
+      'fill-extrusion-color': c.building,
+      'fill-extrusion-height': buildingHeight(),
+      'fill-extrusion-base': buildingBase(),
+      'fill-extrusion-opacity': 0.92,
+      'fill-extrusion-vertical-gradient': true,
+      'fill-extrusion-height-transition': { duration: 600, delay: 0 },
+      'fill-extrusion-base-transition': { duration: 600, delay: 0 },
+    },
+  })
+  map.addLayer({
+    id: 'iso-street-name',
+    type: 'symbol',
+    source: 'iso-nature',
+    'source-layer': 'transportation_name',
+    filter: ['match', roadClass, ['motorway', 'trunk', 'primary', 'secondary', 'tertiary'], true, false],
+    layout: {
+      visibility: 'none',
+      'symbol-placement': 'line',
+      'text-field': ['coalesce', ['get', 'name:ko'], ['get', 'name']],
+      'text-font': ['Noto Sans Regular'],
+      'text-size': 11,
+    },
+    paint: { 'text-color': c.text, 'text-halo-color': c.halo, 'text-halo-width': 1.4, 'text-translate': [0, -slabTopPx()], 'text-translate-anchor': 'viewport' },
+  })
+  let visible = false
+  return {
+    setVisible(next) {
+      if (next === visible) return
+      visible = next
+      for (const id of STREET_LAYERS) if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', next ? 'visible' : 'none')
+    },
+    setDark(next) {
+      c = next ? STREET_COLOR.dark : STREET_COLOR.light
+      if (!map.getLayer('iso-street')) return
+      map.setPaintProperty('iso-street', 'line-color', ['match', roadClass, ['motorway', 'trunk'], c.motorway, ['primary', 'secondary'], c.major, c.minor])
+      map.setPaintProperty('iso-building', 'fill-extrusion-color', c.building)
+      map.setPaintProperty('iso-street-name', 'text-color', c.text)
+      map.setPaintProperty('iso-street-name', 'text-halo-color', c.halo)
+    },
+    applyView() {
+      if (!map.getLayer('iso-building')) return
+      map.setPaintProperty('iso-building', 'fill-extrusion-height', buildingHeight())
+      map.setPaintProperty('iso-building', 'fill-extrusion-base', buildingBase())
+    },
+  }
+}
