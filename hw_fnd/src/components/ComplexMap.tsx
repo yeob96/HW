@@ -1,4 +1,4 @@
-import { type LngLat, type Map as MapLibreMap, Marker, type PaddingOptions } from 'maplibre-gl'
+import { type ExpressionSpecification, type GeoJSONSource, type LngLat, type Map as MapLibreMap, Marker, type PaddingOptions } from 'maplibre-gl'
 import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import type { ComplexSummary } from '../api/client'
 import { ISO_MAP_BG, type IsoMapHandle, createIsoMap } from './createIsoMap'
@@ -7,7 +7,7 @@ import { IsoHoverTag } from './IsoHoverTag'
 import { IsoSea } from './IsoSea'
 import { isLabelHiddenMap, isNearMap } from './mapScale'
 import { MapScaleBar } from './MapScaleBar'
-import { type IsoPick, type IsoRegions, fitKorea } from './isoMap'
+import { type IsoPick, type IsoRegions, fitKorea, slabShift } from './isoMap'
 
 /** 지금 보이는 범위 — 움직임이 멈출 때마다 (아파트 시세는 확대했을 때 보이는 시군구만 받는다) */
 export interface MapViewport {
@@ -80,11 +80,24 @@ interface ComplexMapProps {
   previewId?: string | null
   /** 이미 고른 시군구 안을 눌렀을 때 그 자리 (아파트 시세: 그 동으로) */
   onInsideClick?: (at: LngLat) => void
-  /** 마우스가 지도 위를 움직일 때 바닥 좌표 (벗어나면 null) */
-  onPointer?: (at: LngLat | null) => void
   /** 마우스를 올린 구역 이름표 — 끄면 화면이 따로 띄운다 (아파트 시세: 시군구 안에서는 동 이름표). 기본 true */
   hoverTag?: boolean
+  /**
+   * 고른 시군구 안의 칸(행정동) — 시군구를 누를 때처럼 마우스를 올리면 칸이 주황으로 밝아지고, 누르면 onSubAreaClick.
+   * 판 윗면 높이에 맞춰 그린다 (그동안 판은 띄우지 않는다). properties: code, name
+   */
+  subAreas?: GeoJSON.FeatureCollection | null
+  /** 들어가 있는 칸 — 주황 테두리 */
+  subAreaSelected?: string | null
+  onSubAreaHover?: (code: string | null) => void
+  onSubAreaClick?: (code: string) => void
 }
+
+/** 고른 시군구 안의 칸(행정동) 층 */
+const SUB_SOURCE = 'apt-sub-area'
+const SUB_FILL = 'apt-sub-area-fill'
+const SUB_LINE = 'apt-sub-area-line'
+const SUB_HI = 'apt-sub-area-hi'
 
 /** 억 단위 짧은 가격 라벨 (예: 12.3억) */
 function eokLabel(manwon: number): string {
@@ -97,7 +110,7 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, onPointer, hoverTag = true }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, onSubAreaHover, onSubAreaClick }: ComplexMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
@@ -109,7 +122,6 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   const onWheelOutRef = useRef(onWheelOut)
   const cityPaddingRef = useRef(cityPadding)
   const onInsideClickRef = useRef(onInsideClick)
-  const onPointerRef = useRef(onPointer)
   const selectedRef = useRef(selectedId)
   /**
    * 손으로 움직여 고른 단지를 풀면 화면은 center 를 고른 단지에서 지역으로 되돌린다 — 그 한 번은 날아가지 않는다
@@ -149,17 +161,16 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     onWheelOutRef.current = onWheelOut
     cityPaddingRef.current = cityPadding
     onInsideClickRef.current = onInsideClick
-    onPointerRef.current = onPointer
     selectedRef.current = selectedId
     // 단지를 새로 고르면 날아가야 한다 — 남은 멈춤 표시는 지운다 (이 효과가 아래 center 효과보다 먼저 돈다)
     if (selectedId != null) holdCenterRef.current = false
-  }, [onSelect, onRegionClick, centerZoom, onUserMove, onViewport, onWheelOut, cityPadding, onInsideClick, onPointer, selectedId])
+  }, [onSelect, onRegionClick, centerZoom, onUserMove, onViewport, onWheelOut, cityPadding, onInsideClick, selectedId])
 
   useEffect(() => {
     if (!containerRef.current) return
     const handle = createIsoMap(
       containerRef.current,
-      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, externalControls, locked, onWheelOut: () => onWheelOutRef.current?.(), cityPadding: () => cityPaddingRef.current?.() ?? 40, onInsideClick: (at) => onInsideClickRef.current?.(at), onPointer: (at) => onPointerRef.current?.(at), ...(nearDetail ? { emdNear: true, placeLabels: 'near' as const } : {}), onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, onRegionClick: (pick, at) => {
+      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, externalControls, locked, onWheelOut: () => onWheelOutRef.current?.(), cityPadding: () => cityPaddingRef.current?.() ?? 40, onInsideClick: (at) => onInsideClickRef.current?.(at), ...(nearDetail ? { emdNear: true, placeLabels: 'near' as const } : {}), onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, onRegionClick: (pick, at) => {
           // 구역을 눌러 옮겼으면 더는 "전국 보기"가 아니다 — 창 크기가 바뀌어도 전국으로 되돌리지 않는다
           touched = true
           onRegionRef.current?.(pick, at)
@@ -292,6 +303,64 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   useEffect(() => {
     handleRef.current?.setHeat(paintHeat ? (heat as [number, number][]) : [])
   }, [heat, paintHeat, map])
+
+  // 고른 시군구 안의 칸 — 판 윗면 높이에 맞춘 채움(마우스 찾기·밝히기)·테두리·강조 테두리. 칸이 있는 동안은 판을 띄우지 않는다
+  const subHoverRef = useRef<string | null>(null)
+  const subSelectedRef = useRef<string | null>(null)
+  const onSubHoverRef = useRef(onSubAreaHover)
+  const onSubClickRef = useRef(onSubAreaClick)
+  useEffect(() => {
+    onSubHoverRef.current = onSubAreaHover
+    onSubClickRef.current = onSubAreaClick
+  }, [onSubAreaHover, onSubAreaClick])
+  const paintSub = (m: MapLibreMap) => {
+    if (!m.getLayer(SUB_FILL)) return
+    const hover = subHoverRef.current ?? ''
+    const selected = subSelectedRef.current ?? ''
+    const is = (code: string): ExpressionSpecification => ['==', ['get', 'code'], code]
+    m.setPaintProperty(SUB_FILL, 'fill-opacity', ['case', is(hover), 0.24, is(selected), 0.1, 0])
+    m.setFilter(SUB_HI, ['any', is(hover), is(selected)])
+  }
+  useEffect(() => {
+    const m = map
+    if (!m || !iso) return
+    const data = subAreas ?? { type: 'FeatureCollection', features: [] }
+    handleRef.current?.setNoLift(!!subAreas)
+    const source = m.getSource(SUB_SOURCE) as GeoJSONSource | undefined
+    if (source) {
+      source.setData(data)
+      return
+    }
+    const translate = { 'line-translate': slabShift(), 'line-translate-anchor': 'viewport' as const }
+    m.addSource(SUB_SOURCE, { type: 'geojson', data })
+    // 시 경계선 아래에 — 시 경계가 그 위로 보이게
+    const before = m.getLayer('iso-line') ? 'iso-line' : undefined
+    m.addLayer({ id: SUB_FILL, type: 'fill', source: SUB_SOURCE, paint: { 'fill-color': '#f97316', 'fill-opacity': 0, 'fill-translate': slabShift(), 'fill-translate-anchor': 'viewport' } }, before)
+    m.addLayer({ id: SUB_LINE, type: 'line', source: SUB_SOURCE, paint: { 'line-color': '#a8a29e', 'line-opacity': 0.7, 'line-width': 1, ...translate } }, before)
+    m.addLayer({ id: SUB_HI, type: 'line', source: SUB_SOURCE, filter: ['==', ['get', 'code'], ''], paint: { 'line-color': '#f97316', 'line-width': 2.5, ...translate } })
+    const at = (point: { x: number; y: number }) => {
+      const f = m.queryRenderedFeatures([point.x, point.y], { layers: [SUB_FILL] })[0]
+      return (f?.properties?.code as string | undefined) ?? null
+    }
+    const setHover = (code: string | null) => {
+      if (code === subHoverRef.current) return
+      subHoverRef.current = code
+      m.getCanvas().style.cursor = code ? 'pointer' : ''
+      paintSub(m)
+      onSubHoverRef.current?.(code)
+    }
+    m.on('mousemove', (e) => setHover(at(e.point)))
+    m.on('mouseout', () => setHover(null))
+    m.on('click', (e) => {
+      const code = at(e.point)
+      if (code) onSubClickRef.current?.(code)
+    })
+    paintSub(m)
+  }, [map, iso, subAreas])
+  useEffect(() => {
+    subSelectedRef.current = subAreaSelected ?? null
+    if (map) paintSub(map)
+  }, [map, subAreaSelected])
 
   // 판에 마우스를 올린 구역의 단지 수
   const counts = useMemo(() => countByRegion(iso, heat), [iso, heat])

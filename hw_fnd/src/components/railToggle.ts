@@ -25,7 +25,16 @@ const ICON =
   '<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 10h14"/><path d="M9 14h.01M15 14h.01"/><path d="m8 21 1.5-4M16 21l-1.5-4"/></svg>'
 
 /** showButton 이 false 면 지도 위 버튼 없이 노선도만 — 켜고 끄기는 {@link RailToggle.setOn} */
-export function mountRailToggle(container: HTMLElement, map: MapLibreMap, dark: boolean, iso: () => IsoRegions | null, showButton = true): RailToggle {
+export function mountRailToggle(
+  container: HTMLElement,
+  map: MapLibreMap,
+  dark: boolean,
+  iso: () => IsoRegions | null,
+  showButton = true,
+  /** 판을 띄우지 않기를 따로 맞출 때 (다른 까닭으로도 띄우지 않는 지도) — 없으면 노선도를 켜고 끌 때 판에 바로 */
+  onFlat?: (flat: boolean) => void,
+): RailToggle {
+  const setFlat = (flat: boolean, regions: IsoRegions | null) => (onFlat ? onFlat(flat) : regions?.setFlat(flat))
   let on = false
   let ready = false
 
@@ -85,7 +94,7 @@ export function mountRailToggle(container: HTMLElement, map: MapLibreMap, dark: 
     render()
     // 판을 다 올렸으면 바로, 아직이면 onReady 때
     if (ready) ensureRail().setVisible(on)
-    iso()?.setFlat(on)
+    setFlat(on, iso())
   }
   button.addEventListener('click', (e) => {
     e.stopPropagation()
@@ -97,7 +106,7 @@ export function mountRailToggle(container: HTMLElement, map: MapLibreMap, dark: 
     onReady(regions) {
       ready = true
       ensureRail().setVisible(on)
-      regions.setFlat(on)
+      setFlat(on, regions)
     },
     setDark(next) {
       dark = next

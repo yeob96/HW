@@ -29,6 +29,8 @@ export interface IsoMapHandle {
   fitRegion(code: string): boolean
   /** 철도 노선도 켜고 끄기 — externalControls 일 때 바깥 메뉴에서 */
   setRail(on: boolean): void
+  /** 마우스를 올린 구역을 띄우지 않기 — 판 위에 따로 그린 칸(아파트 시세 동 구역)이 판 높이와 어긋나지 않게 */
+  setNoLift(on: boolean): void
   /** 처음 연 화면처럼 전국이 꽉 차게 — 스르륵 (고른 시군구·시도도 푼다) */
   home(duration?: number): void
   /** 그 시도가 꽉 차게 — 스르륵. 고른 시군구는 푼다 (시도를 누른 화면으로 돌아가기) */
@@ -96,8 +98,6 @@ export interface IsoMapOptions {
   cityPadding?: () => number | PaddingOptions
   /** 이미 고른 시군구 안을 눌렀을 때 (지도는 움직이지 않는다) — 아파트 시세는 그 자리의 동으로 한 단계 더 들어간다 */
   onInsideClick?: (at: LngLat) => void
-  /** 마우스가 지도 위를 움직일 때 바닥 좌표 (지도를 벗어나면 null) */
-  onPointer?: (at: LngLat | null) => void
 }
 
 const COOPERATIVE_LOCALE = {
@@ -145,7 +145,14 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   }
   let iso: IsoRegions | null = null
   // 철도 노선도 — 확대·축소 버튼 바로 왼쪽 (공매 지도와 같다). 기본은 꺼짐
-  const rail = mountRailToggle(container, map, isDarkTheme(), () => iso, !external)
+  // 판을 띄우지 않기 — 노선도를 켰을 때, 또는 화면이 따로 막을 때(setNoLift)
+  let railFlat = false
+  let noLift = false
+  const applyFlat = () => iso?.setFlat(railFlat || noLift)
+  const rail = mountRailToggle(container, map, isDarkTheme(), () => iso, !external, (flat) => {
+    railFlat = flat
+    applyFlat()
+  })
   // 2D/3D 보기 — 철도 노선도 버튼 왼쪽. 바꾸면 기울기와 판 위 선·마커 높이를 그 자리에서 다시 맞춘다
   const removeToggle = external ? () => {} : mountMapViewToggle(container, 80)
 
@@ -169,6 +176,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       options.onReady?.(regions)
     })
     iso = regions
+    applyFlat()
     if (heat) regions.setHeat(heat)
     regions.onLift((moving) => {
       for (const [marker, t] of tracked) if (t.code && moving.has(t.code)) place(marker, t.code)
@@ -235,11 +243,6 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     setFocus(null)
     options.onUserMove?.()
   }
-  if (options.onPointer) {
-    const onPointer = options.onPointer
-    map.on('mousemove', (e) => onPointer(e.lngLat))
-    map.on('mouseout', () => onPointer(null))
-  }
   map.on('dragstart', onUserMove)
   map.on('wheel', onUserMove)
   map.on('zoomstart', (e) => {
@@ -277,6 +280,10 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       return box != null
     },
     setRail: (on) => rail.setOn(on),
+    setNoLift(on) {
+      noLift = on
+      applyFlat()
+    },
     home(duration = 900) {
       lastSido = null
       setFocus(null)
