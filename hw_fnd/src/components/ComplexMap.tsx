@@ -1,5 +1,5 @@
 import { type LngLat, type Map as MapLibreMap, Marker } from 'maplibre-gl'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import type { ComplexSummary } from '../api/client'
 import { ISO_MAP_BG, type IsoMapHandle, createIsoMap } from './createIsoMap'
 import { countByRegion } from './isoCounts'
@@ -8,6 +8,13 @@ import { IsoSea } from './IsoSea'
 import { isLabelHiddenMap } from './mapScale'
 import { MapScaleBar } from './MapScaleBar'
 import { type IsoPick, type IsoRegions, fitKorea } from './isoMap'
+
+/** 지도 위 버튼 대신 바깥 메뉴에서 쓸 조작 — externalControls 와 같이 (아파트 시세 설정 메뉴) */
+export interface ComplexMapControls {
+  zoomIn(): void
+  zoomOut(): void
+  setRail(on: boolean): void
+}
 
 interface ComplexMapProps {
   complexes: ComplexSummary[]
@@ -29,6 +36,11 @@ interface ComplexMapProps {
   heatPoints?: readonly [number, number][]
   /** 구역을 눌렀을 때 (지도는 그 구역에 맞춰 옮긴 뒤) — 아파트 시세는 시군구를 누르면 그 시군구 단지로 바꾼다 */
   onRegionClick?: (pick: IsoPick, at: LngLat) => void
+  /** 확대·축소·2D/3D·노선도 버튼을 지도 위에 두지 않는다 — ref 로 받은 ComplexMapControls 를 화면 메뉴가 쓴다 */
+  externalControls?: boolean
+  ref?: Ref<ComplexMapControls>
+  /** 마우스를 올린 구역 이름표 자리 — 기본은 왼쪽 위. 지도 위에 검색창을 띄우면 그 아래로 */
+  hoverTagClassName?: string
 }
 
 /** 억 단위 짧은 가격 라벨 (예: 12.3억) */
@@ -42,7 +54,7 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, externalControls, ref, hoverTagClassName }: ComplexMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
@@ -66,6 +78,16 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   // (개발 모드 StrictMode 는 effect 를 두 번 돌리므로 한 번 쓰고 버리는 표시 대신 처음 중심과 비교한다)
   const initialCenter = useRef<string | null>(startWide ? `${center.lat},${center.lng}` : null)
 
+  useImperativeHandle(
+    ref,
+    () => ({
+      zoomIn: () => handleRef.current?.map.zoomIn(),
+      zoomOut: () => handleRef.current?.map.zoomOut(),
+      setRail: (on) => handleRef.current?.setRail(on),
+    }),
+    [],
+  )
+
   useEffect(() => {
     onSelectRef.current = onSelect
     onRegionRef.current = onRegionClick
@@ -80,7 +102,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     if (!containerRef.current) return
     const handle = createIsoMap(
       containerRef.current,
-      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, onRegionClick: (pick, at) => {
+      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, externalControls, onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, onRegionClick: (pick, at) => {
           // 구역을 눌러 옮겼으면 더는 "전국 보기"가 아니다 — 창 크기가 바뀌어도 전국으로 되돌리지 않는다
           touched = true
           onRegionRef.current?.(pick, at)
@@ -213,7 +235,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       >
         <div ref={containerRef} className="h-full w-full" />
       </div>
-      <IsoHoverTag pick={hover} count={iso ? (counts.get(hover?.code ?? '') ?? 0) : null} unit="단지" />
+      <IsoHoverTag pick={hover} count={iso ? (counts.get(hover?.code ?? '') ?? 0) : null} unit="단지" className={hoverTagClassName} />
       {map && <MapScaleBar map={map} className="absolute bottom-3 left-3 z-40" />}
     </div>
   )

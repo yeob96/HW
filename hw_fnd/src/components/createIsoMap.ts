@@ -27,6 +27,8 @@ export interface IsoMapHandle {
   setHeat(points: readonly [number, number][]): void
   /** 그 시군구가 화면에 꽉 차게 옮긴다 (고른 시군구로 삼지는 않는다) — 목록에서 고를 때 */
   fitRegion(code: string): boolean
+  /** 철도 노선도 켜고 끄기 — externalControls 일 때 바깥 메뉴에서 */
+  setRail(on: boolean): void
   /** 고른 시군구를 푼다 (onFocus(null)) — "범위 전체 보기" */
   clearFocus(): void
   /** 그 구역을 누른 것처럼 — 꽉 차게 옮기고, 시군구면 고른 시군구로 (focusOnClick 과 같다). 다른 시군구의 점을 눌렀을 때 등 */
@@ -67,6 +69,11 @@ export interface IsoMapOptions {
   onUserMove?: () => void
   /** 2D/3D 를 바꿔 기울기와 판 높이를 다시 맞춘 뒤 — 등록한 마커(track)는 알아서 맞추므로 그 밖의 것만 */
   onViewChange?: () => void
+  /**
+   * 확대·축소·2D/3D·철도 노선도 버튼을 지도 위에 두지 않는다 — 화면이 자기 메뉴에서
+   * map.zoomIn/zoomOut · 지도 보기 store · {@link IsoMapHandle.setRail} 로 대신한다 (아파트 시세 전체 화면 지도)
+   */
+  externalControls?: boolean
 }
 
 const COOPERATIVE_LOCALE = {
@@ -105,14 +112,17 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   })
   collapseAttribution(map)
   map.keyboard.disableRotation()
-  map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
-  // 모바일에서만 두 손가락 회전 + 그 아래 주황 나침반
-  map.addControl(new MobileCompass(), 'top-right')
+  const external = options.externalControls ?? false
+  if (!external) {
+    map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
+    // 모바일에서만 두 손가락 회전 + 그 아래 주황 나침반
+    map.addControl(new MobileCompass(), 'top-right')
+  }
   let iso: IsoRegions | null = null
   // 철도 노선도 — 확대·축소 버튼 바로 왼쪽 (공매 지도와 같다). 기본은 꺼짐
-  const rail = mountRailToggle(container, map, isDarkTheme(), () => iso)
+  const rail = mountRailToggle(container, map, isDarkTheme(), () => iso, !external)
   // 2D/3D 보기 — 철도 노선도 버튼 왼쪽. 바꾸면 기울기와 판 위 선·마커 높이를 그 자리에서 다시 맞춘다
-  const removeToggle = mountMapViewToggle(container, 80)
+  const removeToggle = external ? () => {} : mountMapViewToggle(container, 80)
 
   let labelsDark: ((dark: boolean) => void) | null = null
   /** 지도가 뜨기 전에 받은 히트맵 좌표 */
@@ -229,6 +239,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       if (box) fit(box, 700)
       return box != null
     },
+    setRail: (on) => rail.setOn(on),
     clearFocus: () => setFocus(null),
     focusRegion(pick) {
       const [w, s, e, n] = pick.bbox

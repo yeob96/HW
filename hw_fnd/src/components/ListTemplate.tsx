@@ -103,6 +103,8 @@ export function SearchPanel({
   onReset,
   detail,
   always,
+  tools,
+  floating,
 }: {
   label?: string
   region: ReactNode
@@ -119,23 +121,64 @@ export function SearchPanel({
   detail: ReactNode
   /** 첫 줄 아래 늘 보이는 줄 (임대의 공급 유형 체크박스 …) */
   always?: ReactNode
+  /** 초기화 오른쪽에 덧붙일 버튼 (아파트 시세의 지도 설정) */
+  tools?: ReactNode
+  /**
+   * 지도 위에 띄우는 반투명 검색창 — 아파트 시세 전체 화면 지도. 휴대폰은 두 줄(시군구·가격 / 검색어·버튼),
+   * 상세검색은 아래로 스르륵 펼쳐진다
+   */
+  floating?: boolean
 }) {
+  const search = (
+    <div className={floating ? 'relative min-w-0 flex-1' : 'relative'}>
+      <input className={`${fieldClass} w-full pl-9`} placeholder={placeholder} value={query} onChange={(e) => onQuery(e.target.value)} aria-label="검색어" />
+      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="absolute top-1/2 left-3 -translate-y-1/2 text-neutral-400" aria-hidden>
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.5-3.5" />
+      </svg>
+    </div>
+  )
+  const buttons = (
+    <div className="flex shrink-0 gap-2">
+      <DetailButton count={detailCount} open={detailOpen} onClick={onDetailToggle} />
+      <ResetButton onClick={onReset} />
+      {tools}
+    </div>
+  )
+  if (floating) {
+    return (
+      <section
+        aria-label={label}
+        className="rounded-2xl border border-white/60 bg-white/60 p-2.5 shadow-lg backdrop-blur-md dark:border-neutral-700/60 dark:bg-neutral-900/60"
+      >
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,3.6fr)]">
+          {region}
+          {second}
+          <div className="col-span-2 flex gap-2 lg:col-span-1">
+            {search}
+            {buttons}
+          </div>
+        </div>
+        {always && <div className="mt-2.5">{always}</div>}
+        {/* 상세검색 — 높이 0 에서 내용 높이까지 스르륵 (닫힌 동안은 inert 로 탭·읽기에서 빠진다) */}
+        <div
+          inert={!detailOpen}
+          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${detailOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
+        >
+          <div className="min-h-0 overflow-hidden">
+            <div className="mt-2.5 max-h-[50dvh] overflow-y-auto border-t border-neutral-200/70 px-0.5 pt-3 pb-0.5 dark:border-neutral-700/70">{detail}</div>
+          </div>
+        </div>
+      </section>
+    )
+  }
   return (
     <section aria-label={label} className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-800/40">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,3.4fr)_auto]">
         {region}
         {second}
-        <div className="relative">
-          <input className={`${fieldClass} w-full pl-9`} placeholder={placeholder} value={query} onChange={(e) => onQuery(e.target.value)} aria-label="검색어" />
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="absolute top-1/2 left-3 -translate-y-1/2 text-neutral-400" aria-hidden>
-            <circle cx="11" cy="11" r="7" />
-            <path d="m20 20-3.5-3.5" />
-          </svg>
-        </div>
-        <div className="flex gap-2">
-          <DetailButton count={detailCount} open={detailOpen} onClick={onDetailToggle} />
-          <ResetButton onClick={onReset} />
-        </div>
+        {search}
+        {buttons}
       </div>
       {always && <div className="mt-2.5">{always}</div>}
       {detailOpen && <div className="mt-3 border-t border-neutral-200 pt-3 dark:border-neutral-700">{detail}</div>}

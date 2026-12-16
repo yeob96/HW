@@ -12,6 +12,8 @@ export interface RailToggle {
   /** 판(setupIsoRegions)을 다 올렸을 때 — 그 전에 켰으면 지금 그린다 */
   onReady(iso: IsoRegions): void
   setDark(dark: boolean): void
+  /** 켜고 끄기 — 지도 위 버튼 대신 바깥 메뉴(아파트 시세 설정 메뉴)에서 */
+  setOn(on: boolean): void
   destroy(): void
 }
 
@@ -22,7 +24,8 @@ const ICON =
   '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
   '<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 10h14"/><path d="M9 14h.01M15 14h.01"/><path d="m8 21 1.5-4M16 21l-1.5-4"/></svg>'
 
-export function mountRailToggle(container: HTMLElement, map: MapLibreMap, dark: boolean, iso: () => IsoRegions | null): RailToggle {
+/** showButton 이 false 면 지도 위 버튼 없이 노선도만 — 켜고 끄기는 {@link RailToggle.setOn} */
+export function mountRailToggle(container: HTMLElement, map: MapLibreMap, dark: boolean, iso: () => IsoRegions | null, showButton = true): RailToggle {
   let on = false
   let ready = false
 
@@ -77,15 +80,18 @@ export function mountRailToggle(container: HTMLElement, map: MapLibreMap, dark: 
     button.className = `iso-map-btn absolute top-[10px] right-[45px] z-40 flex h-[29px] w-[29px] cursor-pointer items-center justify-center rounded-[4px] shadow-[0_0_0_2px_rgba(0,0,0,0.1)] transition-colors ${on ? ON : OFF}`
   }
   render()
-  button.addEventListener('click', (e) => {
-    e.stopPropagation()
-    on = !on
+  const setOn = (next: boolean) => {
+    on = next
     render()
     // 판을 다 올렸으면 바로, 아직이면 onReady 때
     if (ready) ensureRail().setVisible(on)
     iso()?.setFlat(on)
+  }
+  button.addEventListener('click', (e) => {
+    e.stopPropagation()
+    setOn(!on)
   })
-  container.appendChild(button)
+  if (showButton) container.appendChild(button)
 
   return {
     onReady(regions) {
@@ -97,6 +103,7 @@ export function mountRailToggle(container: HTMLElement, map: MapLibreMap, dark: 
       dark = next
       rail?.setDark(next)
     },
+    setOn,
     destroy() {
       rail?.destroy()
       button.remove()
