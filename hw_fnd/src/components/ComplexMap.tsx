@@ -29,6 +29,8 @@ export interface ComplexMapControls {
   showSido(name: string): void
   /** 그 좌표가 든 시군구를 누른 것처럼 스르륵 (cityPadding 만큼 비우고) */
   showCity(lng: number, lat: number): void
+  /** 그 상자가 꽉 차게 스르륵 (cityPadding 만큼 비우고) — 시군구 안의 동 하나 */
+  showBox(box: [number, number, number, number]): void
 }
 
 interface ComplexMapProps {
@@ -76,6 +78,12 @@ interface ComplexMapProps {
    */
   pinsOnly?: boolean
   previewId?: string | null
+  /** 이미 고른 시군구 안을 눌렀을 때 그 자리 (아파트 시세: 그 동으로) */
+  onInsideClick?: (at: LngLat) => void
+  /** 마우스가 지도 위를 움직일 때 바닥 좌표 (벗어나면 null) */
+  onPointer?: (at: LngLat | null) => void
+  /** 마우스를 올린 구역 이름표 — 끄면 화면이 따로 띄운다 (아파트 시세: 시군구 안에서는 동 이름표). 기본 true */
+  hoverTag?: boolean
 }
 
 /** 억 단위 짧은 가격 라벨 (예: 12.3억) */
@@ -89,7 +97,7 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, onPointer, hoverTag = true }: ComplexMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
@@ -100,6 +108,8 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   const onViewportRef = useRef(onViewport)
   const onWheelOutRef = useRef(onWheelOut)
   const cityPaddingRef = useRef(cityPadding)
+  const onInsideClickRef = useRef(onInsideClick)
+  const onPointerRef = useRef(onPointer)
   const selectedRef = useRef(selectedId)
   /**
    * 손으로 움직여 고른 단지를 풀면 화면은 center 를 고른 단지에서 지역으로 되돌린다 — 그 한 번은 날아가지 않는다
@@ -125,6 +135,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       home: () => handleRef.current?.home(),
       showSido: (name) => void handleRef.current?.fitSido(name),
       showCity: (lng, lat) => void handleRef.current?.fitCityAt(lng, lat),
+      showBox: (box) => handleRef.current?.fitBox(box),
     }),
     [],
   )
@@ -137,16 +148,18 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     onViewportRef.current = onViewport
     onWheelOutRef.current = onWheelOut
     cityPaddingRef.current = cityPadding
+    onInsideClickRef.current = onInsideClick
+    onPointerRef.current = onPointer
     selectedRef.current = selectedId
     // 단지를 새로 고르면 날아가야 한다 — 남은 멈춤 표시는 지운다 (이 효과가 아래 center 효과보다 먼저 돈다)
     if (selectedId != null) holdCenterRef.current = false
-  }, [onSelect, onRegionClick, centerZoom, onUserMove, onViewport, onWheelOut, cityPadding, selectedId])
+  }, [onSelect, onRegionClick, centerZoom, onUserMove, onViewport, onWheelOut, cityPadding, onInsideClick, onPointer, selectedId])
 
   useEffect(() => {
     if (!containerRef.current) return
     const handle = createIsoMap(
       containerRef.current,
-      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, externalControls, locked, onWheelOut: () => onWheelOutRef.current?.(), cityPadding: () => cityPaddingRef.current?.() ?? 40, ...(nearDetail ? { emdNear: true, placeLabels: 'near' as const } : {}), onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, onRegionClick: (pick, at) => {
+      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, externalControls, locked, onWheelOut: () => onWheelOutRef.current?.(), cityPadding: () => cityPaddingRef.current?.() ?? 40, onInsideClick: (at) => onInsideClickRef.current?.(at), onPointer: (at) => onPointerRef.current?.(at), ...(nearDetail ? { emdNear: true, placeLabels: 'near' as const } : {}), onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, onRegionClick: (pick, at) => {
           // 구역을 눌러 옮겼으면 더는 "전국 보기"가 아니다 — 창 크기가 바뀌어도 전국으로 되돌리지 않는다
           touched = true
           onRegionRef.current?.(pick, at)
@@ -292,7 +305,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       >
         <div ref={containerRef} className="h-full w-full" />
       </div>
-      <IsoHoverTag pick={hover} count={iso ? (counts.get(hover?.code ?? '') ?? 0) : null} unit="단지" className={hoverTagClassName} />
+      <IsoHoverTag pick={hoverTag ? hover : null} count={iso ? (counts.get(hover?.code ?? '') ?? 0) : null} unit="단지" className={hoverTagClassName} />
       {map && <MapScaleBar map={map} className="absolute bottom-3 left-3 z-40" />}
     </div>
   )

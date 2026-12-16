@@ -71,6 +71,10 @@ const SORTS: { value: Sort; label: string }[] = [
 const PANEL_W = 320
 /** 목록 한 줄 높이 (px) — 창 높이에 들어가는 만큼 한 쪽에 담는다 */
 const ROW_H = 60
+/** 지도를 누른 자리에서 이 거리(도, 약 1.5km) 안의 가장 가까운 단지 동으로 들어간다 */
+const DONG_REACH_DEG = 0.015
+/** 동으로 들어갈 때 화면에 담을 가장 작은 범위(도, 약 800m) — 단지가 한 곳뿐인 동도 동네가 보이게 */
+const DONG_MIN_DEG = 0.008
 /** 지도는 늘 같은 자리에서 연다 (전국) — 옮기기는 지도 조작(ComplexMapControls)이 맡는다 */
 const KOREA_CENTER = { lat: 36.0, lng: 127.8 }
 
@@ -86,6 +90,10 @@ export function AptMapPage() {
   const [sido, setSido] = useState<string | null>(null)
   /** 실거래를 다루지 않는 곳을 눌렀을 때 그 이름 (서울·경기·인천 밖) */
   const [outside, setOutside] = useState<string | null>(null)
+  /** 시군구 안에서 한 단계 더 들어간 동(법정동, 단지 주소의 동) — 있으면 그 동 단지만 */
+  const [dong, setDong] = useState<string | null>(null)
+  /** 시군구 화면에서 마우스를 올린 자리의 동 — 지도 아래 이름표 */
+  const [hoverDong, setHoverDong] = useState<string | null>(null)
   const [filters, setFilters] = useState<Filters>(EMPTY)
   const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
   const [showDetail, setShowDetail] = useState(false)
@@ -152,10 +160,16 @@ export function AptMapPage() {
     setFocus(r)
     setSido(r.sido)
     setOutside(null)
+    setDong(null)
     if (fly) mapControls.current?.showCity(r.lng, r.lat)
   }
-  /** 목록 창 닫기 — 시도를 누른 화면으로 */
+  /** 목록 창 닫기 — 동을 보고 있으면 그 시군구로, 아니면 시도를 누른 화면으로 (한 단계씩 위로) */
   const closeRegion = () => {
+    if (dong && focus) {
+      setDong(null)
+      mapControls.current?.showCity(focus.lng, focus.lat)
+      return
+    }
     const back = focus?.sido ?? sido
     setFocus(null)
     if (back) mapControls.current?.showSido(back)
@@ -163,6 +177,7 @@ export function AptMapPage() {
   }
   /** 휠을 아래로 — 처음 연 화면(전국)으로 */
   const goHome = () => {
+    setDong(null)
     setFocus(null)
     setSido(null)
     setOutside(null)
@@ -174,6 +189,7 @@ export function AptMapPage() {
    * 지도 판은 시(수원시) 단위라, 구가 나뉜 시는 누른 자리에서 가장 가까운 구
    */
   const pickRegion = (pick: IsoPick, at: LngLat) => {
+    setDong(null)
     if (pick.kind === 'sido') {
       setFocus(null)
       setSido(pick.name)
@@ -217,6 +233,69 @@ export function AptMapPage() {
   const loading = focus != null && !(focus.code in byCode) && !(focus.code in failed)
   const loadError = focus != null && !(focus.code in byCode) ? failed[focus.code] : undefined
 
+  /** 그 시군구의 동(법정동)마다 단지 좌표를 담는 상자 — 동으로 들어갈 때 화면 맞추기, 단지 수 */
+  const dongs = useMemo(() => {
+    const out = new Map<string, { count: number; box: [number, number, number, number] }>()
+    for (const c of complexes) {
+      if (c.lat == null || c.lng == null) continue
+      const d = out.get(c.umdNm)
+      if (!d) out.set(c.umdNm, { count: 1, box: [c.lng, c.lat, c.lng, c.lat] })
+      else {
+        d.count++
+        d.box = [Math.min(d.box[0], c.lng), Math.min(d.box[1], c.lat), Math.max(d.box[2], c.lng), Math.max(d.box[3], c.lat)]
+      }
+    }
+    return out
+  }, [complexes])
+
+  /** 그 자리에서 가장 가까운 단지의 동 — 단지에서 약 1.5km 넘게 떨어진 곳(산·강)은 없음 */
+  const dongAt = (at: { lng: number; lat: number }): string | null => {
+    let best: ComplexSummary | null = null
+    let bestD = DONG_REACH_DEG ** 2
+    for (const c of complexes) {
+      if (c.lat == null || c.lng == null) continue
+      const d = (c.lng - at.lng) ** 2 + (c.lat - at.lat) ** 2
+      if (d < bestD) {
+        best = c
+        bestD = d
+      }
+    }
+    return best?.umdNm ?? null
+  }
+
+  /** 동으로 한 단계 더 — 그 동 단지들이 꽉 차게 스르륵 (단지가 한두 곳이면 동네가 보이게 조금 넓혀서) */
+  const enterDong = (name: string) => {
+    const d = dongs.get(name)
+    if (!d) return
+    setDong(name)
+    const [w, s, e, n] = d.box
+    const padX = Math.max((e - w) * 0.15, (DONG_MIN_DEG - (e - w)) / 2, 0)
+    const padY = Math.max((n - s) * 0.15, (DONG_MIN_DEG - (n - s)) / 2, 0)
+    mapControls.current?.showBox([w - padX, s - padY, e + padX, n + padY])
+  }
+
+  /**
+   * 고른 시군구 안을 누르면 — 그 자리의 동으로. 구가 나뉜 시(수원시)는 지도 판이 시 하나라 다른 구를 누르면 그 구로 바꾼다
+   */
+  const insideClick = (at: LngLat) => {
+    if (!focus) return
+    const siblings = regions.filter((r) => r.code.slice(0, 4) === focus.code.slice(0, 4) && r.sido === focus.sido)
+    if (siblings.length > 1) {
+      const near = (r: Sigungu) => (r.lat - at.lat) ** 2 + (r.lng - at.lng) ** 2
+      const nearest = [...siblings].sort((a, b) => near(a) - near(b))[0]
+      if (nearest.code !== focus.code && !dongAt(at)) {
+        openRegion(nearest, false)
+        return
+      }
+    }
+    const name = dongAt(at)
+    if (name && name !== dong) enterDong(name)
+  }
+  const pointer = (at: LngLat | null) => {
+    const name = focus && at ? dongAt(at) : null
+    setHoverDong((prev) => (prev === name ? prev : name))
+  }
+
   const items = useMemo(() => {
     const q = filters.q.trim()
     const thisYear = new Date().getFullYear()
@@ -224,6 +303,7 @@ export function AptMapPage() {
     const minWon = filters.minPrice ? Number(filters.minPrice) : null
     const maxWon = filters.maxPrice ? Number(filters.maxPrice) : null
     return complexes.filter((c) => {
+      if (dong && c.umdNm !== dong) return false
       if (q && !c.aptNm.includes(q) && !c.umdNm.includes(q)) return false
       if (minWon != null && c.stats.price * 10_000 < minWon) return false
       if (maxWon != null && c.stats.price * 10_000 > maxWon) return false
@@ -239,7 +319,7 @@ export function AptMapPage() {
       if (filters.minTrades && c.stats.tradeCount12m < Number(filters.minTrades)) return false
       return true
     })
-  }, [complexes, filters])
+  }, [complexes, filters, dong])
 
   // 인기순 — TOP 10 과 같은 기간의 인기 순위가 먼저, 나머지는 1년 거래가 많은 순
   const focusCode = focus?.code ?? null
@@ -268,7 +348,7 @@ export function AptMapPage() {
   const [page, setPage] = useState(0)
   const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize))
   // 시군구·조건·정렬이 바뀌면 첫 쪽으로 (그리는 중에 바로 맞춘다)
-  const listKey = `${focusCode}|${JSON.stringify(filters)}|${sort}`
+  const listKey = `${focusCode}|${dong}|${JSON.stringify(filters)}|${sort}`
   const [prevListKey, setPrevListKey] = useState(listKey)
   if (listKey !== prevListKey) {
     setPrevListKey(listKey)
@@ -319,6 +399,10 @@ export function AptMapPage() {
         center={KOREA_CENTER}
         startWide
         onRegionClick={pickRegion}
+        onInsideClick={insideClick}
+        onPointer={pointer}
+        // 시군구를 고른 뒤에는 구역 이름표 대신 동 이름표 (아래)
+        hoverTag={!focus}
         // 왼쪽은 목록 창 자리 — 구역 이름표는 아래 가운데
         hoverTagClassName="absolute bottom-3 left-1/2 z-40 -translate-x-1/2"
       />
@@ -386,6 +470,15 @@ export function AptMapPage() {
         </div>
       </div>
 
+      {/* 시군구 안에서 마우스를 올린 동 — 지도 아래 가운데 (구역 이름표 자리) */}
+      {focus && hoverDong && (
+        <p className="pointer-events-none absolute bottom-3 left-1/2 z-40 -translate-x-1/2 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs whitespace-nowrap shadow dark:bg-neutral-900/95">
+          <span className="font-semibold text-neutral-900 dark:text-neutral-50">{hoverDong}</span>
+          <span className="ml-1.5 font-semibold text-orange-600 dark:text-orange-400">{(dongs.get(hoverDong)?.count ?? 0).toLocaleString()}단지</span>
+          <span className="ml-1.5 text-neutral-500 dark:text-neutral-400">{hoverDong === dong ? '· 보고 있는 동' : '· 눌러서 보기'}</span>
+        </p>
+      )}
+
       {/* 지도 설정 — 검색창 밖 오른쪽 위, 검색창 버튼과 같은 높이. 누르면 2D·노선도가 아래로 (확대·축소는 없다) */}
       <div className="absolute top-[22px] right-3 z-50 rounded-lg shadow-lg sm:top-[26px] sm:right-4">
         <MapToolsMenu controls={mapControls} zoom={false} />
@@ -405,14 +498,17 @@ export function AptMapPage() {
           <div className="min-w-0">
             <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">{shownRegion?.sido}</p>
             <p className="flex items-baseline gap-2">
-              <span className="truncate text-base font-bold">{shownRegion?.name}</span>
+              <span className="truncate text-base font-bold">
+                {shownRegion?.name}
+                {dong && <span className="text-neutral-500 dark:text-neutral-400"> › {dong}</span>}
+              </span>
               <span className="shrink-0 text-sm font-semibold text-orange-600 dark:text-orange-400">{loading ? '…' : `${sorted.length.toLocaleString()}건`}</span>
             </p>
           </div>
           <button
             type="button"
             onClick={closeRegion}
-            aria-label="목록 닫기 — 시도 화면으로"
+            aria-label={dong ? '동 닫기 — 시군구 화면으로' : '목록 닫기 — 시도 화면으로'}
             title="닫기"
             className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-500/15 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100"
           >
@@ -421,6 +517,7 @@ export function AptMapPage() {
             </svg>
           </button>
         </div>
+        {!dong && <p className="-mt-1 px-4 pb-2 text-[11px] text-neutral-500 dark:text-neutral-400">지도에서 동네를 누르면 그 동 단지만 볼 수 있어요</p>}
 
         {/* TOP 10 — 오른쪽 버튼으로 일간·주간·월간 (처음은 일간). 고르면 지도·목록에서 그 단지 */}
         {shownRegion && (
@@ -474,7 +571,7 @@ export function AptMapPage() {
             </li>
           )}
           {!loading && loadError == null && sorted.length === 0 && (
-            <li className="px-2 py-6 text-center text-xs text-neutral-500">{complexes.length > 0 ? '조건에 맞는 단지가 없어요' : '이 시군구에는 실거래 단지가 없어요'}</li>
+            <li className="px-2 py-6 text-center text-xs text-neutral-500">{complexes.length > 0 || dong ? '조건에 맞는 단지가 없어요' : '이 시군구에는 실거래 단지가 없어요'}</li>
           )}
           {pageItems.map((c) => (
             <ComplexRow key={c.id} c={c} onHover={(on) => setHoverId(on ? c.id : null)} />
