@@ -710,12 +710,15 @@ function ComplexRow({ c, onHover }: { c: ComplexSummary; onHover: (on: boolean) 
   const m = c.stats.growth1mPct
   const change = m == null ? null : `${m > 0 ? '+' : ''}${m}%`
   return (
-    <li className="relative" style={{ height: ROW_H }} onMouseEnter={() => onHover(true)} onMouseLeave={() => onHover(false)}>
+    // 하트는 줄 안에 나란히 — 마우스를 올리면 담은 수가 펼쳐져 넓어지는데, 위에 겹쳐 두면 시세 글자를 가렸다. 나란히 두면 글자 칸이 그만큼 줄어든다
+    <li
+      className="flex items-center gap-1.5 rounded-lg pr-2 transition-colors hover:bg-neutral-500/10"
+      style={{ height: ROW_H }}
+      onMouseEnter={() => onHover(true)}
+      onMouseLeave={() => onHover(false)}
+    >
       {/* 누르면 바로 그 단지 상세 화면으로 */}
-      <Link
-        to={`/apt/${c.id}`}
-        className="flex h-full w-full cursor-pointer flex-col justify-center rounded-lg py-1.5 pr-11 pl-2.5 text-left transition-colors hover:bg-neutral-500/10"
-      >
+      <Link to={`/apt/${c.id}`} className="flex h-full min-w-0 flex-1 cursor-pointer flex-col justify-center py-1.5 pl-2.5 text-left">
         <span className="flex items-baseline justify-between gap-2">
           <span className="truncate text-sm font-semibold">{c.aptNm}</span>
           <span className="shrink-0 text-sm font-bold text-orange-600 dark:text-orange-400">{formatManwon(c.stats.price)}</span>
@@ -737,7 +740,7 @@ function ComplexRow({ c, onHover }: { c: ComplexSummary; onHover: (on: boolean) 
           </span>
         </span>
       </Link>
-      <FavoriteButton type="COMPLEX" id={c.id} snapshot={() => complexSnapshot(c)} small className="absolute top-1/2 right-2 z-10 -translate-y-1/2" />
+      <FavoriteButton type="COMPLEX" id={c.id} snapshot={() => complexSnapshot(c)} small />
     </li>
   )
 }
