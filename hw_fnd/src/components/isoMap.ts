@@ -33,13 +33,18 @@ const LIFT_MS = 170
 /** 윗면 판의 두께 (화면 px) — 옆면 판과 같은 높이에 두 윗면이 겹쳐 깜박이지 않게 얇게 따로 올린다 */
 const CAP_PX = 0.6
 
-const CITY_URL = '/geo/korea-city.geojson'
-const SIDO_URL = '/geo/korea-sido-lines.geojson'
+/**
+ * 경계 파일 판 — 파일을 다시 만들면(scripts/build-*.mjs) 올린다. 주소가 바뀌어 브라우저·서버가 쥐고 있던 옛 파일을 쓰지 않는다
+ * (예전 파일이 남아 시군구 테두리가 동 경계와 어긋나 보였다). 원본 행정동 경계의 판(verYYYYMMDD)과 만든 날
+ */
+export const GEO_VERSION = '20261001-1216'
+const CITY_URL = `/geo/korea-city.geojson?v=${GEO_VERSION}`
+const SIDO_URL = `/geo/korea-sido-lines.geojson?v=${GEO_VERSION}`
 /** 시도 면 — 넓게 볼 때 떠오르는 시도의 테두리 */
-const SIDO_AREA_URL = '/geo/korea-sido.geojson'
-const OUTLINE_URL = '/geo/korea-outline.geojson'
-/** 시 안의 읍면동 경계선 (scripts/build-emd-lines.mjs) — 가까이 확대했을 때만 받는다 (약 1.6MB) */
-const EMD_URL = '/geo/korea-emd-lines.geojson'
+const SIDO_AREA_URL = `/geo/korea-sido.geojson?v=${GEO_VERSION}`
+const OUTLINE_URL = `/geo/korea-outline.geojson?v=${GEO_VERSION}`
+/** 시 안의 읍면동 경계선 (scripts/build-emd-lines.mjs) — 가까이 확대했을 때만 받는다 (약 2.3MB) */
+const EMD_URL = `/geo/korea-emd-lines.geojson?v=${GEO_VERSION}`
 export const ISO_ATTRIBUTION = '경계: 통계청 SGIS · vuski/admdongkor (CC BY 4.0)'
 
 const LIGHT_SEA = '#adc6de'
@@ -123,7 +128,7 @@ const NATURE_LAYERS = ['iso-nature-wood', 'iso-nature-water', 'iso-nature-waterw
  * 남한 땅 밖 전부를 덮는 면 (scripts/build-city-boundaries.mjs) — 숲·강 타일은 나라를 가리지 않아 북한·중국 땅과 바다 위 갯벌까지 칠하므로,
  * 그 위를 바다색으로 덮는다
  */
-const SEA_MASK_URL = '/geo/korea-sea-mask.geojson'
+const SEA_MASK_URL = `/geo/korea-sea-mask.geojson?v=${GEO_VERSION}`
 /** 숲·강을 칠할 때 지도 뒤 배경(바다)색 — 가리개와 같은 색 (OnbidMap 이 컨테이너 배경으로 쓴다) */
 export const ISO_SEA = { light: LIGHT_SEA, dark: DARK_SEA }
 

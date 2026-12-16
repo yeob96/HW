@@ -21,7 +21,7 @@ import { PriceRangePicker } from '../components/PriceRangePicker'
 import { RegionMultiPicker } from '../components/RegionMultiPicker'
 import { StepRangePicker } from '../components/StepRangePicker'
 import { ISO_MAP_BG } from '../components/createIsoMap'
-import type { IsoPick } from '../components/isoMap'
+import { GEO_VERSION, type IsoPick } from '../components/isoMap'
 import { formatManwon } from '../utils/format'
 import { boxOf, containsPoint } from '../utils/geoShape'
 import { formatArea } from '../utils/area'
@@ -81,7 +81,7 @@ const ROW_H = 60
 /** 칸으로 들어갈 때 화면에 담을 가장 작은 범위(도, 약 800m) — 아주 작은 칸도 동네가 보이게 */
 const AREA_MIN_DEG = 0.008
 /** 시군구 안의 칸(행정동) — scripts/build-emd-areas.mjs (서울·인천·경기). 시군구를 처음 고를 때 한 번 받는다 */
-const EMD_AREAS_URL = '/geo/korea-emd-areas.geojson'
+const EMD_AREAS_URL = `/geo/korea-emd-areas.geojson?v=${GEO_VERSION}`
 /** 지도는 늘 같은 자리에서 연다 (전국) — 옮기기는 지도 조작(ComplexMapControls)이 맡는다 */
 const KOREA_CENTER = { lat: 36.0, lng: 127.8 }
 
