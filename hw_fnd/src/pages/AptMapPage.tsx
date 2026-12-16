@@ -14,11 +14,12 @@ import {
 import { ApiProblem } from '../components/ApiProblem'
 import { ComplexMap, type ComplexMapControls } from '../components/ComplexMap'
 import { FavoriteButton } from '../components/FavoriteButton'
-import { Chip, ChipGroup, LabeledSelect, SearchPanel } from '../components/ListTemplate'
+import { LabeledRange, LabeledSelect, SearchPanel } from '../components/ListTemplate'
 import { MapToolsMenu } from '../components/MapToolsMenu'
 import { TopTenCell } from '../components/PopularPanel'
 import { PriceRangePicker } from '../components/PriceRangePicker'
 import { RegionMultiPicker } from '../components/RegionMultiPicker'
+import { StepRangePicker } from '../components/StepRangePicker'
 import { ISO_MAP_BG } from '../components/createIsoMap'
 import type { IsoPick } from '../components/isoMap'
 import { formatManwon } from '../utils/format'
@@ -36,21 +37,29 @@ import { useRecordView } from '../utils/useRecordView'
  * 단지는 고른 시군구 것만 지도에 띄운다 (다른 지역은 지도만). 데이터는 국토교통부 실거래가 API 에서 시군구 단위로 받는다.
  */
 
-/** 전용면적 (㎡) — 대표 면적(가장 많이 거래된) 기준 */
-const AREA_BANDS: Record<string, [number, number]> = { u60: [0, 60], '60-85': [60, 85.0001], '85-135': [85.0001, 135.0001], '135+': [135.0001, Infinity] }
+/**
+ * 전용면적 슬라이더 눈금 (㎡) — 흔한 평형 경계 (59·84·114㎡ 가 국민평형 근처). 맨 끝 칸은 "200㎡ 이상 · 제한 없음".
+ * 단지의 대표 면적(최근 거래 면적 중앙값)으로 거른다
+ */
+const AREA_STEPS = [0, 40, 50, 60, 70, 85, 100, 115, 135, 165, 200]
+const AREA_LAST = AREA_STEPS.length - 1
+/** 연식 슬라이더 끝 칸 — "30년 넘어도 (제한 없음)" (공매 건물 연식과 같다) */
+const AGE_LAST = 30
 
 interface Filters {
   q: string
   /** 시세(최근 6개월 실거래 중앙값) 범위 — 원 단위 문자열, 빈 값이면 제한 없음 (공매 가격 슬라이더와 같은 값) */
   minPrice: string
   maxPrice: string
-  area: string
-  /** 준공 n년 이내 ('30+' 는 30년 넘음) */
-  age: string
+  /** 대표 전용면적 범위 (㎡) — 빈 값이면 제한 없음 */
+  areaMin: string
+  areaMax: string
+  /** 준공 후 햇수 범위 (년) — 빈 값이면 제한 없음 */
+  ageMin: string
+  ageMax: string
   minTrades: string
-  trend: '' | 'up' | 'down'
 }
-const EMPTY: Filters = { q: '', minPrice: '', maxPrice: '', area: '', age: '', minTrades: '', trend: '' }
+const EMPTY: Filters = { q: '', minPrice: '', maxPrice: '', areaMin: '', areaMax: '', ageMin: '', ageMax: '', minTrades: '' }
 
 type Sort = 'popular' | 'price' | 'name'
 const SORTS: { value: Sort; label: string }[] = [
@@ -225,18 +234,16 @@ export function AptMapPage() {
       if (q && !c.aptNm.includes(q) && !c.umdNm.includes(q)) return false
       if (minWon != null && c.stats.price * 10_000 < minWon) return false
       if (maxWon != null && c.stats.price * 10_000 > maxWon) return false
-      if (filters.area) {
-        const [lo, hi] = AREA_BANDS[filters.area]
-        if (!(c.stats.area >= lo && c.stats.area < hi)) return false
-      }
-      if (filters.age) {
+      if (filters.areaMin && c.stats.area < Number(filters.areaMin)) return false
+      if (filters.areaMax && c.stats.area > Number(filters.areaMax)) return false
+      if (filters.ageMin || filters.ageMax) {
+        // 준공연도를 모르는 단지는 연식 조건을 걸면 뺀다
         if (c.buildYear == null) return false
         const age = thisYear - c.buildYear
-        if (filters.age === '30+' ? age <= 30 : age > Number(filters.age)) return false
+        if (filters.ageMin && age < Number(filters.ageMin)) return false
+        if (filters.ageMax && age > Number(filters.ageMax)) return false
       }
       if (filters.minTrades && c.stats.tradeCount12m < Number(filters.minTrades)) return false
-      if (filters.trend === 'up' && !((c.stats.growthPct ?? 0) > 0)) return false
-      if (filters.trend === 'down' && !((c.stats.growthPct ?? 0) < 0)) return false
       return true
     })
   }, [complexes, filters])
@@ -359,45 +366,25 @@ export function AptMapPage() {
               query={filters.q}
               onQuery={(q) => update({ q })}
               placeholder="단지명·동"
-              detailCount={[filters.area, filters.age, filters.minTrades, filters.trend].filter(Boolean).length}
+              detailCount={[filters.areaMin || filters.areaMax, filters.ageMin || filters.ageMax, filters.minTrades].filter(Boolean).length}
               detailOpen={showDetail}
               onDetailToggle={() => setShowDetail((v) => !v)}
               onReset={() => setFilters(EMPTY)}
               detail={
-                <div className="space-y-3">
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    <LabeledSelect label="전용면적 (대표 평형)" value={filters.area} onChange={(area) => update({ area })}>
-                      <option value="">전체</option>
-                      <option value="u60">60㎡(18평) 미만 · 소형</option>
-                      <option value="60-85">60~85㎡(18~26평) · 국민평형</option>
-                      <option value="85-135">85~135㎡(26~41평) · 중대형</option>
-                      <option value="135+">135㎡(41평) 넘게 · 대형</option>
-                    </LabeledSelect>
-                    <LabeledSelect label="연식" value={filters.age} onChange={(age) => update({ age })}>
-                      <option value="">전체</option>
-                      <option value="5">5년 이내 (신축)</option>
-                      <option value="10">10년 이내</option>
-                      <option value="20">20년 이내</option>
-                      <option value="30+">30년 넘음 (재건축 연한)</option>
-                    </LabeledSelect>
-                    <LabeledSelect label="1년 거래" value={filters.minTrades} onChange={(minTrades) => update({ minTrades })}>
-                      <option value="">전체</option>
-                      <option value="5">5건 이상</option>
-                      <option value="10">10건 이상</option>
-                      <option value="20">20건 이상</option>
-                    </LabeledSelect>
-                  </div>
-                  <ChipGroup label="1년 전 대비">
-                    <Chip active={filters.trend === ''} onClick={() => update({ trend: '' })}>
-                      전체
-                    </Chip>
-                    <Chip active={filters.trend === 'up'} onClick={() => update({ trend: 'up' })}>
-                      오른 단지
-                    </Chip>
-                    <Chip active={filters.trend === 'down'} onClick={() => update({ trend: 'down' })}>
-                      내린 단지
-                    </Chip>
-                  </ChipGroup>
+                // 전용면적·연식은 가격처럼 슬라이더로 범위를 고른다
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                  <LabeledRange label="전용면적 (대표 평형)">
+                    <AreaRangePicker min={filters.areaMin} max={filters.areaMax} onChange={(areaMin, areaMax) => update({ areaMin, areaMax })} />
+                  </LabeledRange>
+                  <LabeledRange label="연식">
+                    <AgeRangePicker min={filters.ageMin} max={filters.ageMax} onChange={(ageMin, ageMax) => update({ ageMin, ageMax })} />
+                  </LabeledRange>
+                  <LabeledSelect label="1년 거래" value={filters.minTrades} onChange={(minTrades) => update({ minTrades })}>
+                    <option value="">전체</option>
+                    <option value="5">5건 이상</option>
+                    <option value="10">10건 이상</option>
+                    <option value="20">20건 이상</option>
+                  </LabeledSelect>
                 </div>
               }
             />
@@ -516,6 +503,76 @@ export function AptMapPage() {
       {/* 고른 단지 요약 — 오른쪽 아래 */}
       {selected && <SelectedCard c={selected} onClose={() => setSelectedId(null)} />}
     </div>
+  )
+}
+
+/** 문자열 조건 → 슬라이더 칸 (빈 값은 empty 칸) */
+const stepOf = (v: string, empty: number, last: number) => (v === '' ? empty : Math.min(last, Math.max(0, Number(v))))
+/** ㎡ → 평 (소수 없이) */
+const pyeong = (m2: number) => Math.round(m2 / 3.3058)
+
+/** 대표 전용면적 (㎡) — 0 ~ 200㎡+. 칸마다 평도 같이 */
+function AreaRangePicker({ min, max, onChange }: { min: string; max: string; onChange: (min: string, max: string) => void }) {
+  /** ㎡ 값 → 가장 가까운 칸 */
+  const indexOf = (v: string, empty: number) => {
+    if (v === '') return empty
+    const n = Number(v)
+    let best = 0
+    AREA_STEPS.forEach((s, i) => {
+      if (Math.abs(s - n) < Math.abs(AREA_STEPS[best] - n)) best = i
+    })
+    return best
+  }
+  const m2 = (i: number) => AREA_STEPS[i]
+  const label = (lo: number, hi: number) => {
+    if (lo === 0 && hi >= AREA_LAST) return '전체'
+    if (lo === 0) return `${m2(hi)}㎡(${pyeong(m2(hi))}평) 이하`
+    if (hi >= AREA_LAST) return `${m2(lo)}㎡(${pyeong(m2(lo))}평) 이상`
+    return `${m2(lo)}~${m2(hi)}㎡ (${pyeong(m2(lo))}~${pyeong(m2(hi))}평)`
+  }
+  return (
+    <StepRangePicker
+      title="전용면적 (대표 평형)"
+      className="h-9"
+      lo={indexOf(min, 0)}
+      hi={indexOf(max, AREA_LAST)}
+      last={AREA_LAST}
+      ticks={[0, 3, 5, 8, AREA_LAST]}
+      formatTick={(i) => (i >= AREA_LAST ? '200㎡+' : `${m2(i)}㎡`)}
+      rangeLabel={label}
+      minText={(lo) => (lo > 0 ? `최소 ${m2(lo)}㎡ (${pyeong(m2(lo))}평)` : '최소 없음')}
+      maxText={(hi) => (hi < AREA_LAST ? `최대 ${m2(hi)}㎡ (${pyeong(m2(hi))}평)` : '최대 없음 (200㎡ 넘어도)')}
+      labelMin="최소 면적"
+      labelMax="최대 면적"
+      onApply={(lo, hi) => onChange(lo > 0 ? String(m2(lo)) : '', hi < AREA_LAST ? String(m2(hi)) : '')}
+    />
+  )
+}
+
+/** 연식 (준공 후 햇수) — 0 ~ 30년+ (공매 건물 연식 슬라이더와 같다) */
+function AgeRangePicker({ min, max, onChange }: { min: string; max: string; onChange: (min: string, max: string) => void }) {
+  const label = (lo: number, hi: number) => {
+    if (lo === 0 && hi >= AGE_LAST) return '전체'
+    if (lo === 0) return `${hi}년 이내`
+    if (hi >= AGE_LAST) return `${lo}년 이상`
+    return lo === hi ? `${lo}년` : `${lo}~${hi}년`
+  }
+  return (
+    <StepRangePicker
+      title="연식 (준공 후)"
+      className="h-9"
+      lo={stepOf(min, 0, AGE_LAST)}
+      hi={stepOf(max, AGE_LAST, AGE_LAST)}
+      last={AGE_LAST}
+      ticks={[0, 5, 10, 15, 20, 25, 30]}
+      formatTick={(i) => (i >= AGE_LAST ? '30년+' : `${i}년`)}
+      rangeLabel={label}
+      minText={(lo) => (lo > 0 ? `최소 ${lo}년` : '최소 없음 (신축부터)')}
+      maxText={(hi) => (hi < AGE_LAST ? `최대 ${hi}년` : '최대 없음 (30년 넘어도)')}
+      labelMin="최소 연식"
+      labelMax="최대 연식"
+      onApply={(lo, hi) => onChange(lo > 0 ? String(lo) : '', hi < AGE_LAST ? String(hi) : '')}
+    />
   )
 }
 

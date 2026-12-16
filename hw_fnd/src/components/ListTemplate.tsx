@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { fieldClass } from './RegionMultiPicker'
 
 /**
@@ -129,6 +129,13 @@ export function SearchPanel({
    */
   floating?: boolean
 }) {
+  // 상세검색이 다 펼쳐진 뒤에는 잘라내기를 푼다 — 안의 슬라이더 창(가격·면적·연식)이 칸 밖으로 열리게 (접는 동안은 다시 자른다)
+  const [settled, setSettled] = useState(false)
+  const [wasOpen, setWasOpen] = useState(detailOpen)
+  if (detailOpen !== wasOpen) {
+    setWasOpen(detailOpen)
+    setSettled(false)
+  }
   const search = (
     <div className={floating ? 'relative min-w-0 flex-1' : 'relative'}>
       <input className={`${fieldClass} w-full pl-9`} placeholder={placeholder} value={query} onChange={(e) => onQuery(e.target.value)} aria-label="검색어" />
@@ -163,10 +170,13 @@ export function SearchPanel({
         {/* 상세검색 — 높이 0 에서 내용 높이까지 스르륵 (닫힌 동안은 inert 로 탭·읽기에서 빠진다) */}
         <div
           inert={!detailOpen}
+          onTransitionEnd={(e) => {
+            if (e.target === e.currentTarget && detailOpen) setSettled(true)
+          }}
           className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${detailOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
         >
-          <div className="min-h-0 overflow-hidden">
-            <div className="mt-2.5 max-h-[50dvh] overflow-y-auto border-t border-neutral-200/70 px-0.5 pt-3 pb-0.5 dark:border-neutral-700/70">{detail}</div>
+          <div className={`min-h-0 ${settled && detailOpen ? 'overflow-visible' : 'overflow-hidden'}`}>
+            <div className="mt-2.5 border-t border-neutral-200/70 px-0.5 pt-3 pb-0.5 dark:border-neutral-700/70">{detail}</div>
           </div>
         </div>
       </section>
