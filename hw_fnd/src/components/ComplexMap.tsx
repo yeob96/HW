@@ -122,6 +122,8 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   const onWheelOutRef = useRef(onWheelOut)
   const cityPaddingRef = useRef(cityPadding)
   const onInsideClickRef = useRef(onInsideClick)
+  /** 그 화면 좌표에 고른 시군구의 칸(동)이 있는지 — 있으면 지도 판(시) 클릭은 칸에 맡긴다. 칸을 그린 뒤 채운다 */
+  const subAtRef = useRef<((point: { x: number; y: number }) => boolean) | null>(null)
   const selectedRef = useRef(selectedId)
   /**
    * 손으로 움직여 고른 단지를 풀면 화면은 center 를 고른 단지에서 지역으로 되돌린다 — 그 한 번은 날아가지 않는다
@@ -170,7 +172,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     if (!containerRef.current) return
     const handle = createIsoMap(
       containerRef.current,
-      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, externalControls, locked, onWheelOut: () => onWheelOutRef.current?.(), cityPadding: () => cityPaddingRef.current?.() ?? 40, onInsideClick: (at) => onInsideClickRef.current?.(at), ...(nearDetail ? { emdNear: true, placeLabels: 'near' as const, streets: true } : {}), onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, onRegionClick: (pick, at) => {
+      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, externalControls, locked, onWheelOut: () => onWheelOutRef.current?.(), cityPadding: () => cityPaddingRef.current?.() ?? 40, onInsideClick: (at) => onInsideClickRef.current?.(at), ...(nearDetail ? { emdNear: true, placeLabels: 'near' as const, streets: true } : {}), onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, claimsClick: (point) => subAtRef.current?.(point) ?? false, onRegionClick: (pick, at) => {
           // 구역을 눌러 옮겼으면 더는 "전국 보기"가 아니다 — 창 크기가 바뀌어도 전국으로 되돌리지 않는다
           touched = true
           onRegionRef.current?.(pick, at)
@@ -333,15 +335,26 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     }
     const translate = { 'line-translate': slabShift(), 'line-translate-anchor': 'viewport' as const }
     m.addSource(SUB_SOURCE, { type: 'geojson', data })
-    // 시 경계선 아래에 — 시 경계가 그 위로 보이게
+    // 시 경계선 바로 아래에 — 시 경계가 그 위로 보이게
     const before = m.getLayer('iso-line') ? 'iso-line' : undefined
     m.addLayer({ id: SUB_FILL, type: 'fill', source: SUB_SOURCE, paint: { 'fill-color': '#f97316', 'fill-opacity': 0, 'fill-translate': slabShift(), 'fill-translate-anchor': 'viewport' } }, before)
     m.addLayer({ id: SUB_LINE, type: 'line', source: SUB_SOURCE, paint: { 'line-color': '#a8a29e', 'line-opacity': 0.7, 'line-width': 1, ...translate } }, before)
     m.addLayer({ id: SUB_HI, type: 'line', source: SUB_SOURCE, filter: ['==', ['get', 'code'], ''], paint: { 'line-color': '#f97316', 'line-width': 2.5, ...translate } })
+    // 숲·풀밭·물(땅 덮개)은 가까이 확대할 때 나중에 시 경계선 아래로 끼어 들어와 칸 채움을 덮는다(산지 위에서 주황이 안 보였다) —
+    // 움직임이 끝나 다 그려지면 칸 채움·구분선을 다시 시 경계선 바로 아래(땅 덮개 위)로 올린다
+    const raise = () => {
+      if (!m.getLayer(SUB_FILL) || !m.getLayer('iso-line')) return
+      m.moveLayer(SUB_FILL, 'iso-line')
+      m.moveLayer(SUB_LINE, 'iso-line')
+    }
+    raise()
+    m.on('moveend', () => m.once('idle', raise))
     const at = (point: { x: number; y: number }) => {
       const f = m.queryRenderedFeatures([point.x, point.y], { layers: [SUB_FILL] })[0]
       return (f?.properties?.code as string | undefined) ?? null
     }
+    // 칸 위를 누른 건 칸이 맡는다 — 지도 판(시) 클릭이 같이 돌아 이웃 시로 옮겨 가지 않게
+    subAtRef.current = (point) => at(point) != null
     const setHover = (code: string | null) => {
       if (code === subHoverRef.current) return
       subHoverRef.current = code

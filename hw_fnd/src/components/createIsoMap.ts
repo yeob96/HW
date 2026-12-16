@@ -103,6 +103,11 @@ export interface IsoMapOptions {
   cityPadding?: () => number | PaddingOptions
   /** 이미 고른 시군구 안을 눌렀을 때 (지도는 움직이지 않는다) — 아파트 시세는 그 자리의 동으로 한 단계 더 들어간다 */
   onInsideClick?: (at: LngLat) => void
+  /**
+   * 그 화면 좌표의 클릭을 위에 그린 다른 층이 맡는지 — 그러면 구역(시도·시군구) 클릭은 하지 않는다.
+   * 아파트 시세의 동 칸: 판 높이만큼 아래를 보고 고르는 구역 클릭이 경계 근처에서 이웃 시를 집어 칸 클릭과 엇갈렸다
+   */
+  claimsClick?: (point: { x: number; y: number }) => boolean
 }
 
 const COOPERATIVE_LOCALE = {
@@ -235,6 +240,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   if (options.focusOnClick) {
     map.on('click', (e) => {
       if ((e.originalEvent.target as HTMLElement | null)?.closest('.maplibregl-marker')) return
+      if (options.claimsClick?.(e.point)) return
       let pick = iso?.pickAt(e.point.x, e.point.y) ?? null
       // 시도에 맞췄는데도 화면이 좁아 아직 넓게 보이면 같은 시도를 다시 눌러도 제자리다 — 그때는 누른 자리의 시군구로
       if (pick?.kind === 'sido' && pick.code === lastSido) {

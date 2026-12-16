@@ -243,17 +243,29 @@ export function AptMapPage() {
       return r.json() as Promise<GeoJSON.FeatureCollection>
     }),
   )
-  /** 고른 시군구의 칸들 — 지도에 구분선 칸으로 */
+  /**
+   * 고른 시군구와 같은 지도 판(시)에 든 시군구들 — 구가 나뉜 시(용인시 처인구·기흥구·수지구)는 판이 시 하나라 같이 묶는다.
+   * 서울·광역시 자치구나 구가 없는 시는 자기 하나
+   */
+  const boardCodes = useMemo(() => {
+    if (!focus) return new Set<string>()
+    const same = regions.filter((r) => r.code.slice(0, 4) === focus.code.slice(0, 4) && r.sido === focus.sido)
+    return new Set([focus.code, ...same.map((r) => r.code)])
+  }, [focus, regions])
+  /**
+   * 고른 시군구가 든 판(시)의 칸들 — 지도에 구분선 칸으로. 구가 나뉜 시는 이웃 구의 칸도 넣어, 판 테두리 안 어디를 눌러도 동으로 들어간다
+   * (예전에는 고른 구의 칸만 있어 같은 시의 다른 구 자리는 마우스를 올려도 아무것도 안 떠 누를 수 없는 곳처럼 보였다)
+   */
   const subAreas = useMemo<GeoJSON.FeatureCollection | null>(() => {
     if (!focus || !areasData.data) return null
-    return { type: 'FeatureCollection', features: areasData.data.features.filter((f) => f.properties?.sgg === focus.code) }
-  }, [focus, areasData.data])
-  /** 칸마다 이름·경계 상자·단지 수, 단지마다 든 칸 — 단지 좌표가 칸 안에 드는지로 (칸 이름과 단지 주소의 동이 달라도) */
+    return { type: 'FeatureCollection', features: areasData.data.features.filter((f) => boardCodes.has(String(f.properties?.sgg))) }
+  }, [focus, areasData.data, boardCodes])
+  /** 칸마다 이름·든 시군구·경계 상자·단지 수, 단지마다 든 칸 — 단지 좌표가 칸 안에 드는지로 (칸 이름과 단지 주소의 동이 달라도) */
   const areaIndex = useMemo(() => {
-    const info = new Map<string, { name: string; box: [number, number, number, number]; count: number; geometry: GeoJSON.Geometry }>()
+    const info = new Map<string, { name: string; sgg: string; box: [number, number, number, number]; count: number; geometry: GeoJSON.Geometry }>()
     for (const f of subAreas?.features ?? []) {
       const box = boxOf(f.geometry)
-      if (box) info.set(String(f.properties?.code), { name: String(f.properties?.name), box, count: 0, geometry: f.geometry })
+      if (box) info.set(String(f.properties?.code), { name: String(f.properties?.name), sgg: String(f.properties?.sgg), box, count: 0, geometry: f.geometry })
     }
     const areaOf = new Map<string, string>()
     for (const c of complexes) {
@@ -269,10 +281,14 @@ export function AptMapPage() {
     return { info, areaOf }
   }, [subAreas, complexes])
 
-  /** 칸으로 한 단계 더 — 그 칸이 꽉 차게 스르륵 */
+  /** 칸으로 한 단계 더 — 그 칸이 꽉 차게 스르륵. 같은 시의 다른 구 칸이면 그 구로 바꾸면서 바로 그 칸으로 */
   const enterArea = (code: string) => {
     const a = areaIndex.info.get(code)
     if (!a) return
+    if (focus && a.sgg !== focus.code) {
+      const sibling = regions.find((r) => r.code === a.sgg)
+      if (sibling) openRegion(sibling, false) // 구를 바꾸고(지도는 아래에서 그 칸으로 옮긴다)
+    }
     setArea(code)
     const [w, s, e, n] = a.box
     const padX = Math.max((AREA_MIN_DEG - (e - w)) / 2, 0)
@@ -470,13 +486,21 @@ export function AptMapPage() {
       </div>
 
       {/* 시군구 안에서 마우스를 올린 동 — 지도 아래 가운데 (구역 이름표 자리) */}
-      {focus && hoverArea && areaIndex.info.get(hoverArea) && (
-        <p className="pointer-events-none absolute bottom-3 left-1/2 z-40 -translate-x-1/2 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs whitespace-nowrap shadow dark:bg-neutral-900/95">
-          <span className="font-semibold text-neutral-900 dark:text-neutral-50">{areaIndex.info.get(hoverArea)?.name}</span>
-          <span className="ml-1.5 font-semibold text-orange-600 dark:text-orange-400">{(areaIndex.info.get(hoverArea)?.count ?? 0).toLocaleString()}단지</span>
-          <span className="ml-1.5 text-neutral-500 dark:text-neutral-400">{hoverArea === area ? '· 보고 있는 구역' : '· 눌러서 보기'}</span>
-        </p>
-      )}
+      {focus && hoverArea && areaIndex.info.get(hoverArea) && (() => {
+        const hovered = areaIndex.info.get(hoverArea)
+        // 같은 시의 다른 구 칸 — 그 구 단지는 아직 안 받아 단지 수 대신 구 이름을 앞에 붙인다
+        const other = hovered && hovered.sgg !== focus.code ? regions.find((r) => r.code === hovered.sgg) : null
+        return (
+          <p className="pointer-events-none absolute bottom-3 left-1/2 z-40 -translate-x-1/2 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs whitespace-nowrap shadow dark:bg-neutral-900/95">
+            {other && <span className="mr-1 text-neutral-500 dark:text-neutral-400">{other.name}</span>}
+            <span className="font-semibold text-neutral-900 dark:text-neutral-50">{hovered?.name}</span>
+            {!other && (
+              <span className="ml-1.5 font-semibold text-orange-600 dark:text-orange-400">{(hovered?.count ?? 0).toLocaleString()}단지</span>
+            )}
+            <span className="ml-1.5 text-neutral-500 dark:text-neutral-400">{hoverArea === area ? '· 보고 있는 구역' : '· 눌러서 보기'}</span>
+          </p>
+        )
+      })()}
 
       {/* 지도 설정 — 검색창 밖 오른쪽 위, 검색창 버튼과 같은 높이. 누르면 2D·노선도가 아래로 (확대·축소는 없다) */}
       <div className="absolute top-[22px] right-3 z-50 rounded-lg shadow-lg sm:top-[26px] sm:right-4">
