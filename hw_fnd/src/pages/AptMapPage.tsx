@@ -74,6 +74,8 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: 'name', label: '이름순' },
 ]
 
+/** 접은 검색창 손잡이 높이 (px) — 위 메뉴 줄 바로 아래에 이만큼 남는다 */
+const FOLD_HANDLE_H = 26
 /** 왼쪽 목록 창 너비 (px, 넓은 화면) */
 const PANEL_W = 384
 /** 목록 한 줄 높이 (px) — 창 높이에 들어가는 만큼 한 쪽에 담는다 */
@@ -104,6 +106,18 @@ export function AptMapPage() {
   const [filters, setFilters] = useState<Filters>(EMPTY)
   const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
   const [showDetail, setShowDetail] = useState(false)
+  /**
+   * 동(읍·면) 칸에 들어가면 검색창·상세검색을 위로 스르륵 접는다 — 지도를 넓게. 위 메뉴 줄 바로 아래 손잡이를 누르면 내려오고 다시 누르면 올라간다.
+   * null 이면 저절로(칸에 들어가면 접힘), 손잡이를 누르면 그 뜻대로. 다른 칸으로 옮기면 다시 저절로
+   */
+  const [searchPref, setSearchPref] = useState<boolean | null>(null)
+  const [prevArea, setPrevArea] = useState(area)
+  if (area !== prevArea) {
+    setPrevArea(area)
+    setSearchPref(null)
+  }
+  const canFold = area != null
+  const searchFolded = canFold && (searchPref == null ? true : !searchPref)
   const [sort, setSort] = useState<Sort>('popular')
   const [period, setPeriod] = useState<PopularPeriod>('day')
   const navigate = useNavigate()
@@ -139,6 +153,19 @@ export function AptMapPage() {
       searchBottomRef.current = bottom
       setSearchBottom(bottom)
     }
+    measure()
+    const ro = new ResizeObserver(measure)
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+
+  // 검색창 덩어리(검색창·안내·손잡이) 높이 — 접을 때 손잡이만 남기고 그만큼 올린다
+  const overlayRef = useRef<HTMLDivElement>(null)
+  const [overlayH, setOverlayH] = useState(0)
+  useLayoutEffect(() => {
+    const el = overlayRef.current
+    if (!el) return
+    const measure = () => setOverlayH(el.offsetHeight)
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
@@ -442,8 +469,13 @@ export function AptMapPage() {
       />
 
       {/* 지도 위 — 가운데 검색창과 그 아래 안내 한 줄. 빈 자리는 지도를 그대로 누를 수 있게 */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-50 flex flex-col gap-2 p-3 pr-16 sm:p-4 sm:pr-[72px] min-[1040px]:pr-4">
-        <div className="pointer-events-auto mx-auto w-full max-w-4xl">
+      {/* 동 칸에 들어가면 위로 접힌다 — 손잡이만 위 메뉴 줄 바로 아래에 남는다 */}
+      <div
+        ref={overlayRef}
+        style={{ transform: searchFolded ? `translateY(-${Math.max(overlayH - FOLD_HANDLE_H, 0)}px)` : undefined }}
+        className={`pointer-events-none absolute inset-x-0 top-0 z-50 flex flex-col gap-2 p-3 pr-16 transition-transform duration-500 ease-out sm:p-4 sm:pr-[72px] min-[1040px]:pr-4 ${canFold ? 'pb-0!' : ''}`}
+      >
+        <div className={`pointer-events-auto mx-auto w-full max-w-4xl transition-opacity duration-500 ${searchFolded ? 'pointer-events-none! opacity-0' : ''}`} inert={searchFolded}>
           <div ref={searchRef}>
             <SearchPanel
               floating
@@ -502,6 +534,23 @@ export function AptMapPage() {
             </div>
           )}
         </div>
+        {/* 손잡이 — 누르면 검색창이 내려오고, 다시 누르면 올라간다 (동 칸에 들어갔을 때만) */}
+        {canFold && (
+          <button
+            type="button"
+            onClick={() => setSearchPref(searchFolded)}
+            aria-expanded={!searchFolded}
+            aria-label={searchFolded ? '검색창 펼치기' : '검색창 접기'}
+            title={searchFolded ? '검색창 펼치기' : '검색창 접기'}
+            style={{ height: FOLD_HANDLE_H }}
+            className="pointer-events-auto mx-auto -mt-2 flex cursor-pointer items-center gap-1 rounded-b-xl border border-t-0 border-white/50 bg-white/70 px-4 text-xs font-medium text-neutral-600 shadow-md backdrop-blur-md transition-colors hover:bg-white/90 hover:text-neutral-900 dark:border-neutral-700/50 dark:bg-neutral-900/70 dark:text-neutral-300 dark:hover:bg-neutral-900/90 dark:hover:text-neutral-50"
+          >
+            {searchFolded && <span>검색</span>}
+            <svg viewBox="0 0 24 24" className={`size-4 transition-transform duration-300 ${searchFolded ? '' : 'rotate-180'}`} fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </button>
+        )}
       </div>
 
       {/* 시군구 안에서 마우스를 올린 동 — 지도 아래 가운데 (구역 이름표 자리) */}
@@ -530,7 +579,7 @@ export function AptMapPage() {
       <aside
         aria-label="고른 시군구 단지 목록"
         inert={!panelOpen}
-        style={{ top: searchBottom + 8 }}
+        style={{ top: canFold ? (searchFolded ? FOLD_HANDLE_H + 8 : overlayH + 8) : searchBottom + 8 }}
         className={[
           'absolute bottom-11 left-3 z-40 flex w-[calc(100%-24px)] flex-col rounded-2xl border border-white/50 bg-white/45 shadow-xl backdrop-blur-md transition-[translate,opacity,top] duration-500 ease-out max-sm:top-[50%]! sm:left-4 sm:w-96 dark:border-neutral-700/50 dark:bg-neutral-900/45',
           panelOpen ? 'translate-x-0 opacity-100' : 'pointer-events-none -translate-x-[110%] opacity-0',
