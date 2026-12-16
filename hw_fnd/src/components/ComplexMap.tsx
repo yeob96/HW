@@ -5,9 +5,18 @@ import { ISO_MAP_BG, type IsoMapHandle, createIsoMap } from './createIsoMap'
 import { countByRegion } from './isoCounts'
 import { IsoHoverTag } from './IsoHoverTag'
 import { IsoSea } from './IsoSea'
-import { isLabelHiddenMap } from './mapScale'
+import { isLabelHiddenMap, isNearMap } from './mapScale'
 import { MapScaleBar } from './MapScaleBar'
 import { type IsoPick, type IsoRegions, fitKorea } from './isoMap'
+
+/** 지금 보이는 범위 — 움직임이 멈출 때마다 (아파트 시세는 확대했을 때 보이는 시군구만 받는다) */
+export interface MapViewport {
+  /** [서, 남, 동, 북] */
+  bounds: [number, number, number, number]
+  center: { lat: number; lng: number }
+  /** 축척 2.5km/5km 이하로 확대했는지 */
+  near: boolean
+}
 
 /** 지도 위 버튼 대신 바깥 메뉴에서 쓸 조작 — externalControls 와 같이 (아파트 시세 설정 메뉴) */
 export interface ComplexMapControls {
@@ -48,6 +57,8 @@ interface ComplexMapProps {
    * 기본은 경계는 1km/2km 이하부터, 지명은 없음
    */
   nearDetail?: boolean
+  /** 움직임이 멈출 때마다 (처음 뜰 때도) 지금 보이는 범위 */
+  onViewport?: (v: MapViewport) => void
 }
 
 /** 억 단위 짧은 가격 라벨 (예: 12.3억) */
@@ -61,7 +72,7 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport }: ComplexMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
@@ -69,6 +80,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   const onRegionRef = useRef(onRegionClick)
   const centerZoomRef = useRef(centerZoom)
   const onUserMoveRef = useRef(onUserMove)
+  const onViewportRef = useRef(onViewport)
   const selectedRef = useRef(selectedId)
   /**
    * 손으로 움직여 고른 단지를 풀면 화면은 center 를 고른 단지에서 지역으로 되돌린다 — 그 한 번은 날아가지 않는다
@@ -100,10 +112,11 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     onRegionRef.current = onRegionClick
     centerZoomRef.current = centerZoom
     onUserMoveRef.current = onUserMove
+    onViewportRef.current = onViewport
     selectedRef.current = selectedId
     // 단지를 새로 고르면 날아가야 한다 — 남은 멈춤 표시는 지운다 (이 효과가 아래 center 효과보다 먼저 돈다)
     if (selectedId != null) holdCenterRef.current = false
-  }, [onSelect, onRegionClick, centerZoom, onUserMove, selectedId])
+  }, [onSelect, onRegionClick, centerZoom, onUserMove, onViewport, selectedId])
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -121,7 +134,12 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       },
     )
     handleRef.current = handle
-    const onMoveEnd = () => setFar(isLabelHiddenMap(handle.map))
+    const onMoveEnd = () => {
+      setFar(isLabelHiddenMap(handle.map))
+      const b = handle.map.getBounds()
+      const c = handle.map.getCenter()
+      onViewportRef.current?.({ bounds: [b.getWest(), b.getSouth(), b.getEast(), b.getNorth()], center: { lat: c.lat, lng: c.lng }, near: isNearMap(handle.map) })
+    }
     handle.map.on('moveend', onMoveEnd)
     // 공매 지도와 같은 기준 — 네모 범위 대신 실제 땅 끝점으로 맞춰 나라가 화면을 꽉 채운다.
     // 지도 크기가 정해진 뒤(load)에 한 번 더 맞춘다 — 그 전에는 컨테이너 크기가 덜 잡혀 한쪽이 잘린다

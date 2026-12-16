@@ -3,7 +3,7 @@ import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } fr
 import { Link } from 'react-router-dom'
 import { type ComplexSummary, type FavoriteSnapshot, type Sigungu, fetchComplexPoints, fetchComplexes, fetchRegions } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
-import { ComplexMap, type ComplexMapControls } from '../components/ComplexMap'
+import { ComplexMap, type ComplexMapControls, type MapViewport } from '../components/ComplexMap'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { Chip, ChipGroup, LabeledSelect, SearchPanel } from '../components/ListTemplate'
 import { MapToolsMenu } from '../components/MapToolsMenu'
@@ -44,8 +44,12 @@ const AREAS_KEY = 'hw-apt-areas'
 /** 예전(시군구 하나만 고르던 때)에 기억한 시군구코드 — 처음 한 번 경로로 옮긴다 */
 const LAST_REGION_KEY = 'hw-last-sigungu'
 const DEFAULT_CODE = '41135'
-/** 처음 여는 시군구를 한꺼번에 몇 곳씩 받을지 — 시도를 통째로 골라도 서버·국토부 API 가 한꺼번에 몰리지 않게 */
+/** 처음 여는 시군구를 한꺼번에 몇 곳씩 받을지 — 서버·국토부 API 가 한꺼번에 몰리지 않게 */
 const PARALLEL = 4
+/** 한 화면에서 받을 시군구 수 상한 — 화면 가운데에서 가까운 순으로 (확대한 화면에는 보통 몇 곳뿐) */
+const MAX_VISIBLE = 12
+/** 화면 안에 시군구 중심이 하나도 없을 때(구 안쪽을 크게 확대) 화면 가운데에서 이 거리(도) 안의 가장 가까운 시군구를 쓴다 — 약 20km */
+const NEAREST_DEG = 0.2
 
 function readAreas(): string[] | null {
   try {
@@ -111,6 +115,13 @@ export function AptMapPage() {
     return () => window.removeEventListener('resize', fit)
   }, [])
   const [selectedId, setSelectedId] = useState<string | null>(null)
+  /** 지금 보이는 지도 범위 — 확대했을 때만 그 안의 시군구 단지를 받는다 */
+  const [viewport, setViewport] = useState<MapViewport | null>(null)
+  /**
+   * 시도를 눌러 시도에 맞춘 화면 — 서울처럼 작은 시도는 시도에 맞춰도 꽤 확대되지만 그때는 받지 않는다.
+   * 시군구를 누르거나 손으로 지도를 움직이면 푼다
+   */
+  const [sidoHold, setSidoHold] = useState(false)
   // 단지를 고르면 그 단지 상세를 본 것으로 — 인기 TOP 10 의 조회 1점
   useRecordView('COMPLEX', selectedId)
 
@@ -145,11 +156,39 @@ export function AptMapPage() {
     } catch {
       /* 저장이 막힌 브라우저 */
     }
-    if (fly && added.length > 0) setViewTarget(targetOf(added.at(-1)!, regions))
+    if (fly && added.length > 0) {
+      const last = added.at(-1)!
+      setViewTarget(targetOf(last, regions))
+      // 시도로 날아가면 시도를 누른 것처럼 — 아직 받지 않는다
+      setSidoHold(!last.includes('>'))
+    }
   }
 
-  /** 고른 지역에 든 시군구코드 */
-  const codes = useMemo(() => (areas ? regions.filter((r) => covers(areas, r)).map((r) => r.code) : []), [areas, regions])
+  /**
+   * 받을 시군구 — 지도를 확대했을 때(축척 2.5km/5km 이하, 시도를 눌러 맞춘 화면이 아닐 때)만, 화면에 보이는 시군구.
+   * 지역 창에서 고른 지역이 있으면 그 안에서만. 넓게 볼 때는 아무것도 받지 않는다 (시도 → 시군구를 눌러 확대하면 그때부터)
+   */
+  const active = viewport != null && viewport.near && !sidoHold
+  const codesKey = useMemo(() => {
+    if (!active || !viewport || !areas) return ''
+    const pool = areas.length > 0 ? regions.filter((r) => covers(areas, r)) : regions
+    const [w, s, e, n] = viewport.bounds
+    const { lat, lng } = viewport.center
+    const dist = (r: Sigungu) => (r.lat - lat) ** 2 + (r.lng - lng) ** 2
+    let visible = pool.filter((r) => r.lng >= w && r.lng <= e && r.lat >= s && r.lat <= n)
+    if (visible.length === 0) {
+      const nearest = [...pool].sort((a, b) => dist(a) - dist(b))[0]
+      if (nearest && dist(nearest) <= NEAREST_DEG ** 2) visible = [nearest]
+    }
+    return [...visible]
+      .sort((a, b) => dist(a) - dist(b))
+      .slice(0, MAX_VISIBLE)
+      .map((r) => r.code)
+      .sort()
+      .join(',')
+  }, [active, viewport, areas, regions])
+  /** 지금 받을 시군구코드 — 같은 범위면 같은 배열 (지도를 조금 움직일 때마다 다시 받지 않게) */
+  const codes = useMemo(() => (codesKey ? codesKey.split(',') : []), [codesKey])
 
   /**
    * 시군구마다 단지를 받아 둔다 — 한 번 받은 시군구는 다시 고르면 바로. 처음 여는 시군구는 PARALLEL 곳씩 받고 받은 곳부터 지도에 띄운다.
@@ -199,6 +238,8 @@ export function AptMapPage() {
    * 이미 고른 지역 안이면 그대로 (지도만 옮긴다). 시도를 누르면 지도만 그 시도로 (공매 지도처럼)
    */
   const pickRegion = (pick: IsoPick, at: LngLat) => {
+    // 시도를 누르면 지도만 시도로 — 아직 받지 않는다. 시군구를 누르면 그때부터
+    setSidoHold(pick.kind === 'sido')
     if (pick.kind !== 'city') return
     const exact = regions.find((r) => r.code === pick.code)
     const parts = regions.filter((r) => r.code.slice(0, 4) === pick.code.slice(0, 4) && r.name.startsWith(`${pick.name} `))
@@ -236,7 +277,10 @@ export function AptMapPage() {
   const detailCount = [filters.area, filters.age, filters.minTrades, filters.trend].filter(Boolean).length
   const selected = complexes.find((c) => c.id === selectedId) ?? null
   // 손으로 지도를 움직이면 고른 단지를 풀어 요약 카드를 닫는다 (공매 지도처럼)
-  const deselect = useCallback(() => setSelectedId(null), [])
+  const onUserMove = useCallback(() => {
+    setSelectedId(null)
+    setSidoHold(false)
+  }, [])
 
   // 구역에 마우스를 올리면 뜨는 단지 수 — 받아 둔 시군구 전부의 단지 좌표를 따로 받는다 (판을 칠하는 히트맵은 끈다: heat={false}).
   // 고른 시군구 중 받은 곳은 지금 받은 목록으로 센다 (막 처음 받은 시군구도 바로)
@@ -249,11 +293,17 @@ export function AptMapPage() {
   }, [allPoints.data, codes, byCode, complexes])
 
   // 검색창 아래 한 줄 안내 — 받는 중·결과 없음·건수
-  const where = describeRegions(areas ?? [])
+  // 지금 받은 시군구 이름 — "강남구", "강남구 외 3곳"
+  const shown = codes.flatMap((c) => regions.filter((r) => r.code === c).map((r) => pathOf(r)))
+  const where = describeRegions(shown)
   const status =
-    areas != null && areas.length === 0
-      ? '지역을 고르면 그 지역 단지가 지도에 떠요'
-      : loading
+    !active
+      ? '시도 → 시군구를 눌러 지도를 확대하면 그 지역 단지가 떠요'
+      : codes.length === 0
+        ? areas != null && areas.length > 0
+          ? '이 근처에는 고른 지역이 없어요 — 지역 창에서 지역을 바꾸거나 고른 지역으로 옮겨 보세요'
+          : '이 근처는 아직 실거래 단지를 보여 주지 않아요 (서울·경기·인천만)'
+        : loading
         ? `실거래가를 불러오는 중…${codes.length > 1 ? ` (${doneCount}/${codes.length} 시군구)` : ''} 처음 여는 지역은 한 곳에 10초쯤 걸려요`
         : error != null
           ? null
@@ -288,7 +338,8 @@ export function AptMapPage() {
           startWide
           onRegionClick={pickRegion}
           centerZoom={selected ? 16 : view.zoom}
-          onUserMove={deselect}
+          onUserMove={onUserMove}
+          onViewport={setViewport}
           // 왼쪽 위는 검색창·요약 카드 자리 — 구역 이름표는 왼쪽 아래 축척 위로
           hoverTagClassName="absolute bottom-12 left-3 z-40"
         />
