@@ -61,6 +61,12 @@ interface Filters {
 }
 const EMPTY: Filters = { q: '', minPrice: '', maxPrice: '', areaMin: '', areaMax: '', ageMin: '', ageMax: '', minTrades: '' }
 
+/** TOP 10 기간 — 목록 창 정렬 자리의 고르개 */
+const TOP_PERIODS: { value: PopularPeriod; label: string }[] = [
+  { value: 'day', label: '일간' },
+  { value: 'week', label: '주간' },
+  { value: 'month', label: '월간' },
+]
 type Sort = 'popular' | 'price' | 'name'
 const SORTS: { value: Sort; label: string }[] = [
   { value: 'popular', label: '인기순' },
@@ -528,6 +534,8 @@ export function AptMapPage() {
               <span className="shrink-0 text-sm font-semibold text-orange-600 dark:text-orange-400">{loading ? '…' : `${sorted.length.toLocaleString()}건`}</span>
             </p>
           </div>
+          {/* 닫기 — 그 아래에 목록 정렬 */}
+          <div className="flex shrink-0 flex-col items-end gap-1.5">
           <button
             type="button"
             onClick={closeRegion}
@@ -539,14 +547,27 @@ export function AptMapPage() {
               <path d="M6 6l12 12M18 6 6 18" />
             </svg>
           </button>
+          <select
+            aria-label="정렬"
+            value={sort}
+            onChange={(e) => setSort(e.target.value as Sort)}
+            className="h-7 shrink-0 cursor-pointer rounded-lg border border-neutral-300/70 bg-white/70 px-1.5 text-xs text-neutral-700 outline-none focus:border-orange-500 dark:border-neutral-600/70 dark:bg-neutral-800/70 dark:text-neutral-200"
+          >
+            {SORTS.map((s) => (
+              <option key={s.value} value={s.value}>
+                {s.label}
+              </option>
+            ))}
+          </select>
+          </div>
         </div>
 
-        {/* TOP 10(오른쪽 버튼으로 일간·주간·월간, 처음은 일간)과 정렬을 한 줄에 */}
+        {/* TOP 10 과 그 기간(일간·주간·월간, 처음은 일간)을 한 줄에 — 기간 고르개는 오른쪽 */}
         <div className="flex items-center gap-1.5 border-y border-neutral-500/15 py-1 pr-2">
         {shownRegion && (
           <TopTenCell
             size="sm"
-            defaultPeriod="day"
+            period={period}
             onPeriod={setPeriod}
             popupAlign="left"
             className="flex-1"
@@ -572,14 +593,14 @@ export function AptMapPage() {
         )}
 
           <select
-            aria-label="정렬"
-            value={sort}
-            onChange={(e) => setSort(e.target.value as Sort)}
+            aria-label="TOP 10 기간"
+            value={period}
+            onChange={(e) => setPeriod(e.target.value as PopularPeriod)}
             className="h-7 shrink-0 cursor-pointer rounded-lg border border-neutral-300/70 bg-white/70 px-1.5 text-xs text-neutral-700 outline-none focus:border-orange-500 dark:border-neutral-600/70 dark:bg-neutral-800/70 dark:text-neutral-200"
           >
-            {SORTS.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
+            {TOP_PERIODS.map((p) => (
+              <option key={p.value} value={p.value}>
+                {p.label}
               </option>
             ))}
           </select>

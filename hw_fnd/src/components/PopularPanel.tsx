@@ -205,7 +205,13 @@ export function TopTenCell<T>({
   defaultPeriod = 'week',
   onPeriod,
   popupAlign = 'right',
+  period: periodProp,
 }: {
+  /**
+   * 기간을 밖에서 쥘 때 (아파트 시세 목록 창은 정렬 자리의 고르개로 바꾼다) — 주면 칸 안의 기간 글자는 빼고 이 값을 쓴다.
+   * 펼친 목록의 일간·주간·월간 탭은 그대로 두고 onPeriod 로 알린다
+   */
+  period?: PopularPeriod
   /** 펼친 목록을 칸의 어느 쪽 끝에 맞출지 — 칸이 좁고 왼쪽에 붙어 있으면(아파트 시세 목록 창) left */
   popupAlign?: 'left' | 'right'
   /** 처음 보일 기간 — 아파트 시세 목록 창은 일간 */
@@ -222,7 +228,8 @@ export function TopTenCell<T>({
   className?: string
 }) {
   const [open, setOpen] = useState(false)
-  const [period, setPeriodState] = useState<PopularPeriod>(defaultPeriod)
+  const [periodState, setPeriodState] = useState<PopularPeriod>(defaultPeriod)
+  const period = periodProp ?? periodState
   const setPeriod = (p: PopularPeriod) => {
     setPeriodState(p)
     onPeriod?.(p)
@@ -300,7 +307,7 @@ export function TopTenCell<T>({
             </span>
           )}
         </span>
-        <span className="shrink-0 text-xs text-neutral-400">{periodLabel}</span>
+        {periodProp === undefined && <span className="shrink-0 text-xs text-neutral-400">{periodLabel}</span>}
         <svg viewBox="0 0 24 24" className={`size-4 shrink-0 text-neutral-500 transition-transform ${open ? 'rotate-180' : ''}`} fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
           <path d="m6 9 6 6 6-6" />
         </svg>
