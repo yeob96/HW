@@ -42,6 +42,8 @@ export function RegionMultiPicker({
   value,
   onChange,
   sidoOnly,
+  depth = 3,
+  emptyHint = '선택한 지역이 없으면 전국을 봅니다',
 }: {
   /** 시도 → 시군구 목록 (/api/auction-items/regions) */
   regions: Record<string, string[]>
@@ -49,6 +51,10 @@ export function RegionMultiPicker({
   onChange: (paths: string[]) => void
   /** 시도까지만 고르는 화면 (임대). 기본 지역을 불러올 때 시도로 줄인다 */
   sidoOnly?: boolean
+  /** 몇 칸까지 — 3 은 시도·시군구·읍면동, 2 는 시도·시군구 (아파트 시세: 실거래는 시군구 단위) */
+  depth?: 2 | 3
+  /** 아무것도 안 골랐을 때 아래 줄 안내 */
+  emptyHint?: string
 }) {
   const [open, setOpen] = useState(false)
   const [settingsOpen, setSettingsOpen] = useState(false)
@@ -66,13 +72,13 @@ export function RegionMultiPicker({
 
   // 시군구를 열면 그 읍면동을 한 번만 불러 둔다
   useEffect(() => {
-    if (!sd || !sgg) return
+    if (!sd || !sgg || depth < 3) return
     const key = `${sd}>${sgg}`
     if (emds[key]) return
     fetchOnbidEmds(sd, sgg)
       .then((list) => setEmds((m) => ({ ...m, [key]: list })))
       .catch(() => setEmds((m) => ({ ...m, [key]: [] })))
-  }, [sd, sgg, emds])
+  }, [sd, sgg, emds, depth])
 
   const covered = (path: string) => value.some((v) => path === v || path.startsWith(v + '>'))
   const coveredByAncestor = (path: string) => value.some((v) => path.startsWith(v + '>'))
@@ -112,8 +118,10 @@ export function RegionMultiPicker({
       </button>
 
       {open && (
-        <div className="absolute left-0 z-40 mt-1 w-[min(640px,calc(100vw-3.5rem))] overflow-hidden rounded-xl border border-neutral-200 bg-white/75 shadow-xl backdrop-blur-sm dark:border-neutral-700 dark:bg-neutral-900/75">
-          <div className="grid grid-cols-3 divide-x divide-neutral-100 text-sm dark:divide-neutral-800">
+        <div
+          className={`absolute left-0 z-40 mt-1 ${depth === 3 ? 'w-[min(640px,calc(100vw-3.5rem))]' : 'w-[min(460px,calc(100vw-3.5rem))]'} overflow-hidden rounded-xl border border-neutral-200 bg-white/75 shadow-xl backdrop-blur-sm dark:border-neutral-700 dark:bg-neutral-900/75`}
+        >
+          <div className={`grid ${depth === 3 ? 'grid-cols-3' : 'grid-cols-2'} divide-x divide-neutral-100 text-sm dark:divide-neutral-800`}>
             <Column title="시도">
               {sdList.map((name) => (
                 <Row
@@ -140,14 +148,16 @@ export function RegionMultiPicker({
                     checked={covered(path)}
                     disabled={coveredByAncestor(path)}
                     active={sgg === name}
-                    hasChildren
+                    hasChildren={depth === 3}
                     onCheck={() => toggle(path)}
                     // 열린 시군구를 한 번 더 누르면 시군구 전체 체크 (시도 전체가 이미 체크돼 있으면 그대로)
-                    onOpen={() => (sgg !== name ? setSgg(name) : !coveredByAncestor(path) && toggle(path))}
+                    // 두 칸(시군구까지)이면 열 것이 없으니 바로 체크
+                    onOpen={() => (depth < 3 ? !coveredByAncestor(path) && toggle(path) : sgg !== name ? setSgg(name) : !coveredByAncestor(path) && toggle(path))}
                   />
                 )
               })}
             </Column>
+            {depth === 3 && (
             <Column title="읍면동">
               {!sgg && <Hint>시군구를 먼저 고르세요</Hint>}
               {sgg && emdList === null && <Hint>불러오는 중…</Hint>}
@@ -167,19 +177,21 @@ export function RegionMultiPicker({
                 )
               })}
             </Column>
+            )}
           </div>
 
           {settingsOpen && (
             <DefaultRegionMenu
               value={value}
               sidoOnly={sidoOnly ?? false}
+              depth={depth}
               onApply={(paths) => onChange(paths)}
               onNeedLogin={close}
             />
           )}
 
           <div className="flex flex-wrap items-center gap-1.5 border-t border-neutral-100 px-3 py-2.5 dark:border-neutral-800">
-            {value.length === 0 && <span className="text-xs text-neutral-400">선택한 지역이 없으면 전국을 봅니다</span>}
+            {value.length === 0 && <span className="text-xs text-neutral-400">{emptyHint}</span>}
             {value.map((path) => (
               <button
                 key={path}
@@ -239,11 +251,13 @@ export function RegionMultiPicker({
 function DefaultRegionMenu({
   value,
   sidoOnly,
+  depth,
   onApply,
   onNeedLogin,
 }: {
   value: string[]
   sidoOnly: boolean
+  depth: number
   onApply: (paths: string[]) => void
   onNeedLogin: () => void
 }) {
@@ -254,7 +268,7 @@ function DefaultRegionMenu({
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
 
   const saved = me?.defaultRegions ?? []
-  const savedHere = toPickerDepth(saved, sidoOnly)
+  const savedHere = toPickerDepth(saved, sidoOnly, depth)
   const sameAsCurrent =
     saved.length === value.length && saved.every((p) => value.includes(p))
 
@@ -329,6 +343,9 @@ function DefaultRegionMenu({
           </div>
           {sidoOnly && saved.some((p) => p.includes('>')) && (
             <p className="mt-1.5 text-[11px] text-neutral-400">이 화면은 시도까지만 고를 수 있어 시도 단위로 불러와요.</p>
+          )}
+          {!sidoOnly && depth < 3 && saved.some((p) => p.split('>').length > depth) && (
+            <p className="mt-1.5 text-[11px] text-neutral-400">이 화면은 시군구까지만 고를 수 있어 시군구 단위로 불러와요.</p>
           )}
         </>
       )}

@@ -149,7 +149,7 @@ export function SearchPanel({
     return (
       <section
         aria-label={label}
-        className="rounded-2xl border border-white/60 bg-white/60 p-2.5 shadow-lg backdrop-blur-md dark:border-neutral-700/60 dark:bg-neutral-900/60"
+        className="relative z-10 rounded-2xl border border-white/60 bg-white/60 p-2.5 shadow-lg backdrop-blur-md dark:border-neutral-700/60 dark:bg-neutral-900/60"
       >
         <div className="grid grid-cols-2 gap-2 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_minmax(0,3.6fr)]">
           {region}

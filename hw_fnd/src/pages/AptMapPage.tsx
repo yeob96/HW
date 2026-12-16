@@ -7,68 +7,93 @@ import { ComplexMap, type ComplexMapControls } from '../components/ComplexMap'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { Chip, ChipGroup, LabeledSelect, SearchPanel } from '../components/ListTemplate'
 import { MapToolsMenu } from '../components/MapToolsMenu'
-import { fieldClass } from '../components/RegionMultiPicker'
+import { PriceRangePicker } from '../components/PriceRangePicker'
+import { RegionMultiPicker } from '../components/RegionMultiPicker'
 import { ISO_MAP_BG } from '../components/createIsoMap'
 import type { IsoPick } from '../components/isoMap'
 import { formatManwon } from '../utils/format'
 import { formatArea } from '../utils/area'
+import { describeRegions } from '../utils/defaultRegions'
 import { useLoad } from '../utils/useLoad'
 import { useRecordView } from '../utils/useRecordView'
 
 /**
- * 아파트 시세 — 지도가 화면을 가득 채우고, 그 위 가운데에 반투명 검색창(시군구·가격대·단지명 + 상세검색·초기화·지도 설정)을 띄운다.
+ * 아파트 시세 — 지도가 화면을 가득 채우고, 그 위 가운데에 반투명 검색창(지역·가격 슬라이더·단지명 + 상세검색·초기화·지도 설정)을 띄운다.
  * 상세검색은 검색창 아래로 스르륵 펼쳐지고, 지도 설정(톱니)은 확대·축소·2D/3D·철도 노선도 버튼을 아래로 내린다.
  * 데이터는 국토교통부 실거래가 API 에서 시군구 단위로 받는다 (받아 둔 시군구는 바로, 처음 여는 시군구만 기다림).
  */
-
-/** 가격대 (만 원) — [이상, 미만) */
-const PRICE_BANDS: Record<string, [number, number]> = {
-  u3: [0, 30000],
-  '3-6': [30000, 60000],
-  '6-9': [60000, 90000],
-  '9-12': [90000, 120000],
-  '12-15': [120000, 150000],
-  '15+': [150000, Infinity],
-}
-const PRICE_LABEL: Record<string, string> = { u3: '3억 미만', '3-6': '3~6억', '6-9': '6~9억', '9-12': '9~12억', '12-15': '12~15억', '15+': '15억 이상' }
 
 /** 전용면적 (㎡) — 대표 면적(가장 많이 거래된) 기준 */
 const AREA_BANDS: Record<string, [number, number]> = { u60: [0, 60], '60-85': [60, 85.0001], '85-135': [85.0001, 135.0001], '135+': [135.0001, Infinity] }
 
 interface Filters {
   q: string
-  price: string
+  /** 시세(최근 6개월 실거래 중앙값) 범위 — 원 단위 문자열, 빈 값이면 제한 없음 (공매 가격 슬라이더와 같은 값) */
+  minPrice: string
+  maxPrice: string
   area: string
   /** 준공 n년 이내 ('30+' 는 30년 넘음) */
   age: string
   minTrades: string
   trend: '' | 'up' | 'down'
 }
-const EMPTY: Filters = { q: '', price: '', area: '', age: '', minTrades: '', trend: '' }
+const EMPTY: Filters = { q: '', minPrice: '', maxPrice: '', area: '', age: '', minTrades: '', trend: '' }
 
+/** 고른 지역 — "시도", "시도>시군구" 경로 목록 (임대·공매 지역 창과 같은 값) */
+const AREAS_KEY = 'hw-apt-areas'
+/** 예전(시군구 하나만 고르던 때)에 기억한 시군구코드 — 처음 한 번 경로로 옮긴다 */
 const LAST_REGION_KEY = 'hw-last-sigungu'
+const DEFAULT_CODE = '41135'
+/** 처음 여는 시군구를 한꺼번에 몇 곳씩 받을지 — 시도를 통째로 골라도 서버·국토부 API 가 한꺼번에 몰리지 않게 */
+const PARALLEL = 4
 
-function readLastRegion(): string {
+function readAreas(): string[] | null {
   try {
-    return localStorage.getItem(LAST_REGION_KEY) ?? '41135'
+    const saved = JSON.parse(localStorage.getItem(AREAS_KEY) ?? 'null') as unknown
+    return Array.isArray(saved) ? saved.filter((p): p is string => typeof p === 'string') : null
   } catch {
-    return '41135'
+    return null
   }
+}
+
+function readLastCode(): string {
+  try {
+    return localStorage.getItem(LAST_REGION_KEY) ?? DEFAULT_CODE
+  } catch {
+    return DEFAULT_CODE
+  }
+}
+
+const pathOf = (r: Sigungu) => `${r.sido}>${r.name}`
+/** 그 경로가 고른 지역에 들어가는지 — 시도를 고르면 그 안 시군구 전부 */
+const covers = (areas: readonly string[], r: Sigungu) => areas.some((p) => p === r.sido || p === pathOf(r))
+
+/** 지도를 옮길 자리 — 시군구는 동네가 보이게(13), 시도는 시도가 다 보이게(9) */
+interface ViewTarget {
+  lat: number
+  lng: number
+  zoom: number
+}
+
+function targetOf(path: string, regions: Sigungu[]): ViewTarget | null {
+  const inside = regions.filter((r) => r.sido === path || pathOf(r) === path)
+  if (inside.length === 0) return null
+  if (inside.length === 1 && path.includes('>')) return { lat: inside[0].lat, lng: inside[0].lng, zoom: 13 }
+  const lat = inside.reduce((s, r) => s + r.lat, 0) / inside.length
+  const lng = inside.reduce((s, r) => s + r.lng, 0) / inside.length
+  return { lat, lng, zoom: 9 }
 }
 
 export function AptMapPage() {
   const [regions, setRegions] = useState<Sigungu[]>([])
   const [regionsError, setRegionsError] = useState<unknown>(null)
-  const [code, setCode] = useState(readLastRegion)
+  /** 고른 지역 — 시군구 목록을 받기 전(예전 기억을 옮기기 전)에는 null */
+  const [areas, setAreas] = useState<string[] | null>(readAreas)
   /**
-   * 지도를 옮길 시군구 — 검색 칸에서 고를 때만 바뀐다. 지도에서 시군구를 눌러 고르면 지도는 이미 그 시군구에 맞춰 옮겼으므로
+   * 지도를 옮길 자리 — 검색 칸에서 지역을 더할 때만 바뀐다. 지도에서 시군구를 눌러 고르면 지도는 이미 그 시군구에 맞춰 옮겼으므로
    * (공매 지도처럼 시군구가 꽉 차게) 다시 가까이 날아가지 않는다
    */
-  const [viewCode, setViewCode] = useState(code)
-  const choose = (next: string) => {
-    setCode(next)
-    setViewCode(next)
-  }
+  const [viewTarget, setViewTarget] = useState<ViewTarget | null>(null)
   const [filters, setFilters] = useState<Filters>(EMPTY)
   const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
   const [showDetail, setShowDetail] = useState(false)
@@ -86,38 +111,92 @@ export function AptMapPage() {
     return () => window.removeEventListener('resize', fit)
   }, [])
   const [selectedId, setSelectedId] = useState<string | null>(null)
-  // 단지를 고르면(지도·목록) 그 단지 상세를 본 것으로 — 인기 TOP 10 의 조회 1점
+  // 단지를 고르면 그 단지 상세를 본 것으로 — 인기 TOP 10 의 조회 1점
   useRecordView('COMPLEX', selectedId)
 
   useEffect(() => {
-    fetchRegions().then(setRegions).catch(setRegionsError)
+    fetchRegions()
+      .then((list) => {
+        setRegions(list)
+        // 처음 여는 화면 — 기억한 지역이 없으면 예전에 보던 시군구(없으면 성남시 분당구)로. 지도는 그 자리에서 시작한다
+        const start = readAreas() ?? [list.find((r) => r.code === readLastCode()) ?? list.find((r) => r.code === DEFAULT_CODE)].flatMap((r) => (r ? [pathOf(r)] : []))
+        setAreas(start)
+        setViewTarget(start[0] ? targetOf(start[0], list) : null)
+      })
+      .catch(setRegionsError)
   }, [])
 
-  // 시군구를 바꾸면 고른 단지를 풀고 — 그리는 중에 바로 맞춘다 — 그 시군구 단지를 받는다 (받는 동안은 앞 목록을 그대로)
-  const [prevCode, setPrevCode] = useState(code)
-  if (code !== prevCode) {
-    setPrevCode(code)
+  /** 시도 → 그 안 시군구 이름 (지역 창의 두 칸) */
+  const tree = useMemo(() => {
+    const out: Record<string, string[]> = {}
+    for (const r of regions) (out[r.sido] ??= []).push(r.name)
+    return out
+  }, [regions])
+
+  /** 지역을 바꾼다 — 고른 단지는 풀고, 새로 더한 지역이 있으면 지도를 그쪽으로 (fly: 검색 칸에서 고를 때만) */
+  const changeAreas = (next: string[], fly: boolean) => {
+    // 이 화면에 없는 지역(다른 탭에서 정해 둔 기본 지역의 비수도권 등)은 뺀다
+    const valid = next.filter((p) => p in tree || regions.some((r) => pathOf(r) === p))
+    const added = valid.filter((p) => !(areas ?? []).includes(p))
+    setAreas(valid)
     setSelectedId(null)
-  }
-  useEffect(() => {
     try {
-      localStorage.setItem(LAST_REGION_KEY, code)
+      localStorage.setItem(AREAS_KEY, JSON.stringify(valid))
     } catch {
       /* 저장이 막힌 브라우저 */
     }
-  }, [code])
-  const loaded = useLoad(code, (signal) => fetchComplexes(code, signal))
-  const { loading } = loaded
-  const complexes = useMemo<ComplexSummary[]>(() => (loaded.error ? [] : (loaded.data ?? [])), [loaded.error, loaded.data])
-  const error = regionsError ?? loaded.error
+    if (fly && added.length > 0) setViewTarget(targetOf(added.at(-1)!, regions))
+  }
 
-  const region = regions.find((r) => r.code === code)
-  const viewRegion = regions.find((r) => r.code === viewCode) ?? region
-  const sidos = useMemo(() => [...new Set(regions.map((r) => r.sido))], [regions])
+  /** 고른 지역에 든 시군구코드 */
+  const codes = useMemo(() => (areas ? regions.filter((r) => covers(areas, r)).map((r) => r.code) : []), [areas, regions])
+
+  /**
+   * 시군구마다 단지를 받아 둔다 — 한 번 받은 시군구는 다시 고르면 바로. 처음 여는 시군구는 PARALLEL 곳씩 받고 받은 곳부터 지도에 띄운다.
+   * 지역을 바꾸면 앞서 남은 줄은 멈춘다 (이미 받는 중인 것은 끝까지 받아 둔다)
+   */
+  const [byCode, setByCode] = useState<Record<string, ComplexSummary[]>>({})
+  const [failed, setFailed] = useState<Record<string, unknown>>({})
+  const haveRef = useRef(new Set<string>())
+  const inflightRef = useRef(new Set<string>())
+  const runRef = useRef(0)
+  useEffect(() => {
+    const run = ++runRef.current
+    const queue = codes.filter((c) => !haveRef.current.has(c) && !inflightRef.current.has(c))
+    const worker = async () => {
+      while (run === runRef.current && queue.length > 0) {
+        const code = queue.shift()!
+        inflightRef.current.add(code)
+        try {
+          const list = await fetchComplexes(code)
+          haveRef.current.add(code)
+          setByCode((m) => ({ ...m, [code]: list }))
+          setFailed((m) => {
+            if (!(code in m)) return m
+            const rest = { ...m }
+            delete rest[code]
+            return rest
+          })
+        } catch (e) {
+          setFailed((m) => ({ ...m, [code]: e }))
+        } finally {
+          inflightRef.current.delete(code)
+        }
+      }
+    }
+    for (let i = 0; i < PARALLEL; i++) void worker()
+  }, [codes])
+
+  const complexes = useMemo(() => codes.flatMap((c) => byCode[c] ?? []), [codes, byCode])
+  const doneCount = codes.filter((c) => c in byCode).length
+  const failedCodes = codes.filter((c) => !(c in byCode) && c in failed)
+  const loading = codes.some((c) => !(c in byCode) && !(c in failed))
+  // 고른 시군구를 하나도 못 받았을 때만 오류 화면 (몇 곳만 못 받았으면 안내 줄에)
+  const error = regionsError ?? (codes.length > 0 && failedCodes.length === codes.length ? failed[failedCodes[0]] : null)
 
   /**
    * 지도에서 시군구를 누르면 그 시군구 단지로 — 지도 판은 시(수원시) 단위라, 구가 나뉜 시는 누른 자리에서 가장 가까운 구.
-   * 시도를 누르면 지도만 그 시도로 (공매 지도처럼)
+   * 이미 고른 지역 안이면 그대로 (지도만 옮긴다). 시도를 누르면 지도만 그 시도로 (공매 지도처럼)
    */
   const pickRegion = (pick: IsoPick, at: LngLat) => {
     if (pick.kind !== 'city') return
@@ -125,18 +204,19 @@ export function AptMapPage() {
     const parts = regions.filter((r) => r.code.slice(0, 4) === pick.code.slice(0, 4) && r.name.startsWith(`${pick.name} `))
     const near = (r: Sigungu) => (r.lat - at.lat) ** 2 + (r.lng - at.lng) ** 2
     const next = exact ?? [...parts].sort((a, b) => near(a) - near(b))[0]
-    if (next) setCode(next.code)
+    if (next && !covers(areas ?? [], next)) changeAreas([pathOf(next)], false)
   }
 
   const items = useMemo(() => {
     const q = filters.q.trim()
     const thisYear = new Date().getFullYear()
-    const list = complexes.filter((c) => {
+    // 시세는 만 원, 슬라이더는 원
+    const minWon = filters.minPrice ? Number(filters.minPrice) : null
+    const maxWon = filters.maxPrice ? Number(filters.maxPrice) : null
+    return complexes.filter((c) => {
       if (q && !c.aptNm.includes(q) && !c.umdNm.includes(q)) return false
-      if (filters.price) {
-        const [lo, hi] = PRICE_BANDS[filters.price]
-        if (!(c.stats.price >= lo && c.stats.price < hi)) return false
-      }
+      if (minWon != null && c.stats.price * 10_000 < minWon) return false
+      if (maxWon != null && c.stats.price * 10_000 > maxWon) return false
       if (filters.area) {
         const [lo, hi] = AREA_BANDS[filters.area]
         if (!(c.stats.area >= lo && c.stats.area < hi)) return false
@@ -151,7 +231,6 @@ export function AptMapPage() {
       if (filters.trend === 'down' && !((c.stats.growthPct ?? 0) < 0)) return false
       return true
     })
-    return list
   }, [complexes, filters])
 
   const detailCount = [filters.area, filters.age, filters.minTrades, filters.trend].filter(Boolean).length
@@ -159,40 +238,55 @@ export function AptMapPage() {
   // 손으로 지도를 움직이면 고른 단지를 풀어 요약 카드를 닫는다 (공매 지도처럼)
   const deselect = useCallback(() => setSelectedId(null), [])
 
-  // 전국 히트맵 — 목록은 고른 시군구뿐이라 받아 둔 시군구 전부의 단지 좌표를 따로 받는다.
-  // 고른 시군구는 지금 받은 목록으로 칠한다 (막 처음 받은 시군구도 바로 보이게). 못 받으면 고른 시군구만
+  // 전국 히트맵 — 받아 둔 시군구 전부의 단지 좌표를 따로 받는다.
+  // 고른 시군구 중 받은 곳은 지금 받은 목록으로 칠한다 (막 처음 받은 시군구도 바로 보이게)
   const allPoints = useLoad('all', (signal) => fetchComplexPoints(signal))
   const heatPoints = useMemo(() => {
-    const others = Object.entries(allPoints.data?.byRegion ?? {}).flatMap(([lawd, pts]) => (lawd === code ? [] : pts))
+    const mineCodes = new Set(codes.filter((c) => c in byCode))
+    const others = Object.entries(allPoints.data?.byRegion ?? {}).flatMap(([lawd, pts]) => (mineCodes.has(lawd) ? [] : pts))
     const mine = complexes.flatMap((c) => (c.lat != null && c.lng != null ? [[c.lng, c.lat] as [number, number]] : []))
     return [...others, ...mine]
-  }, [allPoints.data, code, complexes])
+  }, [allPoints.data, codes, byCode, complexes])
 
   // 검색창 아래 한 줄 안내 — 받는 중·결과 없음·건수
-  const status = loading
-    ? '실거래가를 불러오는 중… 처음 여는 지역은 10초쯤 걸려요'
-    : error == null && complexes.length > 0 && items.length === 0
-      ? '조건에 맞는 단지가 없어요'
-      : error == null && complexes.length > 0
-        ? `${region?.name ?? ''} 단지 ${items.length.toLocaleString()}개 · 가격은 최근 6개월 실거래 중앙값`
-        : null
+  const where = describeRegions(areas ?? [])
+  const status =
+    areas != null && areas.length === 0
+      ? '지역을 고르면 그 지역 단지가 지도에 떠요'
+      : loading
+        ? `실거래가를 불러오는 중…${codes.length > 1 ? ` (${doneCount}/${codes.length} 시군구)` : ''} 처음 여는 지역은 한 곳에 10초쯤 걸려요`
+        : error != null
+          ? null
+          : [
+              complexes.length > 0 && items.length === 0
+                ? '조건에 맞는 단지가 없어요'
+                : `${where} 단지 ${items.length.toLocaleString()}개 · 가격은 최근 6개월 실거래 중앙값`,
+              failedCodes.length > 0 ? `${failedCodes.length}곳은 못 받았어요` : '',
+            ]
+              .filter(Boolean)
+              .join(' · ')
+
+  // 지도 중심 — 고른 단지가 있으면 그 단지, 아니면 검색 칸에서 마지막으로 더한 지역 (처음에는 수도권 가운데)
+  const fallback = regions.length > 0 ? { lat: regions.reduce((s, r) => s + r.lat, 0) / regions.length, lng: regions.reduce((s, r) => s + r.lng, 0) / regions.length, zoom: 9 } : null
+  const view = viewTarget ?? fallback
 
   return (
     // 화면 가득 — 위 메뉴 줄을 뺀 나머지가 모두 지도 (높이는 위에서 잰다. 재기 전에는 57px 로)
     <div ref={pageRef} className={`relative h-[calc(100dvh-57px)] overflow-hidden text-neutral-900 dark:text-neutral-100 ${ISO_MAP_BG}`}>
       <h1 className="sr-only">아파트 시세</h1>
-      {region && (
+      {view && (
         <ComplexMap
           ref={mapControls}
           externalControls
+          nearDetail
           complexes={items}
           heatPoints={heatPoints}
-          center={selected?.lat != null && selected.lng != null ? { lat: selected.lat, lng: selected.lng } : (viewRegion ?? region)}
+          center={selected?.lat != null && selected.lng != null ? { lat: selected.lat, lng: selected.lng } : view}
           selectedId={selectedId}
           onSelect={setSelectedId}
           startWide
           onRegionClick={pickRegion}
-          centerZoom={selected ? 16 : 13}
+          centerZoom={selected ? 16 : view.zoom}
           onUserMove={deselect}
           // 왼쪽 위는 검색창·요약 카드 자리 — 구역 이름표는 왼쪽 아래 축척 위로
           hoverTagClassName="absolute bottom-12 left-3 z-40"
@@ -206,30 +300,23 @@ export function AptMapPage() {
             floating
             label="아파트 단지 검색"
             region={
-              // 시군구 하나 — 시도별로 묶어서 (실거래는 시군구 단위로 받는다)
-              <select className={`${fieldClass} min-w-0`} aria-label="시군구" value={code} onChange={(e) => choose(e.target.value)}>
-                {sidos.map((sido) => (
-                  <optgroup key={sido} label={sido}>
-                    {regions
-                      .filter((r) => r.sido === sido)
-                      .map((r) => (
-                        <option key={r.code} value={r.code}>
-                          {r.name}
-                        </option>
-                      ))}
-                  </optgroup>
-                ))}
-              </select>
+              // 임대·공매와 같은 지역 창 — 시도 통째 또는 시군구 여러 곳 (실거래는 시군구 단위라 읍면동 칸은 없다)
+              <RegionMultiPicker
+                regions={tree}
+                depth={2}
+                value={areas ?? []}
+                onChange={(next) => changeAreas(next, true)}
+                emptyHint="지역을 고르면 그 지역 단지가 지도에 떠요"
+              />
             }
             second={
-              <select className={`${fieldClass} min-w-0`} aria-label="가격대" value={filters.price} onChange={(e) => update({ price: e.target.value })}>
-                <option value="">가격 전체</option>
-                {Object.entries(PRICE_LABEL).map(([k, label]) => (
-                  <option key={k} value={k}>
-                    {label}
-                  </option>
-                ))}
-              </select>
+              // 공매와 같은 가격 슬라이더 — 최근 6개월 실거래 중앙값
+              <PriceRangePicker
+                title="시세 (최근 6개월 실거래 중앙값)"
+                min={filters.minPrice}
+                max={filters.maxPrice}
+                onChange={(range) => update(range)}
+              />
             }
             query={filters.q}
             onQuery={(q) => update({ q })}

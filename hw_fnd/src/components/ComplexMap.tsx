@@ -41,6 +41,11 @@ interface ComplexMapProps {
   ref?: Ref<ComplexMapControls>
   /** 마우스를 올린 구역 이름표 자리 — 기본은 왼쪽 위. 지도 위에 검색창을 띄우면 그 아래로 */
   hoverTagClassName?: string
+  /**
+   * 확대했을 때(축척 2.5km/5km 이하) 동네까지 — 읍면동 경계를 긋고 지명(시·읍·면·동)을 한글로 (상세 화면 위치 지도처럼).
+   * 기본은 경계는 1km/2km 이하부터, 지명은 없음
+   */
+  nearDetail?: boolean
 }
 
 /** 억 단위 짧은 가격 라벨 (예: 12.3억) */
@@ -54,7 +59,7 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, externalControls, ref, hoverTagClassName }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, externalControls, ref, hoverTagClassName, nearDetail }: ComplexMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
@@ -102,7 +107,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     if (!containerRef.current) return
     const handle = createIsoMap(
       containerRef.current,
-      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, externalControls, onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, onRegionClick: (pick, at) => {
+      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, externalControls, ...(nearDetail ? { emdNear: true, placeLabels: 'near' as const } : {}), onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, onRegionClick: (pick, at) => {
           // 구역을 눌러 옮겼으면 더는 "전국 보기"가 아니다 — 창 크기가 바뀌어도 전국으로 되돌리지 않는다
           touched = true
           onRegionRef.current?.(pick, at)

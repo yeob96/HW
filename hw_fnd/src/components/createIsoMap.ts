@@ -2,7 +2,7 @@ import { LngLat, Map as MapLibreMap, type MapOptions, type Marker, NavigationCon
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { collapseAttribution } from './collapseAttribution'
 import { MobileCompass } from './mapCompass'
-import { ISO_ATTRIBUTION, type IsoPick, type IsoRegions, addIsoPlaceLabels, isoCamera, isoStyle, setupIsoRegions, slabPx, watchIsoView } from './isoMap'
+import { ISO_ATTRIBUTION, type IsoPick, type IsoPlaceLabels, type IsoRegions, addIsoPlaceLabels, isoCamera, isoStyle, setupIsoRegions, slabPx, watchIsoView } from './isoMap'
 import { mountMapViewToggle } from './mapViewToggle'
 import { isEmdMap, isNearMap } from './mapScale'
 import { RAIL_ATTRIBUTION } from './isoRail'
@@ -51,8 +51,12 @@ export interface IsoMapOptions {
    */
   zoomDetail?: boolean
   onSea?: (sea: boolean) => void
-  /** 지명(시·읍·면·동·마을)을 한글로 — 상세 화면 위치 지도에만 */
-  placeLabels?: boolean
+  /** 지명(시·읍·면·동·마을)을 한글로 — 상세 화면 위치 지도는 늘(true), 아파트 시세는 확대했을 때만('near': 축척 2.5km/5km 이하) */
+  placeLabels?: boolean | 'near'
+  /**
+   * 읍면동 경계를 축척 2.5km/5km 이하부터 긋는다 (기본은 1km/2km 이하부터) — 아파트 시세: 숲·강을 칠하는 배율부터 동네 경계도 같이
+   */
+  emdNear?: boolean
   /**
    * 공매 지도처럼 구역을 누르면 그 구역이 화면 가운데에 꽉 차게 옮긴다 — 넓게 볼 때는 시도, 그보다 가까이서는 시군구.
    * 시군구를 누르면 그 시군구를 "고른 시군구"로 삼아 onFocus 로 알리고, 손으로 지도를 움직이면(끌기·휠·두 손가락) 풀어 onFocus(null).
@@ -124,7 +128,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   // 2D/3D 보기 — 철도 노선도 버튼 왼쪽. 바꾸면 기울기와 판 위 선·마커 높이를 그 자리에서 다시 맞춘다
   const removeToggle = external ? () => {} : mountMapViewToggle(container, 80)
 
-  let labelsDark: ((dark: boolean) => void) | null = null
+  let labels: IsoPlaceLabels | null = null
   /** 지도가 뜨기 전에 받은 히트맵 좌표 */
   let heat: readonly [number, number][] | null = null
   const tracked = new Map<Marker, { lng: number; lat: number; code: string | null }>()
@@ -149,12 +153,14 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       for (const [marker, t] of tracked) if (t.code && moving.has(t.code)) place(marker, t.code)
     })
     // 지명은 맨 위에 — 판·숲·경계는 그 아래에 끼워 넣는다
-    if (options.placeLabels) labelsDark = addIsoPlaceLabels(map, isDarkTheme())
+    if (options.placeLabels) labels = addIsoPlaceLabels(map, isDarkTheme(), options.placeLabels === true || isNearMap(map))
     if (options.zoomDetail) {
       const detail = () => {
-        regions.setNear(isEmdMap(map))
-        regions.setNature(isNearMap(map))
-        options.onSea?.(isNearMap(map))
+        const close = isNearMap(map)
+        regions.setNear(options.emdNear ? close : isEmdMap(map))
+        regions.setNature(close)
+        if (options.placeLabels === 'near') labels?.setShown(close)
+        options.onSea?.(close)
       }
       detail()
       map.on('moveend', detail)
@@ -217,7 +223,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   const themeWatch = new MutationObserver(() => {
     iso?.setDark(isDarkTheme())
     rail.setDark(isDarkTheme())
-    labelsDark?.(isDarkTheme())
+    labels?.setDark(isDarkTheme())
   })
   themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
 

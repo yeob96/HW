@@ -993,9 +993,25 @@ const PLACE_CLASSES: ExpressionSpecification = ['match', ['get', 'class'], ['cit
  * OpenFreeMap 타일의 place 층, 이름은 name:ko 가 있으면 그것, 없으면 name (국내 OSM 은 대개 한글).
  * 남한 땅(시도 면) 안의 지명만 — 북한·중국·일본 지명은 판이 없는 바다·회색 땅 위에 떠 어수선하므로 뺀다.
  * place 층에는 나라 표시가 없어 위치로 거른다(within). 남한 모양을 받기 전에는 아무 지명도 보이지 않게 숨겨 둔다.
- * 스타일이 다 읽힌 뒤(load) 부른다. 돌려준 함수로 다크 모드 색을 바꾼다.
+ * 스타일이 다 읽힌 뒤(load) 부른다. 돌려준 setDark 로 다크 모드 색을, setShown 으로 보이기를 바꾼다
+ * (아파트 시세처럼 넓게도 보는 지도는 확대했을 때만 — 전국에 지명이 다 뜨면 어수선하다).
  */
-export function addIsoPlaceLabels(map: MapLibreMap, dark: boolean): (dark: boolean) => void {
+export interface IsoPlaceLabels {
+  setDark(dark: boolean): void
+  setShown(shown: boolean): void
+}
+
+export function addIsoPlaceLabels(map: MapLibreMap, dark: boolean, shown = true): IsoPlaceLabels {
+  /** 남한 모양을 받아 거를 수 있게 됐는지 — 그 전에는 숨긴다 */
+  let ready = false
+  let show = shown
+  const apply = () => {
+    try {
+      if (map.getLayer('iso-place-label')) map.setLayoutProperty('iso-place-label', 'visibility', ready && show ? 'visible' : 'none')
+    } catch {
+      // 닫힌 지도 — 할 일 없음
+    }
+  }
   map.setGlyphs(PLACE_GLYPHS)
   if (!map.getSource('iso-nature')) map.addSource('iso-nature', { type: 'vector', url: NATURE_TILES_URL })
   const c = dark ? PLACE_COLOR.dark : PLACE_COLOR.light
@@ -1023,15 +1039,23 @@ export function addIsoPlaceLabels(map: MapLibreMap, dark: boolean): (dark: boole
       // 지도가 그새 닫혔으면 그만 (닫힌 지도는 스타일이 없어 getLayer 가 던질 수 있다)
       if (!map.getLayer('iso-place-label')) return
       map.setFilter('iso-place-label', ['all', PLACE_CLASSES, ['within', shape]])
-      map.setLayoutProperty('iso-place-label', 'visibility', 'visible')
+      ready = true
+      apply()
     } catch {
       // 닫힌 지도 — 할 일 없음
     }
   })
-  return (next) => {
-    if (!map.getLayer('iso-place-label')) return
-    const p = next ? PLACE_COLOR.dark : PLACE_COLOR.light
-    map.setPaintProperty('iso-place-label', 'text-color', p.text)
-    map.setPaintProperty('iso-place-label', 'text-halo-color', p.halo)
+  return {
+    setDark(next) {
+      if (!map.getLayer('iso-place-label')) return
+      const p = next ? PLACE_COLOR.dark : PLACE_COLOR.light
+      map.setPaintProperty('iso-place-label', 'text-color', p.text)
+      map.setPaintProperty('iso-place-label', 'text-halo-color', p.halo)
+    },
+    setShown(next) {
+      if (next === show) return
+      show = next
+      apply()
+    },
   }
 }

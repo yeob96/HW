@@ -10,11 +10,14 @@ export function PriceRangePicker({
   min,
   max,
   onChange,
+  title = '최저입찰가',
 }: {
   /** 원 단위 문자열, 빈 값이면 제한 없음 */
   min: string
   max: string
   onChange: (range: { minPrice: string; maxPrice: string }) => void
+  /** 창 머리 — 공매는 최저입찰가, 아파트 시세는 실거래 중앙값 */
+  title?: string
 }) {
   const wonAt = (i: number) => (i >= LAST ? null : PRICE_STEPS[i])
   /** 칸 → 원 단위 문자열 (최소 0칸·최대 끝 칸은 제한 없음 '') */
@@ -22,7 +25,7 @@ export function PriceRangePicker({
   const maxOf = (hi: number) => (hi < LAST ? String(wonAt(hi)) : '')
   return (
     <StepRangePicker
-      title="최저입찰가"
+      title={title}
       prefix="가격"
       lo={priceStepOf(min, 0)}
       hi={priceStepOf(max, LAST)}
