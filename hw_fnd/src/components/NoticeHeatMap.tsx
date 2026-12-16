@@ -223,10 +223,12 @@ export function NoticeHeatMap({
           </div>
           <IsoHoverTag pick={hover} count={iso ? (counts.get(hover?.code ?? '') ?? 0) : null} unit="곳" />
           {!map && <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-neutral-400">지도를 여는 중…</p>}
-          {map && !card && <MapScaleBar map={map} className="absolute bottom-3 left-3 z-40" />}
+          {/* 거리 축척 — 휴대폰에서만 카드가 그 자리를 쓴다 */}
+          {map && <MapScaleBar map={map} className={`absolute bottom-3 left-3 z-40 ${card ? 'hidden sm:block' : ''}`} />}
 
+          {/* 고른 공고 — 넓은 화면은 왼쪽 위, 휴대폰은 아래 (위는 지도 버튼 자리) */}
           {card && (
-            <div className="absolute right-3 bottom-3 left-3 z-40 max-w-sm rounded-xl bg-white p-3 shadow-lg ring-1 ring-neutral-200 dark:bg-neutral-900 dark:ring-neutral-700">
+            <div className="absolute right-3 bottom-3 left-3 z-50 max-w-sm rounded-xl bg-white p-3 shadow-lg ring-1 ring-neutral-200 sm:top-3 sm:right-auto sm:bottom-auto sm:w-full dark:bg-neutral-900 dark:ring-neutral-700">
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-neutral-900 dark:text-neutral-50">{card.label}</p>

@@ -632,8 +632,10 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
             </p>
           )}
 
-          {/* 거리 축척 — 물건 카드가 열리면 그 자리를 내준다 */}
-          {mapReady && !mapFailed && !cardItem && <MapScaleBar map={mapInstance} className="absolute bottom-3 left-3 z-40" />}
+          {/* 거리 축척 — 휴대폰에서만 물건 카드가 열리면 그 자리를 내준다 (넓은 화면은 카드가 왼쪽 위) */}
+          {mapReady && !mapFailed && (
+            <MapScaleBar map={mapInstance} className={`absolute bottom-3 left-3 z-40 ${cardItem ? 'hidden sm:block' : ''}`} />
+          )}
 
           {cardItem && (
             <SelectedCard item={cardItem} open={selected != null} onClose={() => setSelectedId(null)} onClosed={clearCard} />
@@ -804,9 +806,11 @@ function SelectedCard({
       aria-hidden={!open}
       className={[
         // 배경은 반투명 — 뒤의 지도가 비쳐 보이게
-        'absolute right-2 bottom-2 left-2 z-50 rounded-xl border border-neutral-200/70 bg-white/50 shadow-lg transition-[opacity,translate] duration-300 ease-out sm:right-auto sm:bottom-3 sm:left-3 sm:w-auto sm:max-w-80 dark:border-neutral-700/70 dark:bg-neutral-900/50',
-        'starting:translate-y-2 starting:opacity-0', // 처음 나타날 때도 스르륵
-        open ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0',
+        // 넓은 화면은 왼쪽 위, 휴대폰은 아래 (위는 지도 버튼 자리)
+        'absolute right-2 bottom-2 left-2 z-50 rounded-xl border border-neutral-200/70 bg-white/50 shadow-lg transition-[opacity,translate] duration-300 ease-out sm:top-3 sm:right-auto sm:bottom-auto sm:left-3 sm:w-auto sm:max-w-80 dark:border-neutral-700/70 dark:bg-neutral-900/50',
+        // 처음 나타날 때도 스르륵 — 아래 카드는 아래에서, 위 카드는 위에서
+        'starting:translate-y-2 starting:opacity-0 sm:starting:-translate-y-2',
+        open ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0 sm:-translate-y-2',
       ].join(' ')}
     >
       {/* 카드 전체가 상세로 가는 링크 — 마우스를 올리면 짙어지고 주황 테두리, 누르면 살짝 눌린다. 주소는 툴팁으로 */}

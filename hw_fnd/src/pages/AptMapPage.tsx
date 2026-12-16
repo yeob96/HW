@@ -414,10 +414,10 @@ function ComplexRow({ c, active, onClick }: { c: ComplexSummary; active: boolean
   )
 }
 
-/** 지도에서 고른 단지 — 지도 위 요약 */
+/** 지도에서 고른 단지 — 지도 위 요약. 넓은 화면은 왼쪽 위, 휴대폰은 아래 (위는 지도 버튼 자리) */
 function SelectedCard({ c }: { c: ComplexSummary }) {
   return (
-    <div className="absolute right-4 bottom-4 left-4 max-w-sm rounded-xl bg-white/70 p-4 shadow-lg ring-1 ring-neutral-200/60 backdrop-blur-md md:right-auto dark:bg-neutral-900/70 dark:ring-neutral-700/60">
+    <div className="absolute right-4 bottom-4 left-4 z-50 max-w-sm rounded-xl bg-white/70 p-4 shadow-lg ring-1 ring-neutral-200/60 backdrop-blur-md sm:top-4 sm:right-auto sm:bottom-auto dark:bg-neutral-900/70 dark:ring-neutral-700/60">
       <div className="flex items-start justify-between gap-2">
         <div>
           <p className="text-base font-semibold">{c.aptNm}</p>
