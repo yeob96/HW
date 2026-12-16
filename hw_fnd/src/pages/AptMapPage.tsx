@@ -75,7 +75,7 @@ const SORTS: { value: Sort; label: string }[] = [
 ]
 
 /** 왼쪽 목록 창 너비 (px, 넓은 화면) */
-const PANEL_W = 320
+const PANEL_W = 384
 /** 목록 한 줄 높이 (px) — 창 높이에 들어가는 만큼 한 쪽에 담는다 */
 const ROW_H = 60
 /** 칸으로 들어갈 때 화면에 담을 가장 작은 범위(도, 약 800m) — 아주 작은 칸도 동네가 보이게 */
@@ -532,11 +532,12 @@ export function AptMapPage() {
         inert={!panelOpen}
         style={{ top: searchBottom + 8 }}
         className={[
-          'absolute bottom-11 left-3 z-40 flex w-[calc(100%-24px)] flex-col rounded-2xl border border-white/50 bg-white/45 shadow-xl backdrop-blur-md transition-[translate,opacity,top] duration-500 ease-out max-sm:top-[50%]! sm:left-4 sm:w-80 dark:border-neutral-700/50 dark:bg-neutral-900/45',
+          'absolute bottom-11 left-3 z-40 flex w-[calc(100%-24px)] flex-col rounded-2xl border border-white/50 bg-white/45 shadow-xl backdrop-blur-md transition-[translate,opacity,top] duration-500 ease-out max-sm:top-[50%]! sm:left-4 sm:w-96 dark:border-neutral-700/50 dark:bg-neutral-900/45',
           panelOpen ? 'translate-x-0 opacity-100' : 'pointer-events-none -translate-x-[110%] opacity-0',
         ].join(' ')}
       >
-        <div className="flex items-start justify-between gap-2 px-4 pt-3 pb-2">
+        {/* 지역 이름과 정렬·닫기를 한 줄에 — 정렬·닫기는 이름 줄 높이에 (창을 384px 로 넓혀 긴 이름도 한 줄에) */}
+        <div className="flex items-end justify-between gap-2 px-4 pt-3 pb-2">
           <div className="min-w-0">
             <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">{shownRegion?.sido}</p>
             <p className="flex items-baseline gap-2">
@@ -547,19 +548,8 @@ export function AptMapPage() {
               <span className="shrink-0 text-sm font-semibold text-orange-600 dark:text-orange-400">{loading ? '…' : `${sorted.length.toLocaleString()}건`}</span>
             </p>
           </div>
-          {/* 닫기 — 그 아래에 목록 정렬 */}
-          <div className="flex shrink-0 flex-col items-end gap-1.5">
-          <button
-            type="button"
-            onClick={closeRegion}
-            aria-label={area ? '구역 닫기 — 시군구 화면으로' : '목록 닫기 — 시도 화면으로'}
-            title="닫기"
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-500/15 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
-              <path d="M6 6l12 12M18 6 6 18" />
-            </svg>
-          </button>
+          {/* 목록 정렬 · 닫기 */}
+          <div className="flex shrink-0 items-center gap-1">
           <select
             aria-label="정렬"
             value={sort}
@@ -572,6 +562,17 @@ export function AptMapPage() {
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            onClick={closeRegion}
+            aria-label={area ? '구역 닫기 — 시군구 화면으로' : '목록 닫기 — 시도 화면으로'}
+            title="닫기"
+            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-500/15 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100"
+          >
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
           </div>
         </div>
 
