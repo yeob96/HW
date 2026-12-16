@@ -420,6 +420,7 @@ export function AptMapPage() {
         onInsideClick={insideClick}
         subAreas={subAreas}
         subAreaSelected={area}
+        parcels
         onSubAreaHover={setHoverArea}
         onSubAreaClick={enterArea}
         // 시군구를 고른 뒤에는 구역 이름표 대신 동 이름표 (아래)

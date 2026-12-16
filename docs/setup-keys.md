@@ -21,6 +21,7 @@
 | JEV 설명 (LLM) | Gemini API 무료 티어 | ❌ 키 없음 (점수는 동작, 설명은 규칙 기반) | 아래 3 |
 | 소셜 로그인 | 네이버·구글·카카오 | ❌ 키 없음 (아이디 로그인은 동작) | 아래 4 |
 | 로그인 토큰 | `APP_JWT_SECRET` | ⚠ 비어 있음 → 재시작마다 로그아웃 | 아래 5 |
+| 단지 대지 모양 (필지 경계) | 브이월드 데이터 API (연속지적도) | ❌ 키 없음 (단지는 점으로만) | 아래 6 |
 
 ---
 
@@ -122,9 +123,27 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 APP_JWT_SECRET=위에서_나온_값
 ```
 
+## 6. 브이월드 — 단지 대지 모양 (필지 경계)
+
+아파트 시세 지도를 가까이 확대하면 단지를 점 대신 대지 모양(붉은 반투명)으로 칠합니다.
+단지 좌표가 든 필지를 브이월드 연속지적도(`LP_PA_CBND_BUBUN`)에서 한 번 받아 `apt_complex_parcel` 에 둡니다.
+
+1. https://www.vworld.kr 회원가입 → 오픈API → 인증키 발급
+2. 활용 API 에 **데이터 API** 를 고르고, 서비스 URL 에 개발 중이면 `http://localhost:5173` (운영은 실제 프론트 주소)
+3. `.env` 에
+
+```properties
+VWORLD_API_KEY=발급받은_키
+# 키를 받을 때 적은 서비스 URL — 비우면 APP_FRONTEND_URL(기본 http://localhost:5173)
+VWORLD_DOMAIN=http://localhost:5173
+```
+
+4. 백엔드를 다시 켭니다. 확인: `GET /api/complexes/parcels?ids=<단지 id>` 의 `configured` 가 true, `parcels[].geometry` 가 채워짐
+
 ## 배포할 때
 
 - `APP_FRONTEND_URL`, `APP_CORS_ALLOWED_ORIGINS` 를 실제 프론트 주소로
 - 각 소셜 서비스에 운영 도메인의 콜백 URL 을 추가
+- 브이월드 키의 서비스 URL 에 운영 도메인을 넣고 `VWORLD_DOMAIN` 도 같게
 - 서버에서 대중교통 엔진 데이터 준비 (`hw_transit/README.md` 의 "서버")
 - DB 는 `docs/oracle-cloud-setup.md`

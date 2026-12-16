@@ -24,14 +24,16 @@ public class RealEstateController {
 	private final KakaoLocalClient kakao;
 	private final GeocodeService geocode;
 	private final AptComplexRepository complexRepo;
+	private final ComplexParcelService parcels;
 
 	public RealEstateController(SigunguCatalog sigungu, ComplexService complexes, KakaoLocalClient kakao,
-			GeocodeService geocode, AptComplexRepository complexRepo) {
+			GeocodeService geocode, AptComplexRepository complexRepo, ComplexParcelService parcels) {
 		this.sigungu = sigungu;
 		this.complexes = complexes;
 		this.kakao = kakao;
 		this.geocode = geocode;
 		this.complexRepo = complexRepo;
+		this.parcels = parcels;
 	}
 
 	/** 주소로 찾았는지, 이름(장소 검색)으로 어림했는지 */
@@ -98,6 +100,16 @@ public class RealEstateController {
 
 	private static double round5(double v) {
 		return Math.round(v * 100_000) / 100_000.0;
+	}
+
+	/**
+	 * 단지 자리의 필지 경계 (브이월드 연속지적도) — 지도를 가까이 확대했을 때 단지를 대지 모양으로 칠한다.
+	 * ids 는 쉼표로 (한 번에 200개까지). 처음 묻는 단지는 한 요청에 25개까지만 받아 오고, 응답에 없는 단지는 다시 물으면 된다.
+	 * 키(VWORLD_API_KEY)가 없으면 configured=false 로 받아 둔 것만 준다
+	 */
+	@GetMapping("/complexes/parcels")
+	public ComplexParcelService.Parcels complexParcels(@RequestParam String ids) {
+		return parcels.parcels(List.of(ids.split(",")));
 	}
 
 	@GetMapping("/complexes/{id}")

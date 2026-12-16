@@ -1,11 +1,11 @@
 import { type ExpressionSpecification, type GeoJSONSource, type LngLat, type Map as MapLibreMap, Marker, type PaddingOptions } from 'maplibre-gl'
 import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import type { ComplexSummary } from '../api/client'
+import { type ComplexSummary, fetchComplexParcels } from '../api/client'
 import { ISO_MAP_BG, type IsoMapHandle, createIsoMap } from './createIsoMap'
 import { countByRegion } from './isoCounts'
 import { IsoHoverTag } from './IsoHoverTag'
 import { IsoSea } from './IsoSea'
-import { isLabelHiddenMap, isNearMap } from './mapScale'
+import { isEmdMap, isLabelHiddenMap, isNearMap } from './mapScale'
 import { MapScaleBar } from './MapScaleBar'
 import { type IsoPick, type IsoRegions, fitKorea, slabShift } from './isoMap'
 
@@ -91,6 +91,11 @@ interface ComplexMapProps {
   subAreaSelected?: string | null
   onSubAreaHover?: (code: string | null) => void
   onSubAreaClick?: (code: string) => void
+  /**
+   * 가까이 확대하면(축척 1km/2km 이하) 단지를 점 대신 대지 모양(필지 경계)으로 붉게 칠한다 — 아파트 시세.
+   * 화면 안 단지의 필지를 서버(브이월드)에서 받아 온다. 고른 단지·목록에 마우스를 올린 단지는 더 진하게
+   */
+  parcels?: boolean
 }
 
 /** 고른 시군구 안의 칸(행정동) 층 */
@@ -98,6 +103,16 @@ const SUB_SOURCE = 'apt-sub-area'
 const SUB_FILL = 'apt-sub-area-fill'
 const SUB_LINE = 'apt-sub-area-line'
 const SUB_HI = 'apt-sub-area-hi'
+
+/** 단지 대지(필지 경계) 층 */
+const PARCEL_SOURCE = 'apt-parcel'
+const PARCEL_FILL = 'apt-parcel-fill'
+const PARCEL_LINE = 'apt-parcel-line'
+const PARCEL_COLOR = '#dc2626'
+/** 받아 둔 단지 대지 — 지도를 다시 열어도 다시 묻지 않는다 (null: 칠할 필지가 없는 단지) */
+const parcelCache = new Map<string, GeoJSON.Geometry | null>()
+/** 서버에 브이월드 키가 없다는 답을 받았으면 이 접속 동안은 더 묻지 않는다 (받아 둔 것만 칠한다) */
+let parcelsOff = false
 
 /** 억 단위 짧은 가격 라벨 (예: 12.3억) */
 function eokLabel(manwon: number): string {
@@ -110,7 +125,7 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, onSubAreaHover, onSubAreaClick }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, onSubAreaHover, onSubAreaClick, parcels }: ComplexMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
@@ -374,6 +389,77 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     subSelectedRef.current = subAreaSelected ?? null
     if (map) paintSub(map)
   }, [map, subAreaSelected])
+
+  // 단지 대지 — 가까이 확대하면 화면 안 단지의 필지 경계를 받아 붉은 반투명으로. 판 윗면 높이에 맞춰 (2D/3D 를 바꾸면 watchIsoView 가 다시 맞춘다)
+  useEffect(() => {
+    const m = map
+    if (!m || !parcels) return
+    let alive = true
+    let busy = false
+    const strong = new Set([selectedId, previewId].filter((v): v is string => v != null))
+    const draw = () => {
+      const features: GeoJSON.Feature[] = []
+      for (const c of complexes) {
+        const geometry = parcelCache.get(c.id)
+        if (geometry) features.push({ type: 'Feature', geometry, properties: { id: c.id, strong: strong.has(c.id) ? 1 : 0 } })
+      }
+      const data: GeoJSON.FeatureCollection = { type: 'FeatureCollection', features }
+      const source = m.getSource(PARCEL_SOURCE) as GeoJSONSource | undefined
+      if (source) source.setData(data)
+      else {
+        m.addSource(PARCEL_SOURCE, { type: 'geojson', data })
+        // 건물(입체)보다 아래 — 위에 그리면 반투명 붉은 칠이 건물을 덮는다
+        const before = m.getLayer('iso-building') ? 'iso-building' : undefined
+        const isStrong: ExpressionSpecification = ['==', ['get', 'strong'], 1]
+        m.addLayer(
+          { id: PARCEL_FILL, type: 'fill', source: PARCEL_SOURCE, paint: { 'fill-color': PARCEL_COLOR, 'fill-opacity': ['case', isStrong, 0.42, 0.22], 'fill-translate': slabShift(), 'fill-translate-anchor': 'viewport' } },
+          before,
+        )
+        m.addLayer(
+          { id: PARCEL_LINE, type: 'line', source: PARCEL_SOURCE, paint: { 'line-color': PARCEL_COLOR, 'line-opacity': 0.85, 'line-width': ['case', isStrong, 2, 1], 'line-translate': slabShift(), 'line-translate-anchor': 'viewport' } },
+          before,
+        )
+      }
+      const visibility = isEmdMap(m) ? 'visible' : 'none'
+      m.setLayoutProperty(PARCEL_FILL, 'visibility', visibility)
+      m.setLayoutProperty(PARCEL_LINE, 'visibility', visibility)
+    }
+    /** 화면 안에서 아직 안 물어본 단지 — 좌표를 동 가운데로 어림한 단지는 엉뚱한 필지를 칠하므로 빼고 */
+    const pending = () => {
+      const b = m.getBounds()
+      return complexes
+        .filter((c) => c.lat != null && c.lng != null && !c.approximateLocation && !parcelCache.has(c.id) && b.contains([c.lng, c.lat]))
+        .map((c) => c.id)
+        .slice(0, 200)
+    }
+    // 서버는 처음 묻는 단지를 한 번에 25개까지만 받아 오므로 남은 단지가 없을 때까지 이어서 묻는다 (화면을 옮기면 그 자리부터)
+    const load = async () => {
+      draw()
+      if (busy) return
+      busy = true
+      try {
+        for (let round = 0; round < 10 && alive && !parcelsOff && isEmdMap(m); round++) {
+          const ids = pending()
+          if (ids.length === 0) break
+          const r = await fetchComplexParcels(ids)
+          if (!r.configured) parcelsOff = true
+          for (const p of r.parcels) parcelCache.set(p.id, p.geometry)
+          if (alive) draw()
+          if (r.parcels.length === 0) break
+        }
+      } catch {
+        // 못 받으면 점으로만 — 다음에 지도를 옮길 때 다시
+      } finally {
+        busy = false
+      }
+    }
+    void load()
+    m.on('moveend', load)
+    return () => {
+      alive = false
+      m.off('moveend', load)
+    }
+  }, [map, parcels, complexes, selectedId, previewId])
 
   // 판에 마우스를 올린 구역의 단지 수
   const counts = useMemo(() => countByRegion(iso, heat), [iso, heat])
