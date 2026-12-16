@@ -238,8 +238,8 @@ export function AptMapPage() {
   // 손으로 지도를 움직이면 고른 단지를 풀어 요약 카드를 닫는다 (공매 지도처럼)
   const deselect = useCallback(() => setSelectedId(null), [])
 
-  // 전국 히트맵 — 받아 둔 시군구 전부의 단지 좌표를 따로 받는다.
-  // 고른 시군구 중 받은 곳은 지금 받은 목록으로 칠한다 (막 처음 받은 시군구도 바로 보이게)
+  // 구역에 마우스를 올리면 뜨는 단지 수 — 받아 둔 시군구 전부의 단지 좌표를 따로 받는다 (판을 칠하는 히트맵은 끈다: heat={false}).
+  // 고른 시군구 중 받은 곳은 지금 받은 목록으로 센다 (막 처음 받은 시군구도 바로)
   const allPoints = useLoad('all', (signal) => fetchComplexPoints(signal))
   const heatPoints = useMemo(() => {
     const mineCodes = new Set(codes.filter((c) => c in byCode))
@@ -281,6 +281,7 @@ export function AptMapPage() {
           nearDetail
           complexes={items}
           heatPoints={heatPoints}
+          heat={false}
           center={selected?.lat != null && selected.lng != null ? { lat: selected.lat, lng: selected.lng } : view}
           selectedId={selectedId}
           onSelect={setSelectedId}

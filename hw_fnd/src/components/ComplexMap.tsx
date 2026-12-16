@@ -34,6 +34,8 @@ interface ComplexMapProps {
   onUserMove?: () => void
   /** 히트맵·구역 단지 수에 쓸 좌표 — 주지 않으면 complexes. 아파트 시세는 전국 단지 좌표를 준다 (목록은 고른 시군구뿐) */
   heatPoints?: readonly [number, number][]
+  /** 판을 단지 수만큼 주황으로 칠할지 (기본 true). 아파트 시세는 끈다 — 받아 둔 시군구가 적어 칠해도 듬성듬성. 구역 단지 수 이름표는 그대로 */
+  heat?: boolean
   /** 구역을 눌렀을 때 (지도는 그 구역에 맞춰 옮긴 뒤) — 아파트 시세는 시군구를 누르면 그 시군구 단지로 바꾼다 */
   onRegionClick?: (pick: IsoPick, at: LngLat) => void
   /** 확대·축소·2D/3D·노선도 버튼을 지도 위에 두지 않는다 — ref 로 받은 ComplexMapControls 를 화면 메뉴가 쓴다 */
@@ -59,7 +61,7 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, externalControls, ref, hoverTagClassName, nearDetail }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail }: ComplexMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
@@ -225,8 +227,8 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     [heatPoints, complexes],
   )
   useEffect(() => {
-    handleRef.current?.setHeat(heat as [number, number][])
-  }, [heat, map])
+    handleRef.current?.setHeat(paintHeat ? (heat as [number, number][]) : [])
+  }, [heat, paintHeat, map])
 
   // 판에 마우스를 올린 구역의 단지 수
   const counts = useMemo(() => countByRegion(iso, heat), [iso, heat])
