@@ -1,6 +1,6 @@
 import type { LngLat, PaddingOptions } from 'maplibre-gl'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   type ComplexSummary,
   type FavoriteSnapshot,
@@ -26,7 +26,6 @@ import { formatManwon } from '../utils/format'
 import { formatArea } from '../utils/area'
 import { popularRange, scoreDetail } from '../utils/popular'
 import { useLoad } from '../utils/useLoad'
-import { useRecordView } from '../utils/useRecordView'
 
 /**
  * 아파트 시세 — 지도가 화면을 가득 채우고, 그 위 가운데에 반투명 검색창(지역·가격 슬라이더·단지명 + 상세검색·초기화), 오른쪽 위에 지도 설정.
@@ -92,11 +91,9 @@ export function AptMapPage() {
   const [showDetail, setShowDetail] = useState(false)
   const [sort, setSort] = useState<Sort>('popular')
   const [period, setPeriod] = useState<PopularPeriod>('day')
-  const [selectedId, setSelectedId] = useState<string | null>(null)
+  const navigate = useNavigate()
   /** 왼쪽 목록에서 마우스를 올린 단지 — 지도의 그 자리에 핀 */
   const [hoverId, setHoverId] = useState<string | null>(null)
-  // 단지를 고르면 그 단지 상세를 본 것으로 — 인기 TOP 10 의 조회 1점
-  useRecordView('COMPLEX', selectedId)
   const mapControls = useRef<ComplexMapControls>(null)
 
   // 화면 가득 — 위 메뉴 줄 높이(글꼴·버튼에 따라 57~61px)를 재서 나머지를 모두 지도로. 창 크기가 바뀌면 다시 잰다
@@ -155,14 +152,12 @@ export function AptMapPage() {
     setFocus(r)
     setSido(r.sido)
     setOutside(null)
-    setSelectedId(null)
     if (fly) mapControls.current?.showCity(r.lng, r.lat)
   }
   /** 목록 창 닫기 — 시도를 누른 화면으로 */
   const closeRegion = () => {
     const back = focus?.sido ?? sido
     setFocus(null)
-    setSelectedId(null)
     if (back) mapControls.current?.showSido(back)
     else mapControls.current?.home()
   }
@@ -171,7 +166,6 @@ export function AptMapPage() {
     setFocus(null)
     setSido(null)
     setOutside(null)
-    setSelectedId(null)
     mapControls.current?.home()
   }
 
@@ -180,7 +174,6 @@ export function AptMapPage() {
    * 지도 판은 시(수원시) 단위라, 구가 나뉜 시는 누른 자리에서 가장 가까운 구
    */
   const pickRegion = (pick: IsoPick, at: LngLat) => {
-    setSelectedId(null)
     if (pick.kind === 'sido') {
       setFocus(null)
       setSido(pick.name)
@@ -284,13 +277,6 @@ export function AptMapPage() {
   const pageNow = Math.min(page, pageCount - 1)
   const pageItems = sorted.slice(pageNow * pageSize, (pageNow + 1) * pageSize)
 
-  /** 단지를 고른다 (지도 점·목록·TOP 10) — 목록은 그 단지가 든 쪽으로 */
-  const select = (id: string) => {
-    setSelectedId(id)
-    const i = sorted.findIndex((c) => c.id === id)
-    if (i >= 0) setPage(Math.floor(i / pageSize))
-  }
-  const selected = complexes.find((c) => c.id === selectedId) ?? null
 
   // 구역에 마우스를 올리면 뜨는 단지 수 — 받아 둔 시군구 전부의 단지 좌표 (판을 칠하는 히트맵은 끈다: heat={false})
   const allPoints = useLoad('all', (signal) => fetchComplexPoints(signal))
@@ -331,8 +317,6 @@ export function AptMapPage() {
         pinsOnly
         previewId={hoverId}
         center={KOREA_CENTER}
-        selectedId={selectedId}
-        onSelect={select}
         startWide
         onRegionClick={pickRegion}
         // 왼쪽은 목록 창 자리 — 구역 이름표는 아래 가운데
@@ -456,8 +440,8 @@ export function AptMapPage() {
                   rank: p.rank,
                   title: c?.aptNm ?? (loading ? '불러오는 중…' : '단지 정보 없음'),
                   sub: [c && `${c.umdNm} · ${formatManwon(c.stats.price)}`, scoreDetail(p)].filter(Boolean).join(' · '),
-                  onClick: c ? () => select(c.id) : undefined,
-                  active: p.complexId === selectedId,
+                  // 누르면 그 단지 상세 화면으로
+                  onClick: c ? () => navigate(`/apt/${c.id}`) : undefined,
                   change: d.prevTo ? p.change : undefined,
                 }
               }),
@@ -493,15 +477,13 @@ export function AptMapPage() {
             <li className="px-2 py-6 text-center text-xs text-neutral-500">{complexes.length > 0 ? '조건에 맞는 단지가 없어요' : '이 시군구에는 실거래 단지가 없어요'}</li>
           )}
           {pageItems.map((c) => (
-            <ComplexRow key={c.id} c={c} active={c.id === selectedId} onClick={() => select(c.id)} onHover={(on) => setHoverId(on ? c.id : null)} />
+            <ComplexRow key={c.id} c={c} onHover={(on) => setHoverId(on ? c.id : null)} />
           ))}
         </ul>
 
         {pageCount > 1 && <Pager page={pageNow} count={pageCount} onPage={setPage} />}
       </aside>
 
-      {/* 고른 단지 요약 — 오른쪽 아래 */}
-      {selected && <SelectedCard c={selected} onClose={() => setSelectedId(null)} />}
     </div>
   )
 }
@@ -577,18 +559,15 @@ function AgeRangePicker({ min, max, onChange }: { min: string; max: string; onCh
 }
 
 /** 목록 한 줄 — 이름·시세, 동·준공, 최근 한 달 오름(빨강)·내림(파랑) */
-function ComplexRow({ c, active, onClick, onHover }: { c: ComplexSummary; active: boolean; onClick: () => void; onHover: (on: boolean) => void }) {
+function ComplexRow({ c, onHover }: { c: ComplexSummary; onHover: (on: boolean) => void }) {
   const m = c.stats.growth1mPct
   const change = m == null ? null : `${m > 0 ? '+' : ''}${m}%`
   return (
     <li className="relative" style={{ height: ROW_H }} onMouseEnter={() => onHover(true)} onMouseLeave={() => onHover(false)}>
-      <button
-        type="button"
-        onClick={onClick}
-        className={[
-          'flex h-full w-full cursor-pointer flex-col justify-center rounded-lg py-1.5 pr-11 pl-2.5 text-left transition-colors',
-          active ? 'bg-orange-500/15 ring-1 ring-orange-500/50' : 'hover:bg-neutral-500/10',
-        ].join(' ')}
+      {/* 누르면 바로 그 단지 상세 화면으로 */}
+      <Link
+        to={`/apt/${c.id}`}
+        className="flex h-full w-full cursor-pointer flex-col justify-center rounded-lg py-1.5 pr-11 pl-2.5 text-left transition-colors hover:bg-neutral-500/10"
       >
         <span className="flex items-baseline justify-between gap-2">
           <span className="truncate text-sm font-semibold">{c.aptNm}</span>
@@ -610,7 +589,7 @@ function ComplexRow({ c, active, onClick, onHover }: { c: ComplexSummary; active
             </span>
           </span>
         </span>
-      </button>
+      </Link>
       <FavoriteButton type="COMPLEX" id={c.id} snapshot={() => complexSnapshot(c)} small className="absolute top-1/2 right-2 z-10 -translate-y-1/2" />
     </li>
   )
@@ -641,45 +620,6 @@ function Pager({ page, count, onPage }: { page: number; count: number; onPage: (
         ›
       </button>
     </nav>
-  )
-}
-
-/** 지도에서 고른 단지 — 지도 위 요약. 오른쪽 아래 (왼쪽은 목록 창) */
-function SelectedCard({ c, onClose }: { c: ComplexSummary; onClose: () => void }) {
-  return (
-    <div className="absolute right-3 bottom-11 z-50 w-[min(24rem,calc(100%-24px))] rounded-xl bg-white/75 p-4 shadow-lg ring-1 ring-neutral-200/60 backdrop-blur-md max-sm:top-[calc(50%-1rem)] max-sm:bottom-auto max-sm:-translate-y-full sm:right-4 dark:bg-neutral-900/75 dark:ring-neutral-700/60">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
-          <p className="truncate text-base font-semibold">{c.aptNm}</p>
-          <p className="text-xs text-neutral-500 dark:text-neutral-400">
-            {c.sggName} {c.umdNm} {c.jibun ?? ''}
-            {c.approximateLocation && ' (위치는 법정동 중심 근사)'}
-          </p>
-        </div>
-        <div className="flex shrink-0 items-center gap-1">
-          <FavoriteButton type="COMPLEX" id={c.id} snapshot={() => complexSnapshot(c)} />
-          <button
-            type="button"
-            onClick={onClose}
-            aria-label="요약 닫기"
-            className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-neutral-500 hover:bg-neutral-500/15 dark:text-neutral-400"
-          >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
-              <path d="M6 6l12 12M18 6 6 18" />
-            </svg>
-          </button>
-        </div>
-      </div>
-      <p className="mt-2 text-sm">
-        최근 실거래 중앙값 <b>{formatManwon(c.stats.price)}</b> (전용 {formatArea(c.stats.area)})
-      </p>
-      <p className="text-xs text-neutral-500 dark:text-neutral-400">
-        마지막 거래 {c.stats.lastDealDate} · {formatManwon(c.stats.lastDealPrice)}
-      </p>
-      <Link to={`/apt/${c.id}`} className="btn-accent mt-3 block rounded-lg py-2 text-center text-sm font-medium">
-        실거래 상세 보기
-      </Link>
-    </div>
   )
 }
 
