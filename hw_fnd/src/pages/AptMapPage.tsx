@@ -1,7 +1,7 @@
 import type { LngLat } from 'maplibre-gl'
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { type ComplexSummary, type FavoriteSnapshot, type Sigungu, fetchComplexes, fetchPopularComplexes, fetchRegions } from '../api/client'
+import { type ComplexSummary, type FavoriteSnapshot, type Sigungu, fetchComplexPoints, fetchComplexes, fetchPopularComplexes, fetchRegions } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
 import { ComplexMap } from '../components/ComplexMap'
 import { FavoriteButton } from '../components/FavoriteButton'
@@ -193,6 +193,15 @@ export function AptMapPage() {
   const deselect = useCallback(() => setSelectedId(null), [])
   const byId = useMemo(() => new Map(complexes.map((c) => [c.id, c])), [complexes])
 
+  // 전국 히트맵 — 목록은 고른 시군구뿐이라 받아 둔 시군구 전부의 단지 좌표를 따로 받는다.
+  // 고른 시군구는 지금 받은 목록으로 칠한다 (막 처음 받은 시군구도 바로 보이게). 못 받으면 고른 시군구만
+  const allPoints = useLoad('all', (signal) => fetchComplexPoints(signal))
+  const heatPoints = useMemo(() => {
+    const others = Object.entries(allPoints.data?.byRegion ?? {}).flatMap(([lawd, pts]) => (lawd === code ? [] : pts))
+    const mine = complexes.flatMap((c) => (c.lat != null && c.lng != null ? [[c.lng, c.lat] as [number, number]] : []))
+    return [...others, ...mine]
+  }, [allPoints.data, code, complexes])
+
   // 요약 — 이 시군구 전체 (검색 조건과 상관없이)
   const totalTrades = complexes.reduce((s, c) => s + c.stats.tradeCount12m, 0)
   const rising = complexes.filter((c) => (c.stats.growthPct ?? 0) > 0).length
@@ -362,6 +371,7 @@ export function AptMapPage() {
               {region && (
                 <ComplexMap
                   complexes={items}
+                  heatPoints={heatPoints}
                   center={selected?.lat != null && selected.lng != null ? { lat: selected.lat, lng: selected.lng } : (viewRegion ?? region)}
                   selectedId={selectedId}
                   onSelect={setSelectedId}

@@ -25,6 +25,8 @@ interface ComplexMapProps {
   centerZoom?: number
   /** 손으로 지도를 움직이기 시작할 때 — 고른 단지를 풀어 요약 카드를 닫는다 (공매 지도처럼) */
   onUserMove?: () => void
+  /** 히트맵·구역 단지 수에 쓸 좌표 — 주지 않으면 complexes. 아파트 시세는 전국 단지 좌표를 준다 (목록은 고른 시군구뿐) */
+  heatPoints?: readonly [number, number][]
   /** 구역을 눌렀을 때 (지도는 그 구역에 맞춰 옮긴 뒤) — 아파트 시세는 시군구를 누르면 그 시군구 단지로 바꾼다 */
   onRegionClick?: (pick: IsoPick, at: LngLat) => void
 }
@@ -40,7 +42,7 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints }: ComplexMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
@@ -141,7 +143,6 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     markersRef.current.forEach((m) => m.remove())
     markersRef.current = []
     handle.untrackAll()
-    handle.setHeat(complexes.flatMap((c) => (c.lat != null && c.lng != null ? [[c.lng, c.lat] as [number, number]] : [])))
 
     const add = (el: HTMLElement, lng: number, lat: number) => {
       const marker = new Marker({ element: el }).setLngLat([lng, lat]).addTo(handle.map)
@@ -191,11 +192,17 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     }
   }, [far, complexes, selectedId, workplace, label, map])
 
-  // 판에 마우스를 올린 구역의 단지 수
-  const counts = useMemo(
-    () => countByRegion(iso, complexes.flatMap((c) => (c.lat != null && c.lng != null ? [[c.lng, c.lat] as const] : []))),
-    [iso, complexes],
+  // 히트맵 점 — 따로 주면 그것(전국), 아니면 지도에 띄운 단지
+  const heat = useMemo(
+    () => heatPoints ?? complexes.flatMap((c) => (c.lat != null && c.lng != null ? [[c.lng, c.lat] as [number, number]] : [])),
+    [heatPoints, complexes],
   )
+  useEffect(() => {
+    handleRef.current?.setHeat(heat as [number, number][])
+  }, [heat, map])
+
+  // 판에 마우스를 올린 구역의 단지 수
+  const counts = useMemo(() => countByRegion(iso, heat), [iso, heat])
 
   return (
     <div className={`relative overflow-hidden ${ISO_MAP_BG} ${className ?? 'h-full w-full'}`}>

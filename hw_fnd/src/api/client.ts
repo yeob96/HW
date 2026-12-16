@@ -580,6 +580,11 @@ export function fetchComplexes(lawdCd: string, signal?: AbortSignal): Promise<Co
   return apiGet<ComplexSummary[]>(`/api/regions/${lawdCd}/complexes`, { signal })
 }
 
+/** 전국 단지 좌표 — 시군구코드별 [경도, 위도]. 실거래를 받아 둔 시군구만 있다 (전국 히트맵용) */
+export function fetchComplexPoints(signal?: AbortSignal): Promise<{ byRegion: Record<string, [number, number][]> }> {
+  return apiGet<{ byRegion: Record<string, [number, number][]> }>('/api/complexes/points', { signal })
+}
+
 export function fetchComplex(id: string, signal?: AbortSignal): Promise<ComplexDetail> {
   return apiGet<ComplexDetail>(`/api/complexes/${id}`, { signal })
 }

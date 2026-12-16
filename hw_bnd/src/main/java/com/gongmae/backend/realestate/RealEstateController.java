@@ -1,6 +1,9 @@
 package com.gongmae.backend.realestate;
 
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -20,13 +23,15 @@ public class RealEstateController {
 	private final ComplexService complexes;
 	private final KakaoLocalClient kakao;
 	private final GeocodeService geocode;
+	private final AptComplexRepository complexRepo;
 
 	public RealEstateController(SigunguCatalog sigungu, ComplexService complexes, KakaoLocalClient kakao,
-			GeocodeService geocode) {
+			GeocodeService geocode, AptComplexRepository complexRepo) {
 		this.sigungu = sigungu;
 		this.complexes = complexes;
 		this.kakao = kakao;
 		this.geocode = geocode;
+		this.complexRepo = complexRepo;
 	}
 
 	/** 주소로 찾았는지, 이름(장소 검색)으로 어림했는지 */
@@ -70,6 +75,29 @@ public class RealEstateController {
 	public List<ComplexService.ComplexSummary> complexes(@PathVariable String lawdCd,
 			@RequestParam(required = false) Double areaMin, @RequestParam(required = false) Double areaMax) {
 		return complexes.listBySigungu(lawdCd, areaMin, areaMax);
+	}
+
+	/** 시군구코드 → 그 시군구 단지 좌표 [경도, 위도] (소수 다섯째 자리 — 약 1m) */
+	public record ComplexPoints(Map<String, List<double[]>> byRegion) {
+	}
+
+	/**
+	 * 전국 단지 좌표 — 아파트 시세 지도를 넓게 볼 때 시 판을 단지 수만큼 짙은 주황으로 칠한다(히트맵).
+	 * 단지 목록은 고른 시군구 하나뿐이라 전국 히트맵을 따로 받는다. 실거래를 받아 둔 시군구만 들어 있다
+	 * (처음 보는 시군구는 누가 한 번 열거나 밤에 미리 받아야 생긴다). 시군구별로 묶어 화면이 고른 시군구는 목록으로 바꿔 칠한다.
+	 */
+	@GetMapping("/complexes/points")
+	public ComplexPoints complexPoints() {
+		Map<String, List<double[]>> byRegion = new TreeMap<>();
+		for (Object[] row : complexRepo.findPoints()) {
+			byRegion.computeIfAbsent((String) row[0], k -> new ArrayList<>())
+					.add(new double[] { round5((Double) row[1]), round5((Double) row[2]) });
+		}
+		return new ComplexPoints(byRegion);
+	}
+
+	private static double round5(double v) {
+		return Math.round(v * 100_000) / 100_000.0;
 	}
 
 	@GetMapping("/complexes/{id}")
