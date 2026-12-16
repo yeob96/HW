@@ -397,6 +397,14 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     let alive = true
     let busy = false
     const strong = new Set([selectedId, previewId].filter((v): v is string => v != null))
+    // 판 윗면·땅 덮개 위, 시 경계선 바로 아래로 — 맨 위에 두면 판 윗면(입체)이 그 위에 그려져 가렸다. 건물(입체)은 시 경계선보다 위라 칠 위로 선다.
+    // 땅 덮개는 가까이 확대할 때 시 경계선 아래로 끼어 들어오므로 움직임이 끝날 때마다 다시 올린다 (동 칸 다음에 — 칸 채움보다 위)
+    const raise = () => {
+      if (!m.getLayer(PARCEL_FILL) || !m.getLayer('iso-line')) return
+      m.moveLayer(PARCEL_FILL, 'iso-line')
+      m.moveLayer(PARCEL_LINE, 'iso-line')
+    }
+    const raiseLater = () => m.once('idle', raise)
     const draw = () => {
       const features: GeoJSON.Feature[] = []
       for (const c of complexes) {
@@ -408,17 +416,10 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       if (source) source.setData(data)
       else {
         m.addSource(PARCEL_SOURCE, { type: 'geojson', data })
-        // 건물(입체)보다 아래 — 위에 그리면 반투명 붉은 칠이 건물을 덮는다
-        const before = m.getLayer('iso-building') ? 'iso-building' : undefined
         const isStrong: ExpressionSpecification = ['==', ['get', 'strong'], 1]
-        m.addLayer(
-          { id: PARCEL_FILL, type: 'fill', source: PARCEL_SOURCE, paint: { 'fill-color': PARCEL_COLOR, 'fill-opacity': ['case', isStrong, 0.42, 0.22], 'fill-translate': slabShift(), 'fill-translate-anchor': 'viewport' } },
-          before,
-        )
-        m.addLayer(
-          { id: PARCEL_LINE, type: 'line', source: PARCEL_SOURCE, paint: { 'line-color': PARCEL_COLOR, 'line-opacity': 0.85, 'line-width': ['case', isStrong, 2, 1], 'line-translate': slabShift(), 'line-translate-anchor': 'viewport' } },
-          before,
-        )
+        m.addLayer({ id: PARCEL_FILL, type: 'fill', source: PARCEL_SOURCE, paint: { 'fill-color': PARCEL_COLOR, 'fill-opacity': ['case', isStrong, 0.45, 0.28], 'fill-translate': slabShift(), 'fill-translate-anchor': 'viewport' } })
+        m.addLayer({ id: PARCEL_LINE, type: 'line', source: PARCEL_SOURCE, paint: { 'line-color': PARCEL_COLOR, 'line-opacity': 0.9, 'line-width': ['case', isStrong, 2, 1.2], 'line-translate': slabShift(), 'line-translate-anchor': 'viewport' } })
+        raise()
       }
       const visibility = isEmdMap(m) ? 'visible' : 'none'
       m.setLayoutProperty(PARCEL_FILL, 'visibility', visibility)
@@ -455,9 +456,11 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     }
     void load()
     m.on('moveend', load)
+    m.on('moveend', raiseLater)
     return () => {
       alive = false
       m.off('moveend', load)
+      m.off('moveend', raiseLater)
     }
   }, [map, parcels, complexes, selectedId, previewId])
 
