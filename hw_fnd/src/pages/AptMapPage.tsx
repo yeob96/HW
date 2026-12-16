@@ -238,7 +238,8 @@ export function AptMapPage() {
               return {
                 key: p.complexId,
                 rank: p.rank,
-                title: c?.aptNm ?? '단지 정보 없음',
+                // 단지 목록(실거래)을 받기 전에는 이름을 모른다 — '없음' 대신 불러오는 중으로
+                title: c?.aptNm ?? (firstLoad ? '불러오는 중…' : '단지 정보 없음'),
                 sub: [c && `${c.umdNm} · ${formatManwon(c.stats.price)}`, scoreDetail(p)].filter(Boolean).join(' · '),
                 onClick: c
                   ? () => {
