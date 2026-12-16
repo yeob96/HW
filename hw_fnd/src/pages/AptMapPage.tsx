@@ -294,7 +294,8 @@ export function AptMapPage() {
       )}
 
       {/* 지도 위 — 가운데 검색창, 그 아래 안내 한 줄, 왼쪽에 고른 단지 요약. 빈 자리는 지도를 그대로 누르고 끌 수 있게 */}
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-50 flex flex-col gap-2 p-3 sm:p-4">
+      {/* 오른쪽 위 — 화면이 좁아 검색창이 오른쪽 끝까지 오면 검색창이 이 자리(오른쪽 여백)를 비운다 */}
+      <div className="pointer-events-none absolute inset-x-0 top-0 z-50 flex flex-col gap-2 p-3 pr-16 sm:p-4 sm:pr-[72px] min-[1040px]:pr-4">
         <div className="pointer-events-auto mx-auto w-full max-w-4xl">
           <SearchPanel
             floating
@@ -325,7 +326,6 @@ export function AptMapPage() {
             detailOpen={showDetail}
             onDetailToggle={() => setShowDetail((v) => !v)}
             onReset={() => setFilters(EMPTY)}
-            tools={<MapToolsMenu controls={mapControls} />}
             detail={
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
@@ -376,6 +376,10 @@ export function AptMapPage() {
           )}
         </div>
         {selected && <SelectedCard c={selected} />}
+      </div>
+      {/* 지도 설정 — 검색창 밖 오른쪽 위, 검색창 버튼과 같은 높이 (검색창 안쪽 여백 10px 만큼 내린다). 누르면 확대·축소·2D·노선도가 아래로 */}
+      <div className="absolute top-[22px] right-3 z-50 rounded-lg shadow-lg sm:top-[26px] sm:right-4">
+        <MapToolsMenu controls={mapControls} />
       </div>
     </div>
   )
