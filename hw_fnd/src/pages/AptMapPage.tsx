@@ -64,7 +64,7 @@ const EMPTY: Filters = { q: '', minPrice: '', maxPrice: '', areaMin: '', areaMax
 type Sort = 'popular' | 'price' | 'name'
 const SORTS: { value: Sort; label: string }[] = [
   { value: 'popular', label: '인기순' },
-  { value: 'price', label: '가격순 (낮은 가격부터)' },
+  { value: 'price', label: '가격순' },
   { value: 'name', label: '이름순' },
 ]
 
@@ -516,15 +516,16 @@ export function AptMapPage() {
             </svg>
           </button>
         </div>
-        {!area && <p className="-mt-1 px-4 pb-2 text-[11px] text-neutral-500 dark:text-neutral-400">지도에서 구역을 누르면 그 구역 단지만 보여요</p>}
 
-        {/* TOP 10 — 오른쪽 버튼으로 일간·주간·월간 (처음은 일간). 고르면 지도·목록에서 그 단지 */}
+        {/* TOP 10(오른쪽 버튼으로 일간·주간·월간, 처음은 일간)과 정렬을 한 줄에 */}
+        <div className="flex items-center gap-1.5 border-y border-neutral-500/15 py-1 pr-2">
         {shownRegion && (
           <TopTenCell
             size="sm"
             defaultPeriod="day"
             onPeriod={setPeriod}
-            className="border-y border-neutral-500/15"
+            popupAlign="left"
+            className="flex-1"
             loadKey={shownRegion.code}
             load={(p, signal) => fetchPopularComplexes(shownRegion.code, p, signal)}
             toRows={(d) => ({
@@ -546,12 +547,11 @@ export function AptMapPage() {
           />
         )}
 
-        <div className="flex justify-end px-3 py-2">
           <select
             aria-label="정렬"
             value={sort}
             onChange={(e) => setSort(e.target.value as Sort)}
-            className="h-8 cursor-pointer rounded-lg border border-neutral-300/70 bg-white/70 px-2 text-xs text-neutral-700 outline-none focus:border-orange-500 dark:border-neutral-600/70 dark:bg-neutral-800/70 dark:text-neutral-200"
+            className="h-7 shrink-0 cursor-pointer rounded-lg border border-neutral-300/70 bg-white/70 px-1.5 text-xs text-neutral-700 outline-none focus:border-orange-500 dark:border-neutral-600/70 dark:bg-neutral-800/70 dark:text-neutral-200"
           >
             {SORTS.map((s) => (
               <option key={s.value} value={s.value}>
@@ -561,8 +561,8 @@ export function AptMapPage() {
           </select>
         </div>
 
-        {/* 목록 — 끌어 내리지 않고 쪽으로 넘긴다 */}
-        <ul ref={listRef} className="min-h-0 flex-1 overflow-hidden px-2">
+        {/* 목록 — 끌어 내리지 않고 쪽으로 넘긴다. 단지마다 구분선 */}
+        <ul ref={listRef} className="min-h-0 flex-1 divide-y divide-neutral-500/20 overflow-hidden px-2">
           {loading && <li className="px-2 py-6 text-center text-xs text-neutral-500">실거래가를 불러오는 중… 처음 여는 지역은 10초쯤 걸려요</li>}
           {loadError != null && (
             <li className="px-1 py-2">

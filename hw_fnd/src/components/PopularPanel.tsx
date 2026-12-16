@@ -204,7 +204,10 @@ export function TopTenCell<T>({
   className = '',
   defaultPeriod = 'week',
   onPeriod,
+  popupAlign = 'right',
 }: {
+  /** 펼친 목록을 칸의 어느 쪽 끝에 맞출지 — 칸이 좁고 왼쪽에 붙어 있으면(아파트 시세 목록 창) left */
+  popupAlign?: 'left' | 'right'
   /** 처음 보일 기간 — 아파트 시세 목록 창은 일간 */
   defaultPeriod?: PopularPeriod
   /** 기간을 바꿀 때 — 화면이 인기순 정렬에 같은 기간을 쓴다 */
@@ -304,7 +307,7 @@ export function TopTenCell<T>({
       </button>
 
       {open && (
-        <div className="absolute top-full right-0 z-50 mt-1.5 w-full min-w-72 rounded-xl border border-neutral-200 bg-white/90 p-3 text-sm shadow-xl backdrop-blur-sm dark:border-neutral-700 dark:bg-neutral-900/90">
+        <div className={`absolute top-full ${popupAlign === 'left' ? 'left-0' : 'right-0'} z-50 mt-1.5 w-full min-w-72 rounded-xl border border-neutral-200 bg-white/90 p-3 text-sm shadow-xl backdrop-blur-sm dark:border-neutral-700 dark:bg-neutral-900/90`}>
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
             <h3 className="font-semibold text-neutral-900 dark:text-neutral-50">TOP 10</h3>
             <PeriodTabs value={period} onChange={setPeriod} />
