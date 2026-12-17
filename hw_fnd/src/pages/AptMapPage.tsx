@@ -124,7 +124,7 @@ export function AptMapPage() {
   const navigate = useNavigate()
   /** 왼쪽 목록에서 마우스를 올린 단지 — 지도의 그 자리에 핀 */
   const [hoverId, setHoverId] = useState<string | null>(null)
-  /** 지도에서 마우스를 올린 단지 대지 — 왼쪽 목록에서 그 단지를 밝힌다 */
+  /** 지도에서 마우스를 올린 단지 점 — 왼쪽 목록에서 그 단지를 밝힌다 */
   const [mapHoverId, setMapHoverId] = useState<string | null>(null)
   /** 지도가 움직이는 중 (다 그려질 때까지는 기다리지 않는다 — ComplexMap onBusy) */
   const [mapBusy, setMapBusy] = useState(false)
@@ -418,7 +418,7 @@ export function AptMapPage() {
   }
   const pageNow = Math.min(page, pageCount - 1)
   const pageItems = sorted.slice(pageNow * pageSize, (pageNow + 1) * pageSize)
-  // 지도에서 마우스를 올린 단지가 다른 쪽에 있으면 그 쪽으로 — 지나가며 스친 대지마다 쪽이 넘어가지 않게 잠깐 머물 때만
+  // 지도에서 마우스를 올린 단지가 다른 쪽에 있으면 그 쪽으로 — 지나가며 스친 점마다 쪽이 넘어가지 않게 잠깐 머물 때만
   useEffect(() => {
     if (!mapHoverId) return
     const index = sorted.findIndex((c) => c.id === mapHoverId)
@@ -479,10 +479,10 @@ export function AptMapPage() {
         onInsideClick={insideClick}
         subAreas={subAreas}
         subAreaSelected={area}
-        parcels
-        onParcelHover={setMapHoverId}
+        dots
+        onDotHover={setMapHoverId}
         onBusy={setMapBusy}
-        onParcelClick={(id) => setPicked({ id, open: true })}
+        onDotClick={(id) => setPicked({ id, open: true })}
         selectedId={picked?.open ? picked.id : null}
         onSubAreaHover={setHoverArea}
         onSubAreaClick={enterArea}
@@ -891,7 +891,7 @@ function PickedCard({ c, open, top, onClose, onClosed }: { c: ComplexSummary; op
   )
 }
 
-/** active — 지도에서 이 단지 대지에 마우스를 올렸다 (붉게 밝힌다) */
+/** active — 지도에서 이 단지 점에 마우스를 올렸다 (붉게 밝힌다) */
 function ComplexRow({ c, active, onHover }: { c: ComplexSummary; active: boolean; onHover: (on: boolean) => void }) {
   const m = c.stats.growth1mPct
   const change = m == null ? null : `${m > 0 ? '+' : ''}${m}%`

@@ -587,17 +587,6 @@ export function fetchComplexPoints(signal?: AbortSignal): Promise<{ byRegion: Re
   return apiGet<{ byRegion: Record<string, [number, number][]> }>('/api/complexes/points', { signal })
 }
 
-/**
- * 단지 자리의 대지(필지 경계, 브이월드 연속지적도) — 지도를 가까이 확대했을 때 단지를 대지 모양으로 칠한다.
- * 처음 묻는 단지는 한 번에 25개까지만 받아 오므로, 응답에 없는 단지는 다시 묻는다. configured=false 면 키가 없다
- */
-export function fetchComplexParcels(
-  ids: string[],
-  signal?: AbortSignal,
-): Promise<{ configured: boolean; parcels: { id: string; geometry: GeoJSON.Geometry | null }[] }> {
-  return apiGet(`/api/complexes/parcels?ids=${ids.join(',')}`, { signal })
-}
-
 export function fetchComplex(id: string, signal?: AbortSignal): Promise<ComplexDetail> {
   return apiGet<ComplexDetail>(`/api/complexes/${id}`, { signal })
 }
