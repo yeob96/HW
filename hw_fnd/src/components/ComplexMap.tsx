@@ -100,7 +100,11 @@ interface ComplexMapProps {
   onParcelHover?: (id: string | null) => void
   /** 단지 대지를 눌렀을 때 — 주면 그 자리의 동 칸·구역 클릭은 하지 않는다 */
   onParcelClick?: (id: string) => void
-  /** 지도가 움직이기 시작할 때 true, 움직임이 끝나 다 그려지면(idle) false — 화면이 '불러오는 중'을 띄운다 */
+  /**
+   * 지도가 움직이기 시작할 때 true, 움직임이 끝나면 false — 화면이 '불러오는 중'을 띄운다.
+   * 다 그려질 때(idle)까지는 기다리지 않는다: 처음 가는 동네를 확대하면 숲·건물·길 타일을 해석하느라 몇 초 걸려
+   * 막이 4~5초씩 떠 있었다. 숲·건물·길은 막을 걷은 뒤 채워진다
+   */
   onBusy?: (busy: boolean) => void
 }
 
@@ -235,9 +239,9 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       if (e.originalEvent) touched = true
     }
     handle.map.on('movestart', onUserMove)
-    // 움직이는 동안 ~ 다 그려질 때까지 — 그동안은 마우스를 올려도 판이 늦게 반응한다
+    // 움직이는 동안만 — 다 그려질 때(idle)까지 기다리지 않는다 (onBusy 설명)
     handle.map.on('movestart', () => onBusyRef.current?.(true))
-    handle.map.on('idle', () => onBusyRef.current?.(false))
+    handle.map.on('moveend', () => onBusyRef.current?.(false))
     // 화면(창·패널) 크기가 바뀌면 지도는 줌을 그대로 둬 나라가 잘린다 — 전국 보기 중이면 다시 맞춘다
     handle.map.on('resize', () => {
       if (stillWide()) fitWide()

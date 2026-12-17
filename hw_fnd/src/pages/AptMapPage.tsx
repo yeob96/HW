@@ -126,7 +126,7 @@ export function AptMapPage() {
   const [hoverId, setHoverId] = useState<string | null>(null)
   /** 지도에서 마우스를 올린 단지 대지 — 왼쪽 목록에서 그 단지를 밝힌다 */
   const [mapHoverId, setMapHoverId] = useState<string | null>(null)
-  /** 지도가 움직이는 중 ~ 다 그려질 때까지 */
+  /** 지도가 움직이는 중 (다 그려질 때까지는 기다리지 않는다 — ComplexMap onBusy) */
   const [mapBusy, setMapBusy] = useState(false)
   /**
    * 지도에서 누른 단지 — 공매 지도처럼 요약 카드를 띄우고, 카드를 누르면 상세로 (왼쪽 목록을 누르면 바로 상세).
@@ -450,7 +450,7 @@ export function AptMapPage() {
         ? '시군구를 누르면 그 지역 단지 목록이 열려요 · 휠을 아래로 굴리면 전국 보기'
         : '시도를 누르고, 시군구를 누르면 그 지역 단지가 보여요'
 
-  // 불러오는 중 — 시도·시군구를 눌러 지도가 옮겨 가 다 그려질 때까지, 시군구 단지·동 칸·지역 목록을 받는 동안.
+  // 불러오는 중 — 시도·시군구를 눌러 지도가 옮겨 가는 동안, 시군구 단지·동 칸·지역 목록을 받는 동안.
   // 그동안은 마우스를 올려도 판·칸이 늦게 반응하므로 지도에 '불러오는 중'을 띄운다 (지도 조작은 막지 않는다)
   const busy = mapBusy || loading || (focus != null && areasData.loading) || (regions.length === 0 && regionsError == null)
 
