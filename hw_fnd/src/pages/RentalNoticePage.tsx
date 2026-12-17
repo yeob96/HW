@@ -225,11 +225,9 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
             <span className="text-neutral-500 dark:text-neutral-400">공고중</span>
             <span className="font-semibold">{known ? announcing.toLocaleString() : '—'}건</span>
           </SummaryJump>
-          <span className="text-neutral-300 dark:text-neutral-600" aria-hidden>
-            |
-          </span>
-          <SummaryJump label="7일 내 마감 공고" disabled={!known} onClick={() => jump({ closeWithin: '7', hideClosed: true }, 'closeSoon')}>
-            <span className="text-neutral-500 dark:text-neutral-400">7일 내 마감</span>
+          {/* 마감임박 = 7일 안에 접수가 끝나는 공고 */}
+          <SummaryJump label="마감임박(7일 안 마감) 공고" disabled={!known} onClick={() => jump({ closeWithin: '7', hideClosed: true }, 'closeSoon')}>
+            <span className="text-neutral-500 dark:text-neutral-400">마감임박</span>
             <span className="font-semibold">{known ? closingWeek.toLocaleString() : '—'}건</span>
           </SummaryJump>
         </SummaryCell>

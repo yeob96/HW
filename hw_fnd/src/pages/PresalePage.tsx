@@ -185,9 +185,6 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
 
   const open = mine.filter((p) => stageOf(p, today) === 'open').length
   const startingThisWeek = mine.filter((p) => startsWithinWeek(p, today)).length
-  const latest = mine.reduce<string | null>((m, p) => (p.announceDate && (!m || p.announceDate > m) ? p.announceDate : m), null)
-  // 상세검색 '공고 시기 1개월 이내'와 같은 기준 — 눌러서 목록으로 가면 같은 건수가 나오게
-  const recentMonth = mine.filter((p) => p.announceDate && p.announceDate >= monthsAgo(1)).length
 
   return (
     <>
@@ -202,14 +199,6 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
           <SummaryJump label="7일 안에 접수를 시작하는 공고" disabled={error != null} onClick={() => jump({ stages: ['soon'] }, 'receiptSoon')}>
             <span className="text-neutral-500 dark:text-neutral-400">7일 안 접수</span>
             <span className="font-semibold">{error != null ? '—' : startingThisWeek.toLocaleString()}건</span>
-          </SummaryJump>
-          <span className="text-neutral-300 dark:text-neutral-600" aria-hidden>
-            |
-          </span>
-          {/* 최근 한 달 공고 수 — 마지막 공고일은 마우스를 올리면 */}
-          <SummaryJump label={`최근 1개월 공고${latest ? ` (마지막 공고 ${latest})` : ''}`} disabled={error != null || !latest} onClick={() => jump({ announcedWithin: '1' })}>
-            <span className="text-neutral-500 dark:text-neutral-400">최근 공고</span>
-            <span className="font-semibold">{error != null || (loading && !latest) ? '—' : recentMonth.toLocaleString()}건</span>
           </SummaryJump>
         </SummaryCell>
         <TopTenCell
