@@ -61,7 +61,7 @@ export interface IsoMapOptions {
    */
   zoomDetail?: boolean
   onSea?: (sea: boolean) => void
-  /** 지명(시·읍·면·동·마을)을 한글로 — 상세 화면 위치 지도는 늘(true), 아파트 시세는 확대했을 때만('near': 축척 2.5km/5km 이하) */
+  /** 지명(시·읍·면·동·마을)을 한글로 — true 면 늘, 'near' 면 확대했을 때만(축척 2.5km/5km 이하 — 아파트 시세·상세 화면 위치 지도) */
   placeLabels?: boolean | 'near'
   /**
    * 읍면동 경계를 축척 2.5km/5km 이하부터 긋는다 (기본은 1km/2km 이하부터) — 아파트 시세: 숲·강을 칠하는 배율부터 동네 경계도 같이

@@ -9,7 +9,7 @@ import { clearRoute, drawRoute, formatMinutes, raiseRoute } from './routeLayer'
 
 /**
  * 공매 물건 위치 지도 — 공매 지도와 같은 아이소메트릭 판 위에 핀 하나 (createIsoMap).
- * 공매 지도처럼 확대하면 회색 판 대신 숲·풀밭·강·호수, 판 밖은 바다색 (zoomDetail). 지명은 한글로 (placeLabels — 이 지도에만).
+ * 보기는 아파트 시세 지도와 같다 — 확대하면 회색 판 대신 숲·풀밭·강·호수와 동네 경계·한글 지명, 판 밖은 바다색, 더 확대하면 건물·길.
  * 작은 지도(large 아님)는 휴대폰에서 페이지 스크롤이 지도에 걸리지 않게 두 손가락(PC 는 Ctrl+휠)으로만 움직이고,
  * onClick 을 주면 지도를 (끌지 않고) 눌렀을 때 부른다 — 크게 보기 창을 여는 데 쓴다.
  * route 를 주면 출퇴근 경로를 판 윗면에 그리고 경로가 다 보이게 맞춘다 (workplace 에 '직장' 핀). 빼면 다시 물건 위치로.
@@ -56,7 +56,10 @@ export function OnbidLocationMap({
       cooperativeGestures: !large,
       zoomDetail: true,
       onSea: setSea,
-      placeLabels: true,
+      // 아파트 시세 지도와 같은 보기 — 숲·강을 칠하는 배율부터 동네 경계·지명, 축척 500m 이하면 건물·길
+      emdNear: true,
+      placeLabels: 'near',
+      streets: true,
       onReady: () => setReady((n) => n + 1),
     })
     handleRef.current = handle
