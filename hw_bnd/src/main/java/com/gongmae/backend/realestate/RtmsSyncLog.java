@@ -37,6 +37,10 @@ public class RtmsSyncLog {
 		this.rowCount = rowCount;
 	}
 
+	public String getId() {
+		return id;
+	}
+
 	public Instant getSyncedAt() {
 		return syncedAt;
 	}

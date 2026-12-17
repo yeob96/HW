@@ -174,9 +174,14 @@ public class RtmsSyncService {
 
 	/** 달마다 상태 (넣은 순서대로) */
 	private Map<String, State> states(String kind, String lawd, List<String> yearMonths) {
+		// 달마다 따로 묻지 않고 한 번에 — DB(오라클 클라우드)는 왕복 한 번이 비싸다 (16개월이면 16번 왕복이었다)
+		Map<String, Instant> synced = new java.util.HashMap<>();
+		for (RtmsSyncLog log : syncLog.findAllById(yearMonths.stream().map(ym -> key(kind, lawd, ym)).toList())) {
+			synced.put(log.getId(), log.getSyncedAt());
+		}
 		Map<String, State> states = new LinkedHashMap<>();
 		for (String ym : yearMonths) {
-			states.put(ym, state(kind, lawd, ym));
+			states.put(ym, state(synced.get(key(kind, lawd, ym)), ym));
 		}
 		return states;
 	}
@@ -290,9 +295,14 @@ public class RtmsSyncService {
 	}
 
 	State state(String kind, String lawd, String ym) {
-		return syncLog.findById(key(kind, lawd, ym))
-				.map(log -> log.getSyncedAt().plus(ttl(ym)).isAfter(Instant.now()) ? State.FRESH : State.STALE)
-				.orElse(State.MISSING);
+		return state(syncLog.findById(key(kind, lawd, ym)).map(RtmsSyncLog::getSyncedAt).orElse(null), ym);
+	}
+
+	private static State state(Instant syncedAt, String ym) {
+		if (syncedAt == null) {
+			return State.MISSING;
+		}
+		return syncedAt.plus(ttl(ym)).isAfter(Instant.now()) ? State.FRESH : State.STALE;
 	}
 
 	/** 최근 두 달 12시간, 석 달째까지 7일, 그 전 30일 */

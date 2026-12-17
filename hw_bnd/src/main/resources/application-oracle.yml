@@ -25,3 +25,5 @@ spring:
         dialect: org.hibernate.dialect.OracleDialect
         jdbc:
           time_zone: UTC
+          # 한 번 왕복에 받을 줄 수 — 오라클 드라이버 기본은 10줄이라 시군구 실거래 수천 건이면 수백 번 왕복했다
+          fetch_size: 1000
