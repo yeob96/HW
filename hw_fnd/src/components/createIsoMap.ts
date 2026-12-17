@@ -1,12 +1,11 @@
-import { LngLat, Map as MapLibreMap, type MapOptions, type Marker, NavigationControl, type PaddingOptions } from 'maplibre-gl'
+import { LngLat, Map as MapLibreMap, type MapOptions, type Marker, type PaddingOptions } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { collapseAttribution } from './collapseAttribution'
-import { MobileCompass } from './mapCompass'
 import { ISO_ATTRIBUTION, type IsoPick, type IsoPlaceLabels, type IsoRegions, type IsoStreets, addIsoPlaceLabels, addIsoStreets, fitKorea, isoCamera, isoStyle, setupIsoRegions, slabPx, watchIsoView } from './isoMap'
-import { mountMapViewToggle } from './mapViewToggle'
 import { isEmdMap, isNearMap, isStreetMap } from './mapScale'
 import { RAIL_ATTRIBUTION } from './isoRail'
 import { mountRailToggle } from './railToggle'
+import { mountMapToolsDock } from './mapToolsDock'
 
 /**
  * 사이트 공통 지도 — 공매 지도(OnbidMap)와 같은 아이소메트릭 판(시 단위, 건물·도로 없음, 마우스를 올린 구역이 떠오름).
@@ -89,7 +88,7 @@ export interface IsoMapOptions {
   /** 2D/3D 를 바꿔 기울기와 판 높이를 다시 맞춘 뒤 — 등록한 마커(track)는 알아서 맞추므로 그 밖의 것만 */
   onViewChange?: () => void
   /**
-   * 확대·축소·2D/3D·철도 노선도 버튼을 지도 위에 두지 않는다 — 화면이 자기 메뉴에서
+   * 지도 오른쪽 위 톱니(지도 설정 — 확대·축소·2D/3D·철도 노선도·모바일 나침반, mapToolsDock)를 두지 않는다 — 화면이 자기 메뉴에서
    * map.zoomIn/zoomOut · 지도 보기 store · {@link IsoMapHandle.setRail} 로 대신한다 (아파트 시세 전체 화면 지도)
    */
   externalControls?: boolean
@@ -148,23 +147,19 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   map.keyboard.disableRotation()
   const removeLock = options.locked ? lockMap(map, container, () => options.onWheelOut?.()) : () => {}
   const external = options.externalControls ?? false
-  if (!external) {
-    map.addControl(new NavigationControl({ showCompass: false }), 'top-right')
-    // 모바일에서만 두 손가락 회전 + 그 아래 주황 나침반
-    map.addControl(new MobileCompass(), 'top-right')
-  }
   let iso: IsoRegions | null = null
-  // 철도 노선도 — 확대·축소 버튼 바로 왼쪽 (공매 지도와 같다). 기본은 꺼짐
+  // 철도 노선도 — 지도 설정 메뉴에서 켜고 끈다. 기본은 꺼짐
   // 판을 띄우지 않기 — 노선도를 켰을 때, 또는 화면이 따로 막을 때(setNoLift)
   let railFlat = false
   let noLift = false
   const applyFlat = () => iso?.setFlat(railFlat || noLift)
-  const rail = mountRailToggle(container, map, isDarkTheme(), () => iso, !external, (flat) => {
+  const rail = mountRailToggle(container, map, isDarkTheme(), () => iso, (flat) => {
     railFlat = flat
     applyFlat()
   })
-  // 2D/3D 보기 — 철도 노선도 버튼 왼쪽. 바꾸면 기울기와 판 위 선·마커 높이를 그 자리에서 다시 맞춘다
-  const removeToggle = external ? () => {} : mountMapViewToggle(container, 80)
+  // 지도 설정 — 오른쪽 위 톱니를 누르면 확대·축소·2D/3D·철도 노선도(모바일은 나침반까지)가 아래로 주르륵.
+  // 2D/3D 를 바꾸면 기울기와 판 위 선·마커 높이는 watchIsoView 가 그 자리에서 다시 맞춘다
+  const removeToggle = external ? () => {} : mountMapToolsDock(container, map, rail)
 
   let labels: IsoPlaceLabels | null = null
   let streets: IsoStreets | null = null

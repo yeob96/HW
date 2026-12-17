@@ -3,34 +3,24 @@ import type { IsoRegions } from './isoMap'
 import { type IsoRail, type RailHover, setupIsoRail } from './isoRail'
 
 /**
- * 철도 노선도 버튼 + 마우스를 올린 노선·역 안내 — 공매 지도(OnbidMap)와 같은 것을 createIsoMap 지도(단지·관심·임대·분양·위치)에 붙인다.
- * 버튼은 확대·축소 왼쪽(right 45px), 2D/3D 버튼은 그 왼쪽(80px)으로. 기본은 꺼짐.
+ * 철도 노선도 + 마우스를 올린 노선·역 안내 — 공매 지도(OnbidMap)와 같은 것을 createIsoMap 지도(단지·관심·임대·분양·위치)에 붙인다.
+ * 켜고 끄기는 {@link RailToggle.setOn} — 지도 설정 메뉴(mapToolsDock·아파트 시세 MapToolsMenu)에서. 기본은 꺼짐.
  * 노선은 판을 다 올린 뒤에 그려야 판 위에 보이므로 판이 아직이면 {@link RailToggle.onReady} 때 켠다.
- * 색은 고정 값(hex) — 다크 팔레트(dark-palette.css)가 bg-white 를 바꾸지만 옆의 확대·축소 버튼은 늘 흰색이다
  */
 export interface RailToggle {
   /** 판(setupIsoRegions)을 다 올렸을 때 — 그 전에 켰으면 지금 그린다 */
   onReady(iso: IsoRegions): void
   setDark(dark: boolean): void
-  /** 켜고 끄기 — 지도 위 버튼 대신 바깥 메뉴(아파트 시세 설정 메뉴)에서 */
+  /** 켜고 끄기 — 지도 설정 메뉴에서 */
   setOn(on: boolean): void
   destroy(): void
 }
 
-const OFF = 'bg-[#fff] text-[#404040] hover:bg-[#f2f2f2]'
-const ON = 'bg-orange-500 text-white hover:bg-orange-600'
-
-const ICON =
-  '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-  '<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 10h14"/><path d="M9 14h.01M15 14h.01"/><path d="m8 21 1.5-4M16 21l-1.5-4"/></svg>'
-
-/** showButton 이 false 면 지도 위 버튼 없이 노선도만 — 켜고 끄기는 {@link RailToggle.setOn} */
 export function mountRailToggle(
   container: HTMLElement,
   map: MapLibreMap,
   dark: boolean,
   iso: () => IsoRegions | null,
-  showButton = true,
   /** 판을 띄우지 않기를 따로 맞출 때 (다른 까닭으로도 띄우지 않는 지도) — 없으면 노선도를 켜고 끌 때 판에 바로 */
   onFlat?: (flat: boolean) => void,
 ): RailToggle {
@@ -78,29 +68,12 @@ export function mountRailToggle(
   if (map.loaded()) ensureRail()
   else map.once('load', ensureRail)
 
-  const button = document.createElement('button')
-  button.type = 'button'
-  button.innerHTML = ICON
-  const render = () => {
-    const label = on ? '철도 노선도 끄기' : '철도 노선도 켜기'
-    button.title = label
-    button.setAttribute('aria-label', label)
-    button.setAttribute('aria-pressed', String(on))
-    button.className = `iso-map-btn absolute top-[10px] right-[45px] z-40 flex h-[29px] w-[29px] cursor-pointer items-center justify-center rounded-[4px] shadow-[0_0_0_2px_rgba(0,0,0,0.1)] transition-colors ${on ? ON : OFF}`
-  }
-  render()
   const setOn = (next: boolean) => {
     on = next
-    render()
     // 판을 다 올렸으면 바로, 아직이면 onReady 때
     if (ready) ensureRail().setVisible(on)
     setFlat(on, iso())
   }
-  button.addEventListener('click', (e) => {
-    e.stopPropagation()
-    setOn(!on)
-  })
-  if (showButton) container.appendChild(button)
 
   return {
     onReady(regions) {
@@ -115,7 +88,6 @@ export function mountRailToggle(
     setOn,
     destroy() {
       rail?.destroy()
-      button.remove()
       tip.remove()
     },
   }
