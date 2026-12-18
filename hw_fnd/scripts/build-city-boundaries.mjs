@@ -12,6 +12,7 @@
  *   korea-sido.geojson       시도 면 (sido·sidonm·cx·cy — 넓게 볼 때 떠오르는 단위와 그 가운데 점)
  *   korea-outline.geojson    국토 외곽선 (바닥 그림자)
  *   korea-sea-mask.geojson   남한 땅 밖 전부를 덮는 면 (확대했을 때 북한 등 판 밖의 숲·강을 바다색으로 가린다)
+ *   korea-label-area.geojson 지명을 띄울 남한 영역 (scripts/build-label-area.mjs — 시 면을 다 만든 뒤 부른다)
  * mapshaper 는 프로젝트 의존성이 아니어서 npx 로 부른다.
  * 가까이 확대했을 때 긋는 읍면동 경계선(korea-emd-lines.geojson)은 같은 원본으로 scripts/build-emd-lines.mjs 가 만든다.
  */
@@ -74,6 +75,9 @@ const land = resolve(out, 'korea-land.tmp.geojson')
 mapshaper(city, '-dissolve', 'copy-fields=sido', '-each', "sido='kr'", '-o', land, 'precision=0.00001')
 writeSeaMask(land, resolve(out, 'korea-sea-mask.geojson'))
 rmSync(land)
+
+// 지명 영역 — 지명 층의 within 거르개 (꼭짓점을 줄인 남한 땅, scripts/build-label-area.mjs)
+execFileSync(process.execPath, [resolve(dirname(fileURLToPath(import.meta.url)), 'build-label-area.mjs')], { stdio: 'inherit' })
 
 function writeSeaMask(src, dest) {
   const geo = JSON.parse(readFileSync(src, 'utf8'))

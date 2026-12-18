@@ -43,6 +43,11 @@ const SIDO_URL = `/geo/korea-sido-lines.geojson?v=${GEO_VERSION}`
 /** 시도 면 — 넓게 볼 때 떠오르는 시도의 테두리 */
 const SIDO_AREA_URL = `/geo/korea-sido.geojson?v=${GEO_VERSION}`
 const OUTLINE_URL = `/geo/korea-outline.geojson?v=${GEO_VERSION}`
+/**
+ * 지명을 띄울 남한 영역 (scripts/build-label-area.mjs, 꼭짓점 1.7천 개) — 지명 층의 within 거르개.
+ * 시도 면(꼭짓점 2.3만 개)으로 거르면 MapLibre 가 지명마다 그 꼭짓점을 모두 타일 좌표로 바꿔 타일 하나에 1.5초씩 걸렸다
+ */
+const LABEL_AREA_URL = `/geo/korea-label-area.geojson?v=${GEO_VERSION}`
 /** 시 안의 읍면동 경계선 (scripts/build-emd-lines.mjs) — 가까이 확대했을 때만 받는다 (약 2.3MB) */
 const EMD_URL = `/geo/korea-emd-lines.geojson?v=${GEO_VERSION}`
 export const ISO_ATTRIBUTION = '경계: 통계청 SGIS · vuski/admdongkor (CC BY 4.0)'
@@ -972,10 +977,10 @@ export function fitKorea(map: MapLibreMap) {
 const PLACE_GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'
 const PLACE_COLOR = { light: { text: '#3f3f46', halo: '#ffffffd9' }, dark: { text: '#e7e5e4', halo: '#1c1b1ad9' } }
 
-/** 남한 땅 — 시도 면을 하나로 합친 모양. 지명을 남한 것만 남기는 데 쓴다 (한 번 받아 둔다) */
+/** 남한 땅(을 조금 부풀려 줄인 모양) — 지명을 남한 것만 남기는 데 쓴다 (한 번 받아 둔다) */
 let southKoreaShape: Promise<GeoJSON.MultiPolygon | null> | null = null
 function loadSouthKoreaShape(): Promise<GeoJSON.MultiPolygon | null> {
-  southKoreaShape ??= fetch(SIDO_AREA_URL)
+  southKoreaShape ??= fetch(LABEL_AREA_URL)
     .then((r) => (r.ok ? (r.json() as Promise<GeoJSON.FeatureCollection>) : null))
     .then((fc) => {
       if (!fc) return null
@@ -996,7 +1001,7 @@ const PLACE_CLASSES: ExpressionSpecification = ['match', ['get', 'class'], ['cit
 /**
  * 지명(시·읍·면·동·마을 이름)을 한글로 판 윗면에 얹는다 — 상세 화면 위치 지도에만 (createIsoMap placeLabels).
  * OpenFreeMap 타일의 place 층, 이름은 name:ko 가 있으면 그것, 없으면 name (국내 OSM 은 대개 한글).
- * 남한 땅(시도 면) 안의 지명만 — 북한·중국·일본 지명은 판이 없는 바다·회색 땅 위에 떠 어수선하므로 뺀다.
+ * 남한 땅(LABEL_AREA_URL) 안의 지명만 —북한·중국·일본 지명은 판이 없는 바다·회색 땅 위에 떠 어수선하므로 뺀다.
  * place 층에는 나라 표시가 없어 위치로 거른다(within). 남한 모양을 받기 전에는 아무 지명도 보이지 않게 숨겨 둔다.
  * 스타일이 다 읽힌 뒤(load) 부른다. 돌려준 setDark 로 다크 모드 색을, setShown 으로 보이기를 바꾼다
  * (아파트 시세처럼 넓게도 보는 지도는 확대했을 때만 — 전국에 지명이 다 뜨면 어수선하다).
