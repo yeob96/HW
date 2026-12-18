@@ -1079,9 +1079,13 @@ export interface IsoStreets {
 }
 
 const STREET_LAYERS = ['iso-street', 'iso-building', 'iso-street-name'] as const
+/**
+ * 다크는 판 윗면(#3a3734)보다 확실히 밝게 — 예전 건물 #4d4844·골목 #4a4642 는 판 윗면과 거의 같아
+ * 3D 로 세운 건물도 길도 판에 묻혀 안 보였다
+ */
 const STREET_COLOR = {
   light: { minor: '#e6e0d9', major: '#d9d0c6', motorway: '#e6c7a6', building: '#e2dcd5', text: '#57534e', halo: '#ffffffd9' },
-  dark: { minor: '#4a4642', major: '#58524c', motorway: '#6b5444', building: '#4d4844', text: '#d6d3d1', halo: '#1c1b1ad9' },
+  dark: { minor: '#57524c', major: '#6a635c', motorway: '#86684f', building: '#6f6861', text: '#d6d3d1', halo: '#1c1b1ad9' },
 }
 /** 높이를 모르는 건물 (m) */
 const BUILDING_DEFAULT_M = 6
