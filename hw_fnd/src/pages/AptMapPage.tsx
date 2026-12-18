@@ -220,7 +220,23 @@ export function AptMapPage() {
     if (back) mapControls.current?.showSido(back)
     else mapControls.current?.home()
   }
-  /** 휠을 아래로 — 처음 연 화면(전국)으로 */
+  /**
+   * 휠을 아래로 — 시군구·동(면·읍·동)까지 들어가 있으면 그 시도를 누른 화면으로, 시도 화면에서 한 번 더 굴리면 전국으로.
+   * (예전에는 동까지 확대해 있어도 한 칸에 전국으로 튀어 나갔다)
+   */
+  const wheelOut = () => {
+    const back = focus?.sido ?? sido
+    if (back && (focus || area || outside)) {
+      setArea(null)
+      setFocus(null)
+      setOutside(null)
+      setSido(back)
+      mapControls.current?.showSido(back)
+      return
+    }
+    goHome()
+  }
+  /** 처음 연 화면(전국)으로 */
   const goHome = () => {
     setArea(null)
     setFocus(null)
@@ -465,7 +481,7 @@ export function AptMapPage() {
         ref={mapControls}
         externalControls
         locked
-        onWheelOut={goHome}
+        onWheelOut={wheelOut}
         cityPadding={cityPadding}
         nearDetail
         complexes={items}
