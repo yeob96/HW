@@ -1,0 +1,438 @@
+import { useEffect, useMemo, useState } from 'react'
+import { type ComplexDetail, type ComplexSummary, type FavoriteSnapshot, fetchComplex } from '../api/client'
+import { formatArea } from '../utils/area'
+import { formatManwon } from '../utils/format'
+import { useLoad } from '../utils/useLoad'
+import { useRecordView } from '../utils/useRecordView'
+import { ApiProblem } from './ApiProblem'
+import { CommunityPanel } from './CommunityPanel'
+import { ComplexPriceChart, type MonthRange, type PriceSeries } from './ComplexPriceChart'
+import { SERIES_COLORS, eok } from '../utils/priceSeries'
+import { FavoriteButton } from './FavoriteButton'
+import { LocationMapModal } from './LocationPanel'
+import { OnbidLocationMap } from './OnbidLocationMap'
+
+/** 넓은 화면에서 창의 폭 (px) — 지도는 이만큼 오른쪽을 비우고 단지를 가운데에 둔다 */
+export const SIDE_PANEL_W = 600
+/** 거래 목록 한 쪽에 보이는 줄 수 */
+const LIST_PAGE = 6
+
+type Deal = 'trade' | 'jeonse'
+type Period = '3y' | 'all'
+
+/** 거래 하나 — 매매면 거래가, 전세면 보증금 (만원) */
+interface Deal1 {
+  date: string
+  area: number
+  floor: number | null
+  value: number
+  cancelled: boolean
+}
+
+/** 면적은 소수 한 자리로 묶는다 (상세 화면과 같은 기준) */
+const areaKey = (a: number) => Math.round(a * 10) / 10
+
+/**
+ * 아파트 시세 지도에서 단지를 누르면 오른쪽에 뜨는 창 — 상세 화면으로 넘어가지 않고 지도 옆에서 본다.
+ * 위에서부터: 단지명·알림·관심·닫기 / 주소·복사 / 최근 평균가와 평형 단추 · 작은 지도(누르면 크게·직장 거리) /
+ * 시세 그래프(최근 3년·전체 기간·매매/전세·비교, 끌어 기간 보기)와 그 기간의 거래 목록 / 분양 당시 정보 · 이야기.
+ * 그래프에서 한 달을 누르거나 끌어 고르면 오른쪽 목록이 그 기간만 보인다.
+ * 비교를 켜면 평형 단추가 여러 개 고르기로 바뀌고, 고른 평형마다 다른 색 선으로 전체 기간을 그린다.
+ */
+export function ComplexSidePanel({
+  c,
+  top,
+  onClose,
+  snapshot,
+}: {
+  c: ComplexSummary
+  top: number
+  onClose: () => void
+  snapshot: () => FavoriteSnapshot
+}) {
+  useRecordView('COMPLEX', c.id)
+  const loaded = useLoad(c.id, (signal) => fetchComplex(c.id, signal))
+  const detail: ComplexDetail | null = loaded.loading ? null : (loaded.data ?? null)
+
+  const [deal, setDeal] = useState<Deal>('trade')
+  const [period, setPeriod] = useState<Period>('3y')
+  const [compare, setCompare] = useState(false)
+  const [area, setArea] = useState<number | 'all'>('all')
+  const [compareAreas, setCompareAreas] = useState<number[]>([])
+  const [selection, setSelection] = useState<MonthRange | null>(null)
+  const [page, setPage] = useState(0)
+  const [mapOpen, setMapOpen] = useState(false)
+  const [toast, setToast] = useState<string | null>(null)
+
+  // Esc 로 닫기 — 지도 크게 보기 창이 떠 있으면 그 창이 먼저
+  useEffect(() => {
+    if (mapOpen) return
+    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
+    window.addEventListener('keydown', key)
+    return () => window.removeEventListener('keydown', key)
+  }, [mapOpen, onClose])
+
+  useEffect(() => {
+    if (!toast) return
+    const t = setTimeout(() => setToast(null), 2500)
+    return () => clearTimeout(t)
+  }, [toast])
+
+  // 조건이 바뀌면 고른 기간·쪽을 처음으로 (그리는 중에 바로 맞춘다)
+  const conditionKey = `${c.id}|${deal}|${period}|${compare}|${area}|${compareAreas.join(',')}`
+  const [prevKey, setPrevKey] = useState(conditionKey)
+  if (conditionKey !== prevKey) {
+    setPrevKey(conditionKey)
+    setSelection(null)
+    setPage(0)
+  }
+
+  /** 매매면 거래가, 전세면 월세 없는 전월세의 보증금 */
+  const all: Deal1[] = useMemo(() => {
+    if (!detail) return []
+    if (deal === 'trade') return detail.trades.map((t) => ({ date: t.dealDate, area: t.area, floor: t.floor, value: t.price, cancelled: t.cancelled }))
+    return detail.rents.filter((r) => r.monthlyRent === 0).map((r) => ({ date: r.dealDate, area: r.area, floor: r.floor, value: r.deposit, cancelled: false }))
+  }, [detail, deal])
+
+  /** 평형 단추 — 거래가 많은 순이 아니라 작은 평형부터 */
+  const areas = useMemo(() => [...new Set(all.map((d) => areaKey(d.area)))].sort((a, b) => a - b), [all])
+
+  /** 지금 보는 평형들 — 비교면 고른 평형들, 아니면 하나(또는 전체) */
+  const pickedAreas = compare ? compareAreas : area === 'all' ? null : [area]
+  const inAreas = (d: Deal1) => pickedAreas == null || pickedAreas.includes(areaKey(d.area))
+
+  const since = useMemo(() => (period === '3y' ? monthsAgo(36) : '0000-00-00'), [period])
+  const inPeriod = (d: Deal1) => d.date >= since
+
+  const series: PriceSeries[] = useMemo(() => {
+    const live = all.filter((d) => !d.cancelled && d.date >= since)
+    if (compare) {
+      return compareAreas.map((a, i) => ({
+        key: `a${i}`,
+        label: `${a}㎡`,
+        color: SERIES_COLORS[i % SERIES_COLORS.length],
+        points: monthlyMedian(live.filter((d) => areaKey(d.area) === a)),
+      }))
+    }
+    const rows = area === 'all' ? live : live.filter((d) => areaKey(d.area) === area)
+    return [{ key: 'a0', label: area === 'all' ? '전체' : `${area}㎡`, color: SERIES_COLORS[0], points: monthlyMedian(rows) }]
+  }, [all, since, compare, compareAreas, area])
+
+  // 오른쪽 목록 — 보는 평형 · 기간 · (그래프에서 고른 달) 의 거래, 최근 것부터
+  const listed = useMemo(() => {
+    return all
+      .filter((d) => inAreas(d) && inPeriod(d))
+      .filter((d) => !selection || (d.date.slice(0, 7) >= selection.from && d.date.slice(0, 7) <= selection.to))
+      .sort((a, b) => b.date.localeCompare(a.date))
+    // inAreas·inPeriod 는 아래 값들로만 바뀐다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [all, selection, since, compare, compareAreas, area])
+  const pages = Math.max(1, Math.ceil(listed.length / LIST_PAGE))
+  const pageNow = Math.min(page, pages - 1)
+  const shownRows = listed.slice(pageNow * LIST_PAGE, (pageNow + 1) * LIST_PAGE)
+  const listSpan = listed.length > 0 ? `${dotMonth(listed[listed.length - 1].date)}~${dotMonth(listed[0].date)}` : null
+
+  // 최근 평균가 — 보는 평형의 최근 6개월 (해제 거래 빼고), 그 앞 6개월 평균과 견준 오름·내림
+  const recent = useMemo(() => {
+    const live = all.filter((d) => !d.cancelled && inAreas(d))
+    const now = live.filter((d) => d.date >= monthsAgo(6))
+    const before = live.filter((d) => d.date >= monthsAgo(12) && d.date < monthsAgo(6))
+    const avg = (xs: Deal1[]) => (xs.length ? Math.round(xs.reduce((s, d) => s + d.value, 0) / xs.length) : null)
+    const a = avg(now)
+    const b = avg(before)
+    const last = live.length ? live.reduce((m, d) => (d.date > m.date ? d : m)) : null
+    return { avg: a, count: now.length, pct: a != null && b ? Math.round(((a - b) / b) * 1000) / 10 : null, last }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [all, compare, compareAreas, area])
+
+  const address = [c.sggName, c.umdNm, c.jibun].filter(Boolean).join(' ')
+  const copyAddress = async () => {
+    try {
+      await navigator.clipboard.writeText(address)
+      setToast('주소를 복사했어요')
+    } catch {
+      setToast('주소를 복사하지 못했어요')
+    }
+  }
+
+  const toggleCompare = () => {
+    if (!compare) {
+      // 처음 켜면 거래가 많은 평형 둘을 미리 고른다. 기간은 전체로
+      const counts = new Map<number, number>()
+      for (const d of all) if (!d.cancelled) counts.set(areaKey(d.area), (counts.get(areaKey(d.area)) ?? 0) + 1)
+      const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([a]) => a).sort((a, b) => a - b)
+      setCompareAreas(area !== 'all' && !top.includes(area) ? [area, ...top].slice(0, 2).sort((a, b) => a - b) : top)
+      setPeriod('all')
+    }
+    setCompare(!compare)
+  }
+  const toggleCompareArea = (a: number) =>
+    setCompareAreas((xs) => (xs.includes(a) ? xs.filter((x) => x !== a) : [...xs, a].sort((p, q) => p - q).slice(0, SERIES_COLORS.length)))
+
+  const valueName = deal === 'trade' ? '매매' : '전세'
+
+  return (
+    <aside
+      aria-label={`${c.aptNm} 시세`}
+      style={{ top, ['--side-w' as string]: `${SIDE_PANEL_W}px` }}
+      className="@container absolute right-3 bottom-3 left-3 z-[60] flex flex-col overflow-hidden rounded-2xl border border-white/60 bg-white/90 shadow-2xl backdrop-blur-md starting:translate-x-6 starting:opacity-0 transition-[translate,opacity] duration-300 ease-out sm:left-auto sm:w-[min(var(--side-w),calc(100vw-24rem-7rem))] dark:border-neutral-700/60 dark:bg-neutral-900/90"
+    >
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4">
+        {/* 1. 단지명 · 알림 · 관심 · 닫기 */}
+        <div className="flex items-start gap-2">
+          <h2 className="min-w-0 flex-1 truncate pt-1 text-lg font-bold">{c.aptNm}</h2>
+          <button type="button" onClick={() => setToast('이 단지의 신규 실거래가·댓글 알림은 준비 중이에요')} aria-label="신규 실거래가·댓글 알림 받기" title="신규 실거래가·댓글 알림 받기" className={iconBtn}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+              <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+            </svg>
+          </button>
+          <FavoriteButton type="COMPLEX" id={c.id} snapshot={snapshot} />
+          <button type="button" onClick={onClose} aria-label="닫기 — 지도를 읍면동으로" title="닫기" className={iconBtn}>
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+              <path d="M6 6l12 12M18 6 6 18" />
+            </svg>
+          </button>
+        </div>
+
+        {/* 2. 주소 · 복사 */}
+        <p className="mt-0.5 flex items-center gap-1.5 text-sm text-neutral-600 dark:text-neutral-300">
+          <span className="truncate">
+            {address}
+            {c.buildYear ? <span className="text-neutral-400"> · {c.buildYear}년</span> : null}
+          </span>
+          <button type="button" onClick={copyAddress} aria-label="주소 복사" title="주소 복사" className="shrink-0 cursor-pointer rounded-md p-1 text-neutral-400 hover:bg-neutral-500/10 hover:text-neutral-700 dark:hover:text-neutral-100">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+              <rect x="9" y="9" width="12" height="12" rx="2" />
+              <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
+            </svg>
+          </button>
+        </p>
+
+        {/* 3. 최근 평균가 · 평형 단추 | 작은 지도 */}
+        <div className="mt-2 flex gap-3">
+          <div className="min-w-0 flex-1">
+            <p className="text-xs text-neutral-500 dark:text-neutral-400">
+              최근 {valueName} 평균가 <span className="text-neutral-400">(6개월{recent.count ? ` · ${recent.count}건` : ''})</span>
+            </p>
+            <p className="mt-0.5 flex items-baseline gap-2">
+              <span className="text-2xl font-bold text-orange-600 dark:text-orange-400">
+                {!detail ? '…' : recent.avg != null ? formatManwon(recent.avg) : '거래 없음'}
+              </span>
+              {recent.pct != null && (
+                <span title="그 앞 6개월 평균 대비" className={`text-sm font-semibold ${recent.pct > 0 ? 'text-rose-500' : recent.pct < 0 ? 'text-blue-500' : 'text-neutral-400'}`}>
+                  {recent.pct > 0 ? '+' : ''}
+                  {recent.pct}%
+                </span>
+              )}
+            </p>
+            {detail && recent.avg == null && recent.last && (
+              <p className="text-xs text-neutral-500">
+                마지막 거래 {dotDate(recent.last.date)} {eok(recent.last.value)}
+              </p>
+            )}
+            {/* 평형 — 비교면 여러 개를 고른다 (고른 평형은 선 색 점) */}
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {!compare && (
+                <button type="button" onClick={() => setArea('all')} className={chip(area === 'all')}>
+                  전체
+                </button>
+              )}
+              {areas.map((a) => {
+                const on = compare ? compareAreas.includes(a) : area === a
+                const color = compare && on ? SERIES_COLORS[compareAreas.indexOf(a) % SERIES_COLORS.length] : null
+                return (
+                  <button key={a} type="button" onClick={() => (compare ? toggleCompareArea(a) : setArea(a))} className={chip(on)} aria-pressed={on}>
+                    {color && <span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: color }} />}
+                    {formatArea(a, 1)}
+                  </button>
+                )
+              })}
+            </div>
+          </div>
+          {/* 작은 지도 — 누르면 크게 보기 (직장까지 거리 계산하기) */}
+          {c.lat != null && c.lng != null && (
+            <button type="button" onClick={() => setMapOpen(true)} aria-label="지도 크게 보기 · 직장까지 거리" title="지도 크게 보기 · 직장까지 거리 계산" className="relative h-28 w-32 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-neutral-300 dark:border-neutral-700">
+              <span className="pointer-events-none absolute inset-0">
+                <OnbidLocationMap lat={c.lat} lng={c.lng} approx={c.approximateLocation} bare />
+              </span>
+              <span className="absolute inset-x-0 bottom-0 bg-black/55 px-1 py-0.5 text-center text-[10px] font-medium text-white">지도 · 직장 거리</span>
+            </button>
+          )}
+        </div>
+
+        <hr className="my-3 border-neutral-500/20" />
+
+        {/* 4. 시세 그래프 | 그 기간의 거래 목록 */}
+        <section aria-label="시세" className="rounded-xl border border-neutral-300/70 dark:border-neutral-700/70">
+          <div className="grid @lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
+            <div className="min-w-0 border-neutral-300/70 p-2.5 @lg:border-r dark:border-neutral-700/70">
+              <div className="flex flex-wrap gap-1 text-xs">
+                <button type="button" onClick={() => setPeriod('3y')} className={tab(period === '3y')}>
+                  최근 3년
+                </button>
+                <button type="button" onClick={() => setPeriod('all')} className={tab(period === 'all')}>
+                  전체 기간
+                </button>
+                <button type="button" onClick={() => setDeal(deal === 'trade' ? 'jeonse' : 'trade')} className={tab(false)} title="매매·전세 바꾸기">
+                  <span className={deal === 'trade' ? 'font-semibold text-orange-600 dark:text-orange-400' : ''}>매매</span>/
+                  <span className={deal === 'jeonse' ? 'font-semibold text-orange-600 dark:text-orange-400' : ''}>전세</span>
+                </button>
+                <button type="button" onClick={toggleCompare} className={tab(compare)} aria-pressed={compare} title="같은 단지 평형끼리 비교">
+                  비교
+                </button>
+              </div>
+              <div className="mt-1">
+                {loaded.error != null ? (
+                  <ApiProblem error={loaded.error} />
+                ) : !detail ? (
+                  <p className="flex h-56 items-center justify-center text-xs text-neutral-400">실거래를 불러오는 중…</p>
+                ) : deal === 'jeonse' && !detail.rentStatus.available ? (
+                  <p className="flex h-56 items-center justify-center px-4 text-center text-xs text-neutral-500">{detail.rentStatus.message ?? '전월세 자료를 받지 못했어요'}</p>
+                ) : compare && compareAreas.length === 0 ? (
+                  <p className="flex h-56 items-center justify-center text-xs text-neutral-400">위에서 비교할 평형을 골라 주세요</p>
+                ) : (
+                  <ComplexPriceChart series={series} selection={selection} onSelect={setSelection} valueLabel={valueName === '매매' ? '중앙값' : '전세 중앙값'} />
+                )}
+              </div>
+              <p className="mt-1 text-[10px] text-neutral-400">한 달을 누르거나 끌어서 기간을 고르면 오른쪽 목록이 그 기간만 보여요</p>
+            </div>
+
+            <div className="flex min-w-0 flex-col p-2.5">
+              <div className="flex items-baseline justify-between gap-2">
+                <p className="text-sm font-semibold">
+                  총 <span className="text-orange-600 dark:text-orange-400">{listed.length.toLocaleString()}</span>건
+                </p>
+                <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">{listSpan ?? ''}</p>
+              </div>
+              {selection && (
+                <button type="button" onClick={() => setSelection(null)} className="mt-1 w-fit cursor-pointer rounded-md bg-orange-500/10 px-1.5 py-0.5 text-[11px] font-medium text-orange-700 hover:bg-orange-500/20 dark:text-orange-300">
+                  {selection.from === selection.to ? dotMonth(selection.from) : `${dotMonth(selection.from)}~${dotMonth(selection.to)}`} 만 보는 중 · 풀기 ✕
+                </button>
+              )}
+              <table className="mt-1.5 w-full text-xs">
+                <thead className="text-left text-[11px] text-neutral-400">
+                  <tr>
+                    <th className="py-1 font-normal">계약일</th>
+                    <th className="font-normal">전용</th>
+                    <th className="text-right font-normal">{deal === 'trade' ? '거래가' : '보증금'}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {shownRows.map((d, i) => (
+                    <tr key={`${d.date}-${i}`} className={`border-t border-neutral-500/15 ${d.cancelled ? 'text-neutral-400 line-through' : ''}`}>
+                      <td className="py-1.5 whitespace-nowrap">{dotDate(d.date)}</td>
+                      <td className="whitespace-nowrap text-neutral-600 dark:text-neutral-300">{formatArea(d.area, 1)}</td>
+                      <td className="text-right">
+                        <span className="font-semibold">{eok(d.value)}</span>
+                        <span className="block text-[10px] text-neutral-400">
+                          {d.floor != null ? `${d.floor}층` : ''}
+                          {d.cancelled ? ' · 해제' : ''}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                  {detail && shownRows.length === 0 && (
+                    <tr>
+                      <td colSpan={3} className="py-6 text-center text-neutral-400">
+                        이 조건의 거래가 없어요
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+              {pages > 1 && (
+                <div className="mt-auto flex items-center justify-center gap-1 pt-2">
+                  <button type="button" className={pagerBtn} disabled={pageNow === 0} onClick={() => setPage(pageNow - 1)} aria-label="앞 쪽">
+                    ‹
+                  </button>
+                  <span className="min-w-14 text-center text-xs text-neutral-500">
+                    {pageNow + 1} / {pages}
+                  </span>
+                  <button type="button" className={pagerBtn} disabled={pageNow >= pages - 1} onClick={() => setPage(pageNow + 1)} aria-label="다음 쪽">
+                    ›
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </section>
+        {detail && <p className="mt-1 text-[10px] text-neutral-400">{detail.sourceNote}</p>}
+
+        {/* 5. 분양 당시 정보 · 경쟁률 | 이야기 */}
+        <div className="mt-3 grid gap-3 @lg:grid-cols-2">
+          <section aria-label="분양 당시 정보" className="rounded-xl border border-dashed border-neutral-300 p-3 dark:border-neutral-700">
+            <p className="text-sm font-semibold">분양 당시 정보 · 경쟁률</p>
+            <p className="mt-2 text-xs leading-relaxed break-keep text-neutral-500 dark:text-neutral-400">
+              준비 중이에요. 청약홈의 분양가·공급세대·경쟁률·당첨가점을 이 단지와 이어 붙여 보여 드릴 자리예요.
+            </p>
+          </section>
+          <div className="min-w-0">
+            <CommunityPanel type="COMPLEX" targetId={c.id} />
+          </div>
+        </div>
+      </div>
+
+      {toast && (
+        <p role="status" className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-neutral-900/85 px-3 py-1.5 text-xs whitespace-nowrap text-white shadow dark:bg-neutral-100/90 dark:text-neutral-900">
+          {toast}
+        </p>
+      )}
+
+      {mapOpen && c.lat != null && c.lng != null && (
+        <LocationMapModal name={c.aptNm} address={address} lat={c.lat} lng={c.lng} approx={c.approximateLocation} hogangQuery={`${c.umdNm} ${c.aptNm}`} onClose={() => setMapOpen(false)} />
+      )}
+    </aside>
+  )
+}
+
+const iconBtn =
+  'flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-neutral-300/80 text-neutral-600 transition-colors hover:bg-neutral-500/10 hover:text-neutral-900 dark:border-neutral-600/80 dark:text-neutral-300 dark:hover:text-neutral-50'
+const pagerBtn = 'flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-sm hover:bg-neutral-500/15 disabled:cursor-default disabled:opacity-30'
+
+function chip(on: boolean) {
+  return [
+    'flex h-8 cursor-pointer items-center rounded-lg border px-2.5 text-xs whitespace-nowrap transition-colors',
+    on ? 'border-orange-500 bg-orange-500/10 font-semibold text-orange-700 dark:text-orange-300' : 'border-neutral-300 text-neutral-600 hover:border-neutral-400 dark:border-neutral-600 dark:text-neutral-300',
+  ].join(' ')
+}
+
+function tab(on: boolean) {
+  return [
+    'cursor-pointer rounded-md px-2 py-1 transition-colors',
+    on ? 'bg-orange-500/15 font-semibold text-orange-700 dark:text-orange-300' : 'text-neutral-500 hover:bg-neutral-500/10 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100',
+  ].join(' ')
+}
+
+/** 월마다 중앙값 (만원) */
+function monthlyMedian(rows: Deal1[]): PriceSeries['points'] {
+  const byMonth = new Map<string, number[]>()
+  for (const d of rows) {
+    const m = d.date.slice(0, 7)
+    byMonth.set(m, [...(byMonth.get(m) ?? []), d.value])
+  }
+  return [...byMonth.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([month, values]) => {
+      const s = [...values].sort((a, b) => a - b)
+      const mid = Math.floor(s.length / 2)
+      return { month, value: s.length % 2 ? s[mid] : Math.round((s[mid - 1] + s[mid]) / 2), count: s.length }
+    })
+}
+
+/** 오늘(한국 시간)에서 n 개월 전 날짜 yyyy-MM-dd */
+function monthsAgo(n: number): string {
+  const d = new Date(Date.now() + 9 * 3600_000)
+  d.setUTCMonth(d.getUTCMonth() - n)
+  return d.toISOString().slice(0, 10)
+}
+
+/** yyyy-MM-dd → yy.MM.dd */
+function dotDate(date: string): string {
+  return date.slice(2).replaceAll('-', '.')
+}
+
+/** yyyy-MM(-dd) → yyyy.MM */
+function dotMonth(date: string): string {
+  return date.slice(0, 7).replace('-', '.')
+}

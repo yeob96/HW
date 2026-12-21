@@ -49,30 +49,7 @@ export function LocationPanel({
     : located.data
       ? { lat: located.data.lat, lng: located.data.lng, approximate: located.data.approximate }
       : null
-  const searchText = address || name
-
-  const links: ExternalMapLink[] = [
-    {
-      key: 'naver',
-      label: '네이버지도',
-      href: `https://map.naver.com/p/search/${encodeURIComponent(searchText)}`,
-      brand: { bg: '#03C75A', fg: '#fff', text: 'N' },
-    },
-    {
-      key: 'kakao',
-      label: '카카오맵',
-      href: point
-        ? `https://map.kakao.com/link/map/${encodeURIComponent(name)},${point.lat},${point.lng}`
-        : `https://map.kakao.com/link/search/${encodeURIComponent(searchText)}`,
-      brand: { bg: '#FEE500', fg: '#3C1E1E', text: 'K' },
-    },
-    {
-      key: 'hogang',
-      label: '호갱노노',
-      href: `https://hogangnono.com/search?q=${encodeURIComponent(hogangQuery || searchText)}`,
-      brand: { bg: '#7B3FF2', fg: '#fff', text: '호' },
-    },
-  ]
+  const links = mapLinks(name, address, point, hogangQuery)
 
   return (
     <section aria-label="위치" className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-5 dark:border-neutral-800 dark:bg-neutral-800/40">
@@ -163,6 +140,58 @@ export function LocationPanel({
       </div>
     </section>
   )
+}
+
+/** 네이버지도 · 카카오맵 · 호갱노노에서 보기 링크 */
+function mapLinks(name: string, address: string | null, point: { lat: number; lng: number } | null, hogangQuery?: string): ExternalMapLink[] {
+  const searchText = address || name
+  return [
+    {
+      key: 'naver',
+      label: '네이버지도',
+      href: `https://map.naver.com/p/search/${encodeURIComponent(searchText)}`,
+      brand: { bg: '#03C75A', fg: '#fff', text: 'N' },
+    },
+    {
+      key: 'kakao',
+      label: '카카오맵',
+      href: point
+        ? `https://map.kakao.com/link/map/${encodeURIComponent(name)},${point.lat},${point.lng}`
+        : `https://map.kakao.com/link/search/${encodeURIComponent(searchText)}`,
+      brand: { bg: '#FEE500', fg: '#3C1E1E', text: 'K' },
+    },
+    {
+      key: 'hogang',
+      label: '호갱노노',
+      href: `https://hogangnono.com/search?q=${encodeURIComponent(hogangQuery || searchText)}`,
+      brand: { bg: '#7B3FF2', fg: '#fff', text: '호' },
+    },
+  ]
+}
+
+/**
+ * 위치 지도 크게 보기 창만 — 아파트 시세 지도의 단지 창에서 작은 지도를 누르면 연다 (직장까지 거리 계산하기 포함).
+ * 좌표가 있는 단지만 (지도에 찍힌 단지라 늘 있다)
+ */
+export function LocationMapModal({
+  name,
+  address,
+  lat,
+  lng,
+  approx,
+  hogangQuery,
+  onClose,
+}: {
+  name: string
+  address: string | null
+  lat: number
+  lng: number
+  approx?: boolean
+  hogangQuery?: string
+  onClose: () => void
+}) {
+  const point = { lat, lng, approximate: !!approx }
+  return <MapModal name={name} address={address} point={point} links={mapLinks(name, address, point, hogangQuery)} onClose={onClose} />
 }
 
 /**

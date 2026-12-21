@@ -1,0 +1,230 @@
+import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { Bar, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import type { MouseHandlerDataParam } from 'recharts'
+import { eok } from '../utils/priceSeries'
+
+/** 선 하나 — 평형 하나(또는 전체). points 는 월마다 중앙값(만원)·거래 수 */
+export interface PriceSeries {
+  key: string
+  label: string
+  color: string
+  points: { month: string; value: number; count: number }[]
+}
+
+/** 고른 기간 — 한 달이면 from === to (yyyy-MM) */
+export interface MonthRange {
+  from: string
+  to: string
+}
+
+const ACCENT = '#ea580c'
+const VOLUME = '#a8a29e'
+
+/**
+ * 아파트 시세 지도의 단지 창 시세 그래프 — 월별 중앙값 선(비교면 평형마다 선) + 아래 거래량 막대.
+ * - 한 달을 누르면 그 달, 끌면 그 구간을 고른다 (onSelect) — 오른쪽 거래 목록이 그 기간만 보인다
+ * - 끌어 고른 구간 위에는 기간과 오름·내림 말풍선 (상세 화면의 PriceTrendChart 와 같은 모양)
+ * - 고른 달을 다시 누르면 풀린다
+ */
+export function ComplexPriceChart({
+  series,
+  selection,
+  onSelect,
+  valueLabel = '중앙값',
+}: {
+  series: PriceSeries[]
+  selection: MonthRange | null
+  onSelect: (range: MonthRange | null) => void
+  valueLabel?: string
+}) {
+  // 모든 선의 달을 모아 한 줄로 — 거래가 없는 달은 그 선만 비운다 (선은 이어 그린다)
+  const data = useMemo(() => {
+    const months = [...new Set(series.flatMap((s) => s.points.map((p) => p.month)))].sort()
+    return months.map((month) => {
+      const row: Record<string, string | number | null> = { month, count: 0 }
+      for (const s of series) {
+        const p = s.points.find((x) => x.month === month)
+        row[s.key] = p ? p.value : null
+        row.count = (row.count as number) + (p?.count ?? 0)
+      }
+      return row
+    })
+  }, [series])
+  const maxCount = Math.max(1, ...data.map((d) => d.count as number))
+
+  const [drag, setDrag] = useState<{ from: number; to: number } | null>(null)
+  const [width, setWidth] = useState(0)
+  const indexOf = (s: MouseHandlerDataParam) => {
+    const i = Number(s.activeTooltipIndex)
+    return Number.isInteger(i) && i >= 0 && i < data.length ? i : null
+  }
+  const finish = () => {
+    if (!drag) return
+    const a = data[Math.min(drag.from, drag.to)]?.month as string | undefined
+    const b = data[Math.max(drag.from, drag.to)]?.month as string | undefined
+    setDrag(null)
+    if (!a || !b) return
+    // 고른 한 달을 다시 누르면 푼다
+    if (a === b && selection && selection.from === a && selection.to === a) onSelect(null)
+    else onSelect({ from: a, to: b })
+  }
+
+  // 끄는 중이면 끄는 구간, 아니면 고른 구간을 칠한다
+  const shown = drag
+    ? { from: data[Math.min(drag.from, drag.to)]?.month as string, to: data[Math.max(drag.from, drag.to)]?.month as string }
+    : selection
+  const ranged = shown != null && shown.from !== shown.to
+
+  if (data.length === 0) {
+    return <p className="flex h-56 items-center justify-center text-xs text-neutral-400">이 조건의 거래가 없어요</p>
+  }
+
+  return (
+    <div className="h-56 select-none">
+      <ResponsiveContainer width="100%" height="100%" onResize={(w) => setWidth(w)}>
+        <ComposedChart
+          data={data}
+          margin={{ top: 40, right: 8, bottom: 0, left: 0 }}
+          style={{ overflow: 'visible', cursor: 'crosshair' }}
+          onMouseDown={(s) => {
+            const i = indexOf(s)
+            if (i != null) setDrag({ from: i, to: i })
+          }}
+          onMouseMove={(s) => {
+            const i = indexOf(s)
+            if (i != null && drag && i !== drag.to) setDrag({ ...drag, to: i })
+          }}
+          onMouseUp={finish}
+          onMouseLeave={finish}
+        >
+          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" strokeOpacity={0.6} vertical={false} />
+          <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#94a3b8' }} tickLine={false} tickFormatter={(m: string) => m.replace('-', '.').slice(2)} minTickGap={16} />
+          <YAxis
+            yAxisId="price"
+            tick={{ fontSize: 10, fill: '#94a3b8' }}
+            axisLine={false}
+            tickLine={false}
+            tickFormatter={(v) => `${(Number(v) / 10000).toFixed(1)}억`}
+            width={44}
+            domain={['auto', 'auto']}
+          />
+          {/* 거래량 — 막대가 아래 4분의 1쯤만 차지하게 축을 넉넉히 */}
+          <YAxis yAxisId="volume" hide domain={[0, maxCount * 4]} />
+          <Bar yAxisId="volume" dataKey="count" fill={VOLUME} fillOpacity={0.45} maxBarSize={10} isAnimationActive={false} />
+          {shown && ranged && (
+            <ReferenceArea
+              yAxisId="price"
+              x1={shown.from}
+              x2={shown.to}
+              fill={ACCENT}
+              fillOpacity={0.1}
+              strokeOpacity={0}
+              ifOverflow="visible"
+              label={(p: { viewBox?: { x?: number; y?: number; width?: number } }) => (
+                <Bubble x={(p.viewBox?.x ?? 0) + (p.viewBox?.width ?? 0) / 2} y={p.viewBox?.y ?? 0} width={width} text={rangeText(data, series, shown)} />
+              )}
+            />
+          )}
+          {shown && !ranged && <ReferenceLine yAxisId="price" x={shown.from} stroke={ACCENT} strokeWidth={2} strokeOpacity={0.6} />}
+          <Tooltip content={(p) => <HoverCard {...(p as unknown as HoverProps)} series={series} valueLabel={valueLabel} />} cursor={{ stroke: '#475569', strokeWidth: 1 }} isAnimationActive={false} />
+          {series.map((s) => (
+            <Line
+              key={s.key}
+              yAxisId="price"
+              type="monotone"
+              dataKey={s.key}
+              name={s.label}
+              stroke={s.color}
+              strokeWidth={2}
+              dot={{ r: 2.5, fill: s.color, stroke: s.color }}
+              activeDot={{ r: 5, fill: s.color, stroke: '#fff', strokeWidth: 2 }}
+              connectNulls
+              isAnimationActive={false}
+            />
+          ))}
+        </ComposedChart>
+      </ResponsiveContainer>
+    </div>
+  )
+}
+
+interface HoverProps {
+  active?: boolean
+  label?: string
+  payload?: { dataKey?: string; value?: number | null; payload?: Record<string, number | null> }[]
+}
+
+/** 마우스를 올린 달 — 선마다 중앙값과 그달 거래 수 */
+function HoverCard({ active, label, payload, series, valueLabel }: HoverProps & { series: PriceSeries[]; valueLabel: string }) {
+  if (!active || !label || !payload?.length) return null
+  const row = payload[0]?.payload ?? {}
+  return (
+    <div className="rounded-lg border border-neutral-200 bg-white/95 px-2.5 py-1.5 text-xs shadow-md dark:border-neutral-700 dark:bg-neutral-900/95">
+      <p className="font-semibold text-neutral-800 dark:text-neutral-100">
+        {label.replace('-', '.')} <span className="font-normal text-neutral-500">· {row.count ?? 0}건</span>
+      </p>
+      {series.map((s) => {
+        const v = row[s.key]
+        return (
+          <p key={s.key} className="mt-0.5 flex items-center gap-1.5 text-neutral-700 dark:text-neutral-200">
+            <span className="inline-block h-2 w-2 rounded-full" style={{ background: s.color }} />
+            {series.length > 1 && <span className="text-neutral-500">{s.label}</span>}
+            <span className="font-semibold">{v == null ? '거래 없음' : `${valueLabel} ${eok(v)}`}</span>
+          </p>
+        )
+      })}
+    </div>
+  )
+}
+
+/** 주황 말풍선 — (x, y) 가 꼬리 끝. 그래프 폭 안으로 밀어 넣는다 */
+function Bubble({ x, y, width, text }: { x: number; y: number; width: number; text: string }) {
+  const box = useRef<HTMLSpanElement>(null)
+  const [boxWidth, setBoxWidth] = useState(0)
+  useLayoutEffect(() => {
+    if (box.current) setBoxWidth(box.current.offsetWidth)
+  }, [text])
+  const left = Math.max(0, Math.min(x - boxWidth / 2, (width || x * 2) - boxWidth))
+  return (
+    <foreignObject x={0} y={y - 34} width={Math.max(width, x + 10)} height={34} style={{ overflow: 'visible', pointerEvents: 'none' }}>
+      <div className="relative h-full">
+        <span
+          ref={box}
+          className="absolute bottom-[5px] rounded-md px-2 py-0.5 text-[11px] font-semibold whitespace-nowrap text-white shadow-sm"
+          style={{ background: ACCENT, left, visibility: boxWidth ? 'visible' : 'hidden' }}
+        >
+          {text}
+        </span>
+        <span className="absolute bottom-0 h-0 w-0 border-x-[5px] border-t-[5px] border-x-transparent" style={{ borderTopColor: ACCENT, left: x - 5 }} />
+      </div>
+    </foreignObject>
+  )
+}
+
+/**
+ * "2025.06~2026.12 (1년 6개월) +1억 3,593 (25.06%)" — 비교면 평형마다 오름·내림 %만 이어 붙인다.
+ * 양 끝 달에 거래가 없으면 그 안쪽에서 처음·마지막으로 거래가 있는 달로 잰다
+ */
+function rangeText(data: Record<string, string | number | null>[], series: PriceSeries[], r: MonthRange): string {
+  const inRange = data.filter((d) => (d.month as string) >= r.from && (d.month as string) <= r.to)
+  const months = monthsBetween(r.from, r.to)
+  const span = [Math.floor(months / 12) && `${Math.floor(months / 12)}년`, months % 12 && `${months % 12}개월`].filter(Boolean).join(' ')
+  const head = `${r.from.replace('-', '.')}~${r.to.replace('-', '.')} (${span || '1개월'})`
+  const changes = series.map((s) => {
+    const values = inRange.map((d) => d[s.key]).filter((v): v is number => typeof v === 'number')
+    if (values.length < 2) return null
+    const [a, b] = [values[0], values[values.length - 1]]
+    const diff = b - a
+    const sign = diff > 0 ? '+' : diff < 0 ? '-' : '±'
+    const pct = a ? ((diff / a) * 100).toFixed(2) : '0.00'
+    return series.length > 1 ? `${s.label} ${sign}${Math.abs(Number(pct))}%` : `${sign}${eok(Math.abs(diff))} (${pct}%)`
+  })
+  const body = changes.filter(Boolean).join(' · ')
+  return body ? `${head} ${body}` : head
+}
+
+function monthsBetween(a: string, b: string): number {
+  const [ay, am] = a.split('-').map(Number)
+  const [by, bm] = b.split('-').map(Number)
+  return (by - ay) * 12 + (bm - am)
+}

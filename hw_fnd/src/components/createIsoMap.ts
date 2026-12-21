@@ -35,7 +35,8 @@ export interface IsoMapHandle {
   /** 그 시도가 꽉 차게 — 스르륵. 고른 시군구는 푼다 (시도를 누른 화면으로 돌아가기) */
   fitSido(name: string, duration?: number): boolean
   /** 그 상자가 꽉 차게 — 스르륵, cityPadding 을 띄운다 (시군구 안의 동 하나로 들어갈 때). 고른 시군구는 그대로 */
-  fitBox(box: [number, number, number, number], duration?: number): void
+  /** padding 을 주면 cityPadding 대신 그만큼 비운다 (아파트 시세 — 양옆 창 사이 가운데에 단지를 둘 때) */
+  fitBox(box: [number, number, number, number], duration?: number, padding?: PaddingOptions): void
   /** 그 좌표가 든 시군구를 누른 것처럼 맞춘다 — 스르륵, cityPadding 을 띄운다. onRegionClick 은 부르지 않는다 */
   fitCityAt(lng: number, lat: number, duration?: number): IsoPick | null
   /** 고른 시군구를 푼다 (onFocus(null)) — "범위 전체 보기" */
@@ -319,9 +320,9 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       fit(box, duration)
       return true
     },
-    fitBox(box, duration = 900) {
+    fitBox(box, duration = 900, padding) {
       options.onHover?.(null)
-      fit(box, duration, cityPadding())
+      fit(box, duration, padding ?? cityPadding())
     },
     fitCityAt(lng, lat, duration = 900) {
       const code = iso?.regionAt(lng, lat)

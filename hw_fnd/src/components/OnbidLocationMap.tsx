@@ -23,6 +23,7 @@ export function OnbidLocationMap({
   onClick,
   route,
   workplace,
+  bare,
 }: {
   lat: number
   lng: number
@@ -35,6 +36,8 @@ export function OnbidLocationMap({
   route?: Route | null
   /** 경로의 도착지 — '직장' 핀 */
   workplace?: { lat: number; lng: number; name?: string | null } | null
+  /** 썸네일 — 축척·지도 설정 단추·'Ctrl+휠' 안내 없이 핀만 (아파트 시세 단지 창의 작은 지도) */
+  bare?: boolean
 }) {
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
@@ -53,7 +56,8 @@ export function OnbidLocationMap({
     const handle = createIsoMap(containerRef.current, {
       center: [lng, lat],
       zoom,
-      cooperativeGestures: !large,
+      cooperativeGestures: !large && !bare,
+      externalControls: bare,
       zoomDetail: true,
       onSea: setSea,
       // 아파트 시세 지도와 같은 보기 — 숲·강을 칠하는 배율부터 동네 경계·지명, 축척 500m 이하면 건물·길
@@ -75,7 +79,7 @@ export function OnbidLocationMap({
       handle.destroy()
       setMap(null)
     }
-  }, [lat, lng, approx, large])
+  }, [lat, lng, approx, large, bare])
 
   // 출퇴근 경로 — 판 두께만큼 올려 그리고, 다 보이게 맞춘다. 빼면 물건 위치로 돌아온다
   const wpLat = workplace?.lat
@@ -114,7 +118,7 @@ export function OnbidLocationMap({
       <div className="absolute inset-0">
         <div ref={containerRef} className="h-full w-full" />
       </div>
-      {map && <MapScaleBar map={map} className="absolute bottom-2 left-2 z-10" />}
+      {map && !bare && <MapScaleBar map={map} className="absolute bottom-2 left-2 z-10" />}
     </div>
   )
 }

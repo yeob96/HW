@@ -1,6 +1,5 @@
 import type { LngLat, PaddingOptions } from 'maplibre-gl'
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
 import {
   type ComplexSummary,
   type FavoriteSnapshot,
@@ -13,6 +12,7 @@ import {
 } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
 import { ComplexMap, type ComplexMapControls } from '../components/ComplexMap'
+import { ComplexSidePanel, SIDE_PANEL_W } from '../components/ComplexSidePanel'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { LabeledRange, LabeledSelect, SearchPanel } from '../components/ListTemplate'
 import { MapLoading } from '../components/MapLoading'
@@ -121,7 +121,6 @@ export function AptMapPage() {
   const searchFolded = canFold && (searchPref == null ? true : !searchPref)
   const [sort, setSort] = useState<Sort>('popular')
   const [period, setPeriod] = useState<PopularPeriod>('day')
-  const navigate = useNavigate()
   /** 왼쪽 목록에서 마우스를 올린 단지 — 지도의 그 자리에 핀 */
   const [hoverId, setHoverId] = useState<string | null>(null)
   /** 지도에서 마우스를 올린 단지 대지 — 왼쪽 목록에서 그 단지를 밝힌다 */
@@ -129,11 +128,10 @@ export function AptMapPage() {
   /** 지도가 움직이는 중 (다 그려질 때까지는 기다리지 않는다 — ComplexMap onBusy) */
   const [mapBusy, setMapBusy] = useState(false)
   /**
-   * 지도에서 누른 단지 — 공매 지도처럼 요약 카드를 띄우고, 카드를 누르면 상세로 (왼쪽 목록을 누르면 바로 상세).
-   * open 이 false 가 되면 사라지는 효과 뒤에 치운다. 시군구·칸을 옮기면 닫는다
+   * 고른 단지 — 목록·TOP 10·지도의 대지를 누르면 상세 화면으로 넘어가지 않고 오른쪽 창(ComplexSidePanel)에 띄운다.
+   * 지도는 그 단지를 왼쪽 목록 창과 오른쪽 창 사이 가운데에 크게. 시군구·칸을 옮기면 닫는다
    */
   const [picked, setPicked] = useState<{ id: string; open: boolean } | null>(null)
-  const closePicked = () => setPicked((p) => (p ? { ...p, open: false } : null))
   const mapControls = useRef<ComplexMapControls>(null)
 
   // 화면 가득 — 위 메뉴 줄 높이(글꼴·버튼에 따라 57~61px)를 재서 나머지를 모두 지도로. 창 크기가 바뀌면 다시 잰다
@@ -350,10 +348,34 @@ export function AptMapPage() {
       if (sibling) openRegion(sibling, false) // 구를 바꾸고(지도는 아래에서 그 칸으로 옮긴다)
     }
     setArea(code)
-    const [w, s, e, n] = a.box
+    showAreaBox(a.box)
+  }
+  /** 칸(동) 하나가 꽉 차게 — 너무 작은 칸은 AREA_MIN_DEG 만큼은 보이게 */
+  const showAreaBox = ([w, s, e, n]: [number, number, number, number]) => {
     const padX = Math.max((AREA_MIN_DEG - (e - w)) / 2, 0)
     const padY = Math.max((AREA_MIN_DEG - (n - s)) / 2, 0)
     mapControls.current?.showBox([w - padX, s - padY, e + padX, n + padY])
+  }
+
+  /** 단지를 고른다 — 오른쪽 창을 띄우고, 지도는 그 단지를 양옆 창 사이 가운데에 크게 */
+  const openComplex = (id: string) => {
+    setPicked({ id, open: true })
+    const c = complexes.find((x) => x.id === id)
+    if (c?.lat == null || c.lng == null) return
+    const top = panelTop + 8
+    if (!isWide()) {
+      mapControls.current?.showComplex(c.lng, c.lat, { top, left: 16, right: 16, bottom: Math.round((pageRef.current?.clientHeight ?? 700) * 0.5) + 16 })
+      return
+    }
+    const side = Math.min(SIDE_PANEL_W, window.innerWidth - 384 - 112)
+    mapControls.current?.showComplex(c.lng, c.lat, { top, left: PANEL_W + 40, right: side + 28, bottom: 56 })
+  }
+  /** 오른쪽 창 닫기 — 지도는 보던 칸(동)으로, 칸을 안 골랐으면 시군구로 다시 */
+  const closeComplex = () => {
+    setPicked(null)
+    const a = area ? areaIndex.info.get(area) : null
+    if (a) showAreaBox(a.box)
+    else if (focus) mapControls.current?.showCity(focus.lng, focus.lat)
   }
 
   /**
@@ -395,11 +417,11 @@ export function AptMapPage() {
 
   // 인기순 — TOP 10 과 같은 기간의 인기 순위가 먼저, 나머지는 1년 거래가 많은 순
   const focusCode = focus?.code ?? null
-  // 시군구·칸을 옮기면 누른 단지 카드를 닫는다
+  // 시군구·칸을 옮기면 고른 단지 창을 닫는다 (지도는 옮긴 곳으로 가므로 되돌리지 않는다)
   const [prevPlace, setPrevPlace] = useState(`${focusCode}|${area}`)
   if (`${focusCode}|${area}` !== prevPlace) {
     setPrevPlace(`${focusCode}|${area}`)
-    if (picked?.open) setPicked({ ...picked, open: false })
+    if (picked) setPicked(null)
   }
   const popular = useLoad(focusCode ? `${focusCode}|${period}` : null, (signal) => fetchPopularComplexes(focusCode ?? '', period, signal))
   const sorted = useMemo(() => {
@@ -498,7 +520,7 @@ export function AptMapPage() {
         parcels
         onParcelHover={setMapHoverId}
         onBusy={setMapBusy}
-        onParcelClick={(id) => setPicked({ id, open: true })}
+        onParcelClick={openComplex}
         selectedId={picked?.open ? picked.id : null}
         onSubAreaHover={setHoverArea}
         onSubAreaClick={enterArea}
@@ -617,17 +639,11 @@ export function AptMapPage() {
         <MapToolsMenu controls={mapControls} zoom={false} />
       </div>
 
-      {/* 지도에서 누른 단지 — 목록 창 오른쪽 위에 요약 카드 (공매 지도처럼). 누르면 상세로 */}
-      {picked && items.find((c) => c.id === picked.id) && (
-        <PickedCard
-          key={picked.id}
-          c={items.find((c) => c.id === picked.id)!}
-          open={picked.open}
-          top={panelTop}
-          onClose={closePicked}
-          onClosed={() => setPicked((p) => (p && !p.open ? null : p))}
-        />
-      )}
+      {/* 고른 단지 — 오른쪽 창 (상세 화면 대신). 단지가 바뀌면 처음부터 */}
+      {picked && complexes.find((c) => c.id === picked.id) && (() => {
+        const c = complexes.find((x) => x.id === picked.id)!
+        return <ComplexSidePanel key={c.id} c={c} top={panelTop} onClose={closeComplex} snapshot={() => complexSnapshot(c)} />
+      })()}
 
       {/* 왼쪽 목록 창 — 시군구를 고르면 왼쪽에서 스르륵. 많이 비치게. 휴대폰은 아래 반 */}
       <aside
@@ -699,8 +715,8 @@ export function AptMapPage() {
                   rank: p.rank,
                   title: c?.aptNm ?? (loading ? '불러오는 중…' : '단지 정보 없음'),
                   sub: [c && `${c.umdNm} · ${formatManwon(c.stats.price)}`, scoreDetail(p)].filter(Boolean).join(' · '),
-                  // 누르면 그 단지 상세 화면으로
-                  onClick: c ? () => navigate(`/apt/${c.id}`) : undefined,
+                  // 누르면 오른쪽 창에 그 단지
+                  onClick: c ? () => openComplex(c.id) : undefined,
                   change: d.prevTo ? p.change : undefined,
                 }
               }),
@@ -741,7 +757,7 @@ export function AptMapPage() {
             <li className="px-2 py-6 text-center text-xs text-neutral-500">{complexes.length > 0 || area ? '조건에 맞는 단지가 없어요' : '이 시군구에는 실거래 단지가 없어요'}</li>
           )}
           {pageItems.map((c) => (
-            <ComplexRow key={c.id} c={c} active={c.id === mapHoverId} onHover={(on) => setHoverId(on ? c.id : null)} />
+            <ComplexRow key={c.id} c={c} active={c.id === mapHoverId || c.id === picked?.id} onHover={(on) => setHoverId(on ? c.id : null)} onPick={() => openComplex(c.id)} />
           ))}
         </ul>
 
@@ -823,92 +839,8 @@ function AgeRangePicker({ min, max, onChange }: { min: string; max: string; onCh
 }
 
 /** 목록 한 줄 — 이름·시세, 동·준공, 최근 한 달 오름(빨강)·내림(파랑) */
-/**
- * 지도에서 누른 단지 요약 카드 — 공매 지도의 물건 카드와 같은 모양. 카드 전체가 상세로 가는 링크, 오른쪽 위 닫기.
- * 넓은 화면은 목록 창 오른쪽, 휴대폰은 위 (목록 창이 아래 반). open 이 false 가 되면 사라지는 효과 뒤 onClosed
- */
-function PickedCard({ c, open, top, onClose, onClosed }: { c: ComplexSummary; open: boolean; top: number; onClose: () => void; onClosed: () => void }) {
-  // 사라지는 효과(300ms)가 끝나면 치운다 — 탭이 뒤에 있으면 transitionend 가 안 올 수 있어 시간으로
-  useEffect(() => {
-    if (open) return
-    const timer = setTimeout(onClosed, 320)
-    return () => clearTimeout(timer)
-  }, [open, onClosed])
-  // Esc 로 닫기
-  useEffect(() => {
-    if (!open) return
-    const key = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', key)
-    return () => window.removeEventListener('keydown', key)
-  }, [open, onClose])
-  const m = c.stats.growth1mPct
-  return (
-    <div
-      role="dialog"
-      aria-label="선택한 단지"
-      aria-hidden={!open}
-      style={{ top, ['--panel-w' as string]: `${PANEL_W}px` }}
-      className={[
-        'absolute right-3 left-3 z-50 rounded-xl border-2 border-orange-500/80 bg-white/50 shadow-lg backdrop-blur-md transition-[opacity,translate] duration-300 ease-out sm:right-auto sm:left-[calc(var(--panel-w)+28px)] sm:w-[22rem] dark:bg-neutral-900/50',
-        'starting:-translate-y-2 starting:opacity-0',
-        open ? 'translate-y-0 opacity-100' : 'pointer-events-none -translate-y-2 opacity-0',
-      ].join(' ')}
-    >
-      <Link
-        to={`/apt/${c.id}`}
-        title={`${c.aptNm}\n눌러서 상세 보기`}
-        aria-label={`${c.aptNm} 상세 보기`}
-        className="group block rounded-[10px] px-3 py-2 transition-[background-color,scale] duration-150 hover:bg-white/45 active:scale-[0.98] dark:hover:bg-neutral-900/45"
-      >
-        {/* 위 — 단지 이름·동·준공·1년 거래 (닫기 자리를 비운다) */}
-        <p className="truncate pr-5 text-sm leading-5 font-semibold">
-          {c.aptNm}
-          <span className="ml-1.5 text-[11px] font-normal text-neutral-500 dark:text-neutral-400">
-            {c.umdNm}
-            {c.buildYear ? ` · ${c.buildYear}년` : ''} · 1년 거래 {c.stats.tradeCount12m.toLocaleString()}건
-          </span>
-        </p>
-        <div className="mt-0.5 flex items-end justify-between gap-3">
-          {/* 왼쪽 — 실거래 중앙값 */}
-          <div className="min-w-0">
-            <p className="text-[11px] leading-4 text-neutral-500 dark:text-neutral-400">최근 실거래 중앙값</p>
-            <p className="text-lg leading-6 font-bold">{formatManwon(c.stats.price)}</p>
-          </div>
-          {/* 오른쪽 — 한 달 오름·내림, 상세 보기 */}
-          <div className="flex shrink-0 flex-col items-end gap-1.5">
-            <span
-              title="최근 한 달 ㎡당가 — 그 앞 한 달 대비"
-              className={[
-                'rounded-md px-1.5 py-0.5 text-xs leading-4 font-bold',
-                m == null || m === 0
-                  ? 'bg-neutral-500/15 text-neutral-600 dark:text-neutral-300'
-                  : m > 0
-                    ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400'
-                    : 'bg-blue-500/15 text-blue-600 dark:text-blue-400',
-              ].join(' ')}
-            >
-              {m == null ? '한 달 —' : `한 달 ${m > 0 ? '+' : ''}${m}%`}
-            </span>
-            <span className="text-[11px] leading-4 font-semibold text-orange-600 transition-colors group-hover:text-orange-500 dark:text-orange-400">상세 보기 ›</span>
-          </div>
-        </div>
-      </Link>
-      <button
-        type="button"
-        onClick={onClose}
-        aria-label="닫기"
-        className="absolute top-1.5 right-1.5 cursor-pointer rounded-md p-0.5 text-neutral-400 hover:text-neutral-700 dark:hover:text-neutral-200"
-      >
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden>
-          <path d="M6 6l12 12M18 6 6 18" />
-        </svg>
-      </button>
-    </div>
-  )
-}
-
-/** active — 지도에서 이 단지 대지에 마우스를 올렸다 (붉게 밝힌다) */
-function ComplexRow({ c, active, onHover }: { c: ComplexSummary; active: boolean; onHover: (on: boolean) => void }) {
+/** active — 지도에서 이 단지 대지에 마우스를 올렸거나 고른 단지 (붉게 밝힌다). 누르면 onPick (오른쪽 창) */
+function ComplexRow({ c, active, onHover, onPick }: { c: ComplexSummary; active: boolean; onHover: (on: boolean) => void; onPick: () => void }) {
   const m = c.stats.growth1mPct
   const change = m == null ? null : `${m > 0 ? '+' : ''}${m}%`
   return (
@@ -919,8 +851,8 @@ function ComplexRow({ c, active, onHover }: { c: ComplexSummary; active: boolean
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}
     >
-      {/* 누르면 바로 그 단지 상세 화면으로 */}
-      <Link to={`/apt/${c.id}`} className="flex h-full min-w-0 flex-1 cursor-pointer flex-col justify-center py-1.5 pl-2.5 text-left">
+      {/* 누르면 오른쪽 창에 그 단지 (상세 화면으로 넘어가지 않는다) */}
+      <button type="button" onClick={onPick} className="flex h-full min-w-0 flex-1 cursor-pointer flex-col justify-center py-1.5 pl-2.5 text-left">
         <span className="flex items-baseline justify-between gap-2">
           <span className="truncate text-sm font-semibold">{c.aptNm}</span>
           <span className="shrink-0 text-sm font-bold text-orange-600 dark:text-orange-400">{formatManwon(c.stats.price)}</span>
@@ -941,7 +873,7 @@ function ComplexRow({ c, active, onHover }: { c: ComplexSummary; active: boolean
             </span>
           </span>
         </span>
-      </Link>
+      </button>
       <FavoriteButton type="COMPLEX" id={c.id} snapshot={() => complexSnapshot(c)} small />
     </li>
   )
