@@ -139,4 +139,36 @@ class AuthFavoriteFlowTest {
 				.andExpect(jsonPath("$[?(@.targetType=='RENTAL')].dueDate").value(Matchers.contains("2026-12-31")))
 				.andExpect(jsonPath("$[?(@.targetType=='PRESALE')].title").value(Matchers.contains("○○ 아파트")));
 	}
+
+	@Test
+	@DisplayName("앞뒤 공백이 섞인 식별자로 담은 관심도 같은 식별자로 뺄 수 있다")
+	void removeTrimsTarget() throws Exception {
+		String me = "Bearer " + signup(newLoginId());
+
+		mvc.perform(put("/api/favorites/AUCTION/{id}", " 2023999 ").header("Authorization", me))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.targetId").value("2023999"));
+		mvc.perform(delete("/api/favorites/AUCTION/{id}", " 2023999 ").header("Authorization", me))
+				.andExpect(status().isNoContent());
+		mvc.perform(get("/api/favorites").header("Authorization", me))
+				.andExpect(jsonPath("$.length()").value(0));
+	}
+
+	@Test
+	@DisplayName("관심 가져오기: 잘못된 식별자가 하나라도 있으면 아무것도 담지 않고 400")
+	void importIsAllOrNothing() throws Exception {
+		String me = "Bearer " + signup(newLoginId());
+
+		mvc.perform(post("/api/favorites/import").header("Authorization", me).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"complexIds\":[\"11110-1\",\"   \"],\"auctionIds\":[\"2023921\"]}"))
+				.andExpect(status().isBadRequest());
+		mvc.perform(get("/api/favorites").header("Authorization", me))
+				.andExpect(jsonPath("$.length()").value(0));
+
+		mvc.perform(post("/api/favorites/import").header("Authorization", me).contentType(MediaType.APPLICATION_JSON)
+				.content("{\"complexIds\":[\"11110-1\"],\"auctionIds\":[\" 2023921 \"]}"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(2))
+				.andExpect(jsonPath("$[?(@.targetType=='AUCTION')].targetId").value(Matchers.contains("2023921")));
+	}
 }

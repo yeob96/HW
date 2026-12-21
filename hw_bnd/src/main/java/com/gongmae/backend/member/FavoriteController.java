@@ -102,19 +102,24 @@ public class FavoriteController {
 	@DeleteMapping("/{type}/{targetId}")
 	public ResponseEntity<Void> remove(@AuthenticationPrincipal Jwt principal, @PathVariable Favorite.TargetType type,
 			@PathVariable String targetId) {
-		favorites.findByMemberIdAndTargetTypeAndTargetId(memberId(principal), type, targetId)
+		// 저장할 때처럼 앞뒤 공백을 지운 식별자로 찾는다 — 공백이 섞인 요청도 같은 관심을 뺀다
+		favorites.findByMemberIdAndTargetTypeAndTargetId(memberId(principal), type, validTarget(targetId))
 				.ifPresent(favorites::delete);
 		return ResponseEntity.noContent().build();
 	}
 
+	/**
+	 * 브라우저에만 있던 관심을 서버로. 식별자를 모두 먼저 확인한다 — 하나라도 잘못됐으면 아무것도 저장하지 않고 400
+	 * (예전에는 잘못된 식별자 앞의 것만 저장된 채 400 이 났다)
+	 */
 	@PostMapping("/import")
 	public List<FavoriteView> importLocal(@AuthenticationPrincipal Jwt principal, @RequestBody ImportRequest request) {
-		if (request.complexIds() != null) {
-			request.complexIds().stream().limit(500).forEach(id -> add(principal, Favorite.TargetType.COMPLEX, id, null));
-		}
-		if (request.auctionIds() != null) {
-			request.auctionIds().stream().limit(500).forEach(id -> add(principal, Favorite.TargetType.AUCTION, id, null));
-		}
+		List<String> complexIds = request.complexIds() == null ? List.of()
+				: request.complexIds().stream().limit(500).map(FavoriteController::validTarget).toList();
+		List<String> auctionIds = request.auctionIds() == null ? List.of()
+				: request.auctionIds().stream().limit(500).map(FavoriteController::validTarget).toList();
+		complexIds.forEach(id -> add(principal, Favorite.TargetType.COMPLEX, id, null));
+		auctionIds.forEach(id -> add(principal, Favorite.TargetType.AUCTION, id, null));
 		return list(principal);
 	}
 
