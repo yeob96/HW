@@ -77,6 +77,8 @@ const SORTS: { value: Sort; label: string }[] = [
 
 /** 접은 검색창 손잡이 높이 (px) — 위 메뉴 줄 바로 아래에 이만큼 남는다 */
 const FOLD_HANDLE_H = 26
+/** 검색창을 접었을 때 양옆 창의 위 끝 (px) — 오른쪽 위 지도 설정 단추를 덮을 만큼 올린다 (손잡이는 가운데라 창 위로 보인다) */
+const FOLDED_TOP = 12
 /** 왼쪽 목록 창 너비 (px, 넓은 화면) */
 const PANEL_W = 384
 /** 목록 한 줄 높이 (px) — 창 높이에 들어가는 만큼 한 쪽에 담는다 */
@@ -107,18 +109,8 @@ export function AptMapPage() {
   const [filters, setFilters] = useState<Filters>(EMPTY)
   const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
   const [showDetail, setShowDetail] = useState(false)
-  /**
-   * 동(읍·면) 칸에 들어가면 검색창·상세검색을 위로 스르륵 접는다 — 지도를 넓게. 위 메뉴 줄 바로 아래 손잡이를 누르면 내려오고 다시 누르면 올라간다.
-   * null 이면 저절로(칸에 들어가면 접힘), 손잡이를 누르면 그 뜻대로. 다른 칸으로 옮기면 다시 저절로
-   */
+  /** 검색창 접기를 손잡이로 고른 뜻 — null 이면 저절로 (아래 canFold·searchFolded) */
   const [searchPref, setSearchPref] = useState<boolean | null>(null)
-  const [prevArea, setPrevArea] = useState(area)
-  if (area !== prevArea) {
-    setPrevArea(area)
-    setSearchPref(null)
-  }
-  const canFold = area != null
-  const searchFolded = canFold && (searchPref == null ? true : !searchPref)
   const [sort, setSort] = useState<Sort>('popular')
   const [period, setPeriod] = useState<PopularPeriod>('day')
   /** 왼쪽 목록에서 마우스를 올린 단지 — 지도의 그 자리에 핀 */
@@ -133,6 +125,20 @@ export function AptMapPage() {
    */
   const [picked, setPicked] = useState<{ id: string; open: boolean } | null>(null)
   const mapControls = useRef<ComplexMapControls>(null)
+
+  /**
+   * 동(읍·면) 칸에 들어가거나 오른쪽 단지 창이 뜨면 검색창·상세검색을 위로 스르륵 접는다 — 지도를 넓게.
+   * 위 메뉴 줄 바로 아래 손잡이를 누르면 내려오고 다시 누르면 올라간다 (양옆 창도 같이 오르내린다).
+   * 손잡이로 고른 뜻은 다른 칸·다른 단지로 옮기면 다시 저절로(접힘)
+   */
+  const placeKey = `${area}|${picked?.open ? picked.id : ''}`
+  const [prevPlaceKey, setPrevPlaceKey] = useState(placeKey)
+  if (placeKey !== prevPlaceKey) {
+    setPrevPlaceKey(placeKey)
+    setSearchPref(null)
+  }
+  const canFold = area != null || picked?.open === true
+  const searchFolded = canFold && (searchPref == null ? true : !searchPref)
 
   // 화면 가득 — 위 메뉴 줄 높이(글꼴·버튼에 따라 57~61px)를 재서 나머지를 모두 지도로. 창 크기가 바뀌면 다시 잰다
   const pageRef = useRef<HTMLDivElement>(null)
@@ -370,7 +376,8 @@ export function AptMapPage() {
     setPicked({ id, open: true })
     const c = complexes.find((x) => x.id === id)
     if (c?.lat == null || c.lng == null) return
-    const top = panelTop + 8
+    // 단지 창이 뜨면 검색창이 접히므로 접힌 높이로 맞춘다
+    const top = FOLDED_TOP + 16
     if (!isWide()) {
       mapControls.current?.showComplex(c.lng, c.lat, { top, left: 16, right: 16, bottom: Math.round((pageRef.current?.clientHeight ?? 700) * 0.5) + 16 })
       return
@@ -501,7 +508,7 @@ export function AptMapPage() {
   const busy = mapBusy || loading || (focus != null && areasData.loading) || (regions.length === 0 && regionsError == null)
 
   /** 목록 창·누른 단지 카드의 위 끝 — 검색창 아래 (접었으면 손잡이 아래) */
-  const panelTop = canFold ? (searchFolded ? FOLD_HANDLE_H + 8 : overlayH + 8) : searchBottom + 8
+  const panelTop = canFold ? (searchFolded ? FOLDED_TOP : overlayH + 8) : searchBottom + 8
 
   return (
     // 화면 가득 — 위 메뉴 줄을 뺀 나머지가 모두 지도 (높이는 위에서 잰다. 재기 전에는 57px 로)
@@ -545,7 +552,7 @@ export function AptMapPage() {
       <div
         ref={overlayRef}
         style={{ transform: searchFolded ? `translateY(-${Math.max(overlayH - FOLD_HANDLE_H, 0)}px)` : undefined }}
-        className={`pointer-events-none absolute inset-x-0 top-0 z-50 flex flex-col gap-2 p-3 pr-16 transition-transform duration-500 ease-out sm:p-4 sm:pr-[72px] min-[1040px]:pr-4 ${canFold ? 'pb-0!' : ''}`}
+        className={`pointer-events-none absolute inset-x-0 top-0 z-[70] flex flex-col gap-2 p-3 pr-16 transition-transform duration-500 ease-out sm:p-4 sm:pr-[72px] min-[1040px]:pr-4 ${canFold ? 'pb-0!' : ''}`}
       >
         <div className={`pointer-events-auto mx-auto w-full max-w-4xl transition-opacity duration-500 ${searchFolded ? 'pointer-events-none! opacity-0' : ''}`} inert={searchFolded}>
           <div ref={searchRef}>

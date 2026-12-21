@@ -221,7 +221,7 @@ export function ComplexSidePanel({
     <aside
       aria-label={`${c.aptNm} 시세`}
       style={{ top, ['--side-w' as string]: `${SIDE_PANEL_W}px` }}
-      className="absolute right-3 bottom-3 left-3 z-[60] flex flex-col overflow-hidden rounded-2xl border border-white/60 bg-white/90 shadow-2xl backdrop-blur-md starting:translate-x-6 starting:opacity-0 transition-[translate,opacity] duration-300 ease-out sm:left-auto sm:w-[min(var(--side-w),calc(100vw-24rem-7rem))] dark:border-neutral-700/60 dark:bg-neutral-900/90"
+      className="absolute right-3 bottom-3 left-3 z-[60] flex flex-col overflow-hidden rounded-2xl border border-white/60 bg-white/90 shadow-2xl backdrop-blur-md starting:translate-x-6 starting:opacity-0 transition-[translate,opacity,top] duration-500 ease-out sm:left-auto sm:w-[min(var(--side-w),calc(100vw-24rem-7rem))] dark:border-neutral-700/60 dark:bg-neutral-900/90"
     >
       {/* 1·2. 단지명 · 알림 · 관심 · 닫기 / 주소 — 아래를 끌어 내려도 늘 위에 (스크롤 영역 밖) */}
       <header className="shrink-0 border-b border-neutral-500/20 px-4 pt-3 pb-2">
