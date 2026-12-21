@@ -33,6 +33,7 @@ public class RetentionPolicy {
 	private final Duration unreadNotification;
 	private final Duration documentAccessLog;
 	private final Duration publishedMessage;
+	private final Duration memberInfoLog;
 
 	public RetentionPolicy(
 			@Value("${app.retention.enabled:true}") boolean enabled,
@@ -47,7 +48,8 @@ public class RetentionPolicy {
 			@Value("${app.retention.read-notification:P90D}") Duration readNotification,
 			@Value("${app.retention.unread-notification:P180D}") Duration unreadNotification,
 			@Value("${app.retention.document-access-log:P365D}") Duration documentAccessLog,
-			@Value("${app.retention.published-message:P30D}") Duration publishedMessage) {
+			@Value("${app.retention.published-message:P30D}") Duration publishedMessage,
+			@Value("${app.retention.member-info-log:P365D}") Duration memberInfoLog) {
 		this.enabled = enabled;
 		this.dryRun = dryRun;
 		// IN 목록 상한에 걸리지 않게 묶어 둔다
@@ -62,6 +64,7 @@ public class RetentionPolicy {
 		this.unreadNotification = unreadNotification;
 		this.documentAccessLog = documentAccessLog;
 		this.publishedMessage = publishedMessage;
+		this.memberInfoLog = memberInfoLog;
 	}
 
 	public boolean enabled() {
@@ -119,5 +122,10 @@ public class RetentionPolicy {
 	/** 발행이 끝난 아웃박스 이벤트와 처리 완료 표시 */
 	public Duration publishedMessage() {
 		return publishedMessage;
+	}
+
+	/** 내 정보 열람·변경 이력 — 무엇을 언제 했는지만 담지만 개인정보 처리 기록이라 1년이 지나면 지운다 */
+	public Duration memberInfoLog() {
+		return memberInfoLog;
 	}
 }

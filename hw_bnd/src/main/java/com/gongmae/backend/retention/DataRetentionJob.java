@@ -190,6 +190,10 @@ public class DataRetentionJob {
 				"l.accessedAt < :cutoff", "l.id",
 				params("cutoff", now.minus(policy.documentAccessLog()))));
 
+		rules.add(simple("내 정보 열람·변경 이력", "member_info_log", "MemberInfoLog l",
+				"l.at < :cutoff", "l.id",
+				params("cutoff", now.minus(policy.memberInfoLog()))));
+
 		// 4) 좌표를 못 찾은 캐시만. 찾은 좌표는 다시 부를 이유가 없으니 남긴다
 		rules.add(simple("실패한 좌표 캐시", "geo_cache", "GeoCache g",
 				"(g.lat is null or g.lng is null) and g.cachedAt < :cutoff", "g.query",

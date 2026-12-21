@@ -268,6 +268,6 @@ class DataRetentionJobTest {
 		return new RetentionPolicy(true, true, policy.chunkSize(), policy.maxPerTable(), policy.closedAuctionItem(),
 				policy.bidResult(), policy.collectRun(), policy.failedGeoCache(), policy.realEstateTrade(),
 				policy.readNotification(), policy.unreadNotification(), policy.documentAccessLog(),
-				policy.publishedMessage());
+				policy.publishedMessage(), policy.memberInfoLog());
 	}
 }
