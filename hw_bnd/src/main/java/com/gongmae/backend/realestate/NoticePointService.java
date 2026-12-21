@@ -1,16 +1,10 @@
 package com.gongmae.backend.realestate;
 
 import java.util.ArrayList;
-import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
-import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.Executor;
 
-import org.slf4j.Logger;
-import org.slf4j.LoggerFactory;
-import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -24,8 +18,6 @@ import io.swagger.v3.oas.annotations.Operation;
 @RestController
 public class NoticePointService {
 
-	private static final Logger log = LoggerFactory.getLogger(NoticePointService.class);
-
 	/** 지도 점 하나 — id 는 목록의 공고 id (임대 MH… · 분양 주택관리번호), 한 공고에 단지가 여럿이면 점도 여럿 */
 	public record NoticePoint(String id, String label, double lat, double lng) {
 	}
@@ -33,14 +25,11 @@ public class NoticePointService {
 	private final RentalNoticeService rentals;
 	private final PresaleService presales;
 	private final GeocodeService geocode;
-	private final Executor executor;
 
-	public NoticePointService(RentalNoticeService rentals, PresaleService presales, GeocodeService geocode,
-			@Qualifier("publicApiExecutor") Executor executor) {
+	public NoticePointService(RentalNoticeService rentals, PresaleService presales, GeocodeService geocode) {
 		this.rentals = rentals;
 		this.presales = presales;
 		this.geocode = geocode;
-		this.executor = executor;
 	}
 
 	@Operation(summary = "임대주택 공고 좌표", description = "목록 지도의 히트맵·점. 단지마다 하나 (단지 주소가 없으면 공고 주소).")
@@ -90,35 +79,25 @@ public class NoticePointService {
 		return locate(wanted);
 	}
 
-	/** 주소마다 한 번만 찾는다 (같은 주소의 단지·공고가 많다). 처음 보는 주소는 동시에 여러 개 */
+	/** 주소마다 한 번만 찾는다 (같은 주소의 단지·공고가 많다). 캐시는 한 번에 묻고, 처음 보는 주소만 카카오에 동시에 */
 	private List<NoticePoint> locate(List<String[]> wanted) {
 		if (!geocode.isConfigured()) {
 			return List.of();
 		}
-		Map<String, CompletableFuture<Optional<KakaoLocalClient.LatLng>>> byAddress = new LinkedHashMap<>();
+		java.util.Set<String> addresses = new java.util.LinkedHashSet<>();
 		for (String[] w : wanted) {
 			String address = GeocodeService.geocodable(w[2]);
 			if (!address.isEmpty()) {
-				byAddress.computeIfAbsent(address, a -> CompletableFuture.supplyAsync(() -> find(a), executor));
+				addresses.add(address);
 			}
 		}
+		Map<String, Optional<KakaoLocalClient.LatLng>> found = geocode.addresses(addresses);
 		List<NoticePoint> out = new ArrayList<>();
 		for (String[] w : wanted) {
-			var future = byAddress.get(GeocodeService.geocodable(w[2]));
-			if (future == null) {
-				continue;
-			}
-			future.join().ifPresent(p -> out.add(new NoticePoint(w[0], w[1], p.lat(), p.lng())));
+			found.getOrDefault(GeocodeService.geocodable(w[2]), Optional.empty())
+					.ifPresent(p -> out.add(new NoticePoint(w[0], w[1], p.lat(), p.lng())));
 		}
 		return out;
 	}
 
-	private Optional<KakaoLocalClient.LatLng> find(String address) {
-		try {
-			return geocode.address(address);
-		} catch (RuntimeException e) {
-			log.debug("공고 주소 좌표 못 찾음: {} ({})", address, e.getMessage());
-			return Optional.empty();
-		}
-	}
 }

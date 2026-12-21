@@ -40,8 +40,21 @@ public class GeocodeService {
 	/** 법정동 대표 좌표 — 단지 좌표를 찾기 전에 대략적인 거리를 볼 때 쓴다 */
 	public Optional<KakaoLocalClient.LatLng> dong(String lawdCd, String umdNm) {
 		SigunguCatalog.Sigungu s = sigungu.require(lawdCd);
-		return cached(s.fullName() + " " + umdNm, true);
+		String query = s.fullName() + " " + umdNm;
+		Optional<KakaoLocalClient.LatLng> hit = dongs.get(query);
+		if (hit != null) {
+			return hit;
+		}
+		Optional<KakaoLocalClient.LatLng> found = cached(query, true);
+		dongs.put(query, found);
+		return found;
 	}
+
+	/**
+	 * 법정동 좌표는 바뀌지 않으니 메모리에도 둔다 — 좌표가 없는 단지마다 dong() 을 불러 목록(JEV 는 여러 시군구) 한 번에
+	 * 클라우드 DB 왕복이 수백 번 쌓였다. 법정동은 전국 수천 개라 메모리는 작다
+	 */
+	private final java.util.concurrent.ConcurrentHashMap<String, Optional<KakaoLocalClient.LatLng>> dongs = new java.util.concurrent.ConcurrentHashMap<>();
 
 	/** 좌표가 없는 단지에 좌표를 채운다 */
 	public void locate(Collection<AptComplex> targets) {
@@ -81,6 +94,42 @@ public class GeocodeService {
 	/** 주소 문자열 → 좌표 (캐시 우선). 공매 물건 좌표에도 쓴다 */
 	public Optional<KakaoLocalClient.LatLng> address(String address) {
 		return cached(address, true);
+	}
+
+	/**
+	 * 주소 여러 개 → 좌표 (캐시 우선). 캐시는 한 번에(900개씩) 묻고 캐시에 없는 주소만 카카오에 동시에 묻는다.
+	 * 주소마다 따로 묻던 address() 로는 클라우드 DB 왕복이 주소 수만큼 쌓여 분양 공고 좌표(약 400개)가 3초씩 걸렸다.
+	 * 카카오 키 오류 등으로 못 찾은 주소는 결과에 empty 로 둔다
+	 */
+	public java.util.Map<String, Optional<KakaoLocalClient.LatLng>> addresses(Collection<String> queries) {
+		java.util.Map<String, String> keyOf = new java.util.LinkedHashMap<>();
+		for (String q : queries) {
+			String key = "A:" + q;
+			keyOf.put(q, key.length() > 200 ? key.substring(0, 200) : key);
+		}
+		List<String> keys = new ArrayList<>(new java.util.LinkedHashSet<>(keyOf.values()));
+		java.util.Map<String, GeoCache> hits = new java.util.HashMap<>();
+		for (int i = 0; i < keys.size(); i += 900) { // 오라클 IN 은 1000개까지
+			cache.findAllById(keys.subList(i, Math.min(i + 900, keys.size()))).forEach(g -> hits.put(g.getQuery(), g));
+		}
+		java.util.Map<String, Optional<KakaoLocalClient.LatLng>> out = new java.util.LinkedHashMap<>();
+		java.util.Map<String, CompletableFuture<Optional<KakaoLocalClient.LatLng>>> missing = new java.util.LinkedHashMap<>();
+		for (var e : keyOf.entrySet()) {
+			GeoCache g = hits.get(e.getValue());
+			if (g != null) {
+				out.put(e.getKey(), g.found() ? Optional.of(new KakaoLocalClient.LatLng(g.getLat(), g.getLng())) : Optional.empty());
+			} else {
+				missing.put(e.getKey(), CompletableFuture.supplyAsync(() -> {
+					try {
+						return cached(e.getKey(), true);
+					} catch (RuntimeException ex) {
+						return Optional.<KakaoLocalClient.LatLng>empty();
+					}
+				}, executor));
+			}
+		}
+		missing.forEach((q, f) -> out.put(q, f.join()));
+		return out;
 	}
 
 	/**

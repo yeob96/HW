@@ -82,9 +82,15 @@ public class CommuteService {
 		String origin = Math.round(fromLat * 1000) / 1000.0 + "," + Math.round(fromLng * 1000) / 1000.0;
 		Map<String, Integer> result = new HashMap<>();
 		List<CompletableFuture<Void>> jobs = new ArrayList<>();
+		// 캐시는 한 번에(900개씩) 묻는다 — 단지마다 묻던 때는 클라우드 DB 왕복이 단지 수만큼 쌓였다 (JEV 100곳 ≈ 5초)
+		List<String> keys = targets.stream().map(t -> mode.name() + "|" + origin + "|" + t.id()).distinct().toList();
+		Map<String, CommuteCache> cached = new HashMap<>();
+		for (int i = 0; i < keys.size(); i += 900) {
+			cache.findAllById(keys.subList(i, Math.min(i + 900, keys.size()))).forEach(c -> cached.put(c.getId(), c));
+		}
 		for (Target t : targets) {
 			String key = mode.name() + "|" + origin + "|" + t.id();
-			Optional<CommuteCache> hit = cache.findById(key);
+			Optional<CommuteCache> hit = Optional.ofNullable(cached.get(key));
 			if (hit.isPresent() && hit.get().getCachedAt().plus(TTL).isAfter(Instant.now())) {
 				if (hit.get().getMinutes() != null) {
 					result.put(t.id(), hit.get().getMinutes());

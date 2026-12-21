@@ -40,4 +40,8 @@ public class CommuteCache {
 	public Instant getCachedAt() {
 		return cachedAt;
 	}
+
+	public String getId() {
+		return id;
+	}
 }

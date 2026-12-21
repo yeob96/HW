@@ -36,6 +36,10 @@ public class GeoCache {
 		this.cachedAt = Instant.now();
 	}
 
+	public String getQuery() {
+		return query;
+	}
+
 	public boolean found() {
 		return lat != null && lng != null;
 	}
