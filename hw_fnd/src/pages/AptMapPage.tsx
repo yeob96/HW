@@ -77,8 +77,12 @@ const SORTS: { value: Sort; label: string }[] = [
 
 /** 접은 검색창 손잡이 높이 (px) — 위 메뉴 줄 바로 아래에 이만큼 남는다 */
 const FOLD_HANDLE_H = 26
-/** 검색창을 접었을 때 양옆 창의 위 끝 (px) — 오른쪽 위 지도 설정 단추를 덮을 만큼 올린다 (손잡이는 가운데라 창 위로 보인다) */
+/** 검색창을 접었을 때 양옆 창의 위 끝 (px) — 오른쪽 위 지도 설정 단추를 덮을 만큼 올린다 */
 const FOLDED_TOP = 12
+/** 창이 가운데 손잡이 자리까지 닿으면 손잡이 아래로 (겹치지 않게) */
+const FOLDED_TOP_UNDER_HANDLE = FOLD_HANDLE_H + 6
+/** 손잡이('검색 ⌄') 폭의 절반 + 여유 (px) */
+const HANDLE_HALF = 48
 /** 왼쪽 목록 창 너비 (px, 넓은 화면) */
 const PANEL_W = 384
 /** 목록 한 줄 높이 (px) — 창 높이에 들어가는 만큼 한 쪽에 담는다 */
@@ -377,7 +381,7 @@ export function AptMapPage() {
     const c = complexes.find((x) => x.id === id)
     if (c?.lat == null || c.lng == null) return
     // 단지 창이 뜨면 검색창이 접히므로 접힌 높이로 맞춘다
-    const top = FOLDED_TOP + 16
+    const top = FOLDED_TOP_UNDER_HANDLE + 16
     if (!isWide()) {
       mapControls.current?.showComplex(c.lng, c.lat, { top, left: 16, right: 16, bottom: Math.round((pageRef.current?.clientHeight ?? 700) * 0.5) + 16 })
       return
@@ -507,8 +511,21 @@ export function AptMapPage() {
   // 그동안은 마우스를 올려도 판·칸이 늦게 반응하므로 지도에 '불러오는 중'을 띄운다 (지도 조작은 막지 않는다)
   const busy = mapBusy || loading || (focus != null && areasData.loading) || (regions.length === 0 && regionsError == null)
 
+  // 접힌 손잡이와 양옆 창이 겹치는지 — 휴대폰은 창이 가로를 다 쓰고, 좁은 창에서는 오른쪽 단지 창(최대 780px)이 가운데까지 온다
+  const [viewW, setViewW] = useState(() => window.innerWidth)
+  useEffect(() => {
+    const onResize = () => setViewW(window.innerWidth)
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  const center = viewW / 2
+  const leftReachesHandle = PANEL_W + 16 > center - HANDLE_HALF
+  const rightReachesHandle = picked?.open === true && viewW - 12 - Math.min(SIDE_PANEL_W, viewW - 384 - 112) < center + HANDLE_HALF
+  const handleCovered = viewW < 640 || leftReachesHandle || rightReachesHandle
+  const foldedTop = handleCovered ? FOLDED_TOP_UNDER_HANDLE : FOLDED_TOP
+
   /** 목록 창·누른 단지 카드의 위 끝 — 검색창 아래 (접었으면 손잡이 아래) */
-  const panelTop = canFold ? (searchFolded ? FOLDED_TOP : overlayH + 8) : searchBottom + 8
+  const panelTop = canFold ? (searchFolded ? foldedTop : overlayH + 8) : searchBottom + 8
 
   return (
     // 화면 가득 — 위 메뉴 줄을 뺀 나머지가 모두 지도 (높이는 위에서 잰다. 재기 전에는 57px 로)
@@ -650,7 +667,11 @@ export function AptMapPage() {
       })()}
 
       {/* 지도 설정 — 검색창 밖 오른쪽 위, 검색창 버튼과 같은 높이. 누르면 2D·노선도가 아래로 (확대·축소는 없다) */}
-      <div className="absolute top-[22px] right-3 z-50 rounded-lg shadow-lg sm:top-[26px] sm:right-4">
+      {/* 검색창을 접고 단지 창이 떠 있으면 숨긴다 — 단지 창이 손잡이 아래로 내려올 때 설정 단추 윗머리만 삐져나왔다 */}
+      <div
+        inert={searchFolded && picked?.open === true}
+        className={`absolute top-[22px] right-3 z-50 rounded-lg shadow-lg transition-opacity duration-300 sm:top-[26px] sm:right-4 ${searchFolded && picked?.open ? 'pointer-events-none opacity-0' : ''}`}
+      >
         <MapToolsMenu controls={mapControls} zoom={false} />
       </div>
 
