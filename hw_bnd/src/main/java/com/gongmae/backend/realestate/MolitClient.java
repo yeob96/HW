@@ -25,7 +25,8 @@ import org.w3c.dom.NodeList;
  *   <li>매매: RTMSDataSvcAptTrade/getRTMSDataSvcAptTrade — 활용신청 확인됨</li>
  *   <li>전월세: RTMSDataSvcAptRent/getRTMSDataSvcAptRent — 별도 활용신청이 필요하다</li>
  *   <li>오피스텔 매매: RTMSDataSvcOffiTrade/getRTMSDataSvcOffiTrade — 별도 활용신청 (공매 시세 비교)</li>
- *   <li>연립다세대 매매: RTMSDataSvcRHTrade/getRTMSDataSvcRHTrade — 별도 활용신청 (공매 시세 비교)</li>
+ *   <li>연립다세대 매매: RTMSDataSvcRHTrade2/getRTMSDataSvcRHTrade2 — 별도 활용신청 (공매 시세 비교).
+ *       활용신청 이름은 '연립다세대 매매 실거래가 공개 자료'. 예전 주소(RTMSDataSvcRHTrade)는 같은 키로 부르면 30(등록되지 않은 서비스키)을 준다</li>
  * </ul>
  * 응답은 XML 이다. 키가 없거나 미신청이면 HTTP 200 에 {@code OpenAPI_ServiceResponse} 봉투로 오류가 실려 온다.
  * 서비스마다 하루 호출 수를 {@link MolitQuota} 로 센다.
@@ -108,7 +109,7 @@ public class MolitClient {
 
 	/** 연립·다세대 매매 */
 	public List<HouseTradeRow> rhTrades(String lawdCd, String yearMonth) {
-		return fetchAll("RTMSDataSvcRHTrade/getRTMSDataSvcRHTrade", RH_TRADE_API, lawdCd, yearMonth,
+		return fetchAll("RTMSDataSvcRHTrade2/getRTMSDataSvcRHTrade2", RH_TRADE_API, lawdCd, yearMonth,
 				item -> houseRow(lawdCd, item, "mhouseNm", text(item, "houseType")));
 	}
 
