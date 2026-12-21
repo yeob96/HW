@@ -343,6 +343,12 @@ export function setupIsoRegions(
   let regions: Region[] = []
   /** 시도 코드 → 이름·경계 상자·그 시도의 시 코드들 */
   const sidos = new Map<string, { name: string; bbox: [number, number, number, number]; cities: string[] }>()
+  /**
+   * 시도 화면 밖에 따로 떨어진 시군구 — 시도를 눌러 맞춘 상자(작은 먼 섬은 뺐다)와 겹치지 않는 시군구. 지금은 울릉군 하나.
+   * 넓게 볼 때도 시도로 묶지 않고 그 시군구 하나로 떠오르고, 누르면 그 시군구로 따로 확대한다
+   * (경상북도를 누르면 울릉도가 화면에 들지 않아, 울릉도를 눌러도 본토만 보였다)
+   */
+  const detached = new Set<string>()
   /** 히트맵 — 시 코드 → 물건 수. 경계를 받기 전에 온 좌표는 받은 뒤 센다 */
   let counts = new Map<string, number>()
   let pendingHeat: readonly [number, number][] | null = null
@@ -723,7 +729,7 @@ export function setupIsoRegions(
     const ground = map.unproject([x, y + slabPx(hoveredLift())])
     const code = regionAt(ground.lng, ground.lat)
     if (!code) return null
-    if (!isWideMap(map)) return `c:${code}`
+    if (!isWideMap(map) || detached.has(code)) return `c:${code}`
     const r = regions.find((c) => c.code === code)
     return r ? `s:${r.sidoCode}` : null
   }
@@ -770,6 +776,10 @@ export function setupIsoRegions(
             Math.max(s.bbox[3], bbox[3]),
           ]
         }
+      }
+      for (const r of regions) {
+        const s = sidos.get(r.sidoCode)
+        if (s && !overlaps(r.fitBox, s.bbox)) detached.add(r.code)
       }
       addLayers(city, sido, outline, sidoArea)
       if (near) showEmd()
@@ -887,6 +897,11 @@ function toRegion(f: GeoJSON.Feature): Region | null {
   const total = parts.reduce((sum, q) => sum + q.area, 0)
   const fitBox = unionBox(parts.filter((q) => q.area >= total * 0.02))
   return { code: p.code, name: p.name ?? '', sido: p.sidonm ?? '', sidoCode: p.sido ?? '', bbox, fitBox, rings, parts }
+}
+
+/** 두 경계 상자 [서, 남, 동, 북] 가 겹치는지 */
+function overlaps(a: [number, number, number, number], b: [number, number, number, number]): boolean {
+  return a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]
 }
 
 function unionBox(parts: { bbox: [number, number, number, number] }[]): [number, number, number, number] {
