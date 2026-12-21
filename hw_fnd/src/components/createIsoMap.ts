@@ -353,8 +353,11 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
 
 /** 끌어도 이만큼(px)까지만 따라온다 — 멀리 끌수록 덜 따라와 저항감 */
 const RUBBER_MAX_PX = 56
-/** 휠을 여러 칸 굴려도 한 번만 — 이 시간(ms) 안의 휠은 무시 */
-const WHEEL_GAP_MS = 700
+/**
+ * 휠 한 번(손가락 한 번 굴림)은 한 단계만 — 휠이 이 시간(ms) 동안 멎은 뒤의 휠만 새로 센다.
+ * 예전에는 받아들인 휠부터 700ms 만 무시해, 길게 굴리거나 터치패드 관성으로 휠이 이어지면 한 번에 두 단계(시도 → 전국)씩 나갔다
+ */
+const WHEEL_GAP_MS = 350
 
 /**
  * 손으로 옮기지 못하는 지도 — 확대·축소(휠·두 번 누르기·두 손가락·키보드·네모 확대)와 끌어 옮기기를 끈다.
@@ -369,13 +372,14 @@ function lockMap(map: MapLibreMap, container: HTMLElement, onWheelOut: () => voi
   map.boxZoom.disable()
   map.keyboard.disable()
 
-  let lastWheel = 0
+  /** 마지막 휠 — 무시한 휠도 센다 (이어지는 휠은 한 번으로 본다) */
+  let lastWheel = -Infinity
   const onWheel = (e: WheelEvent) => {
     e.preventDefault()
-    if (e.deltaY <= 0) return
     const now = performance.now()
-    if (now - lastWheel < WHEEL_GAP_MS) return
+    const quiet = now - lastWheel
     lastWheel = now
+    if (e.deltaY <= 0 || quiet < WHEEL_GAP_MS) return
     onWheelOut()
   }
 

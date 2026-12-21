@@ -219,20 +219,28 @@ export function AptMapPage() {
     else mapControls.current?.home()
   }
   /**
-   * 휠을 아래로 — 시군구·동(면·읍·동)까지 들어가 있으면 그 시도를 누른 화면으로, 시도 화면에서 한 번 더 굴리면 전국으로.
-   * (예전에는 동까지 확대해 있어도 한 칸에 전국으로 튀어 나갔다)
+   * 휠을 아래로 — 들어온 길을 한 단계씩 되돌아 나간다: 단지 → 동(면·읍·동) → 시군구 → 시도 → 전국.
+   * (예전에는 시도로 바로 나가거나, 휠이 길게 이어지면 한 번에 전국까지 튀어 나갔다)
    */
   const wheelOut = () => {
+    if (picked) {
+      closeComplex() // 단지 → 보던 동 (동을 안 골랐으면 시군구)
+      return
+    }
+    if (area && focus) {
+      setArea(null) // 동 → 시군구
+      mapControls.current?.showCity(focus.lng, focus.lat)
+      return
+    }
     const back = focus?.sido ?? sido
-    if (back && (focus || area || outside)) {
-      setArea(null)
-      setFocus(null)
+    if (back && (focus || outside)) {
+      setFocus(null) // 시군구 → 시도
       setOutside(null)
       setSido(back)
       mapControls.current?.showSido(back)
       return
     }
-    goHome()
+    goHome() // 시도 → 전국
   }
   /** 처음 연 화면(전국)으로 */
   const goHome = () => {
