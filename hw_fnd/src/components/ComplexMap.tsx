@@ -164,6 +164,11 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
    * (사용자가 옮긴 자리 그대로). 다시 단지를 고르면 그때는 날아간다
    */
   const holdCenterRef = useRef(false)
+  /**
+   * 처음 연 전국 보기에서 벗어났는지 — 손으로 옮기거나, 구역을 누르거나, 화면이 시도·시군구·동·단지로 옮기면 true, 전국(home)으로 돌아가면 false.
+   * 창 크기가 바뀔 때 false 일 때만 나라를 다시 꽉 맞춘다 (예전에는 목록·지역 창으로 옮긴 것을 몰라 단지를 보다가도 전국으로 튀었다)
+   */
+  const touchedRef = useRef(false)
   const [hover, setHover] = useState<IsoPick | null>(null)
   const [iso, setIso] = useState<IsoRegions | null>(null)
   const [map, setMap] = useState<MapLibreMap | null>(null)
@@ -184,12 +189,29 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       zoomIn: () => handleRef.current?.map.zoomIn(),
       zoomOut: () => handleRef.current?.map.zoomOut(),
       setRail: (on) => handleRef.current?.setRail(on),
-      home: () => handleRef.current?.home(),
-      showSido: (name) => void handleRef.current?.fitSido(name),
-      showCity: (lng, lat) => void handleRef.current?.fitCityAt(lng, lat),
-      showBox: (box) => handleRef.current?.fitBox(box),
+      // 전국으로 돌아가면 다시 '전국 보기' — 창 크기가 바뀌면 나라를 다시 꽉 맞춘다
+      home: () => {
+        touchedRef.current = false
+        handleRef.current?.home()
+      },
+      // 시도·시군구·동·단지로 옮기면 '전국 보기'가 아니다 — 창 크기가 바뀌어도 전국으로 되돌리지 않는다
+      showSido: (name) => {
+        touchedRef.current = true
+        void handleRef.current?.fitSido(name)
+      },
+      showCity: (lng, lat) => {
+        touchedRef.current = true
+        void handleRef.current?.fitCityAt(lng, lat)
+      },
+      showBox: (box) => {
+        touchedRef.current = true
+        handleRef.current?.fitBox(box)
+      },
       // 단지 둘레 약 150m 상자 — 단지 하나와 둘레 길·건물이 보이는 배율
-      showComplex: (lng, lat, padding) => handleRef.current?.fitBox([lng - 0.0018, lat - 0.0014, lng + 0.0018, lat + 0.0014], 900, padding),
+      showComplex: (lng, lat, padding) => {
+        touchedRef.current = true
+        handleRef.current?.fitBox([lng - 0.0018, lat - 0.0014, lng + 0.0018, lat + 0.0014], 900, padding)
+      },
     }),
     [],
   )
@@ -215,7 +237,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       containerRef.current,
       { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, externalControls, locked, onWheelOut: () => onWheelOutRef.current?.(), cityPadding: () => cityPaddingRef.current?.() ?? 40, onInsideClick: (at) => onInsideClickRef.current?.(at), ...(nearDetail ? { emdNear: true, placeLabels: 'near' as const, streets: true } : {}), onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, claimsClick: (point) => (subAtRef.current?.(point) ?? false) || (onParcelClickRef.current != null && parcelAtRef.current?.(point) != null), onRegionClick: (pick, at) => {
           // 구역을 눌러 옮겼으면 더는 "전국 보기"가 아니다 — 창 크기가 바뀌어도 전국으로 되돌리지 않는다
-          touched = true
+          touchedRef.current = true
           onRegionRef.current?.(pick, at)
         },
         onUserMove: () => {
@@ -237,10 +259,10 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     const fitWide = () => fitKorea(handle.map)
     if (startWide) fitWide()
     // 아직 전국 그대로인지 — 사용자가 지도를 움직이거나(originalEvent 가 있는 이동) 지역·단지를 고르면 끝
-    const stillWide = () => startWide && initialCenter.current != null && !touched
-    let touched = false
+    const stillWide = () => startWide && initialCenter.current != null && !touchedRef.current
+    touchedRef.current = false
     const onUserMove = (e: { originalEvent?: unknown }) => {
-      if (e.originalEvent) touched = true
+      if (e.originalEvent) touchedRef.current = true
     }
     handle.map.on('movestart', onUserMove)
     // 움직이는 동안만 — 다 그려질 때(idle)까지 기다리지 않는다 (onBusy 설명)
