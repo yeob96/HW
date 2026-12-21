@@ -17,11 +17,16 @@ import {
   type Vehicle,
   type Welfare,
   type Work,
+  type ApplySnapshot,
   consentMemberInfo,
+  deleteApplySnapshot,
+  getApplySnapshots,
   getMemberInfo,
   saveMemberInfo,
   withdrawMemberInfo,
 } from '../api/memberInfo'
+import { Link } from 'react-router-dom'
+import { favoriteHref } from '../api/client'
 import { useAuthStore } from '../store/authStore'
 
 /**
@@ -179,6 +184,7 @@ export function MemberInfoEditor() {
       </div>
       {/* 저장할 때마다 새 값으로 다시 그린다 */}
       <SectionForm key={`${tab}-${info.updatedAt}`} section={tab} info={info} onSaved={setInfo} />
+      <SnapshotList />
       <WithdrawLink onDone={setInfo} />
     </div>
   )
@@ -487,6 +493,90 @@ function ItemCard({ index, onRemove, children }: { index: number; onRemove: () =
       </div>
       {children}
     </div>
+  )
+}
+
+const VERDICT_TONE: Record<string, string> = {
+  가능: 'bg-emerald-50 text-emerald-700',
+  '확인 필요': 'bg-amber-50 text-amber-700',
+  불가: 'bg-red-50 text-red-600',
+}
+
+/**
+ * 신청 기록 — 공고 상세의 "판정 기록 남기기" 로 남긴 것. 공고·판정·이유와 남긴 때를 보여 주고 지울 수 있다.
+ * 그때의 내 정보 사본(infoJson)은 목록에 오지 않는다 (백엔드가 빼서 준다)
+ */
+function SnapshotList() {
+  const [items, setItems] = useState<ApplySnapshot[] | null>(null)
+  const [error, setError] = useState('')
+  const [open, setOpen] = useState<string | null>(null)
+
+  useEffect(() => {
+    let alive = true
+    getApplySnapshots()
+      .then((list) => alive && setItems(list))
+      .catch(() => alive && setError('신청 기록을 불러오지 못했어요.'))
+    return () => {
+      alive = false
+    }
+  }, [])
+
+  const remove = async (id: string) => {
+    try {
+      await deleteApplySnapshot(id)
+      setItems((list) => list?.filter((x) => x.id !== id) ?? null)
+    } catch {
+      setError('기록을 지우지 못했어요.')
+    }
+  }
+
+  return (
+    <section className="space-y-2 border-t border-slate-100 pt-4" aria-label="신청 기록">
+      <div className="flex items-baseline justify-between">
+        <h2 className="text-sm font-semibold text-slate-800">신청 기록</h2>
+        {items && items.length > 0 && <span className="text-xs text-slate-400">{items.length}건</span>}
+      </div>
+      {error && <p className="text-xs text-red-500">{error}</p>}
+      {!items && !error && <p className="text-xs text-slate-400">불러오는 중…</p>}
+      {items?.length === 0 && (
+        <p className="text-xs break-keep text-slate-400">
+          아직 없어요. 임대·분양 공고 상세에서 <b>판정 기록 남기기</b>를 누르면 그때의 내 정보와 판정이 여기에 남아요.
+        </p>
+      )}
+      {items && items.length > 0 && (
+        <ul className="divide-y divide-slate-100 rounded-lg border border-slate-200">
+          {items.map((s) => (
+            <li key={s.id} className="px-3 py-2">
+              <div className="flex items-center gap-2 text-sm">
+                <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[11px] font-medium text-slate-500">{s.noticeType === 'RENTAL' ? '임대' : '분양'}</span>
+                <Link to={favoriteHref(s.noticeType, s.noticeId)} className="min-w-0 truncate font-medium text-slate-800 hover:underline">
+                  {s.noticeTitle ?? s.noticeId}
+                </Link>
+                {s.verdict && <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-semibold ${VERDICT_TONE[s.verdict] ?? 'bg-slate-100 text-slate-600'}`}>{s.verdict}</span>}
+                <span className="ml-auto shrink-0 text-xs text-slate-400">{new Date(s.createdAt).toLocaleDateString('ko-KR')}</span>
+              </div>
+              <div className="mt-1 flex gap-3 text-xs text-slate-400">
+                {s.reasons.length > 0 && (
+                  <button type="button" onClick={() => setOpen(open === s.id ? null : s.id)} className="cursor-pointer hover:text-slate-600" aria-expanded={open === s.id}>
+                    {open === s.id ? '이유 접기' : `이유 ${s.reasons.length}개 보기`}
+                  </button>
+                )}
+                <button type="button" onClick={() => remove(s.id)} className="cursor-pointer hover:text-red-500">
+                  지우기
+                </button>
+              </div>
+              {open === s.id && (
+                <ul className="mt-1 list-disc space-y-0.5 pl-5 text-xs break-keep text-slate-600">
+                  {s.reasons.map((r, i) => (
+                    <li key={i}>{r}</li>
+                  ))}
+                </ul>
+              )}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   )
 }
 

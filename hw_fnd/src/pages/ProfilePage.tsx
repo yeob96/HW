@@ -51,7 +51,11 @@ export function ProfilePage() {
   const toggleLikeAuction = useAuthStore((s) => s.toggleLikeAuction)
   const openAuthModal = useUiStore((s) => s.openAuthModal)
 
-  const [activeTab, setActiveTab] = useState<Tab>('profile')
+  // ?tab=info 로 열면 그 탭부터 (공고 상세의 "판정 기록 남기기" 가 신청 기록을 보러 보낼 때)
+  const [activeTab, setActiveTab] = useState<Tab>(() => {
+    const t = new URLSearchParams(location.search).get('tab')
+    return TABS.some((x) => x.key === t) ? (t as Tab) : 'profile'
+  })
   const [unlocked, setUnlocked] = useState(false)
   const [gatePassword, setGatePassword] = useState('')
   const [gateError, setGateError] = useState('')

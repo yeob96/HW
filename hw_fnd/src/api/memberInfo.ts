@@ -250,3 +250,25 @@ export const withdrawMemberInfo = () => apiSend<null>('/api/auth/me/info', 'DELE
 export function saveMemberInfo<S extends Section>(section: S, body: SectionBody[S]): Promise<MemberInfo> {
   return apiSend<MemberInfo>(`/api/auth/me/info/${section}`, 'PUT', body) as Promise<MemberInfo>
 }
+
+/** 공고 신청 시점 기록 — 그때의 내 정보 사본과 판정 (백엔드 MemberApplySnapshot). 목록에서는 infoJson 이 빠진다 */
+export interface ApplySnapshot {
+  id: string
+  noticeType: 'RENTAL' | 'PRESALE'
+  noticeId: string
+  noticeTitle: string | null
+  verdict: string | null
+  reasons: string[]
+  createdAt: string
+  infoJson: string | null
+}
+export interface ApplySnapshotRequest {
+  noticeType: 'RENTAL' | 'PRESALE'
+  noticeId: string
+  noticeTitle: string | null
+  verdict: string
+  reasons: string[]
+}
+export const saveApplySnapshot = (body: ApplySnapshotRequest) => apiSend<ApplySnapshot>('/api/auth/me/info/snapshots', 'POST', body) as Promise<ApplySnapshot>
+export const getApplySnapshots = () => apiGet<ApplySnapshot[]>('/api/auth/me/info/snapshots')
+export const deleteApplySnapshot = (id: string) => apiSend<null>(`/api/auth/me/info/snapshots/${encodeURIComponent(id)}`, 'DELETE')

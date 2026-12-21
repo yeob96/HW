@@ -14,7 +14,8 @@ import { rentalTypeTone } from '../utils/rentalTone'
 import { StatusBadge } from './RentalNoticePage'
 import { rentalFavorite } from '../utils/favoriteSnapshots'
 import { useRecordView } from '../utils/useRecordView'
-import { rentalCriteria } from '../utils/eligibility'
+import { judgeRental, rentalCriteria } from '../utils/eligibility'
+import { ApplyRecordButton } from '../components/ApplyRecordButton'
 import { useLoad } from '../utils/useLoad'
 
 /**
@@ -60,12 +61,11 @@ function RentalDetail({ n }: { n: RentalNotice }) {
         </div>
         <h1 className="mt-2 text-lg leading-snug font-bold break-keep sm:text-xl">{n.name}</h1>
         {n.address && <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{n.address}</p>}
-        {(fav || noticeFile) && (
-          <div className="mt-4 flex flex-wrap gap-2">
-            {fav && <FavoriteButton type="RENTAL" id={fav.id} snapshot={fav.snapshot} variant="label" />}
-            {noticeFile && <NoticeFileButton file={noticeFile} />}
-          </div>
-        )}
+        <div className="mt-4 flex flex-wrap items-start gap-2">
+          {fav && <FavoriteButton type="RENTAL" id={fav.id} snapshot={fav.snapshot} variant="label" />}
+          {noticeFile && <NoticeFileButton file={noticeFile} />}
+          {n.id && <ApplyRecordButton noticeType="RENTAL" noticeId={n.id} noticeTitle={n.name} judge={(prof) => judgeRental(n, prof)} />}
+        </div>
       </header>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_300px]">

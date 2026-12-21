@@ -10,6 +10,8 @@ import { NoticeFileButton, NoticeFileList } from '../components/NoticeFiles'
 import { NoticeImages } from '../components/NoticeImages'
 import { Models } from './PresalePage'
 import { presaleFavorite } from '../utils/favoriteSnapshots'
+import { judgePresale } from '../utils/eligibility'
+import { ApplyRecordButton } from '../components/ApplyRecordButton'
 import { useRecordView } from '../utils/useRecordView'
 import { useLoad } from '../utils/useLoad'
 import { formatAreaText } from '../utils/area'
@@ -76,9 +78,11 @@ function PresaleDetail({ p }: { p: Presale }) {
         <h1 className="mt-2 text-lg leading-snug font-bold break-keep sm:text-xl">{p.houseName ?? '단지명 없음'}</h1>
         {addressLine && <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{addressLine}</p>}
         {(fav || d?.noticeFile) && (
-          <div className="mt-4 flex flex-wrap gap-2">
+          <div className="mt-4 flex flex-wrap items-start gap-2">
             {fav && <FavoriteButton type="PRESALE" id={fav.id} snapshot={fav.snapshot} variant="label" />}
             {d?.noticeFile && <NoticeFileButton file={d.noticeFile} />}
+            {/* 관심과 같은 id(단지 관리번호:공고번호) — 신청 기록에서 이 상세로 돌아온다 */}
+            {fav && <ApplyRecordButton noticeType="PRESALE" noticeId={fav.id} noticeTitle={p.houseName} judge={(prof) => judgePresale(p, prof)} />}
           </div>
         )}
       </header>
