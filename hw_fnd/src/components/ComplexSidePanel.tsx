@@ -56,7 +56,7 @@ export function ComplexSidePanel({
 
   const [deal, setDeal] = useState<Deal>('trade')
   const [period, setPeriod] = useState<Period>('3y')
-  const [compare, setCompare] = useState(false)
+  const [compareOn, setCompare] = useState(false)
   const [area, setArea] = useState<number | 'all'>('all')
   const [compareAreas, setCompareAreas] = useState<number[]>([])
   const [selection, setSelection] = useState<MonthRange | null>(null)
@@ -79,7 +79,7 @@ export function ComplexSidePanel({
   }, [toast])
 
   // 조건이 바뀌면 고른 기간·쪽을 처음으로 (그리는 중에 바로 맞춘다)
-  const conditionKey = `${c.id}|${deal}|${period}|${compare}|${area}|${compareAreas.join(',')}`
+  const conditionKey = `${c.id}|${deal}|${period}|${compareOn}|${area}|${compareAreas.join(',')}`
   const [prevKey, setPrevKey] = useState(conditionKey)
   if (conditionKey !== prevKey) {
     setPrevKey(conditionKey)
@@ -96,6 +96,12 @@ export function ComplexSidePanel({
 
   /** 평형 단추 — 거래가 많은 순이 아니라 작은 평형부터 */
   const areas = useMemo(() => [...new Set(all.map((d) => areaKey(d.area)))].sort((a, b) => a - b), [all])
+  /**
+   * 평형이 하나뿐이면 '전체' 단추 없이 그 평형이 눌린 채로, 비교 탭도 감춘다 (견줄 평형이 없다).
+   * 매매↔전세를 바꿔 평형이 하나가 되면 켜 둔 비교도 꺼진 것으로 본다
+   */
+  const singleArea = areas.length === 1
+  const compare = compareOn && !singleArea
 
   /** 지금 보는 평형들 — 비교면 고른 평형들, 아니면 하나(또는 전체) */
   const pickedAreas = compare ? compareAreas : area === 'all' ? null : [area]
@@ -233,13 +239,13 @@ export function ComplexSidePanel({
             )}
             {/* 평형 — 비교면 여러 개를 고른다 (고른 평형은 선 색 점) */}
             <div className="mt-2 flex flex-wrap gap-1.5">
-              {!compare && (
+              {!compare && !singleArea && (
                 <button type="button" onClick={() => setArea('all')} className={chip(area === 'all')}>
                   전체
                 </button>
               )}
               {areas.map((a) => {
-                const on = compare ? compareAreas.includes(a) : area === a
+                const on = compare ? compareAreas.includes(a) : singleArea || area === a
                 const color = compare && on ? SERIES_COLORS[compareAreas.indexOf(a) % SERIES_COLORS.length] : null
                 return (
                   <button key={a} type="button" onClick={() => (compare ? toggleCompareArea(a) : setArea(a))} className={chip(on)} aria-pressed={on}>
@@ -278,9 +284,11 @@ export function ComplexSidePanel({
                   <span className={deal === 'trade' ? 'font-semibold text-orange-600 dark:text-orange-400' : ''}>매매</span>/
                   <span className={deal === 'jeonse' ? 'font-semibold text-orange-600 dark:text-orange-400' : ''}>전세</span>
                 </button>
-                <button type="button" onClick={toggleCompare} className={tab(compare)} aria-pressed={compare} title="같은 단지 평형끼리 비교">
-                  비교
-                </button>
+                {!singleArea && (
+                  <button type="button" onClick={toggleCompare} className={tab(compare)} aria-pressed={compare} title="같은 단지 평형끼리 비교">
+                    비교
+                  </button>
+                )}
               </div>
               <div className="mt-1">
                 {loaded.error != null ? (
