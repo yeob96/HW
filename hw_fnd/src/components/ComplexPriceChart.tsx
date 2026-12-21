@@ -290,13 +290,13 @@ export interface DealPairRow {
   ratio: number | null
 }
 
-export const TRADE_COLOR = '#4f46e5'
-export const JEONSE_COLOR = '#16a34a'
+export const TRADE_COLOR = '#f97316'
+export const JEONSE_COLOR = '#eab308'
 const PAIR_Y_WIDTH = 44
 const PAIR_RIGHT = 40
 
 /**
- * 매매/전세 그래프 — 위는 매매(남색)·전세(초록) 월별 중앙값 굵은 선과 그달 최저~최고 옅은 띠, 선 끝에 이름.
+ * 매매/전세 그래프 — 위는 매매(주황)·전세(노랑) 월별 중앙값 굵은 선과 그달 최저~최고 옅은 띠, 선 끝에 이름.
  * 아래는 전세가율(전세 중앙값 ÷ 매매 중앙값) 회색 선과 그 기간 평균 점선. 두 그래프는 같은 달 축을 쓴다
  */
 export function DealPairChart({ rows }: { rows: DealPairRow[] }) {
