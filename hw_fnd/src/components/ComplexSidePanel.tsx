@@ -6,7 +6,7 @@ import { useLoad } from '../utils/useLoad'
 import { useRecordView } from '../utils/useRecordView'
 import { ApiProblem } from './ApiProblem'
 import { CommunityPanel } from './CommunityPanel'
-import { ComplexPriceChart, type MonthRange, type PriceSeries, type TradeDot } from './ComplexPriceChart'
+import { ComplexPriceChart, DealPairChart, type DealPairRow, type MonthRange, type PriceSeries, type TradeDot } from './ComplexPriceChart'
 import { SERIES_COLORS, eok } from '../utils/priceSeries'
 import { FavoriteButton } from './FavoriteButton'
 import { LocationMapModal } from './LocationPanel'
@@ -57,6 +57,8 @@ export function ComplexSidePanel({
   const [deal, setDeal] = useState<Deal>('trade')
   const [period, setPeriod] = useState<Period>('3y')
   const [compareOn, setCompare] = useState(false)
+  /** 그래프를 매매·전세 함께(두 선·띠 + 전세가율)로 — 비교와는 하나만 */
+  const [pair, setPair] = useState(false)
   const [area, setArea] = useState<number | 'all'>('all')
   const [compareAreas, setCompareAreas] = useState<number[]>([])
   const [selection, setSelection] = useState<MonthRange | null>(null)
@@ -79,7 +81,7 @@ export function ComplexSidePanel({
   }, [toast])
 
   // 조건이 바뀌면 고른 기간·쪽을 처음으로 (그리는 중에 바로 맞춘다)
-  const conditionKey = `${c.id}|${deal}|${period}|${compareOn}|${area}|${compareAreas.join(',')}`
+  const conditionKey = `${c.id}|${deal}|${period}|${compareOn}|${pair}|${area}|${compareAreas.join(',')}`
   const [prevKey, setPrevKey] = useState(conditionKey)
   if (conditionKey !== prevKey) {
     setPrevKey(conditionKey)
@@ -132,6 +134,30 @@ export function ComplexSidePanel({
     [all, since, compare, compareAreas, area],
   )
 
+  /** 매매/전세 그래프 — 보는 평형·기간의 매매·전세(월세 없는 전월세)를 달마다 */
+  const pairRows: DealPairRow[] = useMemo(() => {
+    if (!detail) return []
+    const inArea = (a: number) => area === 'all' || singleArea || areaKey(a) === area
+    const trades = detail.trades.filter((t) => !t.cancelled && t.dealDate >= since && inArea(t.area)).map((t) => ({ month: t.dealDate.slice(0, 7), value: t.price }))
+    const jeonses = detail.rentStatus.available
+      ? detail.rents.filter((r) => r.monthlyRent === 0 && r.dealDate >= since && inArea(r.area)).map((r) => ({ month: r.dealDate.slice(0, 7), value: r.deposit }))
+      : []
+    const t = monthlyStats(trades)
+    const j = monthlyStats(jeonses)
+    return [...new Set([...t.keys(), ...j.keys()])].sort().map((month) => {
+      const a = t.get(month)
+      const b = j.get(month)
+      return {
+        month,
+        trade: a?.median ?? null,
+        tradeBand: a ? [a.min, a.max] : null,
+        jeonse: b?.median ?? null,
+        jeonseBand: b ? [b.min, b.max] : null,
+        ratio: a && b ? Math.round((b.median / a.median) * 1000) / 10 : null,
+      }
+    })
+  }, [detail, since, area, singleArea])
+
   // 오른쪽 목록 — 보는 평형 · 기간 · (그래프에서 고른 달) 의 거래, 최근 것부터
   const listed = useMemo(() => {
     return all
@@ -169,8 +195,13 @@ export function ComplexSidePanel({
     }
   }
 
+  const togglePair = () => {
+    if (!pair) setCompare(false)
+    setPair(!pair)
+  }
   const toggleCompare = () => {
     if (!compare) {
+      setPair(false)
       // 처음 켜면 거래가 많은 평형 둘을 미리 고른다. 기간은 전체로
       const counts = new Map<number, number>()
       for (const d of all) if (!d.cancelled) counts.set(areaKey(d.area), (counts.get(areaKey(d.area)) ?? 0) + 1)
@@ -194,7 +225,10 @@ export function ComplexSidePanel({
       {/* 1·2. 단지명 · 알림 · 관심 · 닫기 / 주소 — 아래를 끌어 내려도 늘 위에 (스크롤 영역 밖) */}
       <header className="shrink-0 border-b border-neutral-500/20 px-4 pt-3 pb-2">
         <div className="flex items-start gap-2">
-          <h2 className="min-w-0 flex-1 truncate pt-1 text-lg font-bold">{c.aptNm}</h2>
+          <div className="flex min-w-0 flex-1 items-center gap-2.5 pt-0.5">
+            <h2 className="min-w-0 truncate text-lg font-bold">{c.aptNm}</h2>
+            <DealSwitch deal={deal} onChange={setDeal} />
+          </div>
           <button type="button" onClick={() => setToast('이 단지의 신규 실거래가·댓글 알림은 준비 중이에요')} aria-label="신규 실거래가·댓글 알림 받기" title="신규 실거래가·댓글 알림 받기" className={iconBtn}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
@@ -302,16 +336,16 @@ export function ComplexSidePanel({
         <section aria-label="시세" className="rounded-xl border border-neutral-300/70 dark:border-neutral-700/70">
           <div>
             <div className="min-w-0 border-b border-neutral-300/70 p-2.5 dark:border-neutral-700/70">
-              <div className="flex flex-wrap gap-1 text-xs">
+              {/* 그래프 탭 — 칸을 꽉 채워 나눈다 (기간 둘 + 보기 둘). 고른 탭은 아래 굵은 줄 */}
+              <div className="-mx-2.5 -mt-2.5 mb-1 grid auto-cols-fr grid-flow-col border-b border-neutral-300/70 text-sm dark:border-neutral-700/70">
                 <button type="button" onClick={() => setPeriod('3y')} className={tab(period === '3y')}>
                   최근 3년
                 </button>
                 <button type="button" onClick={() => setPeriod('all')} className={tab(period === 'all')}>
                   전체 기간
                 </button>
-                <button type="button" onClick={() => setDeal(deal === 'trade' ? 'jeonse' : 'trade')} className={tab(false)} title="매매·전세 바꾸기">
-                  <span className={deal === 'trade' ? 'font-semibold text-orange-600 dark:text-orange-400' : ''}>매매</span>/
-                  <span className={deal === 'jeonse' ? 'font-semibold text-orange-600 dark:text-orange-400' : ''}>전세</span>
+                <button type="button" onClick={togglePair} className={tab(pair)} aria-pressed={pair} title="매매·전세를 한 그래프에 — 아래는 전세가율">
+                  매매/전세
                 </button>
                 {!singleArea && (
                   <button type="button" onClick={toggleCompare} className={tab(compare)} aria-pressed={compare} title="같은 단지 평형끼리 비교">
@@ -324,6 +358,11 @@ export function ComplexSidePanel({
                   <ApiProblem error={loaded.error} />
                 ) : !detail ? (
                   <p className="flex h-56 items-center justify-center text-xs text-neutral-400">실거래를 불러오는 중…</p>
+                ) : pair ? (
+                  <>
+                    <DealPairChart rows={pairRows} />
+                    {!detail.rentStatus.available && <p className="mt-1 text-[10px] text-neutral-500">{detail.rentStatus.message ?? '전월세 자료를 받지 못해 매매만 그렸어요'}</p>}
+                  </>
                 ) : deal === 'jeonse' && !detail.rentStatus.available ? (
                   <p className="flex h-56 items-center justify-center px-4 text-center text-xs text-neutral-500">{detail.rentStatus.message ?? '전월세 자료를 받지 못했어요'}</p>
                 ) : compare && compareAreas.length === 0 ? (
@@ -332,7 +371,9 @@ export function ComplexSidePanel({
                   <ComplexPriceChart series={series} dots={dots} selection={selection} onSelect={setSelection} valueLabel={valueName === '매매' ? '중앙값' : '전세 중앙값'} />
                 )}
               </div>
-              <p className="mt-1 text-[10px] text-neutral-400">한 달을 누르거나 끌어서 기간을 고르면 아래 목록이 그 기간만 보여요</p>
+              <p className="mt-1 text-[10px] text-neutral-400">
+                {pair ? '굵은 선은 달마다 중앙값, 옅은 띠는 그달 최저~최고 · 전세가율은 전세 중앙값 ÷ 매매 중앙값' : '한 달을 누르거나 끌어서 기간을 고르면 아래 목록이 그 기간만 보여요'}
+              </p>
             </div>
 
             <div className="flex min-w-0 flex-col p-2.5">
@@ -434,11 +475,52 @@ function chip(on: boolean) {
   ].join(' ')
 }
 
+/**
+ * 매매·전세 바꾸기 — 동그란 밀기 단추. 누른 쪽에 주황 동그라미가 미끄러져 간다.
+ * 평균가·평형·그래프(매매/전세 함께가 아닐 때)·거래 목록이 고른 쪽으로 바뀐다
+ */
+function DealSwitch({ deal, onChange }: { deal: Deal; onChange: (deal: Deal) => void }) {
+  return (
+    <div role="radiogroup" aria-label="매매·전세" className="relative grid h-7 shrink-0 grid-cols-2 rounded-full bg-neutral-500/15 p-0.5 text-xs">
+      <span
+        aria-hidden
+        className={`absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-full bg-orange-500 shadow-sm transition-transform duration-200 ease-out ${deal === 'jeonse' ? 'translate-x-full' : ''}`}
+      />
+      {(['trade', 'jeonse'] as const).map((d) => (
+        <button
+          key={d}
+          type="button"
+          role="radio"
+          aria-checked={deal === d}
+          onClick={() => onChange(d)}
+          className={`relative z-10 cursor-pointer rounded-full px-3 font-semibold transition-colors ${deal === d ? 'text-white' : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100'}`}
+        >
+          {d === 'trade' ? '매매' : '전세'}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** 그래프 탭 — 칸을 나눠 가득, 고른 탭은 아래 굵은 줄 */
 function tab(on: boolean) {
   return [
-    'cursor-pointer rounded-md px-2 py-1 transition-colors',
-    on ? 'bg-orange-500/15 font-semibold text-orange-700 dark:text-orange-300' : 'text-neutral-500 hover:bg-neutral-500/10 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100',
+    '-mb-px cursor-pointer border-b-2 py-2.5 text-center whitespace-nowrap transition-colors',
+    on ? 'border-neutral-900 font-semibold text-neutral-900 dark:border-neutral-50 dark:text-neutral-50' : 'border-transparent text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100',
   ].join(' ')
+}
+
+/** 달마다 중앙값·최저·최고 (만원) */
+function monthlyStats(rows: { month: string; value: number }[]): Map<string, { median: number; min: number; max: number }> {
+  const byMonth = new Map<string, number[]>()
+  for (const d of rows) byMonth.set(d.month, [...(byMonth.get(d.month) ?? []), d.value])
+  const out = new Map<string, { median: number; min: number; max: number }>()
+  for (const [month, values] of byMonth) {
+    const s = [...values].sort((a, b) => a - b)
+    const mid = Math.floor(s.length / 2)
+    out.set(month, { median: s.length % 2 ? s[mid] : Math.round((s[mid - 1] + s[mid]) / 2), min: s[0], max: s[s.length - 1] })
+  }
+  return out
 }
 
 /** 월마다 중앙값 (만원) */

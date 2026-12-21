@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Bar, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceDot, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
+import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceDot, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
 import type { MouseHandlerDataParam } from 'recharts'
 import { eok } from '../utils/priceSeries'
 
@@ -278,4 +278,129 @@ function monthsBetween(a: string, b: string): number {
   const [ay, am] = a.split('-').map(Number)
   const [by, bm] = b.split('-').map(Number)
   return (by - ay) * 12 + (bm - am)
+}
+
+/** 매매·전세 함께 보기 — 달마다 두 중앙값과 그달 최저~최고(띠), 전세가율(전세 ÷ 매매 %) */
+export interface DealPairRow {
+  month: string
+  trade: number | null
+  tradeBand: [number, number] | null
+  jeonse: number | null
+  jeonseBand: [number, number] | null
+  ratio: number | null
+}
+
+export const TRADE_COLOR = '#4f46e5'
+export const JEONSE_COLOR = '#16a34a'
+const PAIR_Y_WIDTH = 44
+const PAIR_RIGHT = 40
+
+/**
+ * 매매/전세 그래프 — 위는 매매(남색)·전세(초록) 월별 중앙값 굵은 선과 그달 최저~최고 옅은 띠, 선 끝에 이름.
+ * 아래는 전세가율(전세 중앙값 ÷ 매매 중앙값) 회색 선과 그 기간 평균 점선. 두 그래프는 같은 달 축을 쓴다
+ */
+export function DealPairChart({ rows }: { rows: DealPairRow[] }) {
+  const ratios = rows.map((r) => r.ratio).filter((v): v is number => v != null)
+  const avg = ratios.length ? Math.round((ratios.reduce((s, v) => s + v, 0) / ratios.length) * 10) / 10 : null
+  const lastOf = (key: 'trade' | 'jeonse') => [...rows].reverse().find((r) => r[key] != null)
+  const lastTrade = lastOf('trade')
+  const lastJeonse = lastOf('jeonse')
+  if (rows.length === 0) {
+    return <p className="flex h-56 items-center justify-center text-xs text-neutral-400">이 조건의 거래가 없어요</p>
+  }
+  const xTick = { fontSize: 10, fill: '#94a3b8' }
+  const tickFormatter = (m: string) => m.replace('-', '.').slice(2)
+  return (
+    <div className="select-none [&_*:focus]:outline-none">
+      <div className="h-48">
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={rows} margin={{ top: 12, right: PAIR_RIGHT, bottom: 0, left: 0 }} style={{ overflow: 'visible' }}>
+            <CartesianGrid yAxisId="price" strokeDasharray="3 4" stroke="#94a3b8" strokeOpacity={0.4} vertical={false} />
+            <XAxis dataKey="month" hide />
+            <YAxis yAxisId="price" tick={xTick} axisLine={false} tickLine={false} tickFormatter={(v) => `${Math.round(Number(v) / 10000)}억`} width={PAIR_Y_WIDTH} domain={[0, 'auto']} />
+            <Tooltip content={(p) => <PairCard {...(p as unknown as HoverProps)} />} cursor={{ stroke: '#475569', strokeWidth: 1 }} isAnimationActive={false} />
+            <Area yAxisId="price" dataKey="tradeBand" stroke="none" fill={TRADE_COLOR} fillOpacity={0.14} connectNulls isAnimationActive={false} tooltipType="none" activeDot={false} />
+            <Area yAxisId="price" dataKey="jeonseBand" stroke="none" fill={JEONSE_COLOR} fillOpacity={0.14} connectNulls isAnimationActive={false} tooltipType="none" activeDot={false} />
+            <Line yAxisId="price" type="monotone" dataKey="trade" name="매매" stroke={TRADE_COLOR} strokeWidth={3} dot={false} activeDot={{ r: 4, fill: TRADE_COLOR, stroke: '#fff', strokeWidth: 2 }} connectNulls isAnimationActive={false} />
+            <Line yAxisId="price" type="monotone" dataKey="jeonse" name="전세" stroke={JEONSE_COLOR} strokeWidth={3} dot={false} activeDot={{ r: 4, fill: JEONSE_COLOR, stroke: '#fff', strokeWidth: 2 }} connectNulls isAnimationActive={false} />
+            {lastTrade && <ReferenceDot yAxisId="price" x={lastTrade.month} y={lastTrade.trade!} r={0} ifOverflow="visible" label={(p: LabelBox) => <EndLabel {...p} text="매매" color={TRADE_COLOR} />} />}
+            {lastJeonse && <ReferenceDot yAxisId="price" x={lastJeonse.month} y={lastJeonse.jeonse!} r={0} ifOverflow="visible" label={(p: LabelBox) => <EndLabel {...p} text="전세" color={JEONSE_COLOR} />} />}
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+      {/* 전세가율 — 옅은 바탕 칸, 왼쪽 이름·오른쪽 평균 */}
+      <div className="relative mt-1 h-20 rounded-md bg-neutral-500/5">
+        <span className="absolute top-1/2 left-0 -translate-y-1/2 text-[10px] text-neutral-500 dark:text-neutral-400" style={{ width: PAIR_Y_WIDTH }}>
+          전세가율
+        </span>
+        {avg != null && (
+          <span className="absolute top-1/2 right-0 -translate-y-1/2 text-right text-[10px] leading-3 text-neutral-500 dark:text-neutral-400" style={{ width: PAIR_RIGHT - 2 }}>
+            평균
+            <br />
+            {avg}%
+          </span>
+        )}
+        <ResponsiveContainer width="100%" height="100%">
+          <ComposedChart data={rows} margin={{ top: 6, right: PAIR_RIGHT, bottom: 0, left: PAIR_Y_WIDTH }}>
+            <XAxis dataKey="month" tick={xTick} tickLine={false} axisLine={false} tickFormatter={tickFormatter} minTickGap={16} />
+            <YAxis yAxisId="ratio" hide domain={['dataMin - 5', 'dataMax + 5']} />
+            {avg != null && <ReferenceLine yAxisId="ratio" y={avg} stroke="#94a3b8" strokeDasharray="2 3" />}
+            <Tooltip content={(p) => <RatioCard {...(p as unknown as HoverProps)} />} cursor={{ stroke: '#475569', strokeWidth: 1 }} isAnimationActive={false} />
+            <Line yAxisId="ratio" type="monotone" dataKey="ratio" stroke="#6b7280" strokeWidth={1.5} dot={false} connectNulls isAnimationActive={false} />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+      {ratios.length === 0 && <p className="mt-1 text-[10px] text-neutral-400">같은 달에 매매·전세가 함께 있어야 전세가율을 그려요</p>}
+    </div>
+  )
+}
+
+interface LabelBox {
+  viewBox?: { x?: number; y?: number; width?: number; height?: number }
+}
+
+/** 선 끝 이름 — 마지막 점 오른쪽 */
+function EndLabel({ viewBox, text, color }: LabelBox & { text: string; color: string }) {
+  const x = (viewBox?.x ?? 0) + (viewBox?.width ?? 0) / 2
+  const y = (viewBox?.y ?? 0) + (viewBox?.height ?? 0) / 2
+  return (
+    <text x={x + 6} y={y + 4} fontSize={11} fontWeight={700} fill={color}>
+      {text}
+    </text>
+  )
+}
+
+/** 매매/전세 그래프 말풍선 — 그달 두 중앙값과 전세가율 */
+function PairCard({ active, label, payload }: HoverProps) {
+  if (!active || !label || !payload?.length) return null
+  const row = (payload.find((p) => p.payload && 'month' in p.payload)?.payload ?? {}) as unknown as DealPairRow
+  return (
+    <div className="rounded-lg border border-neutral-200 bg-white/95 px-2.5 py-1.5 text-xs shadow-md dark:border-neutral-700 dark:bg-neutral-900/95">
+      <p className="font-semibold text-neutral-800 dark:text-neutral-100">{label.replace('-', '.')}</p>
+      <PairLine color={TRADE_COLOR} name="매매" value={row.trade} />
+      <PairLine color={JEONSE_COLOR} name="전세" value={row.jeonse} />
+      {row.ratio != null && <p className="mt-0.5 text-neutral-500">전세가율 {row.ratio}%</p>}
+    </div>
+  )
+}
+
+function PairLine({ color, name, value }: { color: string; name: string; value: number | null }) {
+  return (
+    <p className="mt-0.5 flex items-center gap-1.5 text-neutral-700 dark:text-neutral-200">
+      <span className="inline-block h-2 w-2 rounded-full" style={{ background: color }} />
+      <span className="text-neutral-500">{name}</span>
+      <span className="font-semibold">{value == null ? '거래 없음' : `중앙값 ${eok(value)}`}</span>
+    </p>
+  )
+}
+
+/** 전세가율 그래프 말풍선 */
+function RatioCard({ active, label, payload }: HoverProps) {
+  if (!active || !label || !payload?.length) return null
+  const row = (payload[0]?.payload ?? {}) as unknown as DealPairRow
+  return (
+    <div className="rounded-lg border border-neutral-200 bg-white/95 px-2.5 py-1 text-xs shadow-md dark:border-neutral-700 dark:bg-neutral-900/95">
+      {label.replace('-', '.')} · 전세가율 <span className="font-semibold">{row.ratio == null ? '—' : `${row.ratio}%`}</span>
+    </div>
+  )
 }
