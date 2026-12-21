@@ -37,7 +37,11 @@ interface PostActions {
  * 글에 사진을 여러 장(10장까지) 붙일 수 있고, 답글은 한 단계(대댓글)까지.
  * 글 오른쪽 ⋯ — 내 글은 고치기·지우기, 남의 글은 신고하기·이 사용자의 글 안 보기.
  */
-export function CommunityPanel({ type, targetId }: { type: FavoriteType; targetId: string }) {
+/**
+ * step 을 주면 원글을 그 수만큼만 보이고 아래 '더보기'로 step 개씩 더 (아파트 시세 지도의 단지 창 — 3개씩).
+ * 받아 둔 글을 다 보였는데 서버에 더 있으면 다음 쪽을 받아 이어 보인다. 없으면 '이전 이야기 더 보기'(쪽 단위)
+ */
+export function CommunityPanel({ type, targetId, step }: { type: FavoriteType; targetId: string; step?: number }) {
   const [posts, setPosts] = useState<CommunityPost[]>([])
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(0)
@@ -47,6 +51,8 @@ export function CommunityPanel({ type, targetId }: { type: FavoriteType; targetI
   const [reporting, setReporting] = useState<CommunityPost | null>(null)
   const [hiddenVersion, setHiddenVersion] = useState(0)
   const loggedIn = useAuthStore((s) => !!s.me)
+  /** step 이 있을 때 보이는 원글 수 */
+  const [visible, setVisible] = useState(step ?? 0)
 
   const load = useCallback(
     async (nextPage: number, signal?: AbortSignal) => {
@@ -135,12 +141,26 @@ export function CommunityPanel({ type, targetId }: { type: FavoriteType; targetI
       )}
 
       <ul className="mt-2 divide-y divide-neutral-100 dark:divide-neutral-800">
-        {posts.map((p) => (
+        {(step ? posts.slice(0, visible) : posts).map((p) => (
           <RootItem key={p.id} post={p} type={type} targetId={targetId} actions={actions} />
         ))}
       </ul>
 
-      {page + 1 < totalPages && (
+      {step != null && (visible < posts.length || page + 1 < totalPages) && (
+        <button
+          type="button"
+          onClick={() => {
+            // 받아 둔 글을 다 보였으면 다음 쪽을 받아 온다
+            if (visible + step > posts.length && page + 1 < totalPages) void load(page + 1)
+            setVisible((v) => v + step)
+          }}
+          className="mt-3 h-9 w-full cursor-pointer rounded-lg border border-neutral-200 text-sm text-neutral-600 hover:border-neutral-400 dark:border-neutral-700 dark:text-neutral-300"
+        >
+          더보기
+        </button>
+      )}
+
+      {step == null && page + 1 < totalPages && (
         <button
           type="button"
           onClick={() => void load(page + 1)}

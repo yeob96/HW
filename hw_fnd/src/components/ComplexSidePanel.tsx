@@ -13,7 +13,7 @@ import { LocationMapModal } from './LocationPanel'
 import { OnbidLocationMap } from './OnbidLocationMap'
 
 /** 넓은 화면에서 창의 폭 (px) — 지도는 이만큼 오른쪽을 비우고 단지를 가운데에 둔다 */
-export const SIDE_PANEL_W = 600
+export const SIDE_PANEL_W = 780
 /** 거래 목록 한 쪽에 보이는 줄 수 */
 const LIST_PAGE = 6
 
@@ -35,8 +35,8 @@ const areaKey = (a: number) => Math.round(a * 10) / 10
 /**
  * 아파트 시세 지도에서 단지를 누르면 오른쪽에 뜨는 창 — 상세 화면으로 넘어가지 않고 지도 옆에서 본다.
  * 위에서부터: 단지명·알림·관심·닫기 / 주소·복사 / 최근 평균가와 평형 단추 · 작은 지도(누르면 크게·직장 거리) /
- * 시세 그래프(최근 3년·전체 기간·매매/전세·비교, 끌어 기간 보기)와 그 기간의 거래 목록 / 분양 당시 정보 · 이야기.
- * 그래프에서 한 달을 누르거나 끌어 고르면 오른쪽 목록이 그 기간만 보인다.
+ * 시세 그래프(최근 3년·전체 기간·매매/전세·비교, 끌어 기간 보기)와 그 아래 그 기간의 거래 목록 / 분양 당시 정보 / 이야기(3개씩, 더보기).
+ * 그래프에서 한 달을 누르거나 끌어 고르면 아래 목록이 그 기간만 보인다.
  * 비교를 켜면 평형 단추가 여러 개 고르기로 바뀌고, 고른 평형마다 다른 색 선으로 전체 기간을 그린다.
  */
 export function ComplexSidePanel({
@@ -175,21 +175,21 @@ export function ComplexSidePanel({
     <aside
       aria-label={`${c.aptNm} 시세`}
       style={{ top, ['--side-w' as string]: `${SIDE_PANEL_W}px` }}
-      className="@container absolute right-3 bottom-3 left-3 z-[60] flex flex-col overflow-hidden rounded-2xl border border-white/60 bg-white/90 shadow-2xl backdrop-blur-md starting:translate-x-6 starting:opacity-0 transition-[translate,opacity] duration-300 ease-out sm:left-auto sm:w-[min(var(--side-w),calc(100vw-24rem-7rem))] dark:border-neutral-700/60 dark:bg-neutral-900/90"
+      className="absolute right-3 bottom-3 left-3 z-[60] flex flex-col overflow-hidden rounded-2xl border border-white/60 bg-white/90 shadow-2xl backdrop-blur-md starting:translate-x-6 starting:opacity-0 transition-[translate,opacity] duration-300 ease-out sm:left-auto sm:w-[min(var(--side-w),calc(100vw-24rem-7rem))] dark:border-neutral-700/60 dark:bg-neutral-900/90"
     >
       <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4">
         {/* 1. 단지명 · 알림 · 관심 · 닫기 */}
         <div className="flex items-start gap-2">
           <h2 className="min-w-0 flex-1 truncate pt-1 text-lg font-bold">{c.aptNm}</h2>
           <button type="button" onClick={() => setToast('이 단지의 신규 실거래가·댓글 알림은 준비 중이에요')} aria-label="신규 실거래가·댓글 알림 받기" title="신규 실거래가·댓글 알림 받기" className={iconBtn}>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
               <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
               <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
             </svg>
           </button>
-          <FavoriteButton type="COMPLEX" id={c.id} snapshot={snapshot} />
+          <FavoriteButton type="COMPLEX" id={c.id} snapshot={snapshot} small />
           <button type="button" onClick={onClose} aria-label="닫기 — 지도를 읍면동으로" title="닫기" className={iconBtn}>
-            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
               <path d="M6 6l12 12M18 6 6 18" />
             </svg>
           </button>
@@ -265,8 +265,8 @@ export function ComplexSidePanel({
 
         {/* 4. 시세 그래프 | 그 기간의 거래 목록 */}
         <section aria-label="시세" className="rounded-xl border border-neutral-300/70 dark:border-neutral-700/70">
-          <div className="grid @lg:grid-cols-[minmax(0,1.15fr)_minmax(0,1fr)]">
-            <div className="min-w-0 border-neutral-300/70 p-2.5 @lg:border-r dark:border-neutral-700/70">
+          <div>
+            <div className="min-w-0 border-b border-neutral-300/70 p-2.5 dark:border-neutral-700/70">
               <div className="flex flex-wrap gap-1 text-xs">
                 <button type="button" onClick={() => setPeriod('3y')} className={tab(period === '3y')}>
                   최근 3년
@@ -295,7 +295,7 @@ export function ComplexSidePanel({
                   <ComplexPriceChart series={series} selection={selection} onSelect={setSelection} valueLabel={valueName === '매매' ? '중앙값' : '전세 중앙값'} />
                 )}
               </div>
-              <p className="mt-1 text-[10px] text-neutral-400">한 달을 누르거나 끌어서 기간을 고르면 오른쪽 목록이 그 기간만 보여요</p>
+              <p className="mt-1 text-[10px] text-neutral-400">한 달을 누르거나 끌어서 기간을 고르면 아래 목록이 그 기간만 보여요</p>
             </div>
 
             <div className="flex min-w-0 flex-col p-2.5">
@@ -315,6 +315,7 @@ export function ComplexSidePanel({
                   <tr>
                     <th className="py-1 font-normal">계약일</th>
                     <th className="font-normal">전용</th>
+                    <th className="font-normal">층</th>
                     <th className="text-right font-normal">{deal === 'trade' ? '거래가' : '보증금'}</th>
                   </tr>
                 </thead>
@@ -323,18 +324,16 @@ export function ComplexSidePanel({
                     <tr key={`${d.date}-${i}`} className={`border-t border-neutral-500/15 ${d.cancelled ? 'text-neutral-400 line-through' : ''}`}>
                       <td className="py-1.5 whitespace-nowrap">{dotDate(d.date)}</td>
                       <td className="whitespace-nowrap text-neutral-600 dark:text-neutral-300">{formatArea(d.area, 1)}</td>
-                      <td className="text-right">
+                      <td className="whitespace-nowrap text-neutral-500 dark:text-neutral-400">{d.floor != null ? `${d.floor}층` : '—'}</td>
+                      <td className="text-right whitespace-nowrap">
                         <span className="font-semibold">{eok(d.value)}</span>
-                        <span className="block text-[10px] text-neutral-400">
-                          {d.floor != null ? `${d.floor}층` : ''}
-                          {d.cancelled ? ' · 해제' : ''}
-                        </span>
+                        {d.cancelled && <span className="ml-1 text-[10px] text-neutral-400">해제</span>}
                       </td>
                     </tr>
                   ))}
                   {detail && shownRows.length === 0 && (
                     <tr>
-                      <td colSpan={3} className="py-6 text-center text-neutral-400">
+                      <td colSpan={4} className="py-6 text-center text-neutral-400">
                         이 조건의 거래가 없어요
                       </td>
                     </tr>
@@ -360,7 +359,7 @@ export function ComplexSidePanel({
         {detail && <p className="mt-1 text-[10px] text-neutral-400">{detail.sourceNote}</p>}
 
         {/* 5. 분양 당시 정보 · 경쟁률 | 이야기 */}
-        <div className="mt-3 grid gap-3 @lg:grid-cols-2">
+        <div className="mt-3 space-y-3">
           <section aria-label="분양 당시 정보" className="rounded-xl border border-dashed border-neutral-300 p-3 dark:border-neutral-700">
             <p className="text-sm font-semibold">분양 당시 정보 · 경쟁률</p>
             <p className="mt-2 text-xs leading-relaxed break-keep text-neutral-500 dark:text-neutral-400">
@@ -368,7 +367,7 @@ export function ComplexSidePanel({
             </p>
           </section>
           <div className="min-w-0">
-            <CommunityPanel type="COMPLEX" targetId={c.id} />
+            <CommunityPanel type="COMPLEX" targetId={c.id} step={3} />
           </div>
         </div>
       </div>
@@ -386,8 +385,9 @@ export function ComplexSidePanel({
   )
 }
 
+/** 알림·닫기 — 관심(FavoriteButton small)과 같은 크기·테두리·색 */
 const iconBtn =
-  'flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-neutral-300/80 text-neutral-600 transition-colors hover:bg-neutral-500/10 hover:text-neutral-900 dark:border-neutral-600/80 dark:text-neutral-300 dark:hover:text-neutral-50'
+  'flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-neutral-200 text-neutral-400 transition-colors hover:border-neutral-400 hover:text-neutral-600 dark:border-neutral-700 dark:hover:border-neutral-500 dark:hover:text-neutral-200'
 const pagerBtn = 'flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-sm hover:bg-neutral-500/15 disabled:cursor-default disabled:opacity-30'
 
 function chip(on: boolean) {
