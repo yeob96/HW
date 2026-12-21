@@ -236,7 +236,8 @@ export function ComplexSidePanel({
                 {!detail ? '…' : recent.avg != null ? formatManwon(recent.avg) : '거래 없음'}
               </span>
               {recent.pct != null && (
-                <>
+                // 등락률과 ? 를 한 덩어리로 — ? 는 등락률 글자 높이 가운데에 (큰 가격 글자 가운데가 아니라)
+                <span className="inline-flex items-center gap-1">
                   <span className={`text-sm font-semibold ${recent.pct > 0 ? 'text-rose-500' : recent.pct < 0 ? 'text-blue-500' : 'text-neutral-400'}`}>
                     {recent.pct > 0 ? '+' : ''}
                     {recent.pct}%
@@ -245,7 +246,7 @@ export function ComplexSidePanel({
                   <span
                     tabIndex={0}
                     aria-label={`최근 6개월간 ${valueName}가 등락률 — 직전 6개월 평균 대비`}
-                    className="group/pct relative inline-flex size-4 cursor-help items-center justify-center self-center rounded-full border border-neutral-400/70 text-[10px] leading-none font-semibold text-neutral-400 outline-none focus-visible:ring-2 focus-visible:ring-orange-500/60 dark:border-neutral-500 dark:text-neutral-400"
+                    className="group/pct relative inline-flex size-3.5 cursor-help items-center justify-center rounded-full border border-neutral-400/70 text-[9px] leading-none font-semibold text-neutral-400 outline-none focus-visible:ring-2 focus-visible:ring-orange-500/60 dark:border-neutral-500 dark:text-neutral-400"
                   >
                     ?
                     <span
@@ -257,7 +258,7 @@ export function ComplexSidePanel({
                       <span className="opacity-75">최근 6개월 평균 {valueName}가를 그 앞 6개월(7~12개월 전) 평균과 견준 비율</span>
                     </span>
                   </span>
-                </>
+                </span>
               )}
             </p>
             {detail && recent.avg == null && recent.last && (
