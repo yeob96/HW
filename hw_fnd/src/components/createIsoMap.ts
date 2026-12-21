@@ -93,6 +93,8 @@ export interface IsoMapOptions {
    * map.zoomIn/zoomOut · 지도 보기 store · {@link IsoMapHandle.setRail} 로 대신한다 (아파트 시세 전체 화면 지도)
    */
   externalControls?: boolean
+  /** 지도 설정(톱니)에 '지도 크게 보기·작게 보기'를 넣는다 — 목록 화면(임대·분양·공매)의 지도 (useBigMapStore) */
+  expandable?: boolean
   /**
    * 지도를 손으로 확대·축소·이동하지 못하게 — 휠·두 번 누르기·두 손가락·키보드 확대와 끌어 옮기기를 끈다 (아파트 시세).
    * 끌면 저항감 있게 조금 따라오다가 놓으면 튕기듯 제자리로 돌아온다. 휠을 아래로(축소) 굴리면 onWheelOut
@@ -160,7 +162,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   })
   // 지도 설정 — 오른쪽 위 톱니를 누르면 확대·축소·2D/3D·철도 노선도(모바일은 나침반까지)가 아래로 주르륵.
   // 2D/3D 를 바꾸면 기울기와 판 위 선·마커 높이는 watchIsoView 가 그 자리에서 다시 맞춘다
-  const removeToggle = external ? () => {} : mountMapToolsDock(container, map, rail)
+  const removeToggle = external ? () => {} : mountMapToolsDock(container, map, rail, options.expandable ?? false)
 
   let labels: IsoPlaceLabels | null = null
   let streets: IsoStreets | null = null

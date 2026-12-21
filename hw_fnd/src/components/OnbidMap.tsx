@@ -1,6 +1,6 @@
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import { Marker } from 'maplibre-gl'
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link } from 'react-router-dom'
 import {
   type OnbidBounds,
@@ -21,6 +21,9 @@ import { type IsoMapHandle, createIsoMap } from './createIsoMap'
 import { type IsoPick, type IsoRegions, fitKorea, isoCamera, slabPx, slabTopPx } from './isoMap'
 import { IsoSea } from './IsoSea'
 import { MapLoading } from './MapLoading'
+import { BIG_CARD, BIG_FRAME, BIG_HOVER_TAG, BIG_LIST, BIG_SEARCH_WRAP } from './bigMapClasses'
+import { ISO_MAP_BG } from './createIsoMap'
+import { useBigMapLayout } from '../utils/useBigMapLayout'
 
 /**
  * 마지막으로 본 지도 위치 — 손으로 움직였으면 목록 ↔ 지도를 오갈 때 그 자리에서 다시 연다.
@@ -49,6 +52,13 @@ interface Props {
    * TODO(경매 데이터): 경매 지도 API 를 이으면 이걸 빼고 그 검색을 부르게
    */
   noData?: string
+  /**
+   * 지도 크게 보기 — 위 메뉴 줄 아래를 지도가 다 쓰고(아파트 시세처럼) 검색창은 위 가운데, 목록은 왼쪽에 띄운다.
+   * 같은 자리(DOM)에서 모양만 바꿔 지도를 다시 만들지 않는다
+   */
+  big?: boolean
+  /** 크게 볼 때 지도 위에 띄울 검색창 (화면의 검색줄 floating) */
+  bigSearch?: ReactNode
 }
 
 /**
@@ -62,7 +72,8 @@ interface Props {
  * 넓게 본 지도(축척 50km 이상)에서는 시도 단위로 고른다 — 마우스를 올리면 마커를 숨기고 시도가 통째로 떠오르며
  * 그 시도의 물건 수를 보이고, 누르면 시도 전체가 화면에 들어오게 옮긴다. 검색 조건은 바꾸지 않아 지도에 보이는 물건이 다 나온다.
  */
-export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Props) {
+export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData, big = false, bigSearch }: Props) {
+  const { frameStyle, searchRef, panelTop } = useBigMapLayout(big)
   const containerRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
@@ -141,6 +152,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
         maxBounds: MAX_BOUNDS,
         // 축척 1km/2km 이하면 읍면동 경계, 2.5km/5km 이하면 히트맵 대신 숲·강 + 판 밖 바다
         zoomDetail: true,
+        expandable: true,
         onSea: setSea,
         onHover: (pick) =>
           setHoverRegion(pick && pick.kind === 'city' ? { ...pick, count: isoRef.current?.countOf(pick.code) ?? 0 } : pick),
@@ -552,8 +564,16 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
   const empty = !loading && error == null && result != null && items.length === 0
 
   return (
-    <div>
-      <div className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400" aria-live="polite">
+    <div className={big ? `${BIG_FRAME} ${ISO_MAP_BG}` : undefined} style={frameStyle}>
+      {/* 크게 볼 때 — 위 가운데에 검색창 (빈 자리는 지도를 그대로 누를 수 있게) */}
+      {big && bigSearch && (
+        <div className={BIG_SEARCH_WRAP}>
+          <div ref={searchRef} className="pointer-events-auto mx-auto w-full max-w-4xl">
+            {bigSearch}
+          </div>
+        </div>
+      )}
+      <div className={`mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400 ${big ? 'hidden' : ''}`} aria-live="polite">
         {/* 시군구 점 모드는 시군구 경계 상자로 불러와 이 수가 시군구 건수와 다르다 — 옆 목록 머리가 대신 센다 */}
         {result && !cityFocus && (
           <span>
@@ -577,8 +597,14 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
         </div>
       )}
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className="relative isolate h-[58vh] min-h-[320px] overflow-hidden rounded-xl border border-neutral-200 bg-[radial-gradient(ellipse_at_50%_40%,#e7e5e4_0%,#c9c6c3_70%,#b5b1ad_100%)] lg:h-[640px] dark:border-neutral-800 dark:bg-[radial-gradient(ellipse_at_50%_40%,#2a2826_0%,#1c1b1a_70%,#141312_100%)]">
+      <div className={big ? 'absolute inset-0' : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]'}>
+        <div
+          className={
+            big
+              ? 'absolute inset-0 isolate overflow-hidden bg-[radial-gradient(ellipse_at_50%_40%,#e7e5e4_0%,#c9c6c3_70%,#b5b1ad_100%)] dark:bg-[radial-gradient(ellipse_at_50%_40%,#2a2826_0%,#1c1b1a_70%,#141312_100%)]'
+              : 'relative isolate h-[58vh] min-h-[320px] overflow-hidden rounded-xl border border-neutral-200 bg-[radial-gradient(ellipse_at_50%_40%,#e7e5e4_0%,#c9c6c3_70%,#b5b1ad_100%)] lg:h-[640px] dark:border-neutral-800 dark:bg-[radial-gradient(ellipse_at_50%_40%,#2a2826_0%,#1c1b1a_70%,#141312_100%)]'
+          }
+        >
           {/* 바다 — 숲·강을 칠할 만큼 확대하면 판 밖 빈 곳을 바다색으로 (다른 판 지도와 같은 IsoSea) */}
           <IsoSea show={sea} />
           {/* maplibre 가 컨테이너에 position: relative 를 걸므로 한 겹 감싼다. 확대 버튼·출처는 마커보다 위로 
@@ -615,7 +641,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
           )}
 
           {hoverRegion?.kind === 'sido' && (
-            <p className="pointer-events-none absolute top-3 left-3 z-40 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs shadow dark:bg-neutral-900/95">
+            <p className={`pointer-events-none ${big ? BIG_HOVER_TAG : 'absolute top-3 left-3 z-40'} rounded-lg bg-white/95 px-2.5 py-1.5 text-xs shadow dark:bg-neutral-900/95`}>
               <span className="font-semibold text-neutral-900 dark:text-neutral-50">{hoverRegion.name}</span>
               <span className="ml-1.5 font-semibold text-orange-600 dark:text-orange-400">
                 {sidoCounts ? `${(sidoCounts[hoverRegion.name] ?? 0).toLocaleString()}건` : '…'}
@@ -624,7 +650,7 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
             </p>
           )}
           {hoverRegion?.kind === 'city' && (
-            <p className="pointer-events-none absolute top-3 left-3 z-40 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs shadow dark:bg-neutral-900/95">
+            <p className={`pointer-events-none ${big ? BIG_HOVER_TAG : 'absolute top-3 left-3 z-40'} rounded-lg bg-white/95 px-2.5 py-1.5 text-xs shadow dark:bg-neutral-900/95`}>
               <span className="text-neutral-500 dark:text-neutral-400">{hoverRegion.sido} </span>
               <span className="font-semibold text-neutral-900 dark:text-neutral-50">{hoverRegion.name}</span>
               <span className="ml-1.5 font-semibold text-orange-600 dark:text-orange-400">
@@ -639,13 +665,14 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData }: Pro
           )}
 
           {cardItem && (
-            <SelectedCard item={cardItem} open={selected != null} onClose={() => setSelectedId(null)} onClosed={clearCard} />
+            <SelectedCard item={cardItem} open={selected != null} onClose={() => setSelectedId(null)} onClosed={clearCard} bigTop={big ? panelTop : null} />
           )}
         </div>
 
         <aside
           aria-label="지도 범위 안 물건"
-          className="flex max-h-[45vh] min-h-0 flex-col overflow-hidden rounded-xl border border-neutral-200 lg:h-[640px] lg:max-h-none dark:border-neutral-800"
+          style={big ? { top: panelTop } : undefined}
+          className={big ? BIG_LIST : 'flex max-h-[45vh] min-h-0 flex-col overflow-hidden rounded-xl border border-neutral-200 lg:h-[640px] lg:max-h-none dark:border-neutral-800'}
         >
           {spotItems.length > 0 ? (
             <p className="flex items-center justify-between gap-2 border-b border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-600 dark:border-neutral-800 dark:text-neutral-300">
@@ -788,11 +815,14 @@ function SelectedCard({
   open,
   onClose,
   onClosed,
+  bigTop = null,
 }: {
   item: OnbidMapMarker
   open: boolean
   onClose: () => void
   onClosed: () => void
+  /** 지도 크게 보기면 목록 창 오른쪽 위(이 높이)에 — 아니면 null */
+  bigTop?: number | null
 }) {
   // 사라지는 효과(300ms)가 끝나면 치운다 — 탭이 뒤에 있거나 애니메이션을 끈 환경에서는 transitionend 가 안 올 수 있어 시간으로
   useEffect(() => {
@@ -805,10 +835,13 @@ function SelectedCard({
       role="dialog"
       aria-label="선택한 물건"
       aria-hidden={!open}
+      style={bigTop != null ? { top: bigTop } : undefined}
       className={[
         // 배경은 반투명 — 뒤의 지도가 비쳐 보이게
-        // 넓은 화면은 왼쪽 위, 휴대폰은 아래 (위는 지도 버튼 자리)
-        'absolute right-2 bottom-2 left-2 z-50 rounded-xl border border-neutral-200/70 bg-white/50 shadow-lg transition-[opacity,translate] duration-300 ease-out sm:top-3 sm:right-auto sm:bottom-auto sm:left-3 sm:w-auto sm:max-w-80 dark:border-neutral-700/70 dark:bg-neutral-900/50',
+        // 넓은 화면은 왼쪽 위, 휴대폰은 아래 (위는 지도 버튼 자리). 크게 보기면 목록 창 오른쪽 위
+        bigTop != null
+          ? `${BIG_CARD} transition-[opacity,translate] duration-300 ease-out`
+          : 'absolute right-2 bottom-2 left-2 z-50 rounded-xl border border-neutral-200/70 bg-white/50 shadow-lg transition-[opacity,translate] duration-300 ease-out sm:top-3 sm:right-auto sm:bottom-auto sm:left-3 sm:w-auto sm:max-w-80 dark:border-neutral-700/70 dark:bg-neutral-900/50',
         // 처음 나타날 때도 스르륵 — 아래 카드는 아래에서, 위 카드는 위에서
         'starting:translate-y-2 starting:opacity-0 sm:starting:-translate-y-2',
         open ? 'translate-y-0 opacity-100' : 'pointer-events-none translate-y-2 opacity-0 sm:-translate-y-2',

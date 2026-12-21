@@ -36,6 +36,7 @@ import { matchesAreas } from '../utils/regionMatch'
 import { useEligibility } from '../utils/useEligibility'
 import { useLoad } from '../utils/useLoad'
 import { useStoredView } from '../utils/useStoredView'
+import { useBigMapStore } from '../store/bigMapStore'
 
 /**
  * 분양 — 최근 6개월 모집공고. 공매 목록과 같은 틀(ListTemplate).
@@ -109,6 +110,7 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
   const [showDetail, setShowDetail] = useState(false)
   const [sort, setSort] = useState<Sort>('newest')
   const [view, setView] = useStoredView('hw-presale-view', VIEWS)
+  const bigMapOn = useBigMapStore((st) => st.big)
   const [day, setDay] = useState<string | null>(null)
 
   useEffect(() => {
@@ -186,6 +188,92 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
   const open = mine.filter((p) => stageOf(p, today) === 'open').length
   const startingThisWeek = mine.filter((p) => startsWithinWeek(p, today)).length
 
+  // 지도 크게 보기면 검색창을 지도 위에 띄운다 (아래 지도 컴포넌트가 search 로 받는다). 그때는 원래 자리에 그리지 않는다
+  const bigMap = view === 'map' && bigMapOn
+  const searchPanel = (floating: boolean) => (
+  <SearchPanel
+    floating={floating}
+      label="분양 공고 검색"
+      region={<RegionMultiPicker regions={regions} value={filters.areas} onChange={(areas) => update({ areas })} />}
+      second={
+        <MultiSelectField
+          label="청약 상태"
+          allLabel="청약 상태 전체"
+          options={STAGE_OPTIONS}
+          value={filters.stages}
+          onChange={(stages) => update({ stages })}
+        />
+      }
+      query={filters.q}
+      onQuery={(q) => update({ q })}
+      placeholder="단지명·주소·시공사"
+      detailCount={detailCount}
+      detailOpen={showDetail}
+      onDetailToggle={() => setShowDetail((v) => !v)}
+      onReset={() => setFilters({ ...EMPTY, areas: currentDefaultRegions() })}
+      always={<EligibilityFilter counts={verdictCounts} />}
+      detail={
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">공급 주체</span>
+            <CheckOption checked={kinds.private} onChange={(v) => update({ kinds: { ...kinds, private: v } })}>
+              민간 분양
+            </CheckOption>
+            <CheckOption checked={kinds.public} onChange={(v) => update({ kinds: { ...kinds, public: v } })}>
+              공공 분양
+            </CheckOption>
+          </div>
+          <ChipGroup label="주택 구분">
+            <Chip active={filters.houseTypes.length === 0} onClick={() => update({ houseTypes: [] })}>
+              전체
+            </Chip>
+            {houseTypes.map((t) => (
+              <Chip
+                key={t}
+                active={filters.houseTypes.includes(t)}
+                onClick={() =>
+                  update({ houseTypes: filters.houseTypes.includes(t) ? filters.houseTypes.filter((x) => x !== t) : [...filters.houseTypes, t] })
+                }
+              >
+                {t}
+              </Chip>
+            ))}
+          </ChipGroup>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            <LabeledRange label="공급 세대수">
+              <StepRangePicker
+                title="공급 세대수"
+                className="h-9"
+                lo={filters.minHh}
+                hi={filters.maxHh}
+                last={HH_LAST}
+                ticks={[0, 2, 5, 7, 9, HH_LAST]}
+                formatTick={(i) => (i >= HH_LAST ? '3천+' : HOUSEHOLD_STEPS[i].toLocaleString())}
+                rangeLabel={householdLabel}
+                minText={(lo) => (lo > 0 ? `최소 ${HOUSEHOLD_STEPS[lo].toLocaleString()}세대` : '최소 없음')}
+                maxText={(hi) => (hi < HH_LAST ? `최대 ${HOUSEHOLD_STEPS[hi].toLocaleString()}세대` : '최대 없음 (3,000세대 넘어도)')}
+                labelMin="최소 세대수"
+                labelMax="최대 세대수"
+                onApply={(minHh, maxHh) => update({ minHh, maxHh })}
+              />
+            </LabeledRange>
+            <LabeledSelect label="공고 시기" value={filters.announcedWithin} onChange={(v) => update({ announcedWithin: v })}>
+              <option value="">최근 6개월</option>
+              <option value="1">1개월 이내</option>
+              <option value="3">3개월 이내</option>
+            </LabeledSelect>
+            <LabeledSelect label="입주 예정" value={filters.moveIn} onChange={(v) => update({ moveIn: v })}>
+              <option value="">전체</option>
+              <option value="12">1년 이내</option>
+              <option value="24">2년 이내</option>
+              <option value="later">2년 넘어</option>
+            </LabeledSelect>
+          </div>
+        </div>
+      }
+    />
+  )
+
   return (
     <>
       <SummaryGrid>
@@ -218,86 +306,7 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
         />
       </SummaryGrid>
 
-      <SearchPanel
-        label="분양 공고 검색"
-        region={<RegionMultiPicker regions={regions} value={filters.areas} onChange={(areas) => update({ areas })} />}
-        second={
-          <MultiSelectField
-            label="청약 상태"
-            allLabel="청약 상태 전체"
-            options={STAGE_OPTIONS}
-            value={filters.stages}
-            onChange={(stages) => update({ stages })}
-          />
-        }
-        query={filters.q}
-        onQuery={(q) => update({ q })}
-        placeholder="단지명·주소·시공사"
-        detailCount={detailCount}
-        detailOpen={showDetail}
-        onDetailToggle={() => setShowDetail((v) => !v)}
-        onReset={() => setFilters({ ...EMPTY, areas: currentDefaultRegions() })}
-        always={<EligibilityFilter counts={verdictCounts} />}
-        detail={
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">공급 주체</span>
-              <CheckOption checked={kinds.private} onChange={(v) => update({ kinds: { ...kinds, private: v } })}>
-                민간 분양
-              </CheckOption>
-              <CheckOption checked={kinds.public} onChange={(v) => update({ kinds: { ...kinds, public: v } })}>
-                공공 분양
-              </CheckOption>
-            </div>
-            <ChipGroup label="주택 구분">
-              <Chip active={filters.houseTypes.length === 0} onClick={() => update({ houseTypes: [] })}>
-                전체
-              </Chip>
-              {houseTypes.map((t) => (
-                <Chip
-                  key={t}
-                  active={filters.houseTypes.includes(t)}
-                  onClick={() =>
-                    update({ houseTypes: filters.houseTypes.includes(t) ? filters.houseTypes.filter((x) => x !== t) : [...filters.houseTypes, t] })
-                  }
-                >
-                  {t}
-                </Chip>
-              ))}
-            </ChipGroup>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-              <LabeledRange label="공급 세대수">
-                <StepRangePicker
-                  title="공급 세대수"
-                  className="h-9"
-                  lo={filters.minHh}
-                  hi={filters.maxHh}
-                  last={HH_LAST}
-                  ticks={[0, 2, 5, 7, 9, HH_LAST]}
-                  formatTick={(i) => (i >= HH_LAST ? '3천+' : HOUSEHOLD_STEPS[i].toLocaleString())}
-                  rangeLabel={householdLabel}
-                  minText={(lo) => (lo > 0 ? `최소 ${HOUSEHOLD_STEPS[lo].toLocaleString()}세대` : '최소 없음')}
-                  maxText={(hi) => (hi < HH_LAST ? `최대 ${HOUSEHOLD_STEPS[hi].toLocaleString()}세대` : '최대 없음 (3,000세대 넘어도)')}
-                  labelMin="최소 세대수"
-                  labelMax="최대 세대수"
-                  onApply={(minHh, maxHh) => update({ minHh, maxHh })}
-                />
-              </LabeledRange>
-              <LabeledSelect label="공고 시기" value={filters.announcedWithin} onChange={(v) => update({ announcedWithin: v })}>
-                <option value="">최근 6개월</option>
-                <option value="1">1개월 이내</option>
-                <option value="3">3개월 이내</option>
-              </LabeledSelect>
-              <LabeledSelect label="입주 예정" value={filters.moveIn} onChange={(v) => update({ moveIn: v })}>
-                <option value="">전체</option>
-                <option value="12">1년 이내</option>
-                <option value="24">2년 이내</option>
-                <option value="later">2년 넘어</option>
-              </LabeledSelect>
-            </div>
-          </div>
-        }
-      />
+      {!bigMap && searchPanel(false)}
 
       <ResultHeader
         count={
@@ -316,7 +325,7 @@ function PresaleList({ filters, setFilters }: { filters: Filters; setFilters: (f
       {view === 'map' ? (
         <div className="mt-3">
           {points.error != null && <ApiProblem error={points.error} />}
-          <NoticeHeatMap points={mapPoints} rowOf={pointRow} loading={points.loading} />
+          <NoticeHeatMap big={bigMap} search={searchPanel(true)} points={mapPoints} rowOf={pointRow} loading={points.loading} />
         </div>
       ) : (
         <div className="mt-3">

@@ -1,4 +1,5 @@
 import type { Map as MapLibreMap } from 'maplibre-gl'
+import { useBigMapStore } from '../store/bigMapStore'
 import { useMapViewStore } from '../store/mapViewStore'
 import { mountCompass } from './mapCompass'
 import type { RailToggle } from './railToggle'
@@ -8,7 +9,7 @@ import type { RailToggle } from './railToggle'
  * 다시 누르면(또는 바깥을 누르거나 Esc) 차례로 올라가 들어간다. 아파트 시세 화면의 설정 메뉴(MapToolsMenu)와 같은 모양.
  * createIsoMap 이 지도마다 붙인다 (externalControls 가 아니면). 돌려준 함수로 떼어 낸다
  */
-export function mountMapToolsDock(container: HTMLElement, map: MapLibreMap, rail: RailToggle): () => void {
+export function mountMapToolsDock(container: HTMLElement, map: MapLibreMap, rail: RailToggle, expandable = false): () => void {
   let open = false
   let railOn = false
 
@@ -59,10 +60,16 @@ export function mountMapToolsDock(container: HTMLElement, map: MapLibreMap, rail
     render()
   })
   railBtn.innerHTML = ICON('<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 10h14"/><path d="M9 14h.01M15 14h.01"/><path d="m8 21 1.5-4M16 21l-1.5-4"/>', 2)
+  // 지도 크게 보기·작게 보기 — 목록 화면의 지도만 (expandable). 탭을 옮겨도 같이 따른다
+  const expand = item(() => {
+    useBigMapStore.getState().toggle()
+    setOpen(false)
+  })
+  if (!expandable) expand.style.display = 'none'
   // 나침반 — 모바일에서만 보인다 (데스크톱은 숨는다)
   const compass = item(() => {})
   const removeCompass = mountCompass(map, compass)
-  const items = [zoomIn, zoomOut, view, railBtn, compass]
+  const items = [expand, zoomIn, zoomOut, view, railBtn, compass]
 
   const BASE =
     'flex h-7 w-7 cursor-pointer items-center justify-center rounded-lg border shadow-md backdrop-blur-md transition-[translate,opacity,background-color] duration-200 ease-out'
@@ -79,6 +86,15 @@ export function mountMapToolsDock(container: HTMLElement, map: MapLibreMap, rail
     railBtn.title = railLabel
     railBtn.setAttribute('aria-label', railLabel)
     railBtn.setAttribute('aria-pressed', String(railOn))
+
+    const big = useBigMapStore.getState().big
+    const expandLabel = big ? '지도 작게 보기' : '지도 크게 보기'
+    expand.title = expandLabel
+    expand.setAttribute('aria-label', expandLabel)
+    // 크게: 네 귀퉁이가 밖으로 / 작게: 안으로
+    expand.innerHTML = big
+      ? ICON('<path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/>', 2)
+      : ICON('<path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/>', 2)
 
     gear.setAttribute('aria-expanded', String(open))
     gear.className = [
@@ -116,7 +132,12 @@ export function mountMapToolsDock(container: HTMLElement, map: MapLibreMap, rail
   }
   document.addEventListener('pointerdown', onOutside)
   document.addEventListener('keydown', onKey)
-  const unsubscribe = useMapViewStore.subscribe(render)
+  const unsubscribeView = useMapViewStore.subscribe(render)
+  const unsubscribeBig = useBigMapStore.subscribe(render)
+  const unsubscribe = () => {
+    unsubscribeView()
+    unsubscribeBig()
+  }
 
   render()
   root.append(gear, list)

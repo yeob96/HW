@@ -34,6 +34,7 @@ import { matchesAreas } from '../utils/regionMatch'
 import { useEligibility } from '../utils/useEligibility'
 import { useLoad } from '../utils/useLoad'
 import { useStoredView } from '../utils/useStoredView'
+import { useBigMapStore } from '../store/bigMapStore'
 
 /**
  * 임대주택 공고 — 공매 목록과 같은 틀(ListTemplate). 민간·공공은 탭 대신 상세 검색 체크박스(기본 둘 다).
@@ -127,6 +128,7 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
   const [showDetail, setShowDetail] = useState(false)
   const [sort, setSort] = useState<Sort>('newest')
   const [view, setView] = useStoredView('hw-rental-view', VIEWS)
+  const bigMapOn = useBigMapStore((st) => st.big)
   const [day, setDay] = useState<string | null>(null)
 
   // 공고를 한 번 받는다 (서버 30분 캐시) — 공공(마이홈·LH) + 민간(청약홈 공공지원민간임대). 민간·공공은 화면에서 가른다
@@ -211,6 +213,108 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
     return left != null && left >= 0 && left <= 7 && !isClosed(n, today)
   }).length
 
+  // 지도 크게 보기면 검색창을 지도 위에 띄운다 (아래 지도 컴포넌트가 search 로 받는다). 그때는 원래 자리에 그리지 않는다
+  const bigMap = view === 'map' && bigMapOn
+  const searchPanel = (floating: boolean) => (
+  <SearchPanel
+    floating={floating}
+      label="임대주택 공고 검색"
+      region={<RegionMultiPicker regions={SIDO_ONLY} sidoOnly value={filters.areas} onChange={(areas) => update({ areas })} />}
+      second={
+        <MultiSelectField
+          label="공고 상태"
+          allLabel="공고 상태 전체"
+          options={STATUS_OPTIONS}
+          value={filters.statuses}
+          onChange={(statuses) => update({ statuses })}
+        />
+      }
+      query={filters.q}
+      onQuery={(q) => update({ q })}
+      placeholder="공고명·주소 (예: 행복주택, 하남)"
+      detailCount={detailCount}
+      detailOpen={showDetail}
+      onDetailToggle={() => setShowDetail((v) => !v)}
+      onReset={() => setFilters({ ...EMPTY, areas: currentDefaultRegions(true) })}
+      always={
+        <div className="space-y-2.5">
+          <EligibilityFilter counts={verdictCounts} />
+          {(pub || kinds.private) && (
+            <ChipGroup label="공급 유형">
+              <Chip active={filters.types.length === 0} onClick={() => update({ types: [] })}>
+                전체
+              </Chip>
+              {typeCounts.map(([t, count]) => (
+                <ToneChip
+                  key={t}
+                  tone={rentalTypeTone(t)}
+                  disabled={count === 0 && !filters.types.includes(t)}
+                  title={count === 0 ? '지금 받은 공고가 없어요' : `${count}건`}
+                  active={filters.types.includes(t)}
+                  onClick={() => update({ types: filters.types.includes(t) ? filters.types.filter((x) => x !== t) : [...filters.types, t] })}
+                >
+                  {t}
+                </ToneChip>
+              ))}
+            </ChipGroup>
+          )}
+        </div>
+      }
+      detail={
+        <div className="space-y-3">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+            <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">공급 주체</span>
+            <CheckOption checked={kinds.private} onChange={(v) => update({ kinds: { ...kinds, private: v } })}>
+              민간 임대
+            </CheckOption>
+            <CheckOption checked={kinds.public} onChange={(v) => update({ kinds: { ...kinds, public: v } })}>
+              공공 임대
+            </CheckOption>
+          </div>
+          {suppliers.length > 1 && (
+            <ChipGroup label="공급 기관">
+              <Chip active={filters.suppliers.length === 0} onClick={() => update({ suppliers: [] })}>
+                전체
+              </Chip>
+              {suppliers.map((t) => (
+                <Chip
+                  key={t}
+                  active={filters.suppliers.includes(t)}
+                  onClick={() => update({ suppliers: filters.suppliers.includes(t) ? filters.suppliers.filter((x) => x !== t) : [...filters.suppliers, t] })}
+                >
+                  {t}
+                </Chip>
+              ))}
+            </ChipGroup>
+          )}
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+            <LabeledSelect label="접수 마감" value={filters.closeWithin} onChange={(v) => update({ closeWithin: v })}>
+              <option value="">전체</option>
+              <option value="0">오늘</option>
+              <option value="3">3일 이내</option>
+              <option value="7">7일 이내</option>
+              <option value="14">14일 이내</option>
+              <option value="30">30일 이내</option>
+            </LabeledSelect>
+            <LabeledSelect label="게시일" value={filters.postedWithin} onChange={(v) => update({ postedWithin: v })}>
+              <option value="">최근 3개월</option>
+              <option value="7">7일 이내</option>
+              <option value="30">30일 이내</option>
+            </LabeledSelect>
+          </div>
+          <div className="flex flex-wrap gap-x-4 gap-y-2">
+            <CheckOption checked={filters.hideClosed} onChange={(hideClosed) => update({ hideClosed })}>
+              마감된 공고 빼기
+            </CheckOption>
+            <CheckOption checked={filters.hideOngoing} onChange={(hideOngoing) => update({ hideOngoing })}>
+              상시·수시 모집 제외 <span className="text-xs text-neutral-400">(접수 기간 두 달 넘게)</span>
+            </CheckOption>
+          </div>
+        </div>
+      }
+    />
+  )
+
   return (
     <>
       <SummaryGrid>
@@ -248,102 +352,7 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
         />
       </SummaryGrid>
 
-      <SearchPanel
-        label="임대주택 공고 검색"
-        region={<RegionMultiPicker regions={SIDO_ONLY} sidoOnly value={filters.areas} onChange={(areas) => update({ areas })} />}
-        second={
-          <MultiSelectField
-            label="공고 상태"
-            allLabel="공고 상태 전체"
-            options={STATUS_OPTIONS}
-            value={filters.statuses}
-            onChange={(statuses) => update({ statuses })}
-          />
-        }
-        query={filters.q}
-        onQuery={(q) => update({ q })}
-        placeholder="공고명·주소 (예: 행복주택, 하남)"
-        detailCount={detailCount}
-        detailOpen={showDetail}
-        onDetailToggle={() => setShowDetail((v) => !v)}
-        onReset={() => setFilters({ ...EMPTY, areas: currentDefaultRegions(true) })}
-        always={
-          <div className="space-y-2.5">
-            <EligibilityFilter counts={verdictCounts} />
-            {(pub || kinds.private) && (
-              <ChipGroup label="공급 유형">
-                <Chip active={filters.types.length === 0} onClick={() => update({ types: [] })}>
-                  전체
-                </Chip>
-                {typeCounts.map(([t, count]) => (
-                  <ToneChip
-                    key={t}
-                    tone={rentalTypeTone(t)}
-                    disabled={count === 0 && !filters.types.includes(t)}
-                    title={count === 0 ? '지금 받은 공고가 없어요' : `${count}건`}
-                    active={filters.types.includes(t)}
-                    onClick={() => update({ types: filters.types.includes(t) ? filters.types.filter((x) => x !== t) : [...filters.types, t] })}
-                  >
-                    {t}
-                  </ToneChip>
-                ))}
-              </ChipGroup>
-            )}
-          </div>
-        }
-        detail={
-          <div className="space-y-3">
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-              <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">공급 주체</span>
-              <CheckOption checked={kinds.private} onChange={(v) => update({ kinds: { ...kinds, private: v } })}>
-                민간 임대
-              </CheckOption>
-              <CheckOption checked={kinds.public} onChange={(v) => update({ kinds: { ...kinds, public: v } })}>
-                공공 임대
-              </CheckOption>
-            </div>
-            {suppliers.length > 1 && (
-              <ChipGroup label="공급 기관">
-                <Chip active={filters.suppliers.length === 0} onClick={() => update({ suppliers: [] })}>
-                  전체
-                </Chip>
-                {suppliers.map((t) => (
-                  <Chip
-                    key={t}
-                    active={filters.suppliers.includes(t)}
-                    onClick={() => update({ suppliers: filters.suppliers.includes(t) ? filters.suppliers.filter((x) => x !== t) : [...filters.suppliers, t] })}
-                  >
-                    {t}
-                  </Chip>
-                ))}
-              </ChipGroup>
-            )}
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-              <LabeledSelect label="접수 마감" value={filters.closeWithin} onChange={(v) => update({ closeWithin: v })}>
-                <option value="">전체</option>
-                <option value="0">오늘</option>
-                <option value="3">3일 이내</option>
-                <option value="7">7일 이내</option>
-                <option value="14">14일 이내</option>
-                <option value="30">30일 이내</option>
-              </LabeledSelect>
-              <LabeledSelect label="게시일" value={filters.postedWithin} onChange={(v) => update({ postedWithin: v })}>
-                <option value="">최근 3개월</option>
-                <option value="7">7일 이내</option>
-                <option value="30">30일 이내</option>
-              </LabeledSelect>
-            </div>
-            <div className="flex flex-wrap gap-x-4 gap-y-2">
-              <CheckOption checked={filters.hideClosed} onChange={(hideClosed) => update({ hideClosed })}>
-                마감된 공고 빼기
-              </CheckOption>
-              <CheckOption checked={filters.hideOngoing} onChange={(hideOngoing) => update({ hideOngoing })}>
-                상시·수시 모집 제외 <span className="text-xs text-neutral-400">(접수 기간 두 달 넘게)</span>
-              </CheckOption>
-            </div>
-          </div>
-        }
-      />
+      {!bigMap && searchPanel(false)}
 
       <ResultHeader
         count={
@@ -362,7 +371,7 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
       {view === 'map' ? (
         <div className="mt-3">
           {points.error != null && <ApiProblem error={points.error} />}
-          <NoticeHeatMap points={mapPoints} rowOf={pointRow} noun="단지" loading={points.loading} />
+          <NoticeHeatMap big={bigMap} search={searchPanel(true)} points={mapPoints} rowOf={pointRow} noun="단지" loading={points.loading} />
         </div>
       ) : !pub && !kinds.private ? (
         <EmptyResult>상세 검색에서 민간·공공 임대 중 하나 이상 골라 주세요.</EmptyResult>

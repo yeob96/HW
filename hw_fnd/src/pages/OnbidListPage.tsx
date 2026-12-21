@@ -23,6 +23,7 @@ import { OnbidMap } from '../components/OnbidMap'
 import { PriceRangePicker } from '../components/PriceRangePicker'
 import { StepRangePicker } from '../components/StepRangePicker'
 import { useLoad } from '../utils/useLoad'
+import { useBigMapStore } from '../store/bigMapStore'
 import { Chip, KindTabs, LabeledRange, LabeledSelect, SummaryJump, ViewButton } from '../components/ListTemplate'
 import { priceLabel } from '../utils/priceSteps'
 import { RegionMultiPicker, fieldClass } from '../components/RegionMultiPicker'
@@ -383,6 +384,7 @@ function OnbidList({
   const [showDetail, setShowDetail] = useState(false)
   const [sort, setSort] = useState<OnbidSort>('endAsc')
   const [page, setPage] = useState(0)
+  const bigMapOn = useBigMapStore((st) => st.big)
   const [view, setView] = useState<View>(() => {
     try {
       const saved = localStorage.getItem('hw-auction-view')
@@ -436,18 +438,19 @@ function OnbidList({
   const like = (id: string) => (user ? toggleLikeAuction(id) : openAuthModal(AUTH_REQUIRED_MESSAGE))
   const detailOn = detailCount(filters)
 
-  return (
+  // 지도 크게 보기면 검색줄을 지도 위에 띄운다 (OnbidMap 이 bigSearch 로 받는다). 그때는 원래 자리에 그리지 않는다
+  const bigMap = view === 'map' && bigMapOn
+  const searchSection = (floating: boolean) => (
     <>
-      {court ? <CourtSummaryBar /> : summary && <SummaryBar summary={summary} onJump={jump} />}
-
-      {!court && !configured && (
-        <p className="mt-3 rounded-lg border border-neutral-200 px-3 py-2 text-xs text-neutral-500 dark:border-neutral-700">
-          DATA_GO_KR_SERVICE_KEY 가 없어 새 물건을 수집하지 않고 있어요. 지금 보이는 건 이전에 모은 것입니다.
-        </p>
-      )}
-
       {/* 검색 — 꼭 필요한 것만, 나머지는 상세검색 */}
-      <section aria-label="물건 검색" className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-800/40">
+      <section
+        aria-label="물건 검색"
+        className={
+          floating
+            ? 'relative z-10 rounded-2xl border border-white/60 bg-white/60 p-2.5 shadow-lg backdrop-blur-md dark:border-neutral-700/60 dark:bg-neutral-900/60'
+            : 'mt-4 rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-800/40'
+        }
+      >
         {/* 처분기관은 상세검색으로, 상세검색·초기화는 아이콘 버튼으로 — 빠진 폭만큼 검색어 칸을 넓힌다 */}
         <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,3.4fr)_auto]">
           <RegionMultiPicker regions={regions} value={filters.areas} onChange={(areas) => update({ areas })} />
@@ -508,9 +511,23 @@ function OnbidList({
             </button>
           </div>
         </div>
-
+  
         {showDetail && <DetailFilters filters={filters} update={update} orgs={orgs} court={court} />}
       </section>
+    </>
+  )
+
+  return (
+    <>
+      {court ? <CourtSummaryBar /> : summary && <SummaryBar summary={summary} onJump={jump} />}
+
+      {!court && !configured && (
+        <p className="mt-3 rounded-lg border border-neutral-200 px-3 py-2 text-xs text-neutral-500 dark:border-neutral-700">
+          DATA_GO_KR_SERVICE_KEY 가 없어 새 물건을 수집하지 않고 있어요. 지금 보이는 건 이전에 모은 것입니다.
+        </p>
+      )}
+
+      {!bigMap && searchSection(false)}
 
       {/* 결과 머리 */}
       <div className="mt-5 flex flex-wrap items-center justify-between gap-2">
@@ -548,6 +565,8 @@ function OnbidList({
         <div className="mt-3">
           {/* 지도에서 시도·시군구를 누르면 고른 지역을 풀고 지도에 보이는 범위로 */}
           <OnbidMap
+            big={bigMap}
+            bigSearch={searchSection(true)}
             search={search}
             onClearAreas={() => update({ areas: [] })}
             likedIds={user?.likedAuctionIds}

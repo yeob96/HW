@@ -1,5 +1,5 @@
 import { type Map as MapLibreMap, Marker } from 'maplibre-gl'
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { NoticePoint } from '../api/client'
 import { ISO_MAP_BG, type IsoMapHandle, createIsoMap } from './createIsoMap'
 import { countByRegion } from './isoCounts'
@@ -7,6 +7,8 @@ import { IsoHoverTag } from './IsoHoverTag'
 import type { IsoPick, IsoRegions } from './isoMap'
 import { IsoSea } from './IsoSea'
 import { MapScaleBar } from './MapScaleBar'
+import { BIG_CARD, BIG_FRAME, BIG_LIST, BIG_SEARCH_WRAP, BIG_HOVER_TAG } from './bigMapClasses'
+import { useBigMapLayout } from '../utils/useBigMapLayout'
 
 /** 목록 줄·요약 카드에 보일 것 — 부모가 공고에서 만든다 */
 export interface NoticeRow {
@@ -34,7 +36,16 @@ export function NoticeHeatMap({
   noun = '공고',
   color = '#ea580c',
   loading,
+  big = false,
+  search,
 }: {
+  /**
+   * 지도 크게 보기 — 위 메뉴 줄 아래를 지도가 다 쓰고(아파트 시세처럼) 검색창은 위 가운데에, 목록은 왼쪽에 띄운다.
+   * 같은 자리(DOM)에서 모양만 바꿔 지도를 다시 만들지 않는다
+   */
+  big?: boolean
+  /** 크게 볼 때 지도 위에 띄울 검색창 (화면의 SearchPanel floating) */
+  search?: ReactNode
   points: NoticePoint[]
   rowOf: (id: string) => NoticeRow | null
   /** 건수 앞에 붙일 이름 (공고 · 단지) */
@@ -43,6 +54,7 @@ export function NoticeHeatMap({
   /** 좌표를 받는 중 */
   loading?: boolean
 }) {
+  const { frameStyle, searchRef, panelTop } = useBigMapLayout(big)
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef(new Map<string, Marker>())
@@ -73,6 +85,7 @@ export function NoticeHeatMap({
       onHover: setHover,
       onReady: setIso,
       focusOnClick: true,
+      expandable: true,
       onFocus: setCity,
       // 손으로 움직이면(끌기·휠·확대) 요약 카드를 닫는다 (공매 지도처럼)
       onUserMove: () => setSelected(null),
@@ -201,8 +214,16 @@ export function NoticeHeatMap({
   const cardRow = card ? rowOf(card.id) : null
 
   return (
-    <div>
-      <p className="mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400" aria-live="polite">
+    <div className={big ? `${BIG_FRAME} ${ISO_MAP_BG}` : undefined} style={frameStyle}>
+      {/* 크게 볼 때 — 위 가운데에 검색창 (빈 자리는 지도를 그대로 누를 수 있게) */}
+      {big && search && (
+        <div className={BIG_SEARCH_WRAP}>
+          <div ref={searchRef} className="pointer-events-auto mx-auto w-full max-w-4xl">
+            {search}
+          </div>
+        </div>
+      )}
+      <p className={`mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400 ${big ? 'hidden' : ''}`} aria-live="polite">
         <span>
           {loading ? (
             '위치를 찾는 중…'
@@ -215,20 +236,27 @@ export function NoticeHeatMap({
         <span className="ml-auto">좌표를 찾은 {noun}만 나와요 · 시군구를 누르면 그곳 {noun}을 점으로</span>
       </p>
 
-      <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]">
-        <div className={`relative h-[58vh] min-h-[320px] overflow-hidden rounded-xl border border-neutral-200 lg:h-[640px] dark:border-neutral-800 ${ISO_MAP_BG}`}>
+      <div className={big ? 'absolute inset-0' : 'grid gap-3 lg:grid-cols-[minmax(0,1fr)_340px]'}>
+        <div className={big ? `absolute inset-0 overflow-hidden ${ISO_MAP_BG}` : `relative h-[58vh] min-h-[320px] overflow-hidden rounded-xl border border-neutral-200 lg:h-[640px] dark:border-neutral-800 ${ISO_MAP_BG}`}>
           <IsoSea show={near} />
           <div className="absolute inset-0 [&_.maplibregl-ctrl-bottom-right]:z-40! [&_.maplibregl-ctrl-top-right]:z-40!">
             <div ref={containerRef} className="h-full w-full" />
           </div>
-          <IsoHoverTag pick={hover} count={iso ? (counts.get(hover?.code ?? '') ?? 0) : null} unit="곳" />
+          <IsoHoverTag pick={hover} count={iso ? (counts.get(hover?.code ?? '') ?? 0) : null} unit="곳" className={big ? BIG_HOVER_TAG : undefined} />
           {!map && <p className="pointer-events-none absolute inset-0 flex items-center justify-center text-sm text-neutral-400">지도를 여는 중…</p>}
           {/* 거리 축척 — 휴대폰에서만 카드가 그 자리를 쓴다 */}
           {map && <MapScaleBar map={map} className={`absolute bottom-3 left-3 z-40 ${card ? 'hidden sm:block' : ''}`} />}
 
           {/* 고른 공고 — 넓은 화면은 왼쪽 위, 휴대폰은 아래 (위는 지도 버튼 자리) */}
           {card && (
-            <div className="absolute right-3 bottom-3 left-3 z-50 max-w-sm rounded-xl bg-white p-3 shadow-lg ring-1 ring-neutral-200 sm:top-3 sm:right-auto sm:bottom-auto sm:w-full dark:bg-neutral-900 dark:ring-neutral-700">
+            <div
+              style={big ? { top: panelTop } : undefined}
+              className={
+                big
+                  ? `${BIG_CARD} p-3`
+                  : 'absolute right-3 bottom-3 left-3 z-50 max-w-sm rounded-xl bg-white p-3 shadow-lg ring-1 ring-neutral-200 sm:top-3 sm:right-auto sm:bottom-auto sm:w-full dark:bg-neutral-900 dark:ring-neutral-700'
+              }
+            >
               <div className="flex items-start gap-2">
                 <div className="min-w-0 flex-1">
                   <p className="truncate text-sm font-semibold text-neutral-900 dark:text-neutral-50">{card.label}</p>
@@ -259,7 +287,8 @@ export function NoticeHeatMap({
 
         <aside
           aria-label={`지도 범위 안 ${noun}`}
-          className="flex max-h-[45vh] min-h-0 flex-col overflow-hidden rounded-xl border border-neutral-200 lg:h-[640px] lg:max-h-none dark:border-neutral-800"
+          style={big ? { top: panelTop } : undefined}
+          className={big ? BIG_LIST : 'flex max-h-[45vh] min-h-0 flex-col overflow-hidden rounded-xl border border-neutral-200 lg:h-[640px] lg:max-h-none dark:border-neutral-800'}
         >
           {city ? (
             <p className="flex items-center justify-between gap-2 border-b border-neutral-200 px-3 py-2 text-xs font-semibold text-neutral-600 dark:border-neutral-800 dark:text-neutral-300">
