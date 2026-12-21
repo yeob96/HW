@@ -101,7 +101,7 @@
 `lastRun`: `{at, calls, noticesReceived, noticesCreated, roundsReceived, roundsCreated, roundsUpdated, noticesSynced, noticesFailed, noticesPending, budgetExhausted, durationMs, error}`
 — `budgetExhausted: true` 면 호출 한도로 멈춘 것이고 다음 실행이 이어받는다.
 
-> TODO: 수동 실행(`POST …/run`)은 지금 누구나 부를 수 있다. 배포 전에 관리자 전용으로 막는다.
+> 수동 실행(`POST …/run`)은 관리자(`APP_ADMIN_LOGIN_IDS` 에 적은 아이디)만 — 로그인 안 했으면 401, 관리자가 아니면 403. 로컬에서 누구나 돌리려면 `APP_COLLECTOR_RUN_ENABLED=true`.
 
 ## 3. 공매 알림 🔒
 

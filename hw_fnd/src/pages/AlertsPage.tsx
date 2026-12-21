@@ -479,14 +479,17 @@ export function AlertsPage() {
 
         <Panel
           title="수집 상태"
+          // 손으로 돌리는 수집은 관리자만 (백엔드 CollectorRunGuard 가 그 밖은 401·403) — 다른 회원에게는 누르면 실패할 단추를 보이지 않는다
           action={
-            <button
-              onClick={collect}
-              disabled={busy}
-              className="cursor-pointer rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-slate-300 disabled:text-slate-300"
-            >
-              {busy ? '수집 중…' : '지금 수집'}
-            </button>
+            user?.admin ? (
+              <button
+                onClick={collect}
+                disabled={busy}
+                className="cursor-pointer rounded-lg border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:border-slate-300 disabled:text-slate-300"
+              >
+                {busy ? '수집 중…' : '지금 수집'}
+              </button>
+            ) : undefined
           }
         >
           {status ? (

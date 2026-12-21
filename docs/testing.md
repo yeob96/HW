@@ -108,10 +108,8 @@ registry 분기의 0.4%p 차이는 분석 작업자 스레드의 실행 순서�
 
 ## 남은 것 / 알아 둘 것
 
-- `/api/collector/**` (수동 수집·보존 정리 실행 포함)는 로그인 없이 열려 있다. 프론트가 `POST /api/collector/run` 을 쓰므로 동작은 바꾸지 않았지만,
-  운영에서는 관리자 권한으로 막는 것이 맞다 (정리 작업을 `dry-run=false` 로 돌리면 누구나 삭제를 실행할 수 있다).
+- `POST /api/collector/**` (수동 수집·보존 정리 실행)는 관리자(`APP_ADMIN_LOGIN_IDS`)만 — `CollectorRunGuard`, `CollectorRunGuardTest`. 알림 화면의 '지금 수집' 단추도 관리자에게만 보인다.
 - 남의 관심조건·분석을 건드리면 403 이 아니라 400(BAD_REQUEST), 없는 관심조건·분석 취소도 404 가 아니라 400 이다. 서비스 예외가 한 종류라서다.
-- `PUT /api/favorites/{type}/{id}` 는 식별자 앞뒤 공백을 지워 저장하지만 `DELETE` 는 지우지 않아 공백이 섞인 요청은 빠지지 않는다.
-- `POST /api/favorites/import` 는 트랜잭션이 아니라 중간에 잘못된 식별자가 있으면 400 이 나도 앞의 것은 저장된다.
+- ~~관심 빼기의 공백 · 가져오기의 일부 저장~~ — 2026-12-21: `DELETE` 도 공백을 지운 식별자로 찾고, `import` 는 식별자를 모두 먼저 확인해 하나라도 틀리면 아무것도 저장하지 않는다 (`AuthFavoriteFlowTest`).
 - `ErrorCode.of` 는 따로 정하지 않은 4xx(410 등)를 400 으로 바꾼다 — 응답 상태코드도 400 이 된다.
 - 아직 낮은 곳: `messaging`(아웃박스, 아직 쓰는 곳이 적다), `health`, `knowledge`, `RtmsSyncService`(실거래 동기화 70%), `CommuteService` 의 자차 응답 해석(카카오모빌리티 주소가 코드에 고정돼 가짜 서버로 돌릴 수 없다. 대중교통은 `MotisClient` 에 가짜 서버를 넘겨 본다).
