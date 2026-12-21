@@ -37,7 +37,7 @@ const areaKey = (a: number) => Math.round(a * 10) / 10
  * 위에서부터: 단지명·알림·관심·닫기 / 주소·복사 / 최근 평균가와 평형 단추 · 작은 지도(누르면 크게·직장 거리) /
  * 시세 그래프(최근 3년·전체 기간·매매/전세·비교, 끌어 기간 보기)와 그 아래 그 기간의 거래 목록 / 분양 당시 정보 / 이야기(3개씩, 더보기).
  * 그래프에서 한 달을 누르거나 끌어 고르면 아래 목록이 그 기간만 보인다.
- * 비교를 켜면 평형 단추가 여러 개 고르기로 바뀌고, 고른 평형마다 다른 색 선으로 전체 기간을 그린다.
+ * 비교를 켜면 있는 평형이 모두(10개까지) 골라지고 평형 단추가 여러 개 고르기로 바뀌어, 고른 평형마다 다른 색 선으로 전체 기간을 그린다.
  */
 export function ComplexSidePanel({
   c,
@@ -202,17 +202,18 @@ export function ComplexSidePanel({
   const toggleCompare = () => {
     if (!compare) {
       setPair(false)
-      // 처음 켜면 거래가 많은 평형 둘을 미리 고른다. 기간은 전체로
+      // 켜면 있는 평형을 모두 고른다 — 선 색(SERIES_COLORS) 수보다 많으면 거래가 많은 평형부터 그만큼. 기간은 전체로
       const counts = new Map<number, number>()
       for (const d of all) if (!d.cancelled) counts.set(areaKey(d.area), (counts.get(areaKey(d.area)) ?? 0) + 1)
-      const top = [...counts.entries()].sort((a, b) => b[1] - a[1]).slice(0, 2).map(([a]) => a).sort((a, b) => a - b)
-      setCompareAreas(area !== 'all' && !top.includes(area) ? [area, ...top].slice(0, 2).sort((a, b) => a - b) : top)
+      const picked = areas.length <= SERIES_COLORS.length ? areas : [...areas].sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0)).slice(0, SERIES_COLORS.length).sort((a, b) => a - b)
+      setCompareAreas(picked)
       setPeriod('all')
     }
     setCompare(!compare)
   }
   const toggleCompareArea = (a: number) =>
-    setCompareAreas((xs) => (xs.includes(a) ? xs.filter((x) => x !== a) : [...xs, a].sort((p, q) => p - q).slice(0, SERIES_COLORS.length)))
+    // 선 색 수(10개)까지 — 다 찼으면 더 고르지 않는다 (예전에는 고르면 끝의 평형이 말없이 빠졌다)
+    setCompareAreas((xs) => (xs.includes(a) ? xs.filter((x) => x !== a) : xs.length >= SERIES_COLORS.length ? xs : [...xs, a].sort((p, q) => p - q)))
 
   const valueName = deal === 'trade' ? '매매' : '전세'
 
