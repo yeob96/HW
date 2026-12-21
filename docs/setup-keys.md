@@ -87,7 +87,7 @@ GEMINI_MODEL=gemini-flash-latest
 
 ### 네이버
 1. https://developers.naver.com → Application → **애플리케이션 등록**
-2. 사용 API: **네이버 로그인**, 제공 정보: 별명(필수), 이메일(선택)
+2. 사용 API: **네이버 로그인**, 제공 정보: **회원이름(필수)** — 화면에 보이는 이름, 연락처 이메일 주소(추가). 나머지는 받지 않는다
 3. 환경: PC 웹 — 서비스 URL `http://localhost:5173`, Callback URL 위 표
 4. `.env`: `NAVER_CLIENT_ID=`, `NAVER_CLIENT_SECRET=`
 5. 검수 전에는 **멤버로 등록한 네이버 계정만** 로그인됩니다 (애플리케이션 → 멤버관리)

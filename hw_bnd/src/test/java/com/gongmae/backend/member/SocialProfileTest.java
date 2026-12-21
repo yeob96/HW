@@ -28,17 +28,21 @@ class SocialProfileTest {
 	}
 
 	@Test
-	@DisplayName("네이버: response 안의 값을 쓰고, 별명이 없으면 이름으로 대신한다")
+	@DisplayName("네이버: response 안의 값을 쓰고, 화면 이름은 회원이름(없을 때만 별명)")
 	void naver() {
-		SocialProfile withNickname = SocialProfile.from("naver", user(Map.of("response",
+		SocialProfile both = SocialProfile.from("naver", user(Map.of("response",
 				Map.of("id", "n-1", "email", "a@naver.com", "nickname", "별명", "name", "실명")), "response"));
-		assertThat(withNickname.providerUserId()).isEqualTo("n-1");
-		assertThat(withNickname.nickname()).isEqualTo("별명");
+		assertThat(both.providerUserId()).isEqualTo("n-1");
+		assertThat(both.nickname()).isEqualTo("실명");
 
 		SocialProfile nameOnly = SocialProfile.from("naver",
 				user(Map.of("response", Map.of("id", "n-2", "name", "실명")), "response"));
 		assertThat(nameOnly.nickname()).isEqualTo("실명");
 		assertThat(nameOnly.email()).isNull();
+
+		SocialProfile nicknameOnly = SocialProfile.from("naver",
+				user(Map.of("response", Map.of("id", "n-3", "nickname", "별명")), "response"));
+		assertThat(nicknameOnly.nickname()).isEqualTo("별명");
 	}
 
 	@Test

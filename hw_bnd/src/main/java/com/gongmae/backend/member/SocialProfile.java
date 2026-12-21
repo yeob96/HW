@@ -14,10 +14,11 @@ public record SocialProfile(String provider, String providerUserId, String email
 			case "google" -> new SocialProfile(provider, str(attrs.get("sub")), str(attrs.get("email")),
 					str(attrs.get("name")));
 			case "naver" -> {
+				// 화면에 보일 이름은 회원이름 — 네이버 앱은 회원이름(필수)·이메일(추가)만 받는다. 회원이름이 없을 때만 별명
 				Map<String, Object> response = (Map<String, Object>) attrs.getOrDefault("response", Map.of());
-				String nickname = str(response.get("nickname"));
+				String name = str(response.get("name"));
 				yield new SocialProfile(provider, str(response.get("id")), str(response.get("email")),
-						nickname != null ? nickname : str(response.get("name")));
+						name != null ? name : str(response.get("nickname")));
 			}
 			case "kakao" -> {
 				Map<String, Object> account = (Map<String, Object>) attrs.getOrDefault("kakao_account", Map.of());
