@@ -21,9 +21,10 @@ import { type IsoMapHandle, createIsoMap } from './createIsoMap'
 import { type IsoPick, type IsoRegions, fitKorea, isoCamera, slabPx, slabTopPx } from './isoMap'
 import { IsoSea } from './IsoSea'
 import { MapLoading } from './MapLoading'
-import { BIG_CARD, BIG_FRAME, BIG_HOVER_TAG, BIG_LIST, BIG_SEARCH_WRAP } from './bigMapClasses'
+import { BIG_CARD, BIG_FRAME, BIG_HOVER_TAG, BIG_LIST } from './bigMapClasses'
 import { ISO_MAP_BG } from './createIsoMap'
 import { useBigMapLayout } from '../utils/useBigMapLayout'
+import { BigMapSearch } from './BigMapSearch'
 
 /**
  * 마지막으로 본 지도 위치 — 손으로 움직였으면 목록 ↔ 지도를 오갈 때 그 자리에서 다시 연다.
@@ -73,7 +74,6 @@ interface Props {
  * 그 시도의 물건 수를 보이고, 누르면 시도 전체가 화면에 들어오게 옮긴다. 검색 조건은 바꾸지 않아 지도에 보이는 물건이 다 나온다.
  */
 export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData, big = false, bigSearch }: Props) {
-  const { frameStyle, searchRef, panelTop } = useBigMapLayout(big)
   const containerRef = useRef<HTMLDivElement>(null)
   const listRef = useRef<HTMLUListElement>(null)
   const mapRef = useRef<MapLibreMap | null>(null)
@@ -112,6 +112,8 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData, big =
   const [mapFailed, setMapFailed] = useState(false)
   const [bounds, setBounds] = useState<OnbidBounds | null>(null)
   const [selectedId, setSelectedId] = useState<number | null>(null)
+  // 크게 볼 때 자리 — 물건을 고르면(요약 카드) 검색창을 위로 접는다
+  const { frameStyle, overlayRef, overlayH, panelTop, folded, toggleFold } = useBigMapLayout(big, selectedId == null ? null : String(selectedId))
   /** 이곳(한 건물의 여러 호실 등) 묶음을 눌렀을 때 — 목록을 그 물건들로 좁힌다 */
   const [spotIds, setSpotIds] = useState<number[] | null>(null)
   /** 마우스를 올린 구역 (넓게 볼 때는 시도) */
@@ -565,14 +567,8 @@ export function OnbidMap({ search, onClearAreas, likedIds, onLike, noData, big =
 
   return (
     <div className={big ? `${BIG_FRAME} ${ISO_MAP_BG}` : undefined} style={frameStyle}>
-      {/* 크게 볼 때 — 위 가운데에 검색창 (빈 자리는 지도를 그대로 누를 수 있게) */}
-      {big && bigSearch && (
-        <div className={BIG_SEARCH_WRAP}>
-          <div ref={searchRef} className="pointer-events-auto mx-auto w-full max-w-4xl">
-            {bigSearch}
-          </div>
-        </div>
-      )}
+      {/* 크게 볼 때 — 위 가운데에 검색창, 아래 손잡이로 접었다 내린다 */}
+      {big && bigSearch && <BigMapSearch search={bigSearch} overlayRef={overlayRef} overlayH={overlayH} folded={folded} onToggle={toggleFold} />}
       <div className={`mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400 ${big ? 'hidden' : ''}`} aria-live="polite">
         {/* 시군구 점 모드는 시군구 경계 상자로 불러와 이 수가 시군구 건수와 다르다 — 옆 목록 머리가 대신 센다 */}
         {result && !cityFocus && (

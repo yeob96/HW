@@ -7,8 +7,9 @@ import { IsoHoverTag } from './IsoHoverTag'
 import type { IsoPick, IsoRegions } from './isoMap'
 import { IsoSea } from './IsoSea'
 import { MapScaleBar } from './MapScaleBar'
-import { BIG_CARD, BIG_FRAME, BIG_LIST, BIG_SEARCH_WRAP, BIG_HOVER_TAG } from './bigMapClasses'
+import { BIG_CARD, BIG_FRAME, BIG_LIST, BIG_HOVER_TAG } from './bigMapClasses'
 import { useBigMapLayout } from '../utils/useBigMapLayout'
+import { BigMapSearch } from './BigMapSearch'
 
 /** 목록 줄·요약 카드에 보일 것 — 부모가 공고에서 만든다 */
 export interface NoticeRow {
@@ -54,7 +55,6 @@ export function NoticeHeatMap({
   /** 좌표를 받는 중 */
   loading?: boolean
 }) {
-  const { frameStyle, searchRef, panelTop } = useBigMapLayout(big)
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef(new Map<string, Marker>())
@@ -69,6 +69,8 @@ export function NoticeHeatMap({
   /** 지금 지도에 보이는 범위 [서, 남, 동, 북] */
   const [view, setView] = useState<[number, number, number, number] | null>(null)
   const [selected, setSelected] = useState<string | null>(null)
+  // 크게 볼 때 자리 — 공고를 고르면(요약 카드) 검색창을 위로 접는다
+  const { frameStyle, overlayRef, overlayH, panelTop, folded, toggleFold } = useBigMapLayout(big, selected)
   /** 마우스를 올린 점 — 목록 줄에 올렸든 지도의 점에 올렸든. 그 점에 이름 박스를 세우고 목록 줄을 칠한다 */
   const [active, setActive] = useState<string | null>(null)
   /** 지도의 점에 마우스를 올렸을 때만 목록을 그 줄까지 굴린다 (목록에서 올린 건 이미 보인다) */
@@ -215,14 +217,8 @@ export function NoticeHeatMap({
 
   return (
     <div className={big ? `${BIG_FRAME} ${ISO_MAP_BG}` : undefined} style={frameStyle}>
-      {/* 크게 볼 때 — 위 가운데에 검색창 (빈 자리는 지도를 그대로 누를 수 있게) */}
-      {big && search && (
-        <div className={BIG_SEARCH_WRAP}>
-          <div ref={searchRef} className="pointer-events-auto mx-auto w-full max-w-4xl">
-            {search}
-          </div>
-        </div>
-      )}
+      {/* 크게 볼 때 — 위 가운데에 검색창, 아래 손잡이로 접었다 내린다 */}
+      {big && search && <BigMapSearch search={search} overlayRef={overlayRef} overlayH={overlayH} folded={folded} onToggle={toggleFold} />}
       <p className={`mb-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-neutral-500 dark:text-neutral-400 ${big ? 'hidden' : ''}`} aria-live="polite">
         <span>
           {loading ? (
