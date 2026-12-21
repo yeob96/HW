@@ -226,10 +226,28 @@ export function ComplexSidePanel({
                 {!detail ? '…' : recent.avg != null ? formatManwon(recent.avg) : '거래 없음'}
               </span>
               {recent.pct != null && (
-                <span title="그 앞 6개월 평균 대비" className={`text-sm font-semibold ${recent.pct > 0 ? 'text-rose-500' : recent.pct < 0 ? 'text-blue-500' : 'text-neutral-400'}`}>
-                  {recent.pct > 0 ? '+' : ''}
-                  {recent.pct}%
-                </span>
+                <>
+                  <span className={`text-sm font-semibold ${recent.pct > 0 ? 'text-rose-500' : recent.pct < 0 ? 'text-blue-500' : 'text-neutral-400'}`}>
+                    {recent.pct > 0 ? '+' : ''}
+                    {recent.pct}%
+                  </span>
+                  {/* ? — 마우스를 올리거나 키보드로 오면 등락률 설명 */}
+                  <span
+                    tabIndex={0}
+                    aria-label={`최근 6개월간 ${valueName}가 등락률 — 직전 6개월 평균 대비`}
+                    className="group/pct relative inline-flex size-4 cursor-help items-center justify-center self-center rounded-full border border-neutral-400/70 text-[10px] leading-none font-semibold text-neutral-400 outline-none focus-visible:ring-2 focus-visible:ring-orange-500/60 dark:border-neutral-500 dark:text-neutral-400"
+                  >
+                    ?
+                    <span
+                      role="tooltip"
+                      className="pointer-events-none absolute top-full left-1/2 z-20 mt-1.5 w-max max-w-60 -translate-x-1/2 rounded-md bg-neutral-900/95 px-2 py-1.5 text-left text-[11px] leading-4 font-normal text-white opacity-0 shadow-lg transition-opacity group-hover/pct:opacity-100 group-focus-visible/pct:opacity-100 dark:bg-neutral-100/95 dark:text-neutral-900"
+                    >
+                      최근 6개월간 {valueName}가 등락률
+                      <br />
+                      <span className="opacity-75">최근 6개월 평균 {valueName}가를 그 앞 6개월(7~12개월 전) 평균과 견준 비율</span>
+                    </span>
+                  </span>
+                </>
               )}
             </p>
             {detail && recent.avg == null && recent.last && (
