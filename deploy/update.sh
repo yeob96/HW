@@ -17,7 +17,8 @@ docker compose up -d --build
 docker image prune -f > /dev/null
 
 docker compose ps
-domain=$(grep '^SITE_DOMAIN=' .env | cut -d= -f2)
+# 윈도우에서 만든 .env 는 줄 끝에 \r 이 붙고, 값을 따옴표로 감쌀 수도 있다 — 둘 다 벗긴다
+domain=$(grep '^SITE_DOMAIN=' .env | cut -d= -f2- | tr -d '\r"' | tr -d "'")
 echo
 echo "백엔드 첫 기동은 1~2분 걸린다. 확인: curl -s https://$domain/api/health"
 echo "사이트: https://$domain"
