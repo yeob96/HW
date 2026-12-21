@@ -183,8 +183,8 @@ export function ComplexSidePanel({
       style={{ top, ['--side-w' as string]: `${SIDE_PANEL_W}px` }}
       className="absolute right-3 bottom-3 left-3 z-[60] flex flex-col overflow-hidden rounded-2xl border border-white/60 bg-white/90 shadow-2xl backdrop-blur-md starting:translate-x-6 starting:opacity-0 transition-[translate,opacity] duration-300 ease-out sm:left-auto sm:w-[min(var(--side-w),calc(100vw-24rem-7rem))] dark:border-neutral-700/60 dark:bg-neutral-900/90"
     >
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-4">
-        {/* 1. 단지명 · 알림 · 관심 · 닫기 */}
+      {/* 1·2. 단지명 · 알림 · 관심 · 닫기 / 주소 — 아래를 끌어 내려도 늘 위에 (스크롤 영역 밖) */}
+      <header className="shrink-0 border-b border-neutral-500/20 px-4 pt-3 pb-2">
         <div className="flex items-start gap-2">
           <h2 className="min-w-0 flex-1 truncate pt-1 text-lg font-bold">{c.aptNm}</h2>
           <button type="button" onClick={() => setToast('이 단지의 신규 실거래가·댓글 알림은 준비 중이에요')} aria-label="신규 실거래가·댓글 알림 받기" title="신규 실거래가·댓글 알림 받기" className={iconBtn}>
@@ -214,9 +214,11 @@ export function ComplexSidePanel({
             </svg>
           </button>
         </p>
+      </header>
 
+      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-4">
         {/* 3. 최근 평균가 · 평형 단추 | 작은 지도 */}
-        <div className="mt-2 flex gap-3">
+        <div className="flex gap-3">
           <div className="min-w-0 flex-1">
             <p className="text-xs text-neutral-500 dark:text-neutral-400">
               최근 {valueName} 평균가 <span className="text-neutral-400">(6개월{recent.count ? ` · ${recent.count}건` : ''})</span>
