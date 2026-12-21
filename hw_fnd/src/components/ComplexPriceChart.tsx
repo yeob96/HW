@@ -1,5 +1,5 @@
 import { useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { Bar, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceLine, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
+import { Bar, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceDot, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
 import type { MouseHandlerDataParam } from 'recharts'
 import { eok } from '../utils/priceSeries'
 
@@ -19,9 +19,18 @@ export interface MonthRange {
 
 const ACCENT = '#ea580c'
 const VOLUME = '#a8a29e'
+/** 거래 하나하나 — 옅은 회색 점 */
+const DOT = '#9ca3af'
+
+/** 거래 하나 — 그달 자리에 점으로 (같은 달 거래는 세로로 늘어선다) */
+export interface TradeDot {
+  month: string
+  value: number
+}
 
 /**
- * 아파트 시세 지도의 단지 창 시세 그래프 — 월별 중앙값 선(비교면 평형마다 선) + 아래 거래량 막대.
+ * 아파트 시세 지도의 단지 창 시세 그래프 — 월별 중앙값 선(비교면 평형마다 선) + 거래 하나하나 회색 점 + 아래 거래량 막대.
+ * 점 가운데 가장 비싼 거래에는 주황 '최고' 표시.
  * - 한 달을 누르면 그 달, 끌면 그 구간을 고른다 (onSelect) — 오른쪽 거래 목록이 그 기간만 보인다
  * - 끌어 고른 구간 위에는 기간과 오름·내림 말풍선 (상세 화면의 PriceTrendChart 와 같은 모양)
  * - 고른 달을 다시 누르면 풀린다
@@ -31,8 +40,11 @@ export function ComplexPriceChart({
   selection,
   onSelect,
   valueLabel = '중앙값',
+  dots = [],
 }: {
   series: PriceSeries[]
+  /** 거래 하나하나 (해제 거래 빼고, 보는 평형·기간만) */
+  dots?: TradeDot[]
   selection: MonthRange | null
   onSelect: (range: MonthRange | null) => void
   valueLabel?: string
@@ -51,6 +63,8 @@ export function ComplexPriceChart({
     })
   }, [series])
   const maxCount = Math.max(1, ...data.map((d) => d.count as number))
+  /** 그래프 안 최고가 거래 — 같은 값이면 나중 달 */
+  const top = useMemo(() => dots.reduce<TradeDot | null>((m, d) => (!m || d.value > m.value || (d.value === m.value && d.month > m.month) ? d : m), null), [dots])
 
   const [drag, setDrag] = useState<{ from: number; to: number } | null>(null)
   const [width, setWidth] = useState(0)
@@ -98,9 +112,10 @@ export function ComplexPriceChart({
           onMouseUp={finish}
           onMouseLeave={finish}
         >
+          {/* 달 축은 같은 달을 하나로 (회색 점의 달이 축에 또 붙지 않게) */}
           {/* 금액 눈금마다 가로 점선 — 축 id 를 맞춰야 그려진다 */}
           <CartesianGrid yAxisId="price" strokeDasharray="3 4" stroke="#94a3b8" strokeOpacity={0.4} vertical={false} />
-          <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#94a3b8' }} tickLine={false} tickFormatter={(m: string) => m.replace('-', '.').slice(2)} minTickGap={16} />
+          <XAxis dataKey="month" allowDuplicatedCategory={false} tick={{ fontSize: 10, fill: '#94a3b8' }} tickLine={false} tickFormatter={(m: string) => m.replace('-', '.').slice(2)} minTickGap={16} />
           <YAxis
             yAxisId="price"
             tick={{ fontSize: 10, fill: '#94a3b8' }}
@@ -129,6 +144,10 @@ export function ComplexPriceChart({
           )}
           {shown && !ranged && <ReferenceLine yAxisId="price" x={shown.from} stroke={ACCENT} strokeWidth={2} strokeOpacity={0.6} />}
           <Tooltip content={(p) => <HoverCard {...(p as unknown as HoverProps)} series={series} valueLabel={valueLabel} />} cursor={{ stroke: '#475569', strokeWidth: 1 }} isAnimationActive={false} />
+          {/* 거래 하나하나 — 선 아래에 옅게. 말풍선(Tooltip)에는 넣지 않는다 */}
+          {dots.length > 0 && (
+            <Scatter yAxisId="price" data={dots} dataKey="value" fill={DOT} fillOpacity={0.55} shape={(p: { cx?: number; cy?: number }) => <circle cx={p.cx} cy={p.cy} r={2.2} fill={DOT} fillOpacity={0.6} />} isAnimationActive={false} tooltipType="none" legendType="none" />
+          )}
           {series.map((s) => (
             <Line
               key={s.key}
@@ -144,6 +163,23 @@ export function ComplexPriceChart({
               isAnimationActive={false}
             />
           ))}
+          {/* 최고가 — 주황 점 위로 짧은 세로선과 '최고 9.6억' */}
+          {top && (
+            <ReferenceDot
+              yAxisId="price"
+              x={top.month}
+              y={top.value}
+              r={3.5}
+              fill={ACCENT}
+              stroke="#fff"
+              strokeWidth={1}
+              ifOverflow="visible"
+              // 점의 상자(viewBox) 가운데가 점 자리
+              label={(p: { viewBox?: { x?: number; y?: number; width?: number; height?: number } }) => (
+                <TopMark x={(p.viewBox?.x ?? 0) + (p.viewBox?.width ?? 0) / 2} y={(p.viewBox?.y ?? 0) + (p.viewBox?.height ?? 0) / 2} text={`최고 ${eok(top.value)}`} />
+              )}
+            />
+          )}
         </ComposedChart>
       </ResponsiveContainer>
     </div>
@@ -159,7 +195,8 @@ interface HoverProps {
 /** 마우스를 올린 달 — 선마다 중앙값과 그달 거래 수 */
 function HoverCard({ active, label, payload, series, valueLabel }: HoverProps & { series: PriceSeries[]; valueLabel: string }) {
   if (!active || !label || !payload?.length) return null
-  const row = payload[0]?.payload ?? {}
+  // 달 줄(거래 수가 든 것)을 고른다 — 회색 점(거래 하나)이 섞여 들어와도
+  const row = payload.find((p) => p.payload && 'count' in p.payload)?.payload ?? {}
   return (
     <div className="rounded-lg border border-neutral-200 bg-white/95 px-2.5 py-1.5 text-xs shadow-md dark:border-neutral-700 dark:bg-neutral-900/95">
       <p className="font-semibold text-neutral-800 dark:text-neutral-100">
@@ -176,6 +213,18 @@ function HoverCard({ active, label, payload, series, valueLabel }: HoverProps & 
         )
       })}
     </div>
+  )
+}
+
+/** 최고가 표시 — 점 위로 짧은 세로선, 그 위에 주황 글씨 */
+function TopMark({ x, y, text }: { x: number; y: number; text: string }) {
+  return (
+    <g pointerEvents="none">
+      <line x1={x} x2={x} y1={y - 4} y2={y - 14} stroke={ACCENT} strokeWidth={1.5} />
+      <text x={x} y={y - 18} textAnchor="middle" fontSize={10} fontWeight={700} fill={ACCENT}>
+        {text}
+      </text>
+    </g>
   )
 }
 

@@ -6,7 +6,7 @@ import { useLoad } from '../utils/useLoad'
 import { useRecordView } from '../utils/useRecordView'
 import { ApiProblem } from './ApiProblem'
 import { CommunityPanel } from './CommunityPanel'
-import { ComplexPriceChart, type MonthRange, type PriceSeries } from './ComplexPriceChart'
+import { ComplexPriceChart, type MonthRange, type PriceSeries, type TradeDot } from './ComplexPriceChart'
 import { SERIES_COLORS, eok } from '../utils/priceSeries'
 import { FavoriteButton } from './FavoriteButton'
 import { LocationMapModal } from './LocationPanel'
@@ -123,6 +123,14 @@ export function ComplexSidePanel({
     const rows = area === 'all' ? live : live.filter((d) => areaKey(d.area) === area)
     return [{ key: 'a0', label: area === 'all' ? '전체' : `${area}㎡`, color: SERIES_COLORS[0], points: monthlyMedian(rows) }]
   }, [all, since, compare, compareAreas, area])
+
+  /** 그래프의 회색 점 — 보는 평형·기간의 거래 하나하나 (해제 거래 빼고) */
+  const dots: TradeDot[] = useMemo(
+    () => all.filter((d) => !d.cancelled && d.date >= since && inAreas(d)).map((d) => ({ month: d.date.slice(0, 7), value: d.value })),
+    // inAreas 는 아래 값들로만 바뀐다
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [all, since, compare, compareAreas, area],
+  )
 
   // 오른쪽 목록 — 보는 평형 · 기간 · (그래프에서 고른 달) 의 거래, 최근 것부터
   const listed = useMemo(() => {
@@ -320,7 +328,7 @@ export function ComplexSidePanel({
                 ) : compare && compareAreas.length === 0 ? (
                   <p className="flex h-56 items-center justify-center text-xs text-neutral-400">위에서 비교할 평형을 골라 주세요</p>
                 ) : (
-                  <ComplexPriceChart series={series} selection={selection} onSelect={setSelection} valueLabel={valueName === '매매' ? '중앙값' : '전세 중앙값'} />
+                  <ComplexPriceChart series={series} dots={dots} selection={selection} onSelect={setSelection} valueLabel={valueName === '매매' ? '중앙값' : '전세 중앙값'} />
                 )}
               </div>
               <p className="mt-1 text-[10px] text-neutral-400">한 달을 누르거나 끌어서 기간을 고르면 아래 목록이 그 기간만 보여요</p>
