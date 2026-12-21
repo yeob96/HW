@@ -4,6 +4,7 @@ import type { SocialProvider } from '../api/client'
 import type { ProfileNotice } from '../components/PendingSocialLinker'
 import { useAuthStore } from '../store/authStore'
 import { useUiStore } from '../store/uiStore'
+import { confirmSocialLogin } from '../utils/lastLogin'
 import { SOCIAL_NAMES, pendingMessage, readPendingSocial, savePendingSocial } from '../utils/pendingSocial'
 
 /**
@@ -58,6 +59,8 @@ export function AuthCallbackPage() {
       }
       const joined = params.get('joined')
       const linked = params.get('linked')
+      // 로그인 창의 '최근 로그인' 표시 — 연동(linked)은 이미 로그인한 상태에서 붙인 것이라 로그인 방법으로 세지 않는다
+      if (!linked) confirmSocialLogin(joined)
       // 간편 회원가입이면 회원정보로 — 비어 있는 칸을 지금 채우거나 나중에 고칠 수 있다고 알려 준다
       if (joined || linked) {
         const notice: ProfileNotice = { kind: joined ? 'welcome' : 'linked', provider: (joined ?? linked)! }

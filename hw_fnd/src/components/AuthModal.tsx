@@ -1,15 +1,47 @@
-import { useEffect, useState } from 'react'
+import { type ReactNode, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { type SocialProvider, fetchSocialProviders, signupPendingSocial, socialLoginUrl } from '../api/client'
 import { useAuthStore } from '../store/authStore'
+import { markSocialTry, readLastLogin, saveLastLogin } from '../utils/lastLogin'
 import { SOCIAL_NAMES, clearPendingSocial, readPendingSocial } from '../utils/pendingSocial'
 import type { ProfileNotice } from './PendingSocialLinker'
 
-const SOCIAL_STYLE: Record<SocialProvider, { name: string; className: string }> = {
-  naver: { name: '네이버', className: 'bg-[#03C75A] text-white hover:brightness-95' },
-  kakao: { name: '카카오', className: 'bg-[#FEE500] text-[#191919] hover:brightness-95' },
-  google: { name: 'Google', className: 'border border-slate-200 bg-white text-slate-700 hover:bg-slate-50' },
+/** 간편 로그인 아이콘 — 동그라미 안에 각 서비스 표시. 보이는 순서는 SOCIAL_ORDER */
+const SOCIAL_STYLE: Record<SocialProvider, { name: string; circle: string; icon: ReactNode }> = {
+  kakao: {
+    name: '카카오',
+    circle: 'bg-[#FEE500]',
+    icon: (
+      <svg viewBox="0 0 24 24" className="size-7" aria-hidden>
+        <path fill="#3C1E1E" d="M12 3.5C6.75 3.5 2.5 6.86 2.5 11c0 2.67 1.77 5.01 4.43 6.34l-.9 3.29c-.08.29.25.52.5.35l3.93-2.6c.5.06 1.01.09 1.54.09 5.25 0 9.5-3.36 9.5-7.47S17.25 3.5 12 3.5z" />
+      </svg>
+    ),
+  },
+  google: {
+    name: '구글',
+    // 다크 모드에서도 흰 동그라미 (bg-white 는 다크 모드가 어둡게 바꾼다)
+    circle: 'border border-slate-200 bg-[#ffffff]',
+    icon: (
+      <svg viewBox="0 0 48 48" className="size-7" aria-hidden>
+        <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+        <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
+        <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
+        <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
+      </svg>
+    ),
+  },
+  naver: {
+    name: '네이버',
+    circle: 'bg-[#03C75A]',
+    icon: (
+      <svg viewBox="0 0 24 24" className="size-5" aria-hidden>
+        <path fill="#fff" d="M16.27 12.84 7.46 0H0v24h7.73V11.16L16.54 24H24V0h-7.73z" />
+      </svg>
+    ),
+  },
 }
+/** 간편 로그인 순서 — 카카오, 구글, 네이버 */
+const SOCIAL_ORDER: SocialProvider[] = ['kakao', 'google', 'naver']
 
 interface AuthModalProps {
   open: boolean
@@ -38,6 +70,8 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [providers, setProviders] = useState<SocialProvider[] | null>(null)
+  /** 마지막으로 로그인한 방법 (쿠키) — 그릴 때마다 읽는다 (쿠키 한 줄이라 가볍다) */
+  const lastLogin = open ? readLastLogin() : null
 
   const [loginId, setLoginId] = useState('')
   const [loginPassword, setLoginPassword] = useState('')
@@ -118,6 +152,7 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
       setError(result.error)
       return
     }
+    saveLastLogin('id')
     onClose()
   }
 
@@ -331,19 +366,32 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
                 소셜 로그인은 백엔드에 네이버·구글·카카오 키를 넣으면 켜져요 (docs/setup-keys.md)
               </p>
             ) : (
-              <div className="space-y-2">
+              // 동그란 아이콘 셋을 가로로 (카카오·구글·네이버). 마지막으로 로그인한 소셜에는 주황 '최근 로그인'
+              <div className="grid grid-cols-3 gap-2 pt-3">
                 {/* 연결을 기다리는 소셜은 빼고 — 다시 누르면 같은 안내로 돌아온다 */}
-                {providers
-                  .filter((p) => p !== pending?.provider)
-                  .map((p) => (
+                {SOCIAL_ORDER.filter((p) => providers.includes(p) && p !== pending?.provider).map((p) => {
+                  const recent = lastLogin === p
+                  return (
                     <a
                       key={p}
                       href={socialLoginUrl(p)}
-                      className={['block w-full rounded-lg py-2.5 text-center text-sm font-medium', SOCIAL_STYLE[p].className].join(' ')}
+                      onClick={() => markSocialTry(p)}
+                      aria-label={`${SOCIAL_STYLE[p].name}로 ${mode === 'login' ? '로그인' : '가입하기'}${recent ? ' (최근 로그인)' : ''}`}
+                      className={[
+                        'relative flex flex-col items-center gap-1.5 rounded-2xl border py-3 transition-colors',
+                        recent ? 'border-orange-500 ring-1 ring-orange-500' : 'border-slate-200 hover:border-slate-300 hover:bg-slate-50',
+                      ].join(' ')}
                     >
-                      {SOCIAL_STYLE[p].name}로 {mode === 'login' ? '로그인' : '가입하기'}
+                      {recent && (
+                        <span className="absolute -top-2.5 left-1/2 -translate-x-1/2 rounded-md bg-orange-500 px-1.5 py-0.5 text-[10px] leading-3 font-semibold whitespace-nowrap text-white shadow-sm after:absolute after:top-full after:left-1/2 after:-translate-x-1/2 after:border-4 after:border-transparent after:border-t-orange-500">
+                          최근 로그인
+                        </span>
+                      )}
+                      <span className={['flex size-12 items-center justify-center rounded-full', SOCIAL_STYLE[p].circle].join(' ')}>{SOCIAL_STYLE[p].icon}</span>
+                      <span className="text-xs font-medium text-slate-700">{SOCIAL_STYLE[p].name}</span>
                     </a>
-                  ))}
+                  )
+                })}
               </div>
             )}
             {mode === 'signup' && providers && providers.length > 0 && (
