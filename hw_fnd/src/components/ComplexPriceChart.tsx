@@ -80,7 +80,8 @@ export function ComplexPriceChart({
   }
 
   return (
-    <div className="h-56 select-none">
+    // 누르면 차트(svg)에 키보드 포커스 테두리가 생겨 거슬린다 — 테두리만 지운다
+    <div className="h-56 select-none [&_*:focus]:outline-none">
       <ResponsiveContainer width="100%" height="100%" onResize={(w) => setWidth(w)}>
         <ComposedChart
           data={data}
@@ -97,7 +98,8 @@ export function ComplexPriceChart({
           onMouseUp={finish}
           onMouseLeave={finish}
         >
-          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" strokeOpacity={0.6} vertical={false} />
+          {/* 금액 눈금마다 가로 점선 — 축 id 를 맞춰야 그려진다 */}
+          <CartesianGrid yAxisId="price" strokeDasharray="3 4" stroke="#94a3b8" strokeOpacity={0.4} vertical={false} />
           <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#94a3b8' }} tickLine={false} tickFormatter={(m: string) => m.replace('-', '.').slice(2)} minTickGap={16} />
           <YAxis
             yAxisId="price"
