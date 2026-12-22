@@ -101,6 +101,8 @@ const isWide = () => window.matchMedia('(min-width: 640px)').matches
  * 옆 창으로 두면 왼쪽 목록 창(384px)·가운데 지도(112px)를 빼고 480px 도 안 남아 단지명·탭·표가 찌그러진다 (태블릿 세로 768px → 272px)
  */
 const COMPACT_W = 976
+/** 손가락으로 쓰는 화면 — 태블릿·폴더블처럼 넓어도 */
+const isTouch = () => window.matchMedia('(pointer: coarse)').matches
 
 export function AptMapPage() {
   const [regions, setRegions] = useState<Sigungu[]>([])
@@ -406,8 +408,9 @@ export function AptMapPage() {
       return
     }
     const side = Math.min(SIDE_PANEL_W, window.innerWidth - 384 - 112)
-    // 단지를 가운데 두고 카메라가 빙 돈다 — 오빗 촬영처럼
-    mapControls.current?.showComplex(c.lng, c.lat, { top, left: PANEL_W + 40, right: side + 28, bottom: 56 }, true)
+    // 단지를 가운데 두고 카메라가 빙 돈다 — 오빗 촬영처럼.
+    // 넓은 터치 화면은 목록 창이 왼쪽으로 비켜 주므로 그 자리까지 써서 단지를 둔다
+    mapControls.current?.showComplex(c.lng, c.lat, { top, left: isTouch() ? 16 : PANEL_W + 40, right: side + 28, bottom: 56 }, true)
   }
   /** 오른쪽 창 닫기 — 지도는 보던 칸(동)으로, 칸을 안 골랐으면 시군구로 다시 */
   const closeComplex = () => {
@@ -546,8 +549,11 @@ export function AptMapPage() {
   const narrow = viewW < COMPACT_W
   const rightReachesHandle = picked?.open === true && (narrow || viewW - 12 - Math.min(SIDE_PANEL_W, viewW - 384 - 112) < center + HANDLE_HALF)
   const handleCovered = viewW < 640 || leftReachesHandle || rightReachesHandle
-  /** 왼쪽 목록 창 — 좁은 화면에서 단지 창이 뜨면 왼쪽으로 스르륵 비켜 준다 */
-  const listShown = panelOpen && !(narrow && pickedId != null)
+  /**
+   * 왼쪽 목록 창 — 단지 창이 뜨면 왼쪽으로 스르륵 비켜 준다: 좁은 화면, 그리고 넓어도 터치 화면(태블릿 가로·펼친 폴더블)은
+   * 목록 창과 단지 창 사이가 좁아 도는 지도가 거의 안 보이므로 목록 자리에서 돌게 한다. 닫으면 목록 창이 왼쪽에서 돌아온다
+   */
+  const listShown = panelOpen && !((narrow || isTouch()) && pickedId != null)
   const foldedTop = handleCovered ? FOLDED_TOP_UNDER_HANDLE : FOLDED_TOP
 
   /** 목록 창·누른 단지 카드의 위 끝 — 검색창 아래 (접었으면 손잡이 아래) */
