@@ -66,12 +66,14 @@ export function ComplexSidePanel({
 
   const [deal, setDeal] = useState<Deal>('trade')
   const [period, setPeriod] = useState<Period>('3y')
-  const [compareOn, setCompare] = useState(false)
+  /** 처음 열면 '최근 3년'에 '비교'가 켜진 채로 — 있는 평형을 모두 견준다 */
+  const [compareOn, setCompare] = useState(true)
   /** 그래프를 매매·전세 함께(두 선·띠 + 전세가율)로 — 비교와는 하나만 */
   const [pair, setPair] = useState(false)
   /** 고른 평형들 — 비었으면 전체 */
   const [pickArea, setPickArea] = useState<number[]>([])
-  const [compareAreas, setCompareAreas] = useState<number[]>([])
+  /** 견줄 평형 — null 이면 기본(있는 평형 모두, 많으면 거래가 많은 10개). 매매↔전세를 바꿔도 기본은 그쪽 평형으로 */
+  const [compareSel, setCompareAreas] = useState<number[] | null>(null)
   const [selection, setSelection] = useState<MonthRange | null>(null)
   const [page, setPage] = useState(0)
   const [mapOpen, setMapOpen] = useState(false)
@@ -96,7 +98,7 @@ export function ComplexSidePanel({
   }, [toast])
 
   // 조건이 바뀌면 고른 기간·쪽을 처음으로 (그리는 중에 바로 맞춘다)
-  const conditionKey = `${c.id}|${deal}|${period}|${compareOn}|${pair}|${pickArea.join(',')}|${compareAreas.join(',')}`
+  const conditionKey = `${c.id}|${deal}|${period}|${compareOn}|${pair}|${pickArea.join(',')}|${compareSel?.join(',') ?? 'auto'}`
   const [prevKey, setPrevKey] = useState(conditionKey)
   if (conditionKey !== prevKey) {
     setPrevKey(conditionKey)
@@ -118,6 +120,14 @@ export function ComplexSidePanel({
    * 매매↔전세를 바꿔 평형이 하나가 되면 켜 둔 비교도 꺼진 것으로 본다
    */
   const singleArea = areas.length === 1
+  /** 비교 기본 평형 — 있는 평형 모두. 선 색(SERIES_COLORS) 수보다 많으면 거래가 많은 평형부터 그만큼 */
+  const defaultCompare = useMemo(() => {
+    if (areas.length <= SERIES_COLORS.length) return areas
+    const counts = new Map<number, number>()
+    for (const d of all) if (!d.cancelled) counts.set(areaKey(d.area), (counts.get(areaKey(d.area)) ?? 0) + 1)
+    return [...areas].sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0)).slice(0, SERIES_COLORS.length).sort((a, b) => a - b)
+  }, [all, areas])
+  const compareAreas = compareSel ?? defaultCompare
   const compare = compareOn && !singleArea
   /** 고른 평형 중 지금(매매·전세) 있는 것만 — 매매↔전세를 바꾸면 없는 평형이 남을 수 있다. 다 고른 것은 전체와 같다 */
   const chosen = useMemo(() => {
@@ -224,18 +234,18 @@ export function ComplexSidePanel({
   const toggleCompare = () => {
     if (!compare) {
       setPair(false)
-      // 켜면 있는 평형을 모두 고른다 — 선 색(SERIES_COLORS) 수보다 많으면 거래가 많은 평형부터 그만큼. 기간은 전체로
-      const counts = new Map<number, number>()
-      for (const d of all) if (!d.cancelled) counts.set(areaKey(d.area), (counts.get(areaKey(d.area)) ?? 0) + 1)
-      const picked = areas.length <= SERIES_COLORS.length ? areas : [...areas].sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0)).slice(0, SERIES_COLORS.length).sort((a, b) => a - b)
-      setCompareAreas(picked)
+      // 켜면 있는 평형을 모두 고른다 (defaultCompare). 손으로 켜면 기간은 전체로 (처음 열 때는 최근 3년)
+      setCompareAreas(null)
       setPeriod('all')
     }
     setCompare(!compare)
   }
   const toggleCompareArea = (a: number) =>
     // 선 색 수(10개)까지 — 다 찼으면 더 고르지 않는다 (예전에는 고르면 끝의 평형이 말없이 빠졌다)
-    setCompareAreas((xs) => (xs.includes(a) ? xs.filter((x) => x !== a) : xs.length >= SERIES_COLORS.length ? xs : [...xs, a].sort((p, q) => p - q)))
+    setCompareAreas((sel) => {
+      const xs = sel ?? defaultCompare
+      return xs.includes(a) ? xs.filter((x) => x !== a) : xs.length >= SERIES_COLORS.length ? xs : [...xs, a].sort((p, q) => p - q)
+    })
 
   const valueName = deal === 'trade' ? '매매' : '전세'
 
@@ -383,7 +393,10 @@ export function ComplexSidePanel({
           {c.lat != null && c.lng != null && (
             <button type="button" onClick={() => setMapOpen(true)} aria-label="지도 크게 보기 · 직장까지 거리" title="지도 크게 보기 · 직장까지 거리 계산" className="relative h-24 w-24 shrink-0 cursor-pointer overflow-hidden rounded-xl border sm:h-28 sm:w-32 border-neutral-300 dark:border-neutral-700">
               <span className="pointer-events-none absolute inset-0">
-                <OnbidLocationMap lat={c.lat} lng={c.lng} approx={c.approximateLocation} bare />
+                {/* 작은 지도에는 정보(i) 단추를 숨긴다 — 출처는 크게 보기 창과 뒤의 큰 지도에 있다 */}
+                <span className="absolute inset-0 [&_.maplibregl-ctrl-attrib]:hidden!">
+                  <OnbidLocationMap lat={c.lat} lng={c.lng} approx={c.approximateLocation} bare />
+                </span>
               </span>
               <span className="absolute inset-x-0 bottom-0 bg-black/55 px-1 py-0.5 text-center text-[10px] font-medium text-white">지도 · 직장 거리</span>
             </button>
