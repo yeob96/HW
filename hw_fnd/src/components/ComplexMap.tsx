@@ -592,7 +592,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
         <div ref={containerRef} className="h-full w-full" />
       </div>
       <IsoHoverTag pick={hoverTag ? hover : null} count={iso ? (counts.get(hover?.code ?? '') ?? 0) : null} unit="단지" className={hoverTagClassName} />
-      {map && <MapScaleBar map={map} className="absolute bottom-3 left-3 z-40" />}
+      {map && <MapScaleBar map={map} className="map-scale absolute bottom-3 left-3 z-40" />}
     </div>
   )
 }

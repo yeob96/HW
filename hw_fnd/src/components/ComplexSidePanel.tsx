@@ -253,12 +253,13 @@ export function ComplexSidePanel({
     <aside
       aria-label={`${c.aptNm} 시세`}
       inert={leaving}
-      // 좁은 화면은 목록 창과 같은 아래 반(위 50% · 아래 44px)에서 시작 — 가로로 눕힌 휴대폰처럼 낮은 화면에서도 240px 은 보이게
-      style={{ top: narrow && !expanded ? `max(${top}px, min(50%, calc(100% - ${44 + NARROW_MIN_H}px)))` : top, ['--side-w' as string]: `${SIDE_PANEL_W}px` }}
+      // 좁은 화면은 아래 반(위 50%)에서 시작 — 가로로 눕힌 휴대폰처럼 낮은 화면에서도 240px 은 보이게.
+      // 아래 끝은 넓은 화면처럼 12px — 지도 축척·정보(i) 단추까지 덮는다 (그동안 부르는 쪽이 숨긴다)
+      style={{ top: narrow && !expanded ? `max(${top}px, min(50%, calc(100% - ${12 + NARROW_MIN_H}px)))` : top, ['--side-w' as string]: `${SIDE_PANEL_W}px` }}
       className={[
         'absolute right-3 left-3 z-[60] flex flex-col overflow-hidden rounded-2xl border border-white/50 bg-white/45 shadow-2xl backdrop-blur-md transition-[translate,opacity,top] duration-500 ease-out dark:border-neutral-700/50 dark:bg-neutral-900/45',
         // 좁은 화면(휴대폰·태블릿 세로)은 가로를 다 쓰는 아래 반, 넓으면 오른쪽 옆 창
-        narrow ? 'bottom-11 sm:left-4 starting:translate-x-[110%]' : 'bottom-3 sm:left-auto sm:w-[min(var(--side-w),calc(100vw-24rem-7rem))] starting:translate-x-6 starting:opacity-0',
+        narrow ? 'bottom-3 sm:left-4 starting:translate-x-[110%]' : 'bottom-3 sm:left-auto sm:w-[min(var(--side-w),calc(100vw-24rem-7rem))] starting:translate-x-6 starting:opacity-0',
         leaving ? (narrow ? 'pointer-events-none translate-x-[110%]' : 'pointer-events-none translate-x-6 opacity-0') : '',
       ].join(' ')}
     >

@@ -400,7 +400,7 @@ export function AptMapPage() {
       // 휴대폰·태블릿 세로 — 단지 창이 아래 반을 차지하므로 위 반 가운데에 두고, 여기서도 오빗 촬영처럼 빙 돈다
       // 단지 창 위 끝 — ComplexSidePanel 과 같은 셈 (반, 낮은 화면이면 NARROW_MIN_H 는 보이게)
       const h = pageRef.current?.clientHeight ?? 700
-      const panelAt = Math.max(top, Math.min(h * 0.5, h - 44 - NARROW_MIN_H))
+      const panelAt = Math.max(top, Math.min(h * 0.5, h - 12 - NARROW_MIN_H))
       const bottom = Math.min(h - panelAt + 16, h - top - 40)
       mapControls.current?.showComplex(c.lng, c.lat, { top, left: 16, right: 16, bottom }, true)
       return
@@ -555,10 +555,11 @@ export function AptMapPage() {
 
   return (
     // 화면 가득 — 위 메뉴 줄을 뺀 나머지가 모두 지도 (높이는 위에서 잰다. 재기 전에는 57px 로)
-    // 넓은 화면에서 오른쪽 단지 창이 떠 있으면 지도 오른쪽 아래 정보(i) 단추를 숨긴다 — 창 모서리 밖으로 반쯤 삐져나와 보였다 (닫으면 다시)
+    // 단지 창이 떠 있으면 지도 오른쪽 아래 정보(i) 단추를 숨긴다 — 넓은 화면은 창 모서리 밖으로 반쯤 삐져나와 보였다 (닫으면 다시).
+    // 좁은 화면은 단지 창이 아래 끝까지 덮으므로 왼쪽 아래 축척도 숨긴다 (비치는 창 뒤로 어른거리지 않게)
     <div
       ref={pageRef}
-      className={`relative h-[calc(100dvh-57px)] overflow-hidden text-neutral-900 dark:text-neutral-100 ${ISO_MAP_BG} ${shownPick && !narrow ? '[&_.maplibregl-ctrl-bottom-right]:invisible' : ''}`}
+      className={`relative h-[calc(100dvh-57px)] overflow-hidden text-neutral-900 dark:text-neutral-100 ${ISO_MAP_BG} ${shownPick ? '[&_.maplibregl-ctrl-bottom-right]:invisible' : ''} ${shownPick && narrow ? '[&_.map-scale]:invisible' : ''}`}
     >
       <h1 className="sr-only">아파트 시세</h1>
       <ComplexMap
