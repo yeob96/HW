@@ -128,6 +128,15 @@ export function AptMapPage() {
    * 지도는 그 단지를 왼쪽 목록 창과 오른쪽 창 사이 가운데에 크게. 시군구·칸을 옮기면 닫는다
    */
   const [picked, setPicked] = useState<{ id: string; open: boolean } | null>(null)
+  /** 창에 띄운 단지 — 닫아도(picked 가 비어도) 스르륵 빠질 동안(0.5초 + 여유)은 남긴다 */
+  const pickedId = picked?.open ? picked.id : null
+  const [shownPick, setShownPick] = useState<string | null>(null)
+  if (pickedId && pickedId !== shownPick) setShownPick(pickedId)
+  useEffect(() => {
+    if (pickedId || !shownPick) return
+    const t = setTimeout(() => setShownPick(null), 550)
+    return () => clearTimeout(t)
+  }, [pickedId, shownPick])
   const mapControls = useRef<ComplexMapControls>(null)
 
   /**
@@ -383,7 +392,8 @@ export function AptMapPage() {
     // 단지 창이 뜨면 검색창이 접히므로 접힌 높이로 맞춘다
     const top = FOLDED_TOP_UNDER_HANDLE + 16
     if (!isWide()) {
-      mapControls.current?.showComplex(c.lng, c.lat, { top, left: 16, right: 16, bottom: Math.round((pageRef.current?.clientHeight ?? 700) * 0.5) + 16 })
+      // 휴대폰 — 단지 창이 아래 반을 차지하므로 위 반 가운데에 두고, 여기서도 오빗 촬영처럼 빙 돈다
+      mapControls.current?.showComplex(c.lng, c.lat, { top, left: 16, right: 16, bottom: Math.round((pageRef.current?.clientHeight ?? 700) * 0.5) + 16 }, true)
       return
     }
     const side = Math.min(SIDE_PANEL_W, window.innerWidth - 384 - 112)
@@ -524,7 +534,10 @@ export function AptMapPage() {
   const center = viewW / 2
   const leftReachesHandle = PANEL_W + 16 > center - HANDLE_HALF
   const rightReachesHandle = picked?.open === true && viewW - 12 - Math.min(SIDE_PANEL_W, viewW - 384 - 112) < center + HANDLE_HALF
-  const handleCovered = viewW < 640 || leftReachesHandle || rightReachesHandle
+  const narrow = viewW < 640
+  const handleCovered = narrow || leftReachesHandle || rightReachesHandle
+  /** 왼쪽 목록 창 — 휴대폰에서 단지 창이 뜨면 왼쪽으로 스르륵 비켜 준다 */
+  const listShown = panelOpen && !(narrow && pickedId != null)
   const foldedTop = handleCovered ? FOLDED_TOP_UNDER_HANDLE : FOLDED_TOP
 
   /** 목록 창·누른 단지 카드의 위 끝 — 검색창 아래 (접었으면 손잡이 아래) */
@@ -679,19 +692,20 @@ export function AptMapPage() {
       </div>
 
       {/* 고른 단지 — 오른쪽 창 (상세 화면 대신). 단지가 바뀌면 처음부터 */}
-      {picked && complexes.find((c) => c.id === picked.id) && (() => {
-        const c = complexes.find((x) => x.id === picked.id)!
-        return <ComplexSidePanel key={c.id} c={c} top={panelTop} onClose={closeComplex} snapshot={() => complexSnapshot(c)} />
+      {/* 휴대폰은 목록 창과 같은 아래 반에 오른쪽에서 들어오고(목록 창은 왼쪽으로 빠진다), 닫으면 반대로 */}
+      {shownPick && complexes.find((c) => c.id === shownPick) && (() => {
+        const c = complexes.find((x) => x.id === shownPick)!
+        return <ComplexSidePanel key={c.id} c={c} top={panelTop} narrow={narrow} leaving={pickedId !== c.id} onClose={closeComplex} snapshot={() => complexSnapshot(c)} />
       })()}
 
       {/* 왼쪽 목록 창 — 시군구를 고르면 왼쪽에서 스르륵. 많이 비치게. 휴대폰은 아래 반 */}
       <aside
         aria-label="고른 시군구 단지 목록"
-        inert={!panelOpen}
+        inert={!listShown}
         style={{ top: panelTop }}
         className={[
           'absolute bottom-11 left-3 z-40 flex w-[calc(100%-24px)] flex-col rounded-2xl border border-white/50 bg-white/45 shadow-xl backdrop-blur-md transition-[translate,opacity,top] duration-500 ease-out max-sm:top-[50%]! sm:left-4 sm:w-96 dark:border-neutral-700/50 dark:bg-neutral-900/45',
-          panelOpen ? 'translate-x-0 opacity-100' : 'pointer-events-none -translate-x-[110%] opacity-0',
+          listShown ? 'translate-x-0 opacity-100' : 'pointer-events-none -translate-x-[110%] opacity-0',
         ].join(' ')}
       >
         {/* 지역 이름과 정렬·닫기를 한 줄에 — 정렬·닫기는 이름 줄 높이에 (창을 384px 로 넓혀 긴 이름도 한 줄에) */}
