@@ -31,8 +31,10 @@ export interface ComplexMapControls {
   showCity(lng: number, lat: number): void
   /** 그 상자가 꽉 차게 스르륵 (cityPadding 만큼 비우고) — 시군구 안의 동 하나 */
   showBox(box: [number, number, number, number]): void
-  /** 단지 하나를 크게 — padding 으로 비운 자리(양옆 창 사이) 가운데에 둔다 */
-  showComplex(lng: number, lat: number, padding: PaddingOptions): void
+  /** 단지 하나를 크게 — padding 으로 비운 자리(양옆 창 사이) 가운데에 둔다. orbit 이면 다 옮긴 뒤 단지를 가운데 두고 카메라가 빙 돈다 */
+  showComplex(lng: number, lat: number, padding: PaddingOptions, orbit?: boolean): void
+  /** 돌던 카메라를 멈춘다 */
+  stopOrbit(): void
 }
 
 interface ComplexMapProps {
@@ -208,10 +210,12 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
         handleRef.current?.fitBox(box)
       },
       // 단지 둘레 약 150m 상자 — 단지 하나와 둘레 길·건물이 보이는 배율
-      showComplex: (lng, lat, padding) => {
+      showComplex: (lng, lat, padding, orbit) => {
         touchedRef.current = true
         handleRef.current?.fitBox([lng - 0.0018, lat - 0.0014, lng + 0.0018, lat + 0.0014], 900, padding)
+        if (orbit) handleRef.current?.orbit(lng, lat)
       },
+      stopOrbit: () => handleRef.current?.stopOrbit(),
     }),
     [],
   )

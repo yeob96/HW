@@ -37,6 +37,14 @@ export interface IsoMapHandle {
   /** 그 상자가 꽉 차게 — 스르륵, cityPadding 을 띄운다 (시군구 안의 동 하나로 들어갈 때). 고른 시군구는 그대로 */
   /** padding 을 주면 cityPadding 대신 그만큼 비운다 (아파트 시세 — 양옆 창 사이 가운데에 단지를 둘 때) */
   fitBox(box: [number, number, number, number], duration?: number, padding?: PaddingOptions): void
+  /**
+   * 그 좌표를 가운데 두고 카메라가 빙 돈다 (드론 오빗 촬영처럼) — 지금 옮기는 중이면 다 옮긴 뒤에 돌기 시작.
+   * 손으로 지도를 만지거나(누르기·휠·키) 다른 곳으로 옮기면 멈추고, 다음에 옮길 때 원래 방향으로 돌아온다.
+   * 움직임 줄이기(prefers-reduced-motion)를 켠 사람에게는 돌지 않는다
+   */
+  orbit(lng: number, lat: number): void
+  /** 돌던 카메라를 그 자리에 멈춘다 */
+  stopOrbit(): void
   /** 그 좌표가 든 시군구를 누른 것처럼 맞춘다 — 스르륵, cityPadding 을 띄운다. onRegionClick 은 부르지 않는다 */
   fitCityAt(lng: number, lat: number, duration?: number): IsoPick | null
   /** 고른 시군구를 푼다 (onFocus(null)) — "범위 전체 보기" */
@@ -211,14 +219,50 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     }
   })
 
-  const fit = (box: [number, number, number, number], duration: number, padding: number | PaddingOptions = 40) =>
+  // ── 오빗: 한 바퀴를 90°씩 끊어 돈다 (한 번에 360° 를 주면 maplibre 가 가까운 쪽으로 고쳐 제자리다) ──
+  /** 돌 때 가운데 둘 좌표 — null 이면 안 돈다 */
+  let orbitAt: LngLat | null = null
+  /** 'wait' 는 옮기던 게 끝나기를 기다리는 중, 'spin' 은 orbitTarget 까지 도는 중 */
+  let orbitPhase: 'wait' | 'spin' = 'wait'
+  let orbitTarget = 0
+  /** 돌기 전 방향 — 다음에 다른 곳으로 옮길 때 이 방향으로 돌려놓는다 */
+  let restoreBearing: number | null = null
+  const orbitSpin = () => {
+    if (!orbitAt) return
+    orbitPhase = 'spin'
+    orbitTarget = map.getBearing() + ORBIT_STEP_DEG
+    map.easeTo({ bearing: orbitTarget, around: orbitAt, duration: (ORBIT_STEP_DEG / ORBIT_DEG_PER_SEC) * 1000, easing: (t) => t })
+  }
+  const stopOrbit = () => {
+    if (!orbitAt) return
+    orbitAt = null
+    if (orbitPhase === 'spin') map.stop()
+  }
+  map.on('moveend', () => {
+    if (!orbitAt) return
+    if (orbitPhase === 'wait') return orbitSpin()
+    // 다 돌았으면 이어서 다음 90° — 다른 움직임(2D/3D 바꾸기 등)이 끊었으면 멈춘다
+    const off = ((((map.getBearing() - orbitTarget) % 360) + 540) % 360) - 180
+    if (Math.abs(off) < 0.5) orbitSpin()
+    else orbitAt = null
+  })
+  // 손으로 지도를 만지면 멈춘다 (마우스를 올리는 것만으로는 안 멈춘다)
+  const userTouch = () => stopOrbit()
+  for (const type of ['mousedown', 'wheel', 'touchstart', 'keydown'] as const) container.addEventListener(type, userTouch, { passive: true })
+
+  const fit = (box: [number, number, number, number], duration: number, padding: number | PaddingOptions = 40) => {
+    stopOrbit()
+    const camera = isoCamera(map)
+    if (restoreBearing != null) camera.bearing = restoreBearing
+    restoreBearing = null
     map.fitBounds(
       [
         [box[0], box[1]],
         [box[2], box[3]],
       ],
-      { padding, duration, ...isoCamera(map) },
+      { padding, duration, ...camera },
     )
+  }
   const cityPadding = () => options.cityPadding?.() ?? 40
   let focusCity: string | null = null
   /** 마지막으로 눌러 맞춘 시도 */
@@ -303,6 +347,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       applyFlat()
     },
     home(duration = 900) {
+      stopOrbit()
       lastSido = null
       setFocus(null)
       options.onHover?.(null)
@@ -311,7 +356,8 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       fitKorea(map)
       const to = { center: map.getCenter(), zoom: map.getZoom() }
       map.jumpTo(from)
-      map.easeTo({ ...to, duration })
+      map.easeTo({ ...to, ...(restoreBearing != null && { bearing: restoreBearing }), duration })
+      restoreBearing = null
     },
     fitSido(name, duration = 900) {
       const box = iso?.boxOfAreas([name])
@@ -326,6 +372,15 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       options.onHover?.(null)
       fit(box, duration, padding ?? cityPadding())
     },
+    orbit(lng, lat) {
+      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      restoreBearing ??= map.getBearing()
+      orbitAt = new LngLat(lng, lat)
+      orbitPhase = 'wait'
+      // 옮기는 중이 아니면 바로 돈다
+      if (!map.isMoving()) orbitSpin()
+    },
+    stopOrbit,
     fitCityAt(lng, lat, duration = 900) {
       const code = iso?.regionAt(lng, lat)
       const pick = code ? iso?.cityPick(code) : null
@@ -342,6 +397,8 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       focusRegion(pick, new LngLat((w + e) / 2, (s + n) / 2))
     },
     destroy() {
+      orbitAt = null
+      for (const type of ['mousedown', 'wheel', 'touchstart', 'keydown'] as const) container.removeEventListener(type, userTouch)
       removeLock()
       removeToggle()
       rail.destroy()
@@ -352,6 +409,11 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     },
   }
 }
+
+/** 오빗 속도 — 한 바퀴 24초 */
+const ORBIT_DEG_PER_SEC = 15
+/** 오빗을 끊어 도는 한 토막 */
+const ORBIT_STEP_DEG = 90
 
 /** 끌어도 이만큼(px)까지만 따라온다 — 멀리 끌수록 덜 따라와 저항감 */
 const RUBBER_MAX_PX = 56

@@ -387,11 +387,14 @@ export function AptMapPage() {
       return
     }
     const side = Math.min(SIDE_PANEL_W, window.innerWidth - 384 - 112)
-    mapControls.current?.showComplex(c.lng, c.lat, { top, left: PANEL_W + 40, right: side + 28, bottom: 56 })
+    // PC(마우스) 화면에서만 단지를 가운데 두고 카메라가 빙 돈다 — 오빗 촬영처럼
+    const pc = window.matchMedia('(hover: hover) and (pointer: fine)').matches
+    mapControls.current?.showComplex(c.lng, c.lat, { top, left: PANEL_W + 40, right: side + 28, bottom: 56 }, pc)
   }
   /** 오른쪽 창 닫기 — 지도는 보던 칸(동)으로, 칸을 안 골랐으면 시군구로 다시 */
   const closeComplex = () => {
     setPicked(null)
+    mapControls.current?.stopOrbit()
     const a = area ? areaIndex.info.get(area) : null
     if (a) showAreaBox(a.box)
     else if (focus) mapControls.current?.showCity(focus.lng, focus.lat)
