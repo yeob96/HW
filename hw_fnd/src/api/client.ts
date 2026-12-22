@@ -616,6 +616,19 @@ export interface ComplexBuilding {
   source: string | null
 }
 
+/** 단지의 동 하나 — 이름('101동'), 글자를 놓을 자리(건물 안쪽 점), 지상층수(모르면 0) */
+export interface ComplexDong {
+  name: string
+  lat: number
+  lng: number
+  floors: number
+}
+
+/** 단지의 동 번호와 자리 (브이월드 건물통합정보). 없거나 아직 못 받았으면 빈 목록 */
+export function fetchComplexDongs(id: string, signal?: AbortSignal): Promise<ComplexDong[]> {
+  return apiGet<ComplexDong[]>(`/api/complexes/${id}/dongs`, { signal })
+}
+
 export function fetchComplexBuilding(id: string, signal?: AbortSignal): Promise<ComplexBuilding> {
   return apiGet<ComplexBuilding>(`/api/complexes/${id}/building`, { signal })
 }

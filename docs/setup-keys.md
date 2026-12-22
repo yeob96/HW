@@ -123,10 +123,11 @@ node -e "console.log(require('crypto').randomBytes(32).toString('base64'))"
 APP_JWT_SECRET=위에서_나온_값
 ```
 
-## 6. 브이월드 — 단지 대지 모양 (필지 경계)
+## 6. 브이월드 — 단지 대지 모양 (필지 경계) · 동 번호
 
 아파트 시세 지도를 가까이 확대하면 단지를 점 대신 대지 모양(붉은 반투명)으로 칠합니다.
 단지 좌표가 든 필지를 브이월드 연속지적도(`LP_PA_CBND_BUBUN`)에서 한 번 받아 `apt_complex_parcel` 에 둡니다.
+단지를 고르면 건물마다 동 번호(101동)도 적습니다. 그 대지 안 건물을 건물통합정보(`LT_C_BLDGINFO`)에서 한 번 받아 `apt_complex_dong` 에 둡니다.
 
 1. https://www.vworld.kr 회원가입 → 오픈API → 인증키 발급
 2. 활용 API 에 **데이터 API** 를 고르고, 서비스 URL 에 개발 중이면 `http://localhost:5173` (운영은 실제 프론트 주소)
@@ -141,8 +142,9 @@ VWORLD_DOMAIN=http://localhost:5173
 4. 백엔드를 다시 켭니다. 확인: `GET /api/complexes/parcels?ids=<단지 id>` 의 `configured` 가 true, `parcels[].geometry` 가 채워짐
 
 **운영 서버는 직접 못 받는다** — 서버가 오라클 일본 리전이라 브이월드가 해외 IP 연결을 끊는다 (`request not processed by peer`).
-운영과 같은 DB 를 쓰는 국내 PC 에서 미리 받아 `apt_complex_parcel` 을 채워 두면 서버는 받아 둔 것을 칠한다.
-이미 받은 단지는 건너뛰므로, 서버에서 새 시군구 단지가 생겼을 때 가끔 다시 돌리면 된다 (약 1만 단지에 15분).
+운영과 같은 DB 를 쓰는 국내 PC 에서 미리 받아 `apt_complex_parcel`·`apt_complex_dong` 을 채워 두면 서버는 받아 둔 것을 보여 준다.
+아래 명령은 대지를 먼저 받고, 이어서 대지가 있는 단지의 동 번호를 받는다.
+이미 받은 단지는 건너뛰므로, 서버에서 새 시군구 단지가 생겼을 때 가끔 다시 돌리면 된다 (대지는 약 1만 단지에 15분).
 
 ```bash
 cd hw_bnd

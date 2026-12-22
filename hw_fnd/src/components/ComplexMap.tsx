@@ -1,12 +1,14 @@
 import { type ExpressionSpecification, type GeoJSONSource, type LngLat, type Map as MapLibreMap, Marker, type PaddingOptions } from 'maplibre-gl'
 import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { type ComplexSummary, fetchComplexParcels } from '../api/client'
+import { type ComplexSummary, fetchComplexDongs, fetchComplexParcels } from '../api/client'
 import { ISO_MAP_BG, type IsoMapHandle, createIsoMap } from './createIsoMap'
 import { countByRegion } from './isoCounts'
 import { IsoHoverTag } from './IsoHoverTag'
 import { IsoSea } from './IsoSea'
 import { isEmdMap, isLabelHiddenMap, isNearMap } from './mapScale'
+import { type DongLabels, addDongLabels } from './dongLabels'
 import { MapScaleBar } from './MapScaleBar'
+import { useEffectiveTheme } from '../store/themeStore'
 import { type IsoPick, type IsoRegions, fitKorea, slabShift } from './isoMap'
 
 /** 지금 보이는 범위 — 움직임이 멈출 때마다 (아파트 시세는 확대했을 때 보이는 시군구만 받는다) */
@@ -606,6 +608,37 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       m.off('moveend', raiseLater)
     }
   }, [map, parcels, complexes])
+
+  // 고른 단지의 건물마다 동 번호 (dongLabels) — 단지를 고르면 받아서 띄우고, 풀면 지운다
+  const theme = useEffectiveTheme()
+  const themeRef = useRef(theme)
+  const dongRef = useRef<DongLabels | null>(null)
+  useEffect(() => {
+    if (!map || !parcels) return
+    const labels = addDongLabels(map, themeRef.current === 'dark')
+    dongRef.current = labels
+    return () => {
+      dongRef.current = null
+      labels.destroy()
+    }
+  }, [map, parcels])
+  useEffect(() => {
+    themeRef.current = theme
+    dongRef.current?.setDark(theme === 'dark')
+  }, [theme])
+  useEffect(() => {
+    if (!map || !parcels || !selectedId) return
+    const controller = new AbortController()
+    fetchComplexDongs(selectedId, controller.signal)
+      .then((dongs) => {
+        if (!controller.signal.aborted) dongRef.current?.show(dongs)
+      })
+      .catch(() => {}) // 못 받으면 번호 없이
+    return () => {
+      controller.abort()
+      dongRef.current?.show([])
+    }
+  }, [map, parcels, selectedId])
 
   // 대지에 마우스를 올리면 그 대지를 진하게 하고 화면에 알린다(목록에서 그 단지를 밝힌다). 누르면 onParcelClick
   useEffect(() => {

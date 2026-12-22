@@ -1103,7 +1103,7 @@ const STREET_COLOR = {
   dark: { minor: '#57524c', major: '#6a635c', motorway: '#86684f', building: '#6f6861', text: '#d6d3d1', halo: '#1c1b1ad9' },
 }
 /** 높이를 모르는 건물 (m) */
-const BUILDING_DEFAULT_M = 6
+export const BUILDING_DEFAULT_M = 6
 /** 2D 에서 건물 윗면을 판 윗면보다 이만큼(m)만 — 평면으로 보이되 판에 묻히지 않게 */
 const BUILDING_FLAT_M = 0.3
 

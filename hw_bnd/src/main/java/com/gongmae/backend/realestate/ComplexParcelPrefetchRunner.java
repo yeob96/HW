@@ -12,7 +12,8 @@ import org.springframework.stereotype.Component;
 
 /**
  * 단지 대지(필지 경계) 미리 받기 — 한 번 돌고 끝나는 명령. 운영 서버는 해외(일본) 리전이라 브이월드가 막으므로
- * 같은 DB 를 쓰는 국내 PC 에서 돌려 apt_complex_parcel 을 채운다. 이미 받은 단지는 건너뛴다.
+ * 같은 DB 를 쓰는 국내 PC 에서 돌려 apt_complex_parcel 을 채운다. 대지를 다 받으면 이어서 그 안의 동 번호도
+ * apt_complex_dong 에 채운다 (ComplexDongService). 이미 받은 단지는 건너뛴다.
  *
  * <pre>
  * cd hw_bnd
@@ -30,14 +31,16 @@ class ComplexParcelPrefetchRunner implements ApplicationRunner {
 	private static final Logger log = LoggerFactory.getLogger(ComplexParcelPrefetchRunner.class);
 
 	private final ComplexParcelService parcels;
+	private final ComplexDongService dongs;
 	private final ApplicationContext context;
 	private final int limit;
 	private final int threads;
 
-	ComplexParcelPrefetchRunner(ComplexParcelService parcels, ApplicationContext context,
+	ComplexParcelPrefetchRunner(ComplexParcelService parcels, ComplexDongService dongs, ApplicationContext context,
 			@Value("${app.vworld.prefetch-limit:20000}") int limit,
 			@Value("${app.vworld.prefetch-threads:4}") int threads) {
 		this.parcels = parcels;
+		this.dongs = dongs;
 		this.context = context;
 		this.limit = limit;
 		this.threads = Math.max(1, Math.min(threads, 8));
@@ -48,6 +51,12 @@ class ComplexParcelPrefetchRunner implements ApplicationRunner {
 		ComplexParcelService.PrefetchResult r = parcels.prefetchAll(limit, threads);
 		log.info("단지 대지 미리 받기 끝 — 대상 {} · 찾음 {} · 칠할 필지 없음 {} · 실패 {}{}", r.targets(), r.found(), r.none(),
 				r.failed(), r.stoppedBy() == null ? "" : " · 멈춤: " + r.stoppedBy());
-		System.exit(SpringApplication.exit(context, () -> r.stoppedBy() == null ? 0 : 1));
+		if (r.stoppedBy() != null) {
+			System.exit(SpringApplication.exit(context, () -> 1));
+		}
+		ComplexDongService.PrefetchResult d = dongs.prefetchAll(limit, threads);
+		log.info("단지 동 번호 미리 받기 끝 — 대상 {} · 동 번호 있음 {} · 없음 {} · 실패 {}{}", d.targets(), d.found(), d.none(),
+				d.failed(), d.stoppedBy() == null ? "" : " · 멈춤: " + d.stoppedBy());
+		System.exit(SpringApplication.exit(context, () -> d.stoppedBy() == null ? 0 : 1));
 	}
 }

@@ -26,10 +26,11 @@ public class RealEstateController {
 	private final AptComplexRepository complexRepo;
 	private final ComplexParcelService parcels;
 	private final ComplexBuildingService buildings;
+	private final ComplexDongService dongs;
 
 	public RealEstateController(SigunguCatalog sigungu, ComplexService complexes, KakaoLocalClient kakao,
 			GeocodeService geocode, AptComplexRepository complexRepo, ComplexParcelService parcels,
-			ComplexBuildingService buildings) {
+			ComplexBuildingService buildings, ComplexDongService dongs) {
 		this.sigungu = sigungu;
 		this.complexes = complexes;
 		this.kakao = kakao;
@@ -37,6 +38,7 @@ public class RealEstateController {
 		this.complexRepo = complexRepo;
 		this.parcels = parcels;
 		this.buildings = buildings;
+		this.dongs = dongs;
 	}
 
 	/** 주소로 찾았는지, 이름(장소 검색)으로 어림했는지 */
@@ -127,6 +129,12 @@ public class RealEstateController {
 	@GetMapping("/complexes/{id}/building")
 	public ComplexBuildingService.ComplexBuilding complexBuilding(@PathVariable String id) {
 		return buildings.building(id);
+	}
+
+	/** 단지의 동 번호와 자리 (브이월드 건물통합정보) — 지도에서 고른 단지의 건물마다 '101동' 을 적는다. 없거나 못 받으면 빈 목록 */
+	@GetMapping("/complexes/{id}/dongs")
+	public List<ComplexDongService.Dong> complexDongs(@PathVariable String id) {
+		return dongs.dongs(id);
 	}
 
 	/** 직장 등 장소 검색 */
