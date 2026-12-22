@@ -1,12 +1,6 @@
 import { type ComplexBuilding, fetchComplexBuilding } from '../api/client'
 import { useLoad } from '../utils/useLoad'
 
-/** 세대당 주차대수 막대의 끝 (대) */
-const PARKING_MAX = 3
-/** 이 아래면 '부족', 이 사이면 '보통', 위면 '여유' — 막대에 눈금으로도 */
-const PARKING_LOW = 1.2
-const PARKING_OK = 1.5
-
 /**
  * 아파트 시세 단지 창의 '단지 정보' 칸 — 시세 그래프 아래, 분양 당시 정보 위.
  * 왼쪽은 평형 구조도 자리, 오른쪽은 건축물대장에서 읽은 세대수·사용승인·동수·최고층·용적률·건폐율과 관리비·주차공간.
@@ -92,38 +86,15 @@ function approved(month: string | null): string | null {
   return `${y}년 ${m}월${age > 0 ? ` (${age}년차)` : ''}`
 }
 
-/** 주차공간 — 세대당 주차대수를 0~3대 막대에, 1.2·1.5 눈금으로 부족·보통·여유 */
+/** 주차공간 — '세대당 1.3대 (총 12,602대)', 세대당 대수는 굵은 주황 */
 function Parking({ perHousehold, total }: { perHousehold: number; total: number | null }) {
-  const level = perHousehold < PARKING_LOW ? '부족' : perHousehold < PARKING_OK ? '보통' : '여유'
-  const color = perHousehold < PARKING_LOW ? 'bg-rose-500' : perHousehold < PARKING_OK ? 'bg-indigo-500' : 'bg-emerald-500'
-  const at = (v: number) => `${(Math.min(v, PARKING_MAX) / PARKING_MAX) * 100}%`
   return (
-    <div className="mt-3 border-t border-neutral-500/15 pt-2.5">
-      {/* 이름 줄 아래에 막대를 칸 너비 그대로 — 옆에 두면 좁은 화면에서 1.2·1.5 눈금 글자가 붙었다 */}
-      <div>
-        <p className="text-xs font-semibold">
-          주차공간 <span className={perHousehold < PARKING_LOW ? 'text-rose-500' : perHousehold < PARKING_OK ? 'text-indigo-500' : 'text-emerald-500'}>{level}</span>
-          <span className="ml-1.5 font-normal text-neutral-500 dark:text-neutral-400">세대당 {perHousehold}대</span>
-        </p>
-        <div className="mt-1.5">
-          <div className="relative h-2 rounded-full bg-neutral-500/20" role="img" aria-label={`세대당 주차 ${perHousehold}대`}>
-            <div className={`absolute inset-y-0 left-0 rounded-full ${color}`} style={{ width: at(perHousehold) }} />
-            {[PARKING_LOW, PARKING_OK].map((v) => (
-              <span key={v} className="absolute -top-0.5 h-3 w-px bg-neutral-500/70" style={{ left: at(v) }} />
-            ))}
-          </div>
-          <div className="relative mt-0.5 h-3.5 text-[10px] text-neutral-400 tabular-nums">
-            <span className="absolute left-0">0</span>
-            {[PARKING_LOW, PARKING_OK].map((v) => (
-              <span key={v} className="absolute -translate-x-1/2" style={{ left: at(v) }}>
-                {v}
-              </span>
-            ))}
-            <span className="absolute right-0">{PARKING_MAX}대</span>
-          </div>
-        </div>
-      </div>
-      {total != null && <p className="mt-0.5 text-[11px] text-neutral-400">총 {total.toLocaleString()}대</p>}
-    </div>
+    <p className="mt-3 border-t border-neutral-500/15 pt-2.5 text-xs">
+      <span className="font-semibold">주차공간</span>
+      <span className="ml-2">
+        <b className="font-bold text-orange-600 dark:text-orange-400">세대당 {perHousehold.toFixed(1)}대</b>
+        {total != null && <span className="text-neutral-500 dark:text-neutral-400"> (총 {total.toLocaleString()}대)</span>}
+      </span>
+    </p>
   )
 }
