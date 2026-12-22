@@ -1,7 +1,7 @@
 import { LngLat, Map as MapLibreMap, type MapOptions, type Marker, type PaddingOptions } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { collapseAttribution } from './collapseAttribution'
-import { ISO_ATTRIBUTION, type IsoPick, type IsoPlaceLabels, type IsoRegions, type IsoStreets, addIsoPlaceLabels, addIsoStreets, fitKorea, isFlatView, isoCamera, isoStyle, setupIsoRegions, slabPx, watchIsoView } from './isoMap'
+import { ISO_ATTRIBUTION, ISO_BEARING, type IsoPick, type IsoPlaceLabels, type IsoRegions, type IsoStreets, addIsoPlaceLabels, addIsoStreets, fitKorea, isFlatView, isoCamera, isoStyle, setupIsoRegions, slabPx, watchIsoView } from './isoMap'
 import { isEmdMap, isNearMap, isStreetMap } from './mapScale'
 import { RAIL_ATTRIBUTION } from './isoRail'
 import { mountRailToggle } from './railToggle'
@@ -46,6 +46,8 @@ export interface IsoMapHandle {
   orbit(lng: number, lat: number, keepPaused?: boolean): void
   /** 사람이 멈추고(true) 이어서 돌리기(false) */
   pauseOrbit(paused: boolean): void
+  /** 돌기를 멈추고 북쪽이 위로 오게 스르륵 되돌린다 — 돌던 단지는 화면의 제자리에. 단추로 다시 돌리면 북쪽부터 돈다 */
+  faceNorth(): void
   /** 지도가 가려지는 동안 잠깐 멈추기 — 풀면 이어서 돈다 (사람이 멈춰 둔 것은 그대로) */
   coverOrbit(covered: boolean): void
   /** 돌기를 끝낸다 — restore 면 돌기 전 방향으로 스르륵 되돌린다 (다른 곳으로 옮기지 않을 때) */
@@ -428,6 +430,10 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       hold('flat', isFlatView())
     },
     pauseOrbit: (paused) => hold('user', paused),
+    faceNorth() {
+      if (orbitAt) hold('user', true)
+      map.easeTo({ bearing: ISO_BEARING, ...(orbitAt && { around: orbitAt }), duration: 600, essential: true })
+    },
     coverOrbit: (covered) => hold('cover', covered),
     stopOrbit(restore) {
       stopOrbit()

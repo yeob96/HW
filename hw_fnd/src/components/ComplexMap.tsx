@@ -42,6 +42,8 @@ export interface ComplexMapControls {
   stopOrbit(restore?: boolean): void
   /** 도는 카메라를 사람이 멈추고(true) 이어서 돌리기(false) */
   pauseOrbit(paused: boolean): void
+  /** 돌기를 멈추고 북쪽이 위로 오게 되돌린다 */
+  faceNorth(): void
   /** 지도가 가려지는 동안(휴대폰에서 단지 창을 위까지 펼침) 잠깐 멈추기 */
   coverOrbit(covered: boolean): void
   /** 지도가 도는 동안 방향(도)을 계속 알린다 — 나침반. 돌려준 함수로 그만 듣는다 */
@@ -291,6 +293,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
         handleRef.current?.stopOrbit(restore)
       },
       pauseOrbit: (paused) => handleRef.current?.pauseOrbit(paused),
+      faceNorth: () => handleRef.current?.faceNorth(),
       coverOrbit: (covered) => handleRef.current?.coverOrbit(covered),
       onRotate: (listener) => {
         const m = handleRef.current?.map

@@ -10,6 +10,7 @@ export const ORBIT_CONTROLS_H = 40 + 8 + 40
 
 /**
  * 단지를 고르면 지도 오른쪽 위에 — 도는 카메라 멈춤·다시 시작 단추와, 그 아래 북쪽을 가리키는 나침반.
+ * 나침반을 누르면 돌기를 멈추고 처음 화면처럼 북쪽이 위로 오게 되돌린다.
  * 지도를 가리지 않게 평소에는 많이 비치고, 누르면(마우스는 올리기만 해도) 또렷해졌다가 3초 뒤 다시 비친다. 둘이 같이 바뀐다.
  * hidden 이면 위로 스르륵 올라가 사라진다. 2D 보기는 돌지 않으므로 나침반만
  */
@@ -64,7 +65,16 @@ export function OrbitControls({ controls, state, top, right, hidden }: { control
           </svg>
         </button>
       )}
-      <div role="img" aria-label="나침반 — 바늘이 북쪽" title="N 이 북쪽" className={`${box} rounded-full`}>
+      <button
+        type="button"
+        onClick={() => {
+          wake()
+          controls.current?.faceNorth()
+        }}
+        aria-label="나침반 — 누르면 북쪽이 위로"
+        title="북쪽이 위로 오게"
+        className={`${box} cursor-pointer rounded-full`}
+      >
         <svg ref={needle} width="34" height="34" viewBox="0 0 34 34" aria-hidden>
           <text x="17" y="8.6" textAnchor="middle" fontSize="8.5" fontWeight="800" fill="#ea580c">
             N
@@ -72,7 +82,7 @@ export function OrbitControls({ controls, state, top, right, hidden }: { control
           <path d="M17 10 21 20 17 18.2 13 20Z" fill="#ea580c" />
           <path d="M17 30 21 20 17 21.8 13 20Z" fill="currentColor" opacity="0.35" />
         </svg>
-      </div>
+      </button>
     </div>
   )
 }
