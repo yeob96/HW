@@ -12,7 +12,7 @@ import {
 } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
 import { ComplexMap, type ComplexMapControls } from '../components/ComplexMap'
-import { ComplexSidePanel, NARROW_MIN_H, SIDE_PANEL_W } from '../components/ComplexSidePanel'
+import { ComplexSidePanel, NARROW_MIN_H } from '../components/ComplexSidePanel'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { LabeledRange, LabeledSelect, SearchPanel } from '../components/ListTemplate'
 import { MapLoading } from '../components/MapLoading'
@@ -28,6 +28,7 @@ import { GEO_VERSION, type IsoPick } from '../components/isoMap'
 import { formatManwon } from '../utils/format'
 import { boxOf, containsPoint } from '../utils/geoShape'
 import { formatArea } from '../utils/area'
+import { listPanelW, sidePanelW, uiScale } from '../utils/layoutSize'
 import { popularRange, scoreDetail } from '../utils/popular'
 import { useLoad } from '../utils/useLoad'
 
@@ -85,9 +86,7 @@ const FOLDED_TOP = 12
 const FOLDED_TOP_UNDER_HANDLE = FOLD_HANDLE_H + 6
 /** 손잡이('검색 ⌄') 폭의 절반 + 여유 (px) */
 const HANDLE_HALF = 48
-/** 왼쪽 목록 창 너비 (px, 넓은 화면) */
-const PANEL_W = 384
-/** 목록 한 줄 높이 (px) — 창 높이에 들어가는 만큼 한 쪽에 담는다 */
+/** 목록 한 줄 높이 (글자 크기 16px 일 때 px — 줄이면 rem 으로 함께 준다) — 창 높이에 들어가는 만큼 한 쪽에 담는다 */
 const ROW_H = 60
 /** 칸으로 들어갈 때 화면에 담을 가장 작은 범위(도, 약 800m) — 아주 작은 칸도 동네가 보이게 */
 const AREA_MIN_DEG = 0.008
@@ -216,7 +215,7 @@ export function AptMapPage() {
   /** 시군구를 맞출 때 목록 창 자리를 비운다 — 넓은 화면은 왼쪽, 휴대폰은 아래 반 */
   const cityPadding = (): PaddingOptions => {
     const top = searchBottomRef.current + 16
-    if (isWide()) return { top, left: PANEL_W + 40, right: 72, bottom: 56 }
+    if (isWide()) return { top, left: listPanelW() + 40, right: 72, bottom: 56 }
     const h = pageRef.current?.clientHeight ?? 700
     return { top, left: 16, right: 16, bottom: Math.round(h * 0.5) + 16 }
   }
@@ -416,10 +415,10 @@ export function AptMapPage() {
       mapControls.current?.showComplex(c.lng, c.lat, { top, left: 16, right: 16, bottom }, true, c.id)
       return
     }
-    const side = Math.min(SIDE_PANEL_W, window.innerWidth - 384 - 112)
+    const side = sidePanelW(window.innerWidth)
     // 단지를 가운데 두고 카메라가 빙 돈다 — 오빗 촬영처럼.
     // 넓은 터치 화면은 목록 창이 왼쪽으로 비켜 주므로 그 자리까지 써서 단지를 둔다
-    mapControls.current?.showComplex(c.lng, c.lat, { top, left: isTouch() ? 16 : PANEL_W + 40, right: side + 28, bottom: 56 }, true, c.id)
+    mapControls.current?.showComplex(c.lng, c.lat, { top, left: isTouch() ? 16 : listPanelW() + 40, right: side + 28, bottom: 56 }, true, c.id)
   }
   /** 오른쪽 창 닫기 — 지도는 보던 칸(동)으로, 칸을 안 골랐으면 시군구로 다시 */
   const closeComplex = () => {
@@ -492,7 +491,7 @@ export function AptMapPage() {
   useLayoutEffect(() => {
     const el = listRef.current
     if (!el) return
-    const measure = () => setPageSize(Math.max(1, Math.floor(el.clientHeight / ROW_H)))
+    const measure = () => setPageSize(Math.max(1, Math.floor(el.clientHeight / (ROW_H * uiScale()))))
     measure()
     const ro = new ResizeObserver(measure)
     ro.observe(el)
@@ -557,10 +556,10 @@ export function AptMapPage() {
     return () => window.removeEventListener('resize', onResize)
   }, [])
   const center = viewW / 2
-  const leftReachesHandle = PANEL_W + 16 > center - HANDLE_HALF
+  const leftReachesHandle = listPanelW() + 16 > center - HANDLE_HALF
   /** 단지 창을 휴대폰처럼 아래 반에 (가로를 다 쓴다) — 태블릿 세로까지 */
   const narrow = viewW < COMPACT_W
-  const rightReachesHandle = picked?.open === true && (narrow || viewW - 12 - Math.min(SIDE_PANEL_W, viewW - 384 - 112) < center + HANDLE_HALF)
+  const rightReachesHandle = picked?.open === true && (narrow || viewW - 12 - sidePanelW(viewW) < center + HANDLE_HALF)
   const handleCovered = viewW < 640 || leftReachesHandle || rightReachesHandle
   /**
    * 왼쪽 목록 창 — 단지 창이 뜨면 왼쪽으로 스르륵 비켜 준다: 좁은 화면, 그리고 넓어도 터치 화면(태블릿 가로·펼친 폴더블)은
@@ -581,7 +580,7 @@ export function AptMapPage() {
    */
   const toolsTop = viewW < 640 ? 22 : 26
   const orbitTop = !narrow ? panelTop : searchFolded ? toolsTop : toolsTop + 48 + (toolsOpen ? 94 : 0)
-  const orbitRight = !narrow ? 12 + Math.min(SIDE_PANEL_W, viewW - 384 - 112) + 12 : viewW < 640 ? 12 : 16
+  const orbitRight = !narrow ? 12 + sidePanelW(viewW) + 12 : viewW < 640 ? 12 : 16
   /** 반만 연 단지 창 위로 단추가 들어갈 자리가 있는지 — 가로로 눕힌 휴대폰은 지도가 거의 안 남는다 */
   const mapH = viewH - 57
   const orbitFits = !narrow || Math.min(mapH * 0.5, mapH - 12 - NARROW_MIN_H) >= orbitTop + ORBIT_CONTROLS_H + 8
@@ -636,7 +635,7 @@ export function AptMapPage() {
         style={{ transform: searchFolded ? `translateY(-${Math.max(overlayH - FOLD_HANDLE_H, 0)}px)` : undefined }}
         className={`pointer-events-none absolute inset-x-0 top-0 z-[70] flex flex-col gap-2 p-3 pr-16 transition-transform duration-500 ease-out sm:p-4 sm:pr-[72px] min-[1040px]:pr-4 ${canFold ? 'pb-0!' : ''}`}
       >
-        <div className={`pointer-events-auto mx-auto w-full max-w-4xl transition-opacity duration-500 ${searchFolded ? 'pointer-events-none! opacity-0' : ''}`} inert={searchFolded}>
+        <div className={`pointer-events-auto mx-auto w-full max-w-(--search-w) transition-opacity duration-500 ${searchFolded ? 'pointer-events-none! opacity-0' : ''}`} inert={searchFolded}>
           <div ref={searchRef}>
             <SearchPanel
               floating
@@ -756,7 +755,7 @@ export function AptMapPage() {
         inert={!listShown}
         style={{ top: panelTop }}
         className={[
-          'absolute bottom-11 left-3 z-40 flex w-[calc(100%-24px)] flex-col rounded-2xl border border-white/50 bg-white/45 shadow-xl backdrop-blur-md transition-[translate,opacity,top] duration-500 ease-out max-sm:top-[50%]! sm:left-4 sm:w-96 dark:border-neutral-700/50 dark:bg-neutral-900/45',
+          'absolute bottom-11 left-3 z-40 flex w-[calc(100%-24px)] flex-col rounded-2xl border border-white/50 bg-white/45 shadow-xl backdrop-blur-md transition-[translate,opacity,top] duration-500 ease-out max-sm:top-[50%]! sm:left-4 sm:w-(--list-w) dark:border-neutral-700/50 dark:bg-neutral-900/45',
           listShown ? 'translate-x-0 opacity-100' : 'pointer-events-none -translate-x-[110%] opacity-0',
         ].join(' ')}
       >
@@ -952,7 +951,7 @@ function ComplexRow({ c, active, onHover, onPick }: { c: ComplexSummary; active:
     // 하트는 줄 안에 나란히 — 마우스를 올리면 담은 수가 펼쳐져 넓어지는데, 위에 겹쳐 두면 시세 글자를 가렸다. 나란히 두면 글자 칸이 그만큼 줄어든다
     <li
       className={`flex items-center gap-1.5 rounded-lg pr-2 transition-colors ${active ? 'bg-red-500/15 ring-1 ring-red-500/60 ring-inset' : 'hover:bg-neutral-500/10'}`}
-      style={{ height: ROW_H }}
+      style={{ height: `${ROW_H / 16}rem` }}
       onMouseEnter={() => onHover(true)}
       onMouseLeave={() => onHover(false)}
     >

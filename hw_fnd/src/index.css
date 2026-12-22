@@ -10,6 +10,41 @@
   color-scheme: light;
 }
 
+/*
+ * PC 화면 비율 — 큰 모니터(가로 2000px 안팎)에서 보이던 비율(목록 창 19% · 단지 창 38% · 나머지 지도)을
+ * 작은 모니터에서도 지킨다. 창 너비가 px 로 박혀 있으면 1280px 화면에서는 두 창이 지도를 거의 다 가렸다.
+ * 글자·간격은 rem 이라 루트 글자 크기를 줄이면 함께 작아지고(13px 아래로는 줄이지 않는다), 창 너비는 화면 너비에 견준다.
+ * 손가락 화면과 좁은 창(휴대폰 배치, 976px 미만 — AptMapPage COMPACT_W)은 그대로.
+ */
+@property --list-w {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 384px;
+}
+@property --side-w {
+  syntax: '<length>';
+  inherits: true;
+  initial-value: 780px;
+}
+
+:root {
+  /* 왼쪽 목록 창 · 오른쪽 단지 창 · 가운데 검색창 너비 */
+  --list-w: 24rem;
+  --side-w: 48.75rem;
+  --search-w: 56rem;
+}
+
+@media (min-width: 976px) and (pointer: fine) {
+  html {
+    font-size: clamp(81.25%, min(100vw / 120, 100vh / 54), 100%);
+  }
+  :root {
+    --list-w: clamp(17rem, 19.2vw, 24rem);
+    --side-w: clamp(30rem, 38.5vw, 48.75rem);
+    --search-w: clamp(40rem, 44vw, 56rem);
+  }
+}
+
 body {
   margin: 0;
   font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
