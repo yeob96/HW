@@ -555,7 +555,11 @@ export function AptMapPage() {
 
   return (
     // 화면 가득 — 위 메뉴 줄을 뺀 나머지가 모두 지도 (높이는 위에서 잰다. 재기 전에는 57px 로)
-    <div ref={pageRef} className={`relative h-[calc(100dvh-57px)] overflow-hidden text-neutral-900 dark:text-neutral-100 ${ISO_MAP_BG}`}>
+    // 넓은 화면에서 오른쪽 단지 창이 떠 있으면 지도 오른쪽 아래 정보(i) 단추를 숨긴다 — 창 모서리 밖으로 반쯤 삐져나와 보였다 (닫으면 다시)
+    <div
+      ref={pageRef}
+      className={`relative h-[calc(100dvh-57px)] overflow-hidden text-neutral-900 dark:text-neutral-100 ${ISO_MAP_BG} ${shownPick && !narrow ? '[&_.maplibregl-ctrl-bottom-right]:invisible' : ''}`}
+    >
       <h1 className="sr-only">아파트 시세</h1>
       <ComplexMap
         ref={mapControls}
