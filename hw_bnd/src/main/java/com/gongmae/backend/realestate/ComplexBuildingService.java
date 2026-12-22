@@ -28,6 +28,8 @@ public class ComplexBuildingService {
 	private static final Logger log = LoggerFactory.getLogger(ComplexBuildingService.class);
 	private static final Duration KEEP = Duration.ofDays(7);
 	private static final Duration KEEP_MISSING = Duration.ofDays(1);
+	/** 공공데이터 서버가 연결을 끊거나 시간 초과를 내면(여러 단지를 한꺼번에 물을 때 잦다) 이만큼 쉬고 다시 (ms) */
+	private static final long[] RETRY_AFTER = { 300, 900 };
 	/** 메모리에 둘 단지 수 — 넘으면 비운다 */
 	private static final int MAX_CACHED = 5_000;
 
@@ -77,7 +79,7 @@ public class ComplexBuildingService {
 		}
 		ComplexBuilding value;
 		try {
-			value = lookup(id);
+			value = lookupWithRetry(id);
 		} catch (PublicApiException e) {
 			// 키 미등록·한도 초과·일시 오류는 메모리에 두지 않는다 (고치면 바로 보이게)
 			log.warn("단지 {} 건축물대장 조회 실패: {}", id, e.getMessage());
@@ -88,6 +90,25 @@ public class ComplexBuildingService {
 		}
 		cache.put(id, new Cached(value, Instant.now().plus(value.available() ? KEEP : KEEP_MISSING)));
 		return value;
+	}
+
+	private ComplexBuilding lookupWithRetry(String id) {
+		for (int attempt = 0;; attempt++) {
+			try {
+				return lookup(id);
+			} catch (PublicApiException e) {
+				// 키 미등록·한도 초과는 다시 물어도 같다
+				if (e.code() != PublicApiException.Code.UPSTREAM_ERROR || attempt >= RETRY_AFTER.length) {
+					throw e;
+				}
+				try {
+					Thread.sleep(RETRY_AFTER[attempt]);
+				} catch (InterruptedException interrupted) {
+					Thread.currentThread().interrupt();
+					throw e;
+				}
+			}
+		}
 	}
 
 	private ComplexBuilding lookup(String id) {
