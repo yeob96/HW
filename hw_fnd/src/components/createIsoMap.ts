@@ -1,7 +1,7 @@
 import { LngLat, Map as MapLibreMap, type MapOptions, type Marker, type PaddingOptions } from 'maplibre-gl'
 import 'maplibre-gl/dist/maplibre-gl.css'
 import { collapseAttribution } from './collapseAttribution'
-import { ISO_ATTRIBUTION, type IsoPick, type IsoPlaceLabels, type IsoRegions, type IsoStreets, addIsoPlaceLabels, addIsoStreets, fitKorea, isoCamera, isoStyle, setupIsoRegions, slabPx, watchIsoView } from './isoMap'
+import { ISO_ATTRIBUTION, type IsoPick, type IsoPlaceLabels, type IsoRegions, type IsoStreets, addIsoPlaceLabels, addIsoStreets, fitKorea, isFlatView, isoCamera, isoStyle, setupIsoRegions, slabPx, watchIsoView } from './isoMap'
 import { isEmdMap, isNearMap, isStreetMap } from './mapScale'
 import { RAIL_ATTRIBUTION } from './isoRail'
 import { mountRailToggle } from './railToggle'
@@ -40,7 +40,7 @@ export interface IsoMapHandle {
   /**
    * 그 좌표를 가운데 두고 카메라가 빙 돈다 (드론 오빗 촬영처럼) — 지금 옮기는 중이면 다 옮긴 뒤에 돌기 시작.
    * 손으로 지도를 만지거나(누르기·휠·키) 다른 곳으로 옮기면 멈추고, 다음에 옮길 때 원래 방향으로 돌아온다.
-   * 움직임 줄이기(prefers-reduced-motion)를 켠 사람에게는 돌지 않는다
+   * 2D 보기이거나 움직임 줄이기(prefers-reduced-motion)를 켠 사람에게는 돌지 않는다
    */
   orbit(lng: number, lat: number): void
   /** 돌던 카메라를 멈춘다 — restore 면 돌기 전 방향으로 스르륵 되돌린다 (멈추고 다른 곳으로 옮기지 않을 때) */
@@ -245,8 +245,14 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     if (orbitPhase === 'wait') return orbitSpin()
     // 다 돌았으면 이어서 다음 90° — 다른 움직임(2D/3D 바꾸기 등)이 끊었으면 멈춘다
     const off = ((((map.getBearing() - orbitTarget) % 360) + 540) % 360) - 180
-    if (Math.abs(off) < 0.5) orbitSpin()
-    else orbitAt = null
+    if (Math.abs(off) < 0.5) return orbitSpin()
+    orbitAt = null
+    // 돌다가 2D 로 바꿨으면 돌기 전 방향으로 되돌린다 — 바꾸기(기울기 옮김)가 막 시작했으므로 그 뒤에, 기울기도 같이
+    if (isFlatView() && restoreBearing != null) {
+      const bearing = restoreBearing
+      restoreBearing = null
+      setTimeout(() => map.easeTo({ ...isoCamera(map), bearing, duration: 450 }), 0)
+    }
   })
   // 손으로 지도를 만지면 멈춘다 (마우스를 올리는 것만으로는 안 멈춘다)
   const userTouch = () => stopOrbit()
@@ -377,7 +383,8 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       fit(box, duration, padding ?? cityPadding())
     },
     orbit(lng, lat) {
-      if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+      // 2D(위에서 내려다보기)에서는 돌아도 건물이 안 서 있어 지도만 빙글 돈다 — 돌지 않는다
+      if (isFlatView() || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
       // 다른 단지에서 돌다 넘어오면 fit 이 이미 돌기 전 방향으로 되돌리며 옮기는 중 — 그 방향을 기억한다
       restoreBearing ??= map.isMoving() && movingToBearing != null ? movingToBearing : map.getBearing()
       orbitAt = new LngLat(lng, lat)
