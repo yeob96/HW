@@ -47,6 +47,8 @@ export function ComplexSidePanel({
   snapshot,
   narrow = false,
   leaving = false,
+  expanded = false,
+  onExpand,
 }: {
   c: ComplexSummary
   /** 창 위 끝 — 휴대폰에서는 손잡이로 펼쳤을 때의 위 끝 */
@@ -60,6 +62,9 @@ export function ComplexSidePanel({
   narrow?: boolean
   /** 닫히는 중 — 오른쪽으로 스르륵 빠진다 (다 빠지면 부르는 쪽이 치운다) */
   leaving?: boolean
+  /** 좁은 화면에서 손잡이로 위까지 펼쳤는지 — 부르는 쪽이 쥔다 (펼치면 가려진 지도를 멈춘다) */
+  expanded?: boolean
+  onExpand?: (expanded: boolean) => void
 }) {
   useRecordView('COMPLEX', c.id)
   const loaded = useLoad(c.id, (signal) => fetchComplex(c.id, signal))
@@ -79,8 +84,6 @@ export function ComplexSidePanel({
   const [page, setPage] = useState(0)
   const [mapOpen, setMapOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
-  /** 휴대폰에서 손잡이로 위까지 펼쳤는지 */
-  const [expanded, setExpanded] = useState(false)
   /** 손잡이를 누른 자리(y) — 떼었을 때 위·아래로 민 거리를 잰다 */
   const dragFrom = useRef<number | null>(null)
 
@@ -284,11 +287,11 @@ export function ComplexSidePanel({
           onPointerUp={(e) => {
             const dy = dragFrom.current == null ? 0 : e.clientY - dragFrom.current
             dragFrom.current = null
-            setExpanded(dy < -24 ? true : dy > 24 ? false : !expanded)
+            onExpand?.(dy < -24 ? true : dy > 24 ? false : !expanded)
           }}
           onPointerCancel={() => (dragFrom.current = null)}
           // 키보드(Enter·Space)는 click 만 온다 — 포인터로 누른 것은 pointerup 이 맡았다
-          onClick={(e) => e.detail === 0 && setExpanded(!expanded)}
+          onClick={(e) => e.detail === 0 && onExpand?.(!expanded)}
           className="flex h-5 w-full shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
         >
           <span className="h-1 w-10 rounded-full bg-neutral-400/70 dark:bg-neutral-500/70" />

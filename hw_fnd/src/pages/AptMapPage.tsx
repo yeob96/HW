@@ -17,6 +17,8 @@ import { FavoriteButton } from '../components/FavoriteButton'
 import { LabeledRange, LabeledSelect, SearchPanel } from '../components/ListTemplate'
 import { MapLoading } from '../components/MapLoading'
 import { MapToolsMenu } from '../components/MapToolsMenu'
+import { ORBIT_CONTROLS_H, OrbitControls } from '../components/OrbitControls'
+import type { OrbitState } from '../components/createIsoMap'
 import { TopTenCell } from '../components/PopularPanel'
 import { PriceRangePicker } from '../components/PriceRangePicker'
 import { RegionMultiPicker } from '../components/RegionMultiPicker'
@@ -145,6 +147,12 @@ export function AptMapPage() {
     return () => clearTimeout(t)
   }, [pickedId, shownPick])
   const mapControls = useRef<ComplexMapControls>(null)
+  /** 단지를 가운데 두고 도는 카메라가 돌고 있는지 */
+  const [orbit, setOrbit] = useState<OrbitState>('off')
+  /** 좁은 화면에서 손잡이로 위까지 펼친 단지 창 — 단지를 새로 열면 다시 반부터 */
+  const [raisedId, setRaisedId] = useState<string | null>(null)
+  /** 지도 설정 버튼들이 아래로 내려와 있는지 */
+  const [toolsOpen, setToolsOpen] = useState(false)
 
   /**
    * 동(읍·면) 칸에 들어가거나 오른쪽 단지 창이 뜨면 검색창·상세검색을 위로 스르륵 접는다 — 지도를 넓게.
@@ -394,6 +402,7 @@ export function AptMapPage() {
   /** 단지를 고른다 — 오른쪽 창을 띄우고, 지도는 그 단지를 양옆 창 사이 가운데에 크게 */
   const openComplex = (id: string) => {
     setPicked({ id, open: true })
+    setRaisedId(null)
     const c = complexes.find((x) => x.id === id)
     if (c?.lat == null || c.lng == null) return
     // 단지 창이 뜨면 검색창이 접히므로 접힌 높이로 맞춘다
@@ -538,8 +547,12 @@ export function AptMapPage() {
 
   // 접힌 손잡이와 양옆 창이 겹치는지 — 휴대폰은 창이 가로를 다 쓰고, 좁은 창에서는 오른쪽 단지 창(최대 780px)이 가운데까지 온다
   const [viewW, setViewW] = useState(() => window.innerWidth)
+  const [viewH, setViewH] = useState(() => window.innerHeight)
   useEffect(() => {
-    const onResize = () => setViewW(window.innerWidth)
+    const onResize = () => {
+      setViewW(window.innerWidth)
+      setViewH(window.innerHeight)
+    }
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
@@ -558,6 +571,20 @@ export function AptMapPage() {
 
   /** 목록 창·누른 단지 카드의 위 끝 — 검색창 아래 (접었으면 손잡이 아래) */
   const panelTop = canFold ? (searchFolded ? foldedTop : overlayH + 8) : searchBottom + 8
+
+  /** 좁은 화면에서 단지 창을 위까지 펼쳤는지 — 지도가 가려지므로 도는 것을 멈추고, 내리면 이어서 돈다 */
+  const raised = narrow && pickedId != null && raisedId === pickedId
+  useEffect(() => mapControls.current?.coverOrbit(raised), [raised])
+  /**
+   * 회전 멈춤 단추·나침반 자리 — 좁은 화면은 지도 설정 단추 자리(검색창이 접혀 설정 단추가 숨었을 때), 검색창이 내려와 있으면 그 아래.
+   * 설정 버튼들이 내려오면 그만큼 더 아래로. 넓은 화면은 오른쪽이 단지 창이라 창 바로 왼쪽, 창과 같은 높이에
+   */
+  const toolsTop = viewW < 640 ? 22 : 26
+  const orbitTop = !narrow ? panelTop : searchFolded ? toolsTop : toolsTop + 48 + (toolsOpen ? 94 : 0)
+  const orbitRight = !narrow ? 12 + Math.min(SIDE_PANEL_W, viewW - 384 - 112) + 12 : viewW < 640 ? 12 : 16
+  /** 반만 연 단지 창 위로 단추가 들어갈 자리가 있는지 — 가로로 눕힌 휴대폰은 지도가 거의 안 남는다 */
+  const mapH = viewH - 57
+  const orbitFits = !narrow || Math.min(mapH * 0.5, mapH - 12 - NARROW_MIN_H) >= orbitTop + ORBIT_CONTROLS_H + 8
 
   return (
     // 화면 가득 — 위 메뉴 줄을 뺀 나머지가 모두 지도 (높이는 위에서 잰다. 재기 전에는 57px 로)
@@ -590,6 +617,7 @@ export function AptMapPage() {
         onParcelHover={setMapHoverId}
         onBusy={setMapBusy}
         onParcelClick={openComplex}
+        onOrbit={setOrbit}
         selectedId={picked?.open ? picked.id : null}
         onSubAreaHover={setHoverArea}
         onSubAreaClick={enterArea}
@@ -707,16 +735,19 @@ export function AptMapPage() {
       {/* 검색창을 접고 단지 창이 떠 있으면 숨긴다 — 단지 창이 손잡이 아래로 내려올 때 설정 단추 윗머리만 삐져나왔다 */}
       <div
         inert={searchFolded && picked?.open === true}
-        className={`absolute top-[22px] right-3 z-50 rounded-lg shadow-lg transition-opacity duration-300 sm:top-[26px] sm:right-4 ${searchFolded && picked?.open ? 'pointer-events-none opacity-0' : ''}`}
+        className={`absolute top-[22px] right-3 z-50 rounded-lg shadow-lg transition-[opacity,translate] duration-500 ease-out sm:top-[26px] sm:right-4 ${searchFolded && picked?.open ? 'pointer-events-none -translate-y-14 opacity-0' : ''}`}
       >
-        <MapToolsMenu controls={mapControls} zoom={false} />
+        <MapToolsMenu controls={mapControls} zoom={false} onOpenChange={setToolsOpen} />
       </div>
+
+      {/* 도는 지도 멈춤·다시 시작과 나침반 — 단지를 골랐을 때만. 단지 창을 위까지 펼치면 설정 단추처럼 위로 올라가 사라진다 */}
+      {shownPick && <OrbitControls controls={mapControls} state={orbit} top={orbitTop} right={orbitRight} hidden={pickedId == null || orbit === 'off' || raised || !orbitFits} />}
 
       {/* 고른 단지 — 오른쪽 창 (상세 화면 대신). 단지가 바뀌면 처음부터 */}
       {/* 휴대폰은 목록 창과 같은 아래 반에 오른쪽에서 들어오고(목록 창은 왼쪽으로 빠진다), 닫으면 반대로 */}
       {shownPick && complexes.find((c) => c.id === shownPick) && (() => {
         const c = complexes.find((x) => x.id === shownPick)!
-        return <ComplexSidePanel key={c.id} c={c} top={panelTop} narrow={narrow} leaving={pickedId !== c.id} onClose={closeComplex} snapshot={() => complexSnapshot(c)} />
+        return <ComplexSidePanel key={c.id} c={c} top={panelTop} narrow={narrow} leaving={pickedId !== c.id} expanded={raisedId === c.id} onExpand={(up) => setRaisedId(up ? c.id : null)} onClose={closeComplex} snapshot={() => complexSnapshot(c)} />
       })()}
 
       {/* 왼쪽 목록 창 — 시군구를 고르면 왼쪽에서 스르륵. 많이 비치게. 휴대폰은 아래 반 */}

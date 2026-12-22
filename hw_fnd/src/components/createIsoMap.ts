@@ -39,11 +39,16 @@ export interface IsoMapHandle {
   fitBox(box: [number, number, number, number], duration?: number, padding?: PaddingOptions): void
   /**
    * 그 좌표를 가운데 두고 카메라가 빙 돈다 (드론 오빗 촬영처럼) — 지금 옮기는 중이면 다 옮긴 뒤에 돌기 시작.
-   * 손으로 지도를 만지거나(누르기·휠·키) 다른 곳으로 옮기면 멈추고, 다음에 옮길 때 원래 방향으로 돌아온다.
-   * 2D 보기이거나 움직임 줄이기(prefers-reduced-motion)를 켠 사람에게는 돌지 않는다
+   * 손으로 지도를 만지면(누르기·휠·키) 멈추고 pauseOrbit(false) 로 이어서 돈다. 다른 곳으로 옮기면 끝나고, 원래 방향으로 돌아온다.
+   * 2D 보기에서는 돌지 않는다. 움직임 줄이기(prefers-reduced-motion)를 켠 사람에게는 멈춘 채로 시작한다.
+   * keepPaused 면 사람이 멈춰 둔 것을 풀지 않는다 (같은 단지를 다시 맞출 때)
    */
-  orbit(lng: number, lat: number): void
-  /** 돌던 카메라를 멈춘다 — restore 면 돌기 전 방향으로 스르륵 되돌린다 (멈추고 다른 곳으로 옮기지 않을 때) */
+  orbit(lng: number, lat: number, keepPaused?: boolean): void
+  /** 사람이 멈추고(true) 이어서 돌리기(false) */
+  pauseOrbit(paused: boolean): void
+  /** 지도가 가려지는 동안 잠깐 멈추기 — 풀면 이어서 돈다 (사람이 멈춰 둔 것은 그대로) */
+  coverOrbit(covered: boolean): void
+  /** 돌기를 끝낸다 — restore 면 돌기 전 방향으로 스르륵 되돌린다 (다른 곳으로 옮기지 않을 때) */
   stopOrbit(restore?: boolean): void
   /** 그 좌표가 든 시군구를 누른 것처럼 맞춘다 — 스르륵, cityPadding 을 띄운다. onRegionClick 은 부르지 않는다 */
   fitCityAt(lng: number, lat: number, duration?: number): IsoPick | null
@@ -54,7 +59,12 @@ export interface IsoMapHandle {
   destroy(): void
 }
 
+/** 오빗 상태 — off 는 돌 단지가 없음, pause 는 멈춰 있음 (사람·가려짐·2D) */
+export type OrbitState = 'off' | 'spin' | 'pause'
+
 export interface IsoMapOptions {
+  /** 오빗이 돌기 시작하거나 멈추면 */
+  onOrbit?: (state: OrbitState) => void
   center: [number, number]
   zoom: number
   minZoom?: number
@@ -220,42 +230,65 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   })
 
   // ── 오빗: 한 바퀴를 90°씩 끊어 돈다 (한 번에 360° 를 주면 maplibre 가 가까운 쪽으로 고쳐 제자리다) ──
-  /** 돌 때 가운데 둘 좌표 — null 이면 안 돈다 */
+  /** 돌 때 가운데 둘 좌표 — null 이면 돌 단지가 없다 */
   let orbitAt: LngLat | null = null
-  /** 'wait' 는 옮기던 게 끝나기를 기다리는 중, 'spin' 은 orbitTarget 까지 도는 중 */
-  let orbitPhase: 'wait' | 'spin' = 'wait'
+  /** 멈춰 둔 까닭 — 하나라도 있으면 안 돈다. 사람이 멈춤 · 지도가 가려짐 · 2D 보기 */
+  const holds = new Set<'user' | 'cover' | 'flat'>()
+  /** orbitTarget 까지 도는 중 */
+  let spinning = false
   let orbitTarget = 0
+  let orbitState: OrbitState = 'off'
   /** 돌기 전 방향 — 다음에 다른 곳으로 옮길 때 이 방향으로 돌려놓는다 */
   let restoreBearing: number | null = null
   /** 마지막으로 옮겨 가기 시작한 방향 — 옮기는 중에 돌기를 걸면 지금(옮기는 중간) 방향이 아니라 이 방향이 '돌기 전 방향'이다 */
   let movingToBearing: number | null = null
-  const orbitSpin = () => {
+  const spin = () => {
     if (!orbitAt) return
-    orbitPhase = 'spin'
+    spinning = true
     orbitTarget = map.getBearing() + ORBIT_STEP_DEG
-    map.easeTo({ bearing: orbitTarget, around: orbitAt, duration: (ORBIT_STEP_DEG / ORBIT_DEG_PER_SEC) * 1000, easing: (t) => t })
+    // essential — 움직임 줄이기를 켠 사람도 스스로 다시 시작을 눌렀으면 돈다 (없으면 maplibre 가 순간이동시킨다)
+    map.easeTo({ bearing: orbitTarget, around: orbitAt, duration: (ORBIT_STEP_DEG / ORBIT_DEG_PER_SEC) * 1000, easing: (t) => t, essential: true })
+  }
+  /** 돌거나 멈춘다 — orbitAt·holds 가 바뀔 때마다 */
+  const updateOrbit = () => {
+    const go = orbitAt != null && holds.size === 0
+    // 옮기는 중이면 다 옮긴 뒤(moveend)에 돈다
+    if (go && !spinning && !map.isMoving()) spin()
+    if (!go && spinning) {
+      spinning = false
+      map.stop()
+    }
+    const next: OrbitState = orbitAt == null ? 'off' : go ? 'spin' : 'pause'
+    if (next === orbitState) return
+    orbitState = next
+    options.onOrbit?.(next)
+  }
+  const hold = (why: 'user' | 'cover' | 'flat', on: boolean) => {
+    if (on) holds.add(why)
+    else holds.delete(why)
+    updateOrbit()
   }
   const stopOrbit = () => {
-    if (!orbitAt) return
     orbitAt = null
-    if (orbitPhase === 'spin') map.stop()
+    updateOrbit()
   }
   map.on('moveend', () => {
     if (!orbitAt) return
-    if (orbitPhase === 'wait') return orbitSpin()
-    // 다 돌았으면 이어서 다음 90° — 다른 움직임(2D/3D 바꾸기 등)이 끊었으면 멈춘다
-    const off = ((((map.getBearing() - orbitTarget) % 360) + 540) % 360) - 180
-    if (Math.abs(off) < 0.5) return orbitSpin()
-    orbitAt = null
-    // 돌다가 2D 로 바꿨으면 돌기 전 방향으로 되돌린다 — 바꾸기(기울기 옮김)가 막 시작했으므로 그 뒤에, 기울기도 같이
-    if (isFlatView() && restoreBearing != null) {
-      const bearing = restoreBearing
-      restoreBearing = null
-      setTimeout(() => map.easeTo({ ...isoCamera(map), bearing, duration: 450 }), 0)
+    if (spinning) {
+      spinning = false
+      const off = ((((map.getBearing() - orbitTarget) % 360) + 540) % 360) - 180
+      if (Math.abs(off) >= 0.5) {
+        // 다른 움직임이 끊었다 — 그 움직임이 끝나면(다음 moveend) 이어서, 끊기만 했으면 바로 이어서 돈다
+        setTimeout(updateOrbit, 0)
+        return
+      }
     }
+    if (holds.size === 0) spin()
   })
   // 손으로 지도를 만지면 멈춘다 (마우스를 올리는 것만으로는 안 멈춘다)
-  const userTouch = () => stopOrbit()
+  const userTouch = () => {
+    if (orbitAt) hold('user', true)
+  }
   for (const type of ['mousedown', 'wheel', 'touchstart', 'keydown'] as const) container.addEventListener(type, userTouch, { passive: true })
 
   const fit = (box: [number, number, number, number], duration: number, padding: number | PaddingOptions = 40) => {
@@ -321,6 +354,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   watchIsoView(map, () => {
     streets?.applyView()
     for (const [marker, t] of tracked) place(marker, t.code)
+    hold('flat', isFlatView())
     options.onViewChange?.()
   })
 
@@ -382,16 +416,19 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       options.onHover?.(null)
       fit(box, duration, padding ?? cityPadding())
     },
-    orbit(lng, lat) {
-      // 2D(위에서 내려다보기)에서는 돌아도 건물이 안 서 있어 지도만 빙글 돈다 — 돌지 않는다
-      if (isFlatView() || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    orbit(lng, lat, keepPaused) {
       // 다른 단지에서 돌다 넘어오면 fit 이 이미 돌기 전 방향으로 되돌리며 옮기는 중 — 그 방향을 기억한다
       restoreBearing ??= map.isMoving() && movingToBearing != null ? movingToBearing : map.getBearing()
       orbitAt = new LngLat(lng, lat)
-      orbitPhase = 'wait'
-      // 옮기는 중이 아니면 바로 돈다
-      if (!map.isMoving()) orbitSpin()
+      if (!keepPaused) {
+        if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) holds.add('user')
+        else holds.delete('user')
+      }
+      // 2D(위에서 내려다보기)에서는 돌아도 건물이 안 서 있어 지도만 빙글 돈다 — 돌지 않는다
+      hold('flat', isFlatView())
     },
+    pauseOrbit: (paused) => hold('user', paused),
+    coverOrbit: (covered) => hold('cover', covered),
     stopOrbit(restore) {
       stopOrbit()
       if (!restore || restoreBearing == null) return
@@ -415,6 +452,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     },
     destroy() {
       orbitAt = null
+      spinning = false
       for (const type of ['mousedown', 'wheel', 'touchstart', 'keydown'] as const) container.removeEventListener(type, userTouch)
       removeLock()
       removeToggle()

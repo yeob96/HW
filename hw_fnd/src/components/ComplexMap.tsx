@@ -1,7 +1,7 @@
 import { type ExpressionSpecification, type GeoJSONSource, type LngLat, type Map as MapLibreMap, Marker, type PaddingOptions } from 'maplibre-gl'
 import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
 import { type ComplexSummary, fetchComplexDongs, fetchComplexParcels } from '../api/client'
-import { ISO_MAP_BG, type IsoMapHandle, createIsoMap } from './createIsoMap'
+import { ISO_MAP_BG, type IsoMapHandle, createIsoMap, type OrbitState } from './createIsoMap'
 import { countByRegion } from './isoCounts'
 import { IsoHoverTag } from './IsoHoverTag'
 import { IsoSea } from './IsoSea'
@@ -40,6 +40,12 @@ export interface ComplexMapControls {
   showComplex(lng: number, lat: number, padding: PaddingOptions, orbit?: boolean, id?: string): void
   /** 돌던 카메라를 멈춘다 — restore 면 돌기 전 방향으로 되돌린다 */
   stopOrbit(restore?: boolean): void
+  /** 도는 카메라를 사람이 멈추고(true) 이어서 돌리기(false) */
+  pauseOrbit(paused: boolean): void
+  /** 지도가 가려지는 동안(휴대폰에서 단지 창을 위까지 펼침) 잠깐 멈추기 */
+  coverOrbit(covered: boolean): void
+  /** 지도가 도는 동안 방향(도)을 계속 알린다 — 나침반. 돌려준 함수로 그만 듣는다 */
+  onRotate(listener: (bearing: number) => void): () => void
 }
 
 interface ComplexMapProps {
@@ -109,6 +115,8 @@ interface ComplexMapProps {
   onParcelHover?: (id: string | null) => void
   /** 단지 대지를 눌렀을 때 — 주면 그 자리의 동 칸·구역 클릭은 하지 않는다 */
   onParcelClick?: (id: string) => void
+  /** 단지를 가운데 두고 도는 카메라가 돌기 시작하거나 멈추면 */
+  onOrbit?: (state: OrbitState) => void
   /**
    * 지도가 움직이기 시작할 때 true, 움직임이 끝나면 false — 화면이 '불러오는 중'을 띄운다.
    * 다 그려질 때(idle)까지는 기다리지 않는다: 처음 가는 동네를 확대하면 숲·건물·길 타일을 해석하느라 몇 초 걸려
@@ -176,7 +184,7 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, onSubAreaHover, onSubAreaClick, parcels, onParcelHover, onParcelClick, onBusy }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, onSubAreaHover, onSubAreaClick, parcels, onParcelHover, onParcelClick, onBusy, onOrbit }: ComplexMapProps) {
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
@@ -189,6 +197,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   const cityPaddingRef = useRef(cityPadding)
   const onInsideClickRef = useRef(onInsideClick)
   const onBusyRef = useRef(onBusy)
+  const onOrbitRef = useRef(onOrbit)
   /** 그 화면 좌표에 고른 시군구의 칸(동)이 있는지 — 있으면 지도 판(시) 클릭은 칸에 맡긴다. 칸을 그린 뒤 채운다 */
   const subAtRef = useRef<((point: { x: number; y: number }) => boolean) | null>(null)
   /** 그 화면 좌표의 단지 대지 id — 대지를 그린 뒤 채운다 */
@@ -221,6 +230,12 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
 
   /** 단지로 옮기기 번호 — 대지를 받는 동안 다른 곳으로 옮기면(닫기·다른 단지·시군구) 받은 뒤 다시 맞추지 않는다 */
   const showSeqRef = useRef(0)
+  /** 지금 크게 보여 주는 단지를 다시 맞추는 일 — 2D/3D 를 바꾸면 기울기가 달라져 단지가 창 뒤로 밀리므로. 다른 곳으로 옮기면 비운다 */
+  const refitRef = useRef<(() => void) | null>(null)
+  const leaveComplex = () => {
+    showSeqRef.current++
+    refitRef.current = null
+  }
   useImperativeHandle(
     ref,
     () => ({
@@ -229,34 +244,35 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       setRail: (on) => handleRef.current?.setRail(on),
       // 전국으로 돌아가면 다시 '전국 보기' — 창 크기가 바뀌면 나라를 다시 꽉 맞춘다
       home: () => {
-        showSeqRef.current++
+        leaveComplex()
         touchedRef.current = false
         handleRef.current?.home()
       },
       // 시도·시군구·동·단지로 옮기면 '전국 보기'가 아니다 — 창 크기가 바뀌어도 전국으로 되돌리지 않는다
       showSido: (name) => {
-        showSeqRef.current++
+        leaveComplex()
         touchedRef.current = true
         void handleRef.current?.fitSido(name)
       },
       showCity: (lng, lat) => {
-        showSeqRef.current++
+        leaveComplex()
         touchedRef.current = true
         void handleRef.current?.fitCityAt(lng, lat)
       },
       showBox: (box) => {
-        showSeqRef.current++
+        leaveComplex()
         touchedRef.current = true
         handleRef.current?.fitBox(box)
       },
       showComplex: (lng, lat, padding, orbit, id) => {
         const seq = ++showSeqRef.current
         touchedRef.current = true
-        const go = (geometry: GeoJSON.Geometry | null | undefined) => {
+        const go = (geometry: GeoJSON.Geometry | null | undefined, again = false) => {
           const view = complexView(lng, lat, geometry)
-          handleRef.current?.fitBox(view.box, 900, padding)
-          if (orbit) handleRef.current?.orbit(view.center[0], view.center[1])
+          handleRef.current?.fitBox(view.box, again ? 450 : 900, padding)
+          if (orbit) handleRef.current?.orbit(view.center[0], view.center[1], again)
         }
+        refitRef.current = () => go(id ? parcelCache.get(id) : null, true)
         const cached = id ? parcelCache.get(id) : null
         go(cached)
         // 대지를 아직 안 받았으면 받아서 — 그동안 다른 곳으로 옮기지 않았으면 — 대지가 다 보이게 다시 맞춘다
@@ -265,14 +281,24 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
             .then((r) => {
               for (const p of r.parcels) parcelCache.set(p.id, p.geometry)
               const geometry = parcelCache.get(id)
-              if (geometry && seq === showSeqRef.current) go(geometry)
+              if (geometry && seq === showSeqRef.current) go(geometry, true)
             })
             .catch(() => {})
         }
       },
       stopOrbit: (restore) => {
-        showSeqRef.current++
+        leaveComplex()
         handleRef.current?.stopOrbit(restore)
+      },
+      pauseOrbit: (paused) => handleRef.current?.pauseOrbit(paused),
+      coverOrbit: (covered) => handleRef.current?.coverOrbit(covered),
+      onRotate: (listener) => {
+        const m = handleRef.current?.map
+        if (!m) return () => {}
+        const tell = () => listener(m.getBearing())
+        tell()
+        m.on('rotate', tell)
+        return () => m.off('rotate', tell)
       },
     }),
     [],
@@ -288,10 +314,11 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     cityPaddingRef.current = cityPadding
     onInsideClickRef.current = onInsideClick
     onBusyRef.current = onBusy
+    onOrbitRef.current = onOrbit
     selectedRef.current = selectedId
     // 단지를 새로 고르면 날아가야 한다 — 남은 멈춤 표시는 지운다 (이 효과가 아래 center 효과보다 먼저 돈다)
     if (selectedId != null) holdCenterRef.current = false
-  }, [onSelect, onRegionClick, centerZoom, onUserMove, onViewport, onWheelOut, cityPadding, onInsideClick, onBusy, selectedId])
+  }, [onSelect, onRegionClick, centerZoom, onUserMove, onViewport, onWheelOut, cityPadding, onInsideClick, onBusy, onOrbit, selectedId])
 
   useEffect(() => {
     if (!containerRef.current) return
@@ -306,6 +333,8 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
           if (onUserMoveRef.current && selectedRef.current != null) holdCenterRef.current = true
           onUserMoveRef.current?.()
         },
+        onOrbit: (state) => onOrbitRef.current?.(state),
+        onViewChange: () => refitRef.current?.(),
       },
     )
     handleRef.current = handle
