@@ -31,8 +31,11 @@ export interface ComplexMapControls {
   showCity(lng: number, lat: number): void
   /** 그 상자가 꽉 차게 스르륵 (cityPadding 만큼 비우고) — 시군구 안의 동 하나 */
   showBox(box: [number, number, number, number]): void
-  /** 단지 하나를 크게 — padding 으로 비운 자리(양옆 창 사이) 가운데에 둔다. orbit 이면 다 옮긴 뒤 단지를 가운데 두고 카메라가 빙 돈다 */
-  showComplex(lng: number, lat: number, padding: PaddingOptions, orbit?: boolean): void
+  /**
+   * 단지 하나를 크게 — padding 으로 비운 자리(양옆 창 사이) 가운데에 둔다. orbit 이면 다 옮긴 뒤 단지를 가운데 두고 카메라가 빙 돈다.
+   * id 를 주면 그 단지 대지(필지) 전체가 — 돌아도 — 다 보이게 맞춘다 (대지를 아직 안 받았으면 받아서 다시 맞춘다)
+   */
+  showComplex(lng: number, lat: number, padding: PaddingOptions, orbit?: boolean, id?: string): void
   /** 돌던 카메라를 멈춘다 — restore 면 돌기 전 방향으로 되돌린다 */
   stopOrbit(restore?: boolean): void
 }
@@ -128,6 +131,35 @@ const PARCEL_STRONG = '#ef4444'
 const PARCEL_STRONG_LINE = '#fecaca'
 /** 받아 둔 단지 대지 — 지도를 다시 열어도 다시 묻지 않는다 (null: 칠할 필지가 없는 단지) */
 const parcelCache = new Map<string, GeoJSON.Geometry | null>()
+
+/**
+ * 단지를 크게 볼 자리 — 대지(필지)가 있으면 대지 가운데를 중심으로, 대지 꼭짓점 중 가장 먼 점까지를 반지름으로 한 정사각형.
+ * 카메라가 돌아도(어느 방향이든) 대지가 다 들어온다. 작은 단지는 예전처럼 둘레 약 150m 는 보이게, 대지가 없으면 그 150m 상자
+ */
+function complexView(lng: number, lat: number, geometry: GeoJSON.Geometry | null | undefined): { box: [number, number, number, number]; center: [number, number] } {
+  const small: [number, number, number, number] = [lng - 0.0018, lat - 0.0014, lng + 0.0018, lat + 0.0014]
+  const points: number[][] = []
+  const walk = (c: unknown): void => {
+    if (Array.isArray(c) && typeof c[0] === 'number') points.push(c as number[])
+    else if (Array.isArray(c)) c.forEach(walk)
+  }
+  if (geometry && 'coordinates' in geometry) walk(geometry.coordinates)
+  if (points.length === 0) return { box: small, center: [lng, lat] }
+  const xs = points.map((p) => p[0])
+  const ys = points.map((p) => p[1])
+  const cx = (Math.min(...xs) + Math.max(...xs)) / 2
+  const cy = (Math.min(...ys) + Math.max(...ys)) / 2
+  const kx = Math.cos((cy * Math.PI) / 180)
+  // 가운데에서 가장 먼 꼭짓점까지 (경도는 위도만큼 줄여 위도 단위로) — 여유 8%
+  const r = Math.max(...points.map((p) => Math.hypot((p[0] - cx) * kx, p[1] - cy))) * 1.08
+  const box: [number, number, number, number] = [
+    Math.min(cx - r / kx, small[0]),
+    Math.min(cy - r, small[1]),
+    Math.max(cx + r / kx, small[2]),
+    Math.max(cy + r, small[3]),
+  ]
+  return { box, center: [cx, cy] }
+}
 /** 서버에 브이월드 키가 없다는 답을 받았으면 이 접속 동안은 더 묻지 않는다 (받아 둔 것만 칠한다) */
 let parcelsOff = false
 
@@ -185,6 +217,8 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   // (개발 모드 StrictMode 는 effect 를 두 번 돌리므로 한 번 쓰고 버리는 표시 대신 처음 중심과 비교한다)
   const initialCenter = useRef<string | null>(startWide ? `${center.lat},${center.lng}` : null)
 
+  /** 단지로 옮기기 번호 — 대지를 받는 동안 다른 곳으로 옮기면(닫기·다른 단지·시군구) 받은 뒤 다시 맞추지 않는다 */
+  const showSeqRef = useRef(0)
   useImperativeHandle(
     ref,
     () => ({
@@ -193,29 +227,51 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       setRail: (on) => handleRef.current?.setRail(on),
       // 전국으로 돌아가면 다시 '전국 보기' — 창 크기가 바뀌면 나라를 다시 꽉 맞춘다
       home: () => {
+        showSeqRef.current++
         touchedRef.current = false
         handleRef.current?.home()
       },
       // 시도·시군구·동·단지로 옮기면 '전국 보기'가 아니다 — 창 크기가 바뀌어도 전국으로 되돌리지 않는다
       showSido: (name) => {
+        showSeqRef.current++
         touchedRef.current = true
         void handleRef.current?.fitSido(name)
       },
       showCity: (lng, lat) => {
+        showSeqRef.current++
         touchedRef.current = true
         void handleRef.current?.fitCityAt(lng, lat)
       },
       showBox: (box) => {
+        showSeqRef.current++
         touchedRef.current = true
         handleRef.current?.fitBox(box)
       },
-      // 단지 둘레 약 150m 상자 — 단지 하나와 둘레 길·건물이 보이는 배율
-      showComplex: (lng, lat, padding, orbit) => {
+      showComplex: (lng, lat, padding, orbit, id) => {
+        const seq = ++showSeqRef.current
         touchedRef.current = true
-        handleRef.current?.fitBox([lng - 0.0018, lat - 0.0014, lng + 0.0018, lat + 0.0014], 900, padding)
-        if (orbit) handleRef.current?.orbit(lng, lat)
+        const go = (geometry: GeoJSON.Geometry | null | undefined) => {
+          const view = complexView(lng, lat, geometry)
+          handleRef.current?.fitBox(view.box, 900, padding)
+          if (orbit) handleRef.current?.orbit(view.center[0], view.center[1])
+        }
+        const cached = id ? parcelCache.get(id) : null
+        go(cached)
+        // 대지를 아직 안 받았으면 받아서 — 그동안 다른 곳으로 옮기지 않았으면 — 대지가 다 보이게 다시 맞춘다
+        if (id && !parcelCache.has(id) && !parcelsOff) {
+          fetchComplexParcels([id])
+            .then((r) => {
+              for (const p of r.parcels) parcelCache.set(p.id, p.geometry)
+              const geometry = parcelCache.get(id)
+              if (geometry && seq === showSeqRef.current) go(geometry)
+            })
+            .catch(() => {})
+        }
       },
-      stopOrbit: (restore) => handleRef.current?.stopOrbit(restore),
+      stopOrbit: (restore) => {
+        showSeqRef.current++
+        handleRef.current?.stopOrbit(restore)
+      },
     }),
     [],
   )
@@ -483,7 +539,12 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       m.moveLayer(PARCEL_FILL, 'iso-line')
       m.moveLayer(PARCEL_LINE, 'iso-line')
     }
-    const raiseLater = () => m.once('idle', raise)
+    // 움직임이 끝나면 바로 한 번, 다 그린 뒤(idle) 또 한 번 — 오빗으로 계속 도는 동안은 idle 이 오지 않아
+    // 바로 올리지 않으면 대지 칠이 판 밑에 깔린 채로 안 보였다
+    const raiseLater = () => {
+      raise()
+      m.once('idle', raise)
+    }
     const draw = () => {
       const features: GeoJSON.Feature[] = []
       for (const c of complexes) {

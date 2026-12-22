@@ -404,13 +404,13 @@ export function AptMapPage() {
       const h = pageRef.current?.clientHeight ?? 700
       const panelAt = Math.max(top, Math.min(h * 0.5, h - 12 - NARROW_MIN_H))
       const bottom = Math.min(h - panelAt + 16, h - top - 40)
-      mapControls.current?.showComplex(c.lng, c.lat, { top, left: 16, right: 16, bottom }, true)
+      mapControls.current?.showComplex(c.lng, c.lat, { top, left: 16, right: 16, bottom }, true, c.id)
       return
     }
     const side = Math.min(SIDE_PANEL_W, window.innerWidth - 384 - 112)
     // 단지를 가운데 두고 카메라가 빙 돈다 — 오빗 촬영처럼.
     // 넓은 터치 화면은 목록 창이 왼쪽으로 비켜 주므로 그 자리까지 써서 단지를 둔다
-    mapControls.current?.showComplex(c.lng, c.lat, { top, left: isTouch() ? 16 : PANEL_W + 40, right: side + 28, bottom: 56 }, true)
+    mapControls.current?.showComplex(c.lng, c.lat, { top, left: isTouch() ? 16 : PANEL_W + 40, right: side + 28, bottom: 56 }, true, c.id)
   }
   /** 오른쪽 창 닫기 — 지도는 보던 칸(동)으로, 칸을 안 골랐으면 시군구로 다시 */
   const closeComplex = () => {
