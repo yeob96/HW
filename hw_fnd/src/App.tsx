@@ -131,7 +131,8 @@ function App() {
 
   return (
     <>
-      <div className="flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-3 sm:px-6 dark:border-neutral-800 dark:bg-neutral-900">
+      {/* 위 메뉴 줄은 지도 위 창들(단지 창 z-60·검색창 z-70)보다 위 — 테마·계정 메뉴가 그 아래로 깔리지 않게. 사진·신고 창(z-100)부터는 이 줄을 덮는다 */}
+      <div className="relative z-[80] flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-3 sm:px-6 dark:border-neutral-800 dark:bg-neutral-900">
         <div className="flex min-w-0 items-center gap-2 sm:gap-5">
           <Link to="/" className="text-base font-bold tracking-tight text-slate-900 hover:text-slate-700 dark:text-neutral-100">
             HW
