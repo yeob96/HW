@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import { type ComplexDetail, type ComplexSummary, type FavoriteSnapshot, fetchComplex } from '../api/client'
 import { formatArea } from '../utils/area'
 import { formatManwon } from '../utils/format'
@@ -59,7 +59,8 @@ export function ComplexSidePanel({
   const [compareOn, setCompare] = useState(false)
   /** 그래프를 매매·전세 함께(두 선·띠 + 전세가율)로 — 비교와는 하나만 */
   const [pair, setPair] = useState(false)
-  const [area, setArea] = useState<number | 'all'>('all')
+  /** 고른 평형들 — 비었으면 전체 */
+  const [pickArea, setPickArea] = useState<number[]>([])
   const [compareAreas, setCompareAreas] = useState<number[]>([])
   const [selection, setSelection] = useState<MonthRange | null>(null)
   const [page, setPage] = useState(0)
@@ -81,7 +82,7 @@ export function ComplexSidePanel({
   }, [toast])
 
   // 조건이 바뀌면 고른 기간·쪽을 처음으로 (그리는 중에 바로 맞춘다)
-  const conditionKey = `${c.id}|${deal}|${period}|${compareOn}|${pair}|${area}|${compareAreas.join(',')}`
+  const conditionKey = `${c.id}|${deal}|${period}|${compareOn}|${pair}|${pickArea.join(',')}|${compareAreas.join(',')}`
   const [prevKey, setPrevKey] = useState(conditionKey)
   if (conditionKey !== prevKey) {
     setPrevKey(conditionKey)
@@ -104,9 +105,14 @@ export function ComplexSidePanel({
    */
   const singleArea = areas.length === 1
   const compare = compareOn && !singleArea
+  /** 고른 평형 중 지금(매매·전세) 있는 것만 — 매매↔전세를 바꾸면 없는 평형이 남을 수 있다. 다 고른 것은 전체와 같다 */
+  const chosen = useMemo(() => {
+    const xs = pickArea.filter((a) => areas.includes(a))
+    return xs.length === areas.length ? [] : xs
+  }, [pickArea, areas])
 
-  /** 지금 보는 평형들 — 비교면 고른 평형들, 아니면 하나(또는 전체) */
-  const pickedAreas = compare ? compareAreas : area === 'all' ? null : [area]
+  /** 지금 보는 평형들 — 비교면 고른 평형들, 아니면 고른 평형들(비었으면 전체) */
+  const pickedAreas = compare ? compareAreas : chosen.length ? chosen : null
   const inAreas = (d: Deal1) => pickedAreas == null || pickedAreas.includes(areaKey(d.area))
 
   const since = useMemo(() => (period === '3y' ? monthsAgo(36) : '0000-00-00'), [period])
@@ -122,22 +128,24 @@ export function ComplexSidePanel({
         points: monthlyMedian(live.filter((d) => areaKey(d.area) === a)),
       }))
     }
-    const rows = area === 'all' ? live : live.filter((d) => areaKey(d.area) === area)
-    return [{ key: 'a0', label: area === 'all' ? '전체' : `${area}㎡`, color: SERIES_COLORS[0], points: monthlyMedian(rows) }]
-  }, [all, since, compare, compareAreas, area])
+    // 여러 평형을 고르면 그 평형들을 합친 달마다 중앙값 한 선
+    const rows = chosen.length === 0 ? live : live.filter((d) => chosen.includes(areaKey(d.area)))
+    const label = chosen.length === 0 ? '전체' : chosen.length === 1 ? `${chosen[0]}㎡` : `${chosen.length}개 평형`
+    return [{ key: 'a0', label, color: SERIES_COLORS[0], points: monthlyMedian(rows) }]
+  }, [all, since, compare, compareAreas, chosen])
 
   /** 그래프의 회색 점 — 보는 평형·기간의 거래 하나하나 (해제 거래 빼고) */
   const dots: TradeDot[] = useMemo(
     () => all.filter((d) => !d.cancelled && d.date >= since && inAreas(d)).map((d) => ({ month: d.date.slice(0, 7), value: d.value })),
     // inAreas 는 아래 값들로만 바뀐다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [all, since, compare, compareAreas, area],
+    [all, since, compare, compareAreas, chosen],
   )
 
   /** 매매/전세 그래프 — 보는 평형·기간의 매매·전세(월세 없는 전월세)를 달마다 */
   const pairRows: DealPairRow[] = useMemo(() => {
     if (!detail) return []
-    const inArea = (a: number) => area === 'all' || singleArea || areaKey(a) === area
+    const inArea = (a: number) => chosen.length === 0 || singleArea || chosen.includes(areaKey(a))
     const trades = detail.trades.filter((t) => !t.cancelled && t.dealDate >= since && inArea(t.area)).map((t) => ({ month: t.dealDate.slice(0, 7), value: t.price }))
     const jeonses = detail.rentStatus.available
       ? detail.rents.filter((r) => r.monthlyRent === 0 && r.dealDate >= since && inArea(r.area)).map((r) => ({ month: r.dealDate.slice(0, 7), value: r.deposit }))
@@ -156,7 +164,7 @@ export function ComplexSidePanel({
         ratio: a && b ? Math.round((b.median / a.median) * 1000) / 10 : null,
       }
     })
-  }, [detail, since, area, singleArea])
+  }, [detail, since, chosen, singleArea])
 
   // 오른쪽 목록 — 보는 평형 · 기간 · (그래프에서 고른 달) 의 거래, 최근 것부터
   const listed = useMemo(() => {
@@ -166,7 +174,7 @@ export function ComplexSidePanel({
       .sort((a, b) => b.date.localeCompare(a.date))
     // inAreas·inPeriod 는 아래 값들로만 바뀐다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, selection, since, compare, compareAreas, area])
+  }, [all, selection, since, compare, compareAreas, chosen])
   const pages = Math.max(1, Math.ceil(listed.length / LIST_PAGE))
   const pageNow = Math.min(page, pages - 1)
   const shownRows = listed.slice(pageNow * LIST_PAGE, (pageNow + 1) * LIST_PAGE)
@@ -183,7 +191,7 @@ export function ComplexSidePanel({
     const last = live.length ? live.reduce((m, d) => (d.date > m.date ? d : m)) : null
     return { avg: a, count: now.length, pct: a != null && b ? Math.round(((a - b) / b) * 1000) / 10 : null, last }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [all, compare, compareAreas, area])
+  }, [all, compare, compareAreas, chosen])
 
   const address = [c.sggName, c.umdNm, c.jibun].filter(Boolean).join(' ')
   const copyAddress = async () => {
@@ -301,23 +309,29 @@ export function ComplexSidePanel({
                 마지막 거래 {dotDate(recent.last.date)} {eok(recent.last.value)}
               </p>
             )}
-            {/* 평형 — 비교면 여러 개를 고른다 (고른 평형은 선 색 점) */}
-            <div className="mt-2 flex flex-wrap gap-1.5">
-              {!compare && !singleArea && (
-                <button type="button" onClick={() => setArea('all')} className={chip(area === 'all')}>
-                  전체
-                </button>
+            {/* 평형 — 체크해 여러 개를 고르는 드롭다운. 비교면 고른 평형마다 선 하나(선 색 점), 아니면 고른 평형들을 합쳐 본다 */}
+            <div className="mt-2">
+              {compare ? (
+                <AreaSelect
+                  areas={areas}
+                  picked={compareAreas}
+                  colorOf={(a) => SERIES_COLORS[compareAreas.indexOf(a) % SERIES_COLORS.length]}
+                  onToggle={toggleCompareArea}
+                  summary={compareAreas.length ? `${compareAreas.length}개 평형 비교` : '비교할 평형을 고르세요'}
+                  note={areas.length > SERIES_COLORS.length ? `한 번에 ${SERIES_COLORS.length}개까지 견줘요` : undefined}
+                />
+              ) : (
+                <AreaSelect
+                  areas={areas}
+                  picked={singleArea ? areas : chosen}
+                  disabled={singleArea}
+                  onAll={() => setPickArea([])}
+                  onToggle={(a) => setPickArea(chosen.includes(a) ? chosen.filter((x) => x !== a) : [...chosen, a].sort((p, q) => p - q))}
+                  summary={
+                    singleArea ? formatArea(areas[0], 1) : chosen.length === 0 ? '전체 평형' : chosen.length === 1 ? formatArea(chosen[0], 1) : `${formatArea(chosen[0], 1)} 외 ${chosen.length - 1}개`
+                  }
+                />
               )}
-              {areas.map((a) => {
-                const on = compare ? compareAreas.includes(a) : singleArea || area === a
-                const color = compare && on ? SERIES_COLORS[compareAreas.indexOf(a) % SERIES_COLORS.length] : null
-                return (
-                  <button key={a} type="button" onClick={() => (compare ? toggleCompareArea(a) : setArea(a))} className={chip(on)} aria-pressed={on}>
-                    {color && <span className="mr-1 inline-block h-2 w-2 rounded-full" style={{ background: color }} />}
-                    {formatArea(a, 1)}
-                  </button>
-                )
-              })}
             </div>
           </div>
           {/* 작은 지도 — 누르면 크게 보기 (직장까지 거리 계산하기) */}
@@ -469,11 +483,103 @@ const iconBtn =
   'flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg border border-neutral-200 text-neutral-400 transition-colors hover:border-neutral-400 hover:text-neutral-600 dark:border-neutral-700 dark:hover:border-neutral-500 dark:hover:text-neutral-200'
 const pagerBtn = 'flex h-7 w-7 cursor-pointer items-center justify-center rounded-md text-sm hover:bg-neutral-500/15 disabled:cursor-default disabled:opacity-30'
 
-function chip(on: boolean) {
-  return [
-    'flex h-8 cursor-pointer items-center rounded-lg border px-2.5 text-xs whitespace-nowrap transition-colors',
-    on ? 'border-orange-500 bg-orange-500/10 font-semibold text-orange-700 dark:text-orange-300' : 'border-neutral-300 text-neutral-600 hover:border-neutral-400 dark:border-neutral-600 dark:text-neutral-300',
-  ].join(' ')
+/**
+ * 평형 고르기 — 셀렉트 상자처럼 생긴 단추를 누르면 체크 상자 목록이 아래로 펼쳐지고, 여러 개를 체크한다.
+ * onAll 을 주면 맨 위에 '전체' (체크하면 고른 것을 모두 풀어 전체로). 바깥을 누르거나 Esc 면 접힌다 (Esc 가 단지 창까지 닫지 않게)
+ */
+function AreaSelect({
+  areas,
+  picked,
+  onToggle,
+  onAll,
+  colorOf,
+  summary,
+  note,
+  disabled,
+}: {
+  areas: number[]
+  picked: number[]
+  onToggle: (area: number) => void
+  onAll?: () => void
+  colorOf?: (area: number) => string
+  summary: string
+  note?: string
+  disabled?: boolean
+}) {
+  const [open, setOpen] = useState(false)
+  const ref = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (!open) return
+    const down = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) setOpen(false)
+    }
+    // 단지 창의 Esc(창 닫기)보다 먼저 받아 목록만 접는다
+    const key = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape') return
+      e.stopPropagation()
+      setOpen(false)
+    }
+    window.addEventListener('mousedown', down)
+    window.addEventListener('keydown', key, true)
+    return () => {
+      window.removeEventListener('mousedown', down)
+      window.removeEventListener('keydown', key, true)
+    }
+  }, [open])
+
+  const box = 'size-4 shrink-0 cursor-pointer accent-orange-500'
+  const row = 'flex cursor-pointer items-center gap-2 px-3 py-1.5 text-sm hover:bg-neutral-500/10'
+  return (
+    <div ref={ref} className="relative inline-block w-72 max-w-full">
+      <button
+        type="button"
+        disabled={disabled}
+        onClick={() => setOpen((v) => !v)}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-label={`평형: ${summary}`}
+        className={[
+          'flex h-9 w-full items-center gap-2 rounded-lg border bg-white px-3 text-left text-sm transition-colors dark:bg-neutral-900',
+          open ? 'border-orange-500 ring-2 ring-orange-500/20' : 'border-neutral-300 dark:border-neutral-600',
+          disabled ? 'cursor-default text-neutral-500' : 'cursor-pointer hover:border-neutral-400',
+        ].join(' ')}
+      >
+        <span className="shrink-0 text-xs text-neutral-400">평형</span>
+        <span className="min-w-0 flex-1 truncate font-medium">{summary}</span>
+        {!disabled && (
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden className={`shrink-0 text-neutral-400 transition-transform ${open ? 'rotate-180' : ''}`}>
+            <path d="m6 9 6 6 6-6" />
+          </svg>
+        )}
+      </button>
+      {open && (
+        <div
+          role="listbox"
+          aria-multiselectable="true"
+          aria-label="평형 고르기"
+          className="absolute top-full left-0 z-30 mt-1 max-h-72 w-full overflow-y-auto rounded-lg border border-neutral-200 bg-white py-1 shadow-xl dark:border-neutral-700 dark:bg-neutral-900"
+        >
+          {onAll && (
+            <label className={`${row} border-b border-neutral-500/15 font-medium`}>
+              <input type="checkbox" className={box} checked={picked.length === 0} onChange={onAll} />
+              전체
+            </label>
+          )}
+          {areas.map((a) => {
+            const on = picked.includes(a)
+            return (
+              <label key={a} className={`${row} ${on ? 'font-semibold text-orange-700 dark:text-orange-300' : 'text-neutral-700 dark:text-neutral-200'}`}>
+                <input type="checkbox" className={box} checked={on} onChange={() => onToggle(a)} />
+                {colorOf && on && <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: colorOf(a) }} />}
+                {formatArea(a, 1)}
+              </label>
+            )
+          })}
+          {note && <p className="border-t border-neutral-500/15 px-3 pt-1.5 pb-1 text-[11px] text-neutral-400">{note}</p>}
+        </div>
+      )}
+    </div>
+  )
 }
 
 /**
