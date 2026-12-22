@@ -162,6 +162,9 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     dragRotate: false,
     pitchWithRotate: false,
     touchPitch: false,
+    // MapLibre 6 은 타일의 최대 확대(OpenFreeMap 14)를 넘으면 타일을 잘게 쪼개는데, 건물·길 층을 숨긴 채 다가가며 쪼갠 타일에는
+    // 나중에 층을 켜도 건물·길이 끝내 생기지 않았다 (단지를 고르면 대지와 동 번호만 덩그러니). 예전처럼 늘려 그린다
+    zoomLevelsToOverscale: undefined,
     cooperativeGestures: options.cooperativeGestures ?? false,
     locale: options.cooperativeGestures ? COOPERATIVE_LOCALE : undefined,
     attributionControl: { compact: true, customAttribution: [ISO_ATTRIBUTION, RAIL_ATTRIBUTION] },
