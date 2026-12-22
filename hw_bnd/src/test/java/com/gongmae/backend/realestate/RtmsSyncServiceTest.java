@@ -50,6 +50,12 @@ class RtmsSyncServiceTest {
 		}).when(tx).executeWithoutResult(any());
 		when(tx.execute(any())).thenAnswer(a -> ((TransactionCallback<Object>) a.getArgument(0)).doInTransaction(null));
 		when(syncLog.findById(anyString())).thenAnswer(a -> Optional.ofNullable(logs.get(a.<String>getArgument(0))));
+		// 여러 달을 한 번에 묻는다 — 이것을 흉내 내지 않으면 모든 달이 '받은 적 없음' 이 되어, 돌지 않는 executor 를 끝없이 기다린다
+		when(syncLog.findAllById(any())).thenAnswer(a -> {
+			List<RtmsSyncLog> found = new ArrayList<>();
+			a.<Iterable<String>>getArgument(0).forEach(id -> Optional.ofNullable(logs.get(id)).ifPresent(found::add));
+			return found;
+		});
 		when(syncLog.findIdsByPrefix(anyString())).thenAnswer(a -> logs.keySet().stream()
 				.filter(id -> id.startsWith(a.<String>getArgument(0))).toList());
 		when(molit.trades(anyString(), anyString())).thenReturn(List.of());
