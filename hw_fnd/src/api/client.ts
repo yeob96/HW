@@ -633,6 +633,58 @@ export function fetchComplexBuilding(id: string, signal?: AbortSignal): Promise<
   return apiGet<ComplexBuilding>(`/api/complexes/${id}/building`, { signal })
 }
 
+/** 한 달 관리비(원) — 평균·겨울(12~2월)·여름(6~8월). 그 계절 자료가 없으면 null */
+export interface FeeAmounts {
+  avg: number | null
+  winter: number | null
+  summer: number | null
+}
+
+/** 단지 관리비 (K-apt) — perHousehold 는 세대당, perM2 는 전용 1㎡ 당(평형별 추정에 곱한다). from·to 는 'yyyy-MM' */
+export interface ComplexFee {
+  available: boolean
+  message: string | null
+  perHousehold: FeeAmounts | null
+  perM2: FeeAmounts | null
+  from: string | null
+  to: string | null
+  source: string | null
+}
+
+export function fetchComplexFee(id: string, signal?: AbortSignal): Promise<ComplexFee> {
+  return apiGet<ComplexFee>(`/api/complexes/${id}/fee`, { signal })
+}
+
+/** 분양 당시의 주택형 하나 — area 는 전용㎡, price 는 최고 분양가(만원), rate 는 1순위 경쟁률 */
+export interface PresaleType {
+  type: string
+  area: number
+  supplyArea: number | null
+  general: number | null
+  special: number | null
+  price: number | null
+  applicants: number | null
+  rate: number | null
+  scoreMin: number | null
+  scoreMax: number | null
+}
+
+/** 단지의 분양 당시 정보 (청약홈 2020-02 부터) — 못 이으면 available=false */
+export interface ComplexPresale {
+  available: boolean
+  name: string | null
+  announced: string | null
+  moveIn: string | null
+  households: number | null
+  kind: string | null
+  url: string | null
+  types: PresaleType[]
+}
+
+export function fetchComplexPresale(id: string, signal?: AbortSignal): Promise<ComplexPresale> {
+  return apiGet<ComplexPresale>(`/api/complexes/${id}/presale`, { signal })
+}
+
 export function fetchComplex(id: string, signal?: AbortSignal): Promise<ComplexDetail> {
   return apiGet<ComplexDetail>(`/api/complexes/${id}`, { signal })
 }

@@ -7,6 +7,7 @@ import { useRecordView } from '../utils/useRecordView'
 import { ApiProblem } from './ApiProblem'
 import { CommunityPanel } from './CommunityPanel'
 import { ComplexInfoBox } from './ComplexInfoBox'
+import { ComplexPresaleBox } from './ComplexPresaleBox'
 import { ComplexPriceChart, DealPairChart, type DealPairRow, type MonthRange, type PriceSeries, type TradeDot } from './ComplexPriceChart'
 import { SERIES_COLORS, eok } from '../utils/priceSeries'
 import { FavoriteButton } from './FavoriteButton'
@@ -136,7 +137,7 @@ export function ComplexSidePanel({
     const xs = pickArea.filter((a) => areas.includes(a))
     return xs.length === areas.length ? [] : xs
   }, [pickArea, areas])
-  /** 구조도 칸의 평형 — 비교가 아니고 하나만 골랐으면 그 평형, 아니면 거래가 가장 많은 평형 */
+  /** 구조도·관리비·분양 칸의 평형 — 비교가 아니고 하나만 골랐으면 그 평형, 아니면 거래가 가장 많은 평형 */
   const planArea = useMemo(() => {
     if (!compare && chosen.length === 1) return chosen[0]
     const counts = new Map<number, number>()
@@ -520,16 +521,11 @@ export function ComplexSidePanel({
         {detail && <p className="mt-1 text-[10px] text-neutral-400">{detail.sourceNote}</p>}
 
         {/* 4-1. 단지 정보 — 구조도 자리 | 세대수·사용승인·동수·최고층·용적률·건폐율 · 관리비 · 주차공간 */}
-        <ComplexInfoBox complexId={c.id} areaLabel={planArea != null ? `${Math.round(planArea)}㎡` : null} className={`mt-3 ${BOX_BG}`} />
+        <ComplexInfoBox complexId={c.id} area={planArea} className={`mt-3 ${BOX_BG}`} />
 
         {/* 5. 분양 당시 정보 · 경쟁률 | 이야기 */}
         <div className="mt-3 space-y-3">
-          <section aria-label="분양 당시 정보" className={`rounded-xl border border-dashed border-neutral-300 p-3 dark:border-neutral-700 ${BOX_BG}`}>
-            <p className="text-sm font-semibold">분양 당시 정보 · 경쟁률</p>
-            <p className="mt-2 text-xs leading-relaxed break-keep text-neutral-500 dark:text-neutral-400">
-              준비 중이에요. 청약홈의 분양가·공급세대·경쟁률·당첨가점을 이 단지와 이어 붙여 보여 드릴 자리예요.
-            </p>
-          </section>
+          <ComplexPresaleBox complexId={c.id} area={planArea} className={BOX_BG} />
           <div className={`min-w-0 rounded-xl ${BOX_BG}`}>
             <CommunityPanel type="COMPLEX" targetId={c.id} step={3} />
           </div>

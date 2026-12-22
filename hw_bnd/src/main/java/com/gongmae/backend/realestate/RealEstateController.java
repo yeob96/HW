@@ -27,10 +27,13 @@ public class RealEstateController {
 	private final ComplexParcelService parcels;
 	private final ComplexBuildingService buildings;
 	private final ComplexDongService dongs;
+	private final KaptFeeService fees;
+	private final PresaleHistoryService presales;
 
 	public RealEstateController(SigunguCatalog sigungu, ComplexService complexes, KakaoLocalClient kakao,
 			GeocodeService geocode, AptComplexRepository complexRepo, ComplexParcelService parcels,
-			ComplexBuildingService buildings, ComplexDongService dongs) {
+			ComplexBuildingService buildings, ComplexDongService dongs, KaptFeeService fees,
+			PresaleHistoryService presales) {
 		this.sigungu = sigungu;
 		this.complexes = complexes;
 		this.kakao = kakao;
@@ -39,6 +42,8 @@ public class RealEstateController {
 		this.parcels = parcels;
 		this.buildings = buildings;
 		this.dongs = dongs;
+		this.fees = fees;
+		this.presales = presales;
 	}
 
 	/** 주소로 찾았는지, 이름(장소 검색)으로 어림했는지 */
@@ -129,6 +134,18 @@ public class RealEstateController {
 	@GetMapping("/complexes/{id}/building")
 	public ComplexBuildingService.ComplexBuilding complexBuilding(@PathVariable String id) {
 		return buildings.building(id);
+	}
+
+	/** 단지 관리비 (K-apt) — 세대당·전용㎡당 한 달 평균·겨울·여름. 공개 대상이 아니면 available=false 와 까닭 */
+	@GetMapping("/complexes/{id}/fee")
+	public KaptFeeService.ComplexFee complexFee(@PathVariable String id) {
+		return fees.fee(id);
+	}
+
+	/** 분양 당시 정보 (청약홈 2020-02 부터) — 주택형별 분양가·공급세대·1순위 경쟁률·당첨가점. 못 이으면 available=false */
+	@GetMapping("/complexes/{id}/presale")
+	public PresaleHistoryService.ComplexPresale complexPresale(@PathVariable String id) {
+		return presales.presale(id);
 	}
 
 	/** 단지의 동 번호와 자리 (브이월드 건물통합정보) — 지도에서 고른 단지의 건물마다 '101동' 을 적는다. 없거나 못 받으면 빈 목록 */
