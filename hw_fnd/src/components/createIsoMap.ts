@@ -43,8 +43,8 @@ export interface IsoMapHandle {
    * 움직임 줄이기(prefers-reduced-motion)를 켠 사람에게는 돌지 않는다
    */
   orbit(lng: number, lat: number): void
-  /** 돌던 카메라를 그 자리에 멈춘다 */
-  stopOrbit(): void
+  /** 돌던 카메라를 멈춘다 — restore 면 돌기 전 방향으로 스르륵 되돌린다 (멈추고 다른 곳으로 옮기지 않을 때) */
+  stopOrbit(restore?: boolean): void
   /** 그 좌표가 든 시군구를 누른 것처럼 맞춘다 — 스르륵, cityPadding 을 띄운다. onRegionClick 은 부르지 않는다 */
   fitCityAt(lng: number, lat: number, duration?: number): IsoPick | null
   /** 고른 시군구를 푼다 (onFocus(null)) — "범위 전체 보기" */
@@ -227,6 +227,8 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   let orbitTarget = 0
   /** 돌기 전 방향 — 다음에 다른 곳으로 옮길 때 이 방향으로 돌려놓는다 */
   let restoreBearing: number | null = null
+  /** 마지막으로 옮겨 가기 시작한 방향 — 옮기는 중에 돌기를 걸면 지금(옮기는 중간) 방향이 아니라 이 방향이 '돌기 전 방향'이다 */
+  let movingToBearing: number | null = null
   const orbitSpin = () => {
     if (!orbitAt) return
     orbitPhase = 'spin'
@@ -255,6 +257,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     const camera = isoCamera(map)
     if (restoreBearing != null) camera.bearing = restoreBearing
     restoreBearing = null
+    movingToBearing = camera.bearing
     map.fitBounds(
       [
         [box[0], box[1]],
@@ -356,7 +359,8 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       fitKorea(map)
       const to = { center: map.getCenter(), zoom: map.getZoom() }
       map.jumpTo(from)
-      map.easeTo({ ...to, ...(restoreBearing != null && { bearing: restoreBearing }), duration })
+      movingToBearing = restoreBearing ?? map.getBearing()
+      map.easeTo({ ...to, bearing: movingToBearing, duration })
       restoreBearing = null
     },
     fitSido(name, duration = 900) {
@@ -374,13 +378,19 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     },
     orbit(lng, lat) {
       if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
-      restoreBearing ??= map.getBearing()
+      // 다른 단지에서 돌다 넘어오면 fit 이 이미 돌기 전 방향으로 되돌리며 옮기는 중 — 그 방향을 기억한다
+      restoreBearing ??= map.isMoving() && movingToBearing != null ? movingToBearing : map.getBearing()
       orbitAt = new LngLat(lng, lat)
       orbitPhase = 'wait'
       // 옮기는 중이 아니면 바로 돈다
       if (!map.isMoving()) orbitSpin()
     },
-    stopOrbit,
+    stopOrbit(restore) {
+      stopOrbit()
+      if (!restore || restoreBearing == null) return
+      map.easeTo({ bearing: restoreBearing, duration: 600 })
+      restoreBearing = null
+    },
     fitCityAt(lng, lat, duration = 900) {
       const code = iso?.regionAt(lng, lat)
       const pick = code ? iso?.cityPick(code) : null

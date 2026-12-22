@@ -53,7 +53,7 @@ export function ComplexSidePanel({
   onClose: () => void
   snapshot: () => FavoriteSnapshot
   /**
-   * 휴대폰 — 처음에는 왼쪽 목록 창과 같은 아래 반에 오른쪽에서 스르륵 들어오고,
+   * 좁은 화면(휴대폰·태블릿 세로) — 처음에는 왼쪽 목록 창과 같은 아래 반에 오른쪽에서 스르륵 들어오고,
    * 맨 위 손잡이를 누르거나 위로 밀면 top 까지 펼쳐진다 (아래로 밀면 다시 반)
    */
   narrow?: boolean
@@ -243,15 +243,16 @@ export function ComplexSidePanel({
     <aside
       aria-label={`${c.aptNm} 시세`}
       inert={leaving}
-      // 휴대폰은 목록 창과 같은 아래 반(위 50% · 아래 44px)에서 시작
-      style={{ top: narrow && !expanded ? '50%' : top, ['--side-w' as string]: `${SIDE_PANEL_W}px` }}
+      // 좁은 화면은 목록 창과 같은 아래 반(위 50% · 아래 44px)에서 시작 — 가로로 눕힌 휴대폰처럼 낮은 화면에서도 240px 은 보이게
+      style={{ top: narrow && !expanded ? `max(${top}px, min(50%, calc(100% - ${44 + NARROW_MIN_H}px)))` : top, ['--side-w' as string]: `${SIDE_PANEL_W}px` }}
       className={[
-        'absolute right-3 left-3 z-[60] flex flex-col overflow-hidden rounded-2xl border border-white/50 bg-white/45 shadow-2xl backdrop-blur-md transition-[translate,opacity,top] duration-500 ease-out sm:left-auto sm:w-[min(var(--side-w),calc(100vw-24rem-7rem))] dark:border-neutral-700/50 dark:bg-neutral-900/45',
-        narrow ? 'bottom-11 starting:translate-x-[110%]' : 'bottom-3 starting:translate-x-6 starting:opacity-0',
+        'absolute right-3 left-3 z-[60] flex flex-col overflow-hidden rounded-2xl border border-white/50 bg-white/45 shadow-2xl backdrop-blur-md transition-[translate,opacity,top] duration-500 ease-out dark:border-neutral-700/50 dark:bg-neutral-900/45',
+        // 좁은 화면(휴대폰·태블릿 세로)은 가로를 다 쓰는 아래 반, 넓으면 오른쪽 옆 창
+        narrow ? 'bottom-11 sm:left-4 starting:translate-x-[110%]' : 'bottom-3 sm:left-auto sm:w-[min(var(--side-w),calc(100vw-24rem-7rem))] starting:translate-x-6 starting:opacity-0',
         leaving ? (narrow ? 'pointer-events-none translate-x-[110%]' : 'pointer-events-none translate-x-6 opacity-0') : '',
       ].join(' ')}
     >
-      {/* 휴대폰 손잡이 — 누르면 펼치고 접는다. 위로 밀면 펼치고 아래로 밀면 접는다 */}
+      {/* 좁은 화면 손잡이 — 누르면 펼치고 접는다. 위로 밀면 펼치고 아래로 밀면 접는다 */}
       {narrow && (
         <button
           type="button"
@@ -317,8 +318,9 @@ export function ComplexSidePanel({
             <p className="text-xs text-neutral-500 dark:text-neutral-400">
               최근 {valueName} 평균가 <span className="text-neutral-400">(6개월{recent.count ? ` · ${recent.count}건` : ''})</span>
             </p>
-            <p className="mt-0.5 flex items-baseline gap-2">
-              <span className="text-2xl font-bold text-orange-600 dark:text-orange-400">
+            <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
+              {/* 휴대폰은 한 줄에 들어가게 조금 작게 (예전에는 '28억 / 8,861만 / 원' 세 줄로 꺾였다) */}
+              <span className="text-xl font-bold whitespace-nowrap text-orange-600 sm:text-2xl dark:text-orange-400">
                 {!detail ? '…' : recent.avg != null ? formatManwon(recent.avg) : '거래 없음'}
               </span>
               {recent.pct != null && (
@@ -328,7 +330,7 @@ export function ComplexSidePanel({
                     {recent.pct > 0 ? '+' : ''}
                     {recent.pct}%
                   </span>
-                  {/* ? — 마우스를 올리거나 키보드로 오면 등락률 설명 */}
+                  {/* ? — 마우스를 올리거나 키보드로 오면 등락률 설명. 휴대폰은 ? 가 창 왼쪽 끝으로 꺾여 와 가운데 맞춤이면 창 밖으로 잘리므로 ? 왼쪽 끝에 맞춘다 */}
                   <span
                     tabIndex={0}
                     aria-label={`최근 6개월간 ${valueName}가 등락률 — 직전 6개월 평균 대비`}
@@ -337,7 +339,7 @@ export function ComplexSidePanel({
                     ?
                     <span
                       role="tooltip"
-                      className="pointer-events-none absolute top-full left-1/2 z-20 mt-1.5 w-max max-w-60 -translate-x-1/2 rounded-md bg-neutral-900/95 px-2 py-1.5 text-left text-[11px] leading-4 font-normal text-white opacity-0 shadow-lg transition-opacity group-hover/pct:opacity-100 group-focus-visible/pct:opacity-100 dark:bg-neutral-100/95 dark:text-neutral-900"
+                      className="pointer-events-none absolute top-full left-0 z-20 mt-1.5 w-max max-w-60 rounded-md sm:left-1/2 sm:-translate-x-1/2 bg-neutral-900/95 px-2 py-1.5 text-left text-[11px] leading-4 font-normal text-white opacity-0 shadow-lg transition-opacity group-hover/pct:opacity-100 group-focus-visible/pct:opacity-100 dark:bg-neutral-100/95 dark:text-neutral-900"
                     >
                       최근 6개월간 {valueName}가 등락률
                       <br />
@@ -379,7 +381,7 @@ export function ComplexSidePanel({
           </div>
           {/* 작은 지도 — 누르면 크게 보기 (직장까지 거리 계산하기) */}
           {c.lat != null && c.lng != null && (
-            <button type="button" onClick={() => setMapOpen(true)} aria-label="지도 크게 보기 · 직장까지 거리" title="지도 크게 보기 · 직장까지 거리 계산" className="relative h-28 w-32 shrink-0 cursor-pointer overflow-hidden rounded-xl border border-neutral-300 dark:border-neutral-700">
+            <button type="button" onClick={() => setMapOpen(true)} aria-label="지도 크게 보기 · 직장까지 거리" title="지도 크게 보기 · 직장까지 거리 계산" className="relative h-24 w-24 shrink-0 cursor-pointer overflow-hidden rounded-xl border sm:h-28 sm:w-32 border-neutral-300 dark:border-neutral-700">
               <span className="pointer-events-none absolute inset-0">
                 <OnbidLocationMap lat={c.lat} lng={c.lng} approx={c.approximateLocation} bare />
               </span>
@@ -520,6 +522,9 @@ export function ComplexSidePanel({
     </aside>
   )
 }
+
+/** 좁은 화면에서 반만 열었을 때 단지 창의 가장 낮은 높이 */
+export const NARROW_MIN_H = 240
 
 /**
  * 창은 왼쪽 목록 창처럼 45% 로 비치고, 시세·분양·이야기 상자는 따로 깔아 예전처럼 또렷하게 —

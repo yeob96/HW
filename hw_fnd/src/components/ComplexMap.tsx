@@ -33,8 +33,8 @@ export interface ComplexMapControls {
   showBox(box: [number, number, number, number]): void
   /** 단지 하나를 크게 — padding 으로 비운 자리(양옆 창 사이) 가운데에 둔다. orbit 이면 다 옮긴 뒤 단지를 가운데 두고 카메라가 빙 돈다 */
   showComplex(lng: number, lat: number, padding: PaddingOptions, orbit?: boolean): void
-  /** 돌던 카메라를 멈춘다 */
-  stopOrbit(): void
+  /** 돌던 카메라를 멈춘다 — restore 면 돌기 전 방향으로 되돌린다 */
+  stopOrbit(restore?: boolean): void
 }
 
 interface ComplexMapProps {
@@ -215,7 +215,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
         handleRef.current?.fitBox([lng - 0.0018, lat - 0.0014, lng + 0.0018, lat + 0.0014], 900, padding)
         if (orbit) handleRef.current?.orbit(lng, lat)
       },
-      stopOrbit: () => handleRef.current?.stopOrbit(),
+      stopOrbit: (restore) => handleRef.current?.stopOrbit(restore),
     }),
     [],
   )

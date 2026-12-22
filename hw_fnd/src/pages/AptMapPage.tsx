@@ -12,7 +12,7 @@ import {
 } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
 import { ComplexMap, type ComplexMapControls } from '../components/ComplexMap'
-import { ComplexSidePanel, SIDE_PANEL_W } from '../components/ComplexSidePanel'
+import { ComplexSidePanel, NARROW_MIN_H, SIDE_PANEL_W } from '../components/ComplexSidePanel'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { LabeledRange, LabeledSelect, SearchPanel } from '../components/ListTemplate'
 import { MapLoading } from '../components/MapLoading'
@@ -96,6 +96,11 @@ const KOREA_CENTER = { lat: 36.0, lng: 127.8 }
 
 const pathOf = (r: Sigungu) => `${r.sido}>${r.name}`
 const isWide = () => window.matchMedia('(min-width: 640px)').matches
+/**
+ * 이보다 좁으면 단지 창을 오른쪽 옆 창 대신 휴대폰처럼 아래 반에 (목록 창은 왼쪽으로 비켜 준다) —
+ * 옆 창으로 두면 왼쪽 목록 창(384px)·가운데 지도(112px)를 빼고 480px 도 안 남아 단지명·탭·표가 찌그러진다 (태블릿 세로 768px → 272px)
+ */
+const COMPACT_W = 976
 
 export function AptMapPage() {
   const [regions, setRegions] = useState<Sigungu[]>([])
@@ -391,23 +396,27 @@ export function AptMapPage() {
     if (c?.lat == null || c.lng == null) return
     // 단지 창이 뜨면 검색창이 접히므로 접힌 높이로 맞춘다
     const top = FOLDED_TOP_UNDER_HANDLE + 16
-    if (!isWide()) {
-      // 휴대폰 — 단지 창이 아래 반을 차지하므로 위 반 가운데에 두고, 여기서도 오빗 촬영처럼 빙 돈다
-      mapControls.current?.showComplex(c.lng, c.lat, { top, left: 16, right: 16, bottom: Math.round((pageRef.current?.clientHeight ?? 700) * 0.5) + 16 }, true)
+    if (window.innerWidth < COMPACT_W) {
+      // 휴대폰·태블릿 세로 — 단지 창이 아래 반을 차지하므로 위 반 가운데에 두고, 여기서도 오빗 촬영처럼 빙 돈다
+      // 단지 창 위 끝 — ComplexSidePanel 과 같은 셈 (반, 낮은 화면이면 NARROW_MIN_H 는 보이게)
+      const h = pageRef.current?.clientHeight ?? 700
+      const panelAt = Math.max(top, Math.min(h * 0.5, h - 44 - NARROW_MIN_H))
+      const bottom = Math.min(h - panelAt + 16, h - top - 40)
+      mapControls.current?.showComplex(c.lng, c.lat, { top, left: 16, right: 16, bottom }, true)
       return
     }
     const side = Math.min(SIDE_PANEL_W, window.innerWidth - 384 - 112)
-    // PC(마우스) 화면에서만 단지를 가운데 두고 카메라가 빙 돈다 — 오빗 촬영처럼
-    const pc = window.matchMedia('(hover: hover) and (pointer: fine)').matches
-    mapControls.current?.showComplex(c.lng, c.lat, { top, left: PANEL_W + 40, right: side + 28, bottom: 56 }, pc)
+    // 단지를 가운데 두고 카메라가 빙 돈다 — 오빗 촬영처럼
+    mapControls.current?.showComplex(c.lng, c.lat, { top, left: PANEL_W + 40, right: side + 28, bottom: 56 }, true)
   }
   /** 오른쪽 창 닫기 — 지도는 보던 칸(동)으로, 칸을 안 골랐으면 시군구로 다시 */
   const closeComplex = () => {
     setPicked(null)
-    mapControls.current?.stopOrbit()
     const a = area ? areaIndex.info.get(area) : null
+    // 옮겨 가면 그 길에 돌기 전 방향으로 돌려놓는다 — 옮길 곳이 없으면 그 자리에서 방향만 되돌린다
     if (a) showAreaBox(a.box)
     else if (focus) mapControls.current?.showCity(focus.lng, focus.lat)
+    else mapControls.current?.stopOrbit(true)
   }
 
   /**
@@ -533,10 +542,11 @@ export function AptMapPage() {
   }, [])
   const center = viewW / 2
   const leftReachesHandle = PANEL_W + 16 > center - HANDLE_HALF
-  const rightReachesHandle = picked?.open === true && viewW - 12 - Math.min(SIDE_PANEL_W, viewW - 384 - 112) < center + HANDLE_HALF
-  const narrow = viewW < 640
-  const handleCovered = narrow || leftReachesHandle || rightReachesHandle
-  /** 왼쪽 목록 창 — 휴대폰에서 단지 창이 뜨면 왼쪽으로 스르륵 비켜 준다 */
+  /** 단지 창을 휴대폰처럼 아래 반에 (가로를 다 쓴다) — 태블릿 세로까지 */
+  const narrow = viewW < COMPACT_W
+  const rightReachesHandle = picked?.open === true && (narrow || viewW - 12 - Math.min(SIDE_PANEL_W, viewW - 384 - 112) < center + HANDLE_HALF)
+  const handleCovered = viewW < 640 || leftReachesHandle || rightReachesHandle
+  /** 왼쪽 목록 창 — 좁은 화면에서 단지 창이 뜨면 왼쪽으로 스르륵 비켜 준다 */
   const listShown = panelOpen && !(narrow && pickedId != null)
   const foldedTop = handleCovered ? FOLDED_TOP_UNDER_HANDLE : FOLDED_TOP
 
