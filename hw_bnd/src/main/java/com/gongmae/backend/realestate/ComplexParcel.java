@@ -50,6 +50,11 @@ public class ComplexParcel {
 		return complexId;
 	}
 
+	/** 단지 좌표가 든 필지의 PNU — 못 찾았으면 null */
+	public String getPnu() {
+		return pnu;
+	}
+
 	public String getGeometryJson() {
 		return geometryJson;
 	}

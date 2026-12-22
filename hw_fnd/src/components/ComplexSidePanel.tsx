@@ -6,6 +6,7 @@ import { useLoad } from '../utils/useLoad'
 import { useRecordView } from '../utils/useRecordView'
 import { ApiProblem } from './ApiProblem'
 import { CommunityPanel } from './CommunityPanel'
+import { ComplexInfoBox } from './ComplexInfoBox'
 import { ComplexPriceChart, DealPairChart, type DealPairRow, type MonthRange, type PriceSeries, type TradeDot } from './ComplexPriceChart'
 import { SERIES_COLORS, eok } from '../utils/priceSeries'
 import { FavoriteButton } from './FavoriteButton'
@@ -134,6 +135,13 @@ export function ComplexSidePanel({
     const xs = pickArea.filter((a) => areas.includes(a))
     return xs.length === areas.length ? [] : xs
   }, [pickArea, areas])
+  /** 구조도 칸의 평형 — 비교가 아니고 하나만 골랐으면 그 평형, 아니면 거래가 가장 많은 평형 */
+  const planArea = useMemo(() => {
+    if (!compare && chosen.length === 1) return chosen[0]
+    const counts = new Map<number, number>()
+    for (const d of all) if (!d.cancelled) counts.set(areaKey(d.area), (counts.get(areaKey(d.area)) ?? 0) + 1)
+    return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
+  }, [all, compare, chosen])
 
   /** 지금 보는 평형들 — 비교면 고른 평형들, 아니면 고른 평형들(비었으면 전체) */
   const pickedAreas = compare ? compareAreas : chosen.length ? chosen : null
@@ -509,6 +517,9 @@ export function ComplexSidePanel({
           </div>
         </section>
         {detail && <p className="mt-1 text-[10px] text-neutral-400">{detail.sourceNote}</p>}
+
+        {/* 4-1. 단지 정보 — 구조도 자리 | 세대수·사용승인·동수·최고층·용적률·건폐율 · 관리비 · 주차공간 */}
+        <ComplexInfoBox complexId={c.id} areaLabel={planArea != null ? `${Math.round(planArea)}㎡` : null} className={`mt-3 ${BOX_BG}`} />
 
         {/* 5. 분양 당시 정보 · 경쟁률 | 이야기 */}
         <div className="mt-3 space-y-3">

@@ -598,6 +598,28 @@ export function fetchComplexParcels(
   return apiGet(`/api/complexes/parcels?ids=${ids.join(',')}`, { signal })
 }
 
+/**
+ * 단지 건물 정보 (건축물대장 총괄표제부·표제부) — 아파트 시세 단지 창의 '단지 정보' 칸.
+ * available=false 면 message 에 까닭. 숫자는 대장에 없으면 null. approvedOn 은 사용승인 'yyyy-MM'
+ */
+export interface ComplexBuilding {
+  available: boolean
+  message: string | null
+  households: number | null
+  dongCount: number | null
+  topFloor: number | null
+  approvedOn: string | null
+  floorAreaRatio: number | null
+  coverageRatio: number | null
+  parking: number | null
+  parkingPerHousehold: number | null
+  source: string | null
+}
+
+export function fetchComplexBuilding(id: string, signal?: AbortSignal): Promise<ComplexBuilding> {
+  return apiGet<ComplexBuilding>(`/api/complexes/${id}/building`, { signal })
+}
+
 export function fetchComplex(id: string, signal?: AbortSignal): Promise<ComplexDetail> {
   return apiGet<ComplexDetail>(`/api/complexes/${id}`, { signal })
 }

@@ -25,15 +25,18 @@ public class RealEstateController {
 	private final GeocodeService geocode;
 	private final AptComplexRepository complexRepo;
 	private final ComplexParcelService parcels;
+	private final ComplexBuildingService buildings;
 
 	public RealEstateController(SigunguCatalog sigungu, ComplexService complexes, KakaoLocalClient kakao,
-			GeocodeService geocode, AptComplexRepository complexRepo, ComplexParcelService parcels) {
+			GeocodeService geocode, AptComplexRepository complexRepo, ComplexParcelService parcels,
+			ComplexBuildingService buildings) {
 		this.sigungu = sigungu;
 		this.complexes = complexes;
 		this.kakao = kakao;
 		this.geocode = geocode;
 		this.complexRepo = complexRepo;
 		this.parcels = parcels;
+		this.buildings = buildings;
 	}
 
 	/** 주소로 찾았는지, 이름(장소 검색)으로 어림했는지 */
@@ -115,6 +118,15 @@ public class RealEstateController {
 	@GetMapping("/complexes/{id}")
 	public ComplexService.ComplexDetail complex(@PathVariable String id) {
 		return complexes.detail(id);
+	}
+
+	/**
+	 * 단지 건물 정보 (건축물대장 총괄표제부·표제부) — 세대수·동수·최고층·사용승인·용적률·건폐율·주차대수.
+	 * 못 찾거나 못 불러오면 available=false 와 까닭
+	 */
+	@GetMapping("/complexes/{id}/building")
+	public ComplexBuildingService.ComplexBuilding complexBuilding(@PathVariable String id) {
+		return buildings.building(id);
 	}
 
 	/** 직장 등 장소 검색 */

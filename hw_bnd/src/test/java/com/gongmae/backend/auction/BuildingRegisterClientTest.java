@@ -54,6 +54,44 @@ class BuildingRegisterClientTest {
 	}
 
 	@Test
+	@DisplayName("총괄표제부 — 세대수·주된 건물 수·용적률·건폐율·주차대수·사용승인일을 숫자로 읽고, 없으면 null")
+	void recap() throws Exception {
+		try (FakeHttpServer server = new FakeHttpServer(uri -> uri.contains("sigunguCd=11710") ? Reply.json("""
+				{"response":{"header":{"resultCode":"00"},"body":{"items":{"item":{"bldNm":"헬리오시티","hhldCnt":9510,
+				 "mainBldCnt":"93","vlRat":285.98,"bcRat":19.41,"totPkngCnt":12602,"useAprDay":"20181228"}},"totalCount":1}}}
+				""") : Reply.json("""
+				{"response":{"header":{"resultCode":"00"},"body":{"items":"","totalCount":0}}}
+				"""))) {
+			BuildingRegisterClient register = client(server, "k");
+			assertThat(register.recap("1171010700109130000")).isEqualTo(
+					new BuildingRegisterClient.Recap("헬리오시티", 9510, 93, 285.98, 19.41, 12602, "20181228"));
+			assertThat(server.requests.get(0)).startsWith("/getBrRecapTitleInfo?");
+			assertThat(register.recap("1111010100100090000")).isNull();
+		}
+	}
+
+	@Test
+	@DisplayName("동별 층·세대 — 100개씩 다음 쪽을 이어 묻고, 한 쪽이 덜 차면 그만")
+	void dongFloors() throws Exception {
+		StringBuilder full = new StringBuilder();
+		for (int i = 0; i < 100; i++) {
+			full.append(i == 0 ? "" : ",").append("{\"dongNm\":\"").append(i).append("동\",\"mainPurpsCdNm\":\"공동주택\",\"grndFlrCnt\":")
+					.append(10 + i % 20).append(",\"hhldCnt\":40}");
+		}
+		try (FakeHttpServer server = new FakeHttpServer(uri -> uri.contains("pageNo=1&") ? Reply.json(
+				"{\"response\":{\"header\":{\"resultCode\":\"00\"},\"body\":{\"items\":{\"item\":[" + full + "]}}}}")
+				: Reply.json("""
+						{"response":{"header":{"resultCode":"00"},"body":{"items":{"item":{"dongNm":"상가","mainPurpsCdNm":"근린생활시설","grndFlrCnt":3,"hhldCnt":0}}}}}
+						"""))) {
+			var dongs = client(server, "k").dongFloors("1171010700109130000");
+			assertThat(dongs).hasSize(101);
+			assertThat(dongs.get(100)).isEqualTo(new BuildingRegisterClient.DongFloor("상가", "근린생활시설", 3, 0));
+			assertThat(server.requests).hasSize(2);
+			assertThat(server.requests.get(1)).contains("pageNo=2");
+		}
+	}
+
+	@Test
 	@DisplayName("키 없음 → NOT_CONFIGURED(부르지 않음), PNU 형식이 틀리면 IllegalArgumentException")
 	void inputChecks() throws Exception {
 		try (FakeHttpServer server = new FakeHttpServer(uri -> Reply.json("{}"))) {

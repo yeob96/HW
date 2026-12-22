@@ -31,6 +31,18 @@ public class BuildingRegisterClient {
 	public record Title(String dongNm, String bldNm, String mainPurpsCdNm, String useAprDay) {
 	}
 
+	/** 총괄표제부 — 단지 전체: 세대수 · 주된 건물 수 · 용적률(%) · 건폐율(%) · 총 주차대수 · 사용승인일(yyyyMMdd) */
+	public record Recap(String bldNm, Integer hhldCnt, Integer mainBldCnt, Double vlRat, Double bcRat, Integer totPkngCnt,
+			String useAprDay) {
+	}
+
+	/** 표제부 한 동의 층·세대 — 주용도 · 지상층수 · 세대수 */
+	public record DongFloor(String dongNm, String mainPurpsCdNm, Integer grndFlrCnt, Integer hhldCnt) {
+	}
+
+	/** 동별로 이만큼까지만 (100개씩 5쪽) — 헬리오시티 표제부가 168개 */
+	private static final int MAX_DONG_PAGES = 5;
+
 	private final RestClient restClient = RestClient.create();
 	private final ObjectMapper objectMapper;
 	private final String baseUrl;
@@ -50,6 +62,38 @@ public class BuildingRegisterClient {
 
 	/** PNU(19자리) 지번의 표제부 목록. 대장이 없으면 빈 목록 */
 	public List<Title> titles(String pnu) {
+		check(pnu);
+		return parse(fetch("getBrTitleInfo", pnu, 1));
+	}
+
+	/** PNU 지번의 총괄표제부 — 없으면 null (작은 단지는 총괄표제부 없이 표제부만 있기도 하다) */
+	public Recap recap(String pnu) {
+		check(pnu);
+		List<JsonNode> items = items(fetch("getBrRecapTitleInfo", pnu, 1));
+		if (items.isEmpty()) {
+			return null;
+		}
+		JsonNode n = items.get(0);
+		return new Recap(text(n, "bldNm"), integer(n, "hhldCnt"), integer(n, "mainBldCnt"), decimal(n, "vlRat"),
+				decimal(n, "bcRat"), integer(n, "totPkngCnt"), text(n, "useAprDay"));
+	}
+
+	/** PNU 지번의 표제부를 모두 (동마다 층·세대) — 많으면 앞 {@value #MAX_DONG_PAGES}쪽까지 */
+	public List<DongFloor> dongFloors(String pnu) {
+		check(pnu);
+		List<DongFloor> out = new ArrayList<>();
+		for (int page = 1; page <= MAX_DONG_PAGES; page++) {
+			List<JsonNode> items = items(fetch("getBrTitleInfo", pnu, page));
+			items.forEach(n -> out.add(new DongFloor(text(n, "dongNm"), text(n, "mainPurpsCdNm"), integer(n, "grndFlrCnt"),
+					integer(n, "hhldCnt"))));
+			if (items.size() < PAGE_SIZE) {
+				break;
+			}
+		}
+		return out;
+	}
+
+	private void check(String pnu) {
 		if (!isConfigured()) {
 			throw new PublicApiException(PublicApiException.Code.NOT_CONFIGURED, API,
 					".env 의 DATA_GO_KR_SERVICE_KEY 가 비어 있습니다.");
@@ -57,24 +101,32 @@ public class BuildingRegisterClient {
 		if (pnu == null || pnu.length() != 19 || !pnu.chars().allMatch(Character::isDigit)) {
 			throw new IllegalArgumentException("PNU 는 숫자 19자리입니다: " + pnu);
 		}
-		URI uri = URI.create(baseUrl + "/getBrTitleInfo"
+	}
+
+	private String fetch(String operation, String pnu, int page) {
+		URI uri = URI.create(baseUrl + "/" + operation
 				+ "?serviceKey=" + URLEncoder.encode(serviceKey, StandardCharsets.UTF_8)
 				+ "&sigunguCd=" + pnu.substring(0, 5) + "&bjdongCd=" + pnu.substring(5, 10)
 				+ "&platGbCd=" + (pnu.charAt(10) == '2' ? "1" : "0")
 				+ "&bun=" + pnu.substring(11, 15) + "&ji=" + pnu.substring(15, 19)
-				+ "&numOfRows=" + PAGE_SIZE + "&pageNo=1&_type=json");
-		String body;
+				+ "&numOfRows=" + PAGE_SIZE + "&pageNo=" + page + "&_type=json");
 		try {
 			// 게이트웨이 오류(키 미등록 등)는 4xx 에 실려 오므로 상태코드와 상관없이 본문을 읽는다
-			body = restClient.get().uri(uri).exchange((request, response) -> new String(
+			return restClient.get().uri(uri).exchange((request, response) -> new String(
 					response.getBody().readAllBytes(), StandardCharsets.UTF_8));
 		} catch (Exception e) {
 			throw new PublicApiException(PublicApiException.Code.UPSTREAM_ERROR, API, "호출 실패: " + e.getMessage());
 		}
-		return parse(body);
 	}
 
 	List<Title> parse(String body) {
+		List<Title> titles = new ArrayList<>();
+		items(body).forEach(n -> titles.add(title(n)));
+		return titles;
+	}
+
+	/** 응답 본문의 item 들 — 오류면 PublicApiException */
+	List<JsonNode> items(String body) {
 		JsonNode root;
 		try {
 			root = objectMapper.readTree(body);
@@ -107,13 +159,30 @@ public class BuildingRegisterClient {
 		if (itemsNode.isObject()) {
 			itemsNode = itemsNode.path("item");
 		}
-		List<Title> titles = new ArrayList<>();
+		List<JsonNode> items = new ArrayList<>();
 		if (itemsNode.isArray()) {
-			itemsNode.forEach(n -> titles.add(title(n)));
+			itemsNode.forEach(items::add);
 		} else if (itemsNode.isObject()) {
-			titles.add(title(itemsNode));
+			items.add(itemsNode);
 		}
-		return titles;
+		return items;
+	}
+
+	private static Integer integer(JsonNode n, String field) {
+		Double d = decimal(n, field);
+		return d == null ? null : (int) Math.round(d);
+	}
+
+	private static Double decimal(JsonNode n, String field) {
+		String s = text(n, field);
+		if (s == null) {
+			return null;
+		}
+		try {
+			return Double.valueOf(s);
+		} catch (NumberFormatException e) {
+			return null;
+		}
 	}
 
 	private static Title title(JsonNode n) {
