@@ -134,7 +134,7 @@
 | GET | `/api/regions` | 지원 시군구 목록 (`sigungu.json`) |
 | GET | `/api/regions/{lawdCd}/complexes?areaMin=&areaMax=` | 시군구의 단지 목록. 처음엔 실거래가를 받아 오느라 수 초~수십 초 |
 | GET | `/api/complexes/{id}` | 단지 상세 (월별 시세·매매·전월세) |
-| GET | `/api/complexes/{id}/building` | 단지 건물 정보 — 건축물대장 총괄표제부·표제부(단지 좌표가 든 필지)의 세대수·동수·최고층·사용승인·용적률·건폐율·주차대수. 못 찾으면 `available=false` 와 까닭 (서버 메모리 7일 보관) |
+| GET | `/api/complexes/{id}/building` | 단지 건물 정보 — 건축물대장 총괄표제부·표제부(단지 좌표가 든 필지)의 세대수·동수·최고층·사용승인·용적률·건폐율·주차대수. 못 찾으면 `available=false` 와 까닭 (DB 에 두고 반년마다 다시 받는다, 다시 받다 실패하면 둔 것을 보여 준다) |
 | GET | `/api/complexes/{id}/dongs` | 단지의 동 번호와 자리 `[{name:"101동", lat, lng, floors}]` — 브이월드 건물통합정보에서 단지 대지 안의 사는 동만 (상가·경비실 제외). 한 번 받으면 DB 에 두고, 없거나 못 받으면 `[]` |
 | GET | `/api/geo/search?q=` | 장소 검색 (카카오 로컬) |
 | GET | `/api/presales?area=&fromDate=` | 분양 공고 — 청약홈 APT·무순위·임의공급·오피스텔 + LH 분양주택 (`category`) |
