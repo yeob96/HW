@@ -229,7 +229,7 @@ export function ComplexSidePanel({
     <aside
       aria-label={`${c.aptNm} 시세`}
       style={{ top, ['--side-w' as string]: `${SIDE_PANEL_W}px` }}
-      className="absolute right-3 bottom-3 left-3 z-[60] flex flex-col overflow-hidden rounded-2xl border border-white/60 bg-white/90 shadow-2xl backdrop-blur-md starting:translate-x-6 starting:opacity-0 transition-[translate,opacity,top] duration-500 ease-out sm:left-auto sm:w-[min(var(--side-w),calc(100vw-24rem-7rem))] dark:border-neutral-700/60 dark:bg-neutral-900/90"
+      className="absolute right-3 bottom-3 left-3 z-[60] flex flex-col overflow-hidden rounded-2xl border border-white/50 bg-white/45 shadow-2xl backdrop-blur-md starting:translate-x-6 starting:opacity-0 transition-[translate,opacity,top] duration-500 ease-out sm:left-auto sm:w-[min(var(--side-w),calc(100vw-24rem-7rem))] dark:border-neutral-700/50 dark:bg-neutral-900/45"
     >
       {/* 1·2. 단지명 · 알림 · 관심 · 닫기 / 주소 — 아래를 끌어 내려도 늘 위에 (스크롤 영역 밖) */}
       <header className="shrink-0 border-b border-neutral-500/20 px-4 pt-3 pb-2">
@@ -348,7 +348,7 @@ export function ComplexSidePanel({
         <hr className="my-3 border-neutral-500/20" />
 
         {/* 4. 시세 그래프 | 그 기간의 거래 목록 */}
-        <section aria-label="시세" className="rounded-xl border border-neutral-300/70 dark:border-neutral-700/70">
+        <section aria-label="시세" className={`rounded-xl border border-neutral-300/70 dark:border-neutral-700/70 ${BOX_BG}`}>
           <div>
             <div className="min-w-0 border-b border-neutral-300/70 p-2.5 dark:border-neutral-700/70">
               {/* 그래프 탭 — 칸을 꽉 채워 나눈다 (기간 둘 + 보기 둘). 고른 탭은 아래 굵은 줄 */}
@@ -453,13 +453,13 @@ export function ComplexSidePanel({
 
         {/* 5. 분양 당시 정보 · 경쟁률 | 이야기 */}
         <div className="mt-3 space-y-3">
-          <section aria-label="분양 당시 정보" className="rounded-xl border border-dashed border-neutral-300 p-3 dark:border-neutral-700">
+          <section aria-label="분양 당시 정보" className={`rounded-xl border border-dashed border-neutral-300 p-3 dark:border-neutral-700 ${BOX_BG}`}>
             <p className="text-sm font-semibold">분양 당시 정보 · 경쟁률</p>
             <p className="mt-2 text-xs leading-relaxed break-keep text-neutral-500 dark:text-neutral-400">
               준비 중이에요. 청약홈의 분양가·공급세대·경쟁률·당첨가점을 이 단지와 이어 붙여 보여 드릴 자리예요.
             </p>
           </section>
-          <div className="min-w-0">
+          <div className={`min-w-0 rounded-xl ${BOX_BG}`}>
             <CommunityPanel type="COMPLEX" targetId={c.id} step={3} />
           </div>
         </div>
@@ -477,6 +477,12 @@ export function ComplexSidePanel({
     </aside>
   )
 }
+
+/**
+ * 창은 왼쪽 목록 창처럼 45% 로 비치고, 시세·분양·이야기 상자는 따로 깔아 예전처럼 또렷하게 —
+ * 45% 위에 80% 를 얹으면 1 - 0.55 × 0.2 ≈ 89%, 창 하나가 90% 였던 때와 거의 같다
+ */
+const BOX_BG = 'bg-white/80 dark:bg-neutral-900/80'
 
 /** 알림·닫기 — 관심(FavoriteButton small)과 같은 크기·테두리·색 */
 const iconBtn =
