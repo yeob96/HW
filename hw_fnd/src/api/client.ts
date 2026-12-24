@@ -677,6 +677,16 @@ export interface ComplexBuilding {
   source: string | null
 }
 
+/** 단지 둘레 도로의 지금 소통 상태 — 널널·중간·막힘. 서버에서 꺼 두었거나(기본) 못 받으면 빈 목록 */
+export interface RoadTraffic {
+  observedAt: string | null
+  roads: { level: 'FREE' | 'SLOW' | 'JAM'; path: [number, number][] }[]
+}
+
+export function fetchRoadTraffic(id: string, signal?: AbortSignal): Promise<RoadTraffic> {
+  return apiGet<RoadTraffic>(`/api/complexes/${id}/traffic`, { signal })
+}
+
 /** 단지의 동 하나 — 이름('101동'), 글자를 놓을 자리(건물 안쪽 점), 지상층수(모르면 0) */
 export interface ComplexDong {
   name: string

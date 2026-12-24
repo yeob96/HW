@@ -1,4 +1,5 @@
 import type { ExpressionSpecification, Map as MapLibreMap, MapLayerMouseEvent } from 'maplibre-gl'
+import type { Place, StationPlace } from '../utils/stationPillar'
 import { slabShift } from './isoMap'
 import { showsRailStations } from './mapScale'
 
@@ -22,7 +23,7 @@ const STATION_LAYER = 'rail-station'
 /** 마우스를 올린 곳을 찾을 너비 (화면 px, 가운데에서 위아래·양옆으로) */
 const HIT_PX = 5
 /** 오른쪽 끝에서 이만큼(px) 안이면 안내를 커서 왼쪽에 띄운다 */
-const FLIP_PX = 200
+export const FLIP_PX = 200
 
 /** ref|색 → 노선 이름. ref 만으로는 도시가 갈리지 않는 것(1·2·3호선)과 약칭인 것만 적는다 — 나머지는 아래 규칙으로 */
 const LINE_NAMES: Record<string, string> = {
@@ -91,20 +92,32 @@ interface Station {
   lines: RailLine[]
 }
 
-let dataCache: Promise<[GeoJSON.FeatureCollection, GeoJSON.FeatureCollection]> | null = null
+const dataCache = new Map<string, Promise<GeoJSON.FeatureCollection>>()
 /** 노선·역 — 지도를 다시 열어도 한 번만 받는다 (실패하면 다음에 다시) */
-function loadRail(): Promise<[GeoJSON.FeatureCollection, GeoJSON.FeatureCollection]> {
-  if (!dataCache) {
-    const get = (u: string) =>
-      fetch(u).then((r) => {
-        if (!r.ok) throw new Error(`${u} ${r.status}`)
-        return r.json() as Promise<GeoJSON.FeatureCollection>
-      })
-    const p = Promise.all([get(ROUTES_URL), get(STATIONS_URL)])
-    p.catch(() => (dataCache = null))
-    dataCache = p
+function loadOnce(url: string): Promise<GeoJSON.FeatureCollection> {
+  const cached = dataCache.get(url)
+  if (cached) return cached
+  const p = fetch(url).then((r) => {
+    if (!r.ok) throw new Error(`${url} ${r.status}`)
+    return r.json() as Promise<GeoJSON.FeatureCollection>
+  })
+  p.catch(() => dataCache.delete(url))
+  dataCache.set(url, p)
+  return p
+}
+
+/** 역과 출구의 자리 — 고른 단지 둘레의 역 안내 기둥 (stationPillars) */
+export async function loadStationPlaces(): Promise<{ stations: StationPlace[]; exits: Place[] }> {
+  const fc = await loadOnce(STATIONS_URL)
+  const at = (f: GeoJSON.Feature) => {
+    const [lng, lat] = (f.geometry as GeoJSON.Point).coordinates
+    return { lng, lat }
   }
-  return dataCache
+  const labels = fc.features.filter(isLabel)
+  return {
+    stations: buildStations(fc).map((s, i) => ({ ...s, ...at(labels[i]) })),
+    exits: fc.features.filter((f) => f.properties?.kind === 'exit' && f.geometry?.type === 'Point').map(at),
+  }
 }
 
 const isLabel = (f: GeoJSON.Feature) => {
@@ -227,7 +240,7 @@ export function setupIsoRail(map: MapLibreMap, dark: boolean, onHover: (hover: R
   const ensureLayers = () => {
     if (map.getLayer(LINE_LAYER) || loading) return
     loading = true
-    loadRail()
+    Promise.all([loadOnce(ROUTES_URL), loadOnce(STATIONS_URL)])
       .then(([routes, stationFc]) => {
         loading = false
         if (destroyed || map.getLayer(LINE_LAYER)) return

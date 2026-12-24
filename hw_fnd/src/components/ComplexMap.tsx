@@ -1,6 +1,6 @@
 import { type ExpressionSpecification, type GeoJSONSource, type LngLat, type Map as MapLibreMap, Marker, type PaddingOptions } from 'maplibre-gl'
 import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { type ComplexSummary, fetchComplexDongs, fetchComplexParcels } from '../api/client'
+import { type ComplexSummary, fetchComplexDongs, fetchComplexParcels, fetchRoadTraffic } from '../api/client'
 import { ISO_MAP_BG, type IsoMapHandle, createIsoMap, type OrbitState } from './createIsoMap'
 import { countByRegion } from './isoCounts'
 import { IsoHoverTag } from './IsoHoverTag'
@@ -8,6 +8,7 @@ import { IsoSea } from './IsoSea'
 import { isEmdMap, isLabelHiddenMap, isNearMap, metersPerPx } from './mapScale'
 import { type DongLabels, addDongLabels } from './dongLabels'
 import { type FocusSpot, TiltShift } from './TiltShift'
+import { type StationPillars, addStationPillars } from './stationPillars'
 import { type Traffic, addTraffic } from './trafficLayer'
 import { MapScaleBar } from './MapScaleBar'
 import { useMapViewStore } from '../store/mapViewStore'
@@ -203,6 +204,7 @@ function eokLabel(manwon: number): string {
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
 export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, onSubAreaHover, onSubAreaClick, parcels, onParcelHover, onParcelClick, onBusy, onOrbit }: ComplexMapProps) {
+  const rootRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
@@ -251,6 +253,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   /** 지금 크게 보여 주는 단지를 다시 맞추는 일 — 2D/3D 를 바꾸면 기울기가 달라져 단지가 창 뒤로 밀리므로. 다른 곳으로 옮기면 비운다 */
   const refitRef = useRef<(() => void) | null>(null)
   const trafficRef = useRef<Traffic | null>(null)
+  const pillarsRef = useRef<StationPillars | null>(null)
   /** 크게 보여 주는 단지의 자리 — 미니어처 효과가 이 둘레만 또렷하게 둔다 */
   const focusRef = useRef<ReturnType<typeof complexView> | null>(null)
   /** 화면에서 그 자리 — 단지에 다 오기 전과 떠난 뒤에는 null */
@@ -688,6 +691,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     themeRef.current = theme
     dongRef.current?.setDark(theme === 'dark')
     trafficRef.current?.setDark(theme === 'dark')
+    pillarsRef.current?.setDark(theme === 'dark')
   }, [theme])
   useEffect(() => {
     if (!map || !parcels || !selectedId) return
@@ -704,7 +708,8 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   }, [map, parcels, selectedId])
 
   // 미니어처 — 단지를 골라 상세 창을 연 3D 화면에서만, 지도가 그 단지에 다 온 뒤에 둘레를 흐리게 하고 길에 차를 띄운다. 2D 는 건물이 서 있지 않아 하지 않고, 움직임 줄이기를 켠 사람에게는 차를 띄우지 않는다
-  const miniature = useMapViewStore((s) => s.miniature && s.view === '3d')
+  const standing = useMapViewStore((s) => s.view === '3d')
+  const miniature = useMapViewStore((s) => s.miniature) && standing
   useEffect(() => {
     if (!map || !parcels) return
     // 도는 동안(오빗)에도 단지는 제자리라 멈출 때마다 재면 된다
@@ -721,10 +726,14 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   useEffect(() => {
     if (!map || !parcels) return
     const traffic = addTraffic(map, themeRef.current === 'dark')
+    const pillars = addStationPillars(map, themeRef.current === 'dark', rootRef.current)
     trafficRef.current = traffic
+    pillarsRef.current = pillars
     return () => {
       trafficRef.current = null
+      pillarsRef.current = null
       traffic.destroy()
+      pillars.destroy()
     }
   }, [map, parcels])
   const selected = selectedId ? complexes.find((c) => c.id === selectedId) : undefined
@@ -736,6 +745,30 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     trafficRef.current?.show(carsLng, carsLat)
     return () => trafficRef.current?.hide()
   }, [map, carsLng, carsLat])
+  // 도로가 막히는 만큼 차를 늘리고 늦춘다 — 서버에서 꺼 두면(기본) 빈 목록이 와서 평소대로 다닌다
+  const flowId = carsLng == null ? null : selectedId
+  const [flowAt, setFlowAt] = useState<{ id: string; at: string } | null>(null)
+  useEffect(() => {
+    if (!map || !flowId || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const controller = new AbortController()
+    fetchRoadTraffic(flowId, controller.signal)
+      .then((r) => {
+        if (controller.signal.aborted || !r.observedAt || r.roads.length === 0) return
+        trafficRef.current?.setFlow(r.roads)
+        setFlowAt({ id: flowId, at: r.observedAt })
+      })
+      .catch(() => {}) // 못 받으면 평소대로
+    return () => controller.abort()
+  }, [map, flowId])
+
+  // 단지에 다 오면 둘레 지하철역마다 역 안내 기둥을 세운다 (역 이름은 마우스를 올리면) — 미니어처를 꺼도 3D 면 그대로
+  const nearLng = standing && spot ? selected?.lng : null
+  const nearLat = standing && spot ? selected?.lat : null
+  useEffect(() => {
+    if (!map || nearLng == null || nearLat == null) return
+    pillarsRef.current?.show(nearLng, nearLat)
+    return () => pillarsRef.current?.hide()
+  }, [map, nearLng, nearLat])
 
   // 대지에 마우스를 올리면 그 대지를 진하게 하고 화면에 알린다(목록에서 그 단지를 밝힌다). 누르면 onParcelClick
   useEffect(() => {
@@ -774,7 +807,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   const counts = useMemo(() => countByRegion(iso, heat), [iso, heat])
 
   return (
-    <div className={`relative overflow-hidden ${ISO_MAP_BG} ${className ?? 'h-full w-full'}`}>
+    <div ref={rootRef} className={`relative overflow-hidden ${ISO_MAP_BG} ${className ?? 'h-full w-full'}`}>
       <IsoSea show={sea} />
       {/* maplibre 가 컨테이너에 position: relative 를 걸므로 한 겹 감싼다. 넓게 볼 때 시도에 마우스를 올리면 마커를 숨긴다 (공매 지도처럼) */}
       <div
@@ -785,6 +818,11 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       <TiltShift spot={miniature && selectedId ? spot : null} />
       <IsoHoverTag pick={hoverTag ? hover : null} count={iso ? (counts.get(hover?.code ?? '') ?? 0) : null} unit="단지" className={hoverTagClassName} />
       {map && <MapScaleBar map={map} className="map-scale absolute bottom-3 left-3 z-40" />}
+      {flowAt && flowAt.id === flowId && (
+        <p className="map-scale pointer-events-none absolute bottom-10 left-3 z-40 text-[10px] font-medium text-neutral-700 dark:text-neutral-200">
+          차량 수: {new Date(flowAt.at).toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit', hour12: false })} 도로 소통 기준 · 카카오모빌리티
+        </p>
+      )}
     </div>
   )
 }

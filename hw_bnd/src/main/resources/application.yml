@@ -208,6 +208,10 @@ app:
     local-base-url: https://dapi.kakao.com/v2/local
     # 카카오모빌리티 자동차 길찾기 (같은 REST 키) — RouteService
     mobility-base-url: https://apis-navi.kakaomobility.com/v1
+    # 단지 둘레 도로의 소통 상태로 지도의 차 수를 조절 — 기본은 꺼 둔다 (꺼져 있으면 부르지 않는다). 켜려면 .env 에 ROAD_TRAFFIC_ENABLED=true
+    traffic-enabled: ${ROAD_TRAFFIC_ENABLED:false}
+    # 위 소통 상태(다중 경유지 길찾기)를 하루에 부를 수 — 무료 5,000건을 운영 서버와 개발 PC 가 같은 키로 나눠 쓴다. 넘으면 요금이 붙는다
+    traffic-daily-limit: 2000
     # 공매 물건 좌표 (지번 주소 → 좌표). 수동 실행: POST /api/collector/geocode/run
     item-geocode:
       batch-size: 200

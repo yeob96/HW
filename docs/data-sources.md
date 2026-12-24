@@ -12,6 +12,7 @@
 | 좌표·PNU | 카카오 로컬 API | 지도·위치·건축물대장 조회용 PNU | `KAKAO_REST_API_KEY` |
 | 지도 타일 | OpenFreeMap (MapLibre GL 로 렌더링) | 단지 지도·위치 지도, 단지를 골랐을 때 길을 오가는 차(실제 교통량이 아닌 꾸밈)의 길 | 없음 |
 | 지역 부동산 뉴스 | 네이버클라우드 NAVER API HUB — 뉴스 검색 (저장하지 않음, 받은 순서 그대로) | 아파트 시세 목록 창 | `NAVER_APIHUB_CLIENT_ID`·`NAVER_APIHUB_CLIENT_SECRET` |
+| 단지 둘레 도로 소통 상태 (기본 꺼 둠) | 카카오모빌리티 다중 경유지 길찾기 — 단지 하나에 두 번(두 방향) 부르고 메모리에 5분만 | 아파트 시세 3D 지도의 차량 수 | `KAKAO_REST_API_KEY` + `ROAD_TRAFFIC_ENABLED=true` |
 | 시 단위 경계 | 통계청 SGIS 행정동 경계 — [vuski/admdongkor](https://github.com/vuski/admdongkor) 2026-10 판 (CC BY 4.0, 출처 표시) | 공매 지도 (아이소메트릭) | 없음 |
 
 발급·활용신청 절차는 [setup-keys.md](setup-keys.md).

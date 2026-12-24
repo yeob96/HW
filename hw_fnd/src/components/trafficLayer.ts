@@ -1,12 +1,13 @@
 import type { CustomLayerInterface, ExpressionSpecification, Map as MapLibreMap } from 'maplibre-gl'
-import { CAR_FLOATS, type RoadClass, type RoadLine, TrafficSim, roadWidth } from '../utils/trafficSim'
+import { BUSY_MAX, CAR_FLOATS, type FlowLevel, type RoadClass, type RoadLine, TrafficSim, roadWidth } from '../utils/trafficSim'
 import { METERS_PER_PX_Z0, slabTopMeters } from './isoMap'
+import { link, localMatrix } from './mapGl'
 import { metersPerPx } from './mapScale'
 
 const LAYER = 'apt-traffic'
 const ROADS = 'iso-street'
 const CLASSES: RoadClass[] = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor']
-/** 한꺼번에 달리는 차의 상한 — 손가락 화면(휴대폰·태블릿)은 적게 */
+/** 한꺼번에 달리는 차의 상한 — 손가락 화면(휴대폰·태블릿)은 적게. 실시간 교통을 켜면 막히는 만큼 BUSY_MAX 배까지 */
 const MAX_CARS = 350
 const MAX_CARS_TOUCH = 130
 /** 단지에서 이보다 먼 길은 쓰지 않는다 (m) */
@@ -21,13 +22,14 @@ const GROW_MAX = 1.7
 const TILE_GAP_MS = 400
 /** 나타나고 사라지는 시간 (초) */
 const FADE_SEC = 0.5
-const EARTH_M = 40_075_016.686
 const M_PER_LAT = 110_990
 
 export interface Traffic {
   /** 이 좌표 둘레의 길에 차를 띄운다 */
   show(lng: number, lat: number): void
   hide(): void
+  /** 도로의 지금 소통 상태 ([경도, 위도] 선, 달리는 방향대로) — 막히는 길은 차가 많고 느리게. show 한 뒤에 부른다 */
+  setFlow(roads: { level: FlowLevel; path: [number, number][] }[]): void
   /** 지도가 다른 창에 다 가려진 동안은 멈춘다 */
   cover(covered: boolean): void
   setDark(dark: boolean): void
@@ -41,7 +43,7 @@ export interface Traffic {
  */
 export function addTraffic(map: MapLibreMap, dark: boolean): Traffic {
   const sim = new TrafficSim(window.matchMedia('(pointer: coarse)').matches ? MAX_CARS_TOUCH : MAX_CARS)
-  const buffer = new Float32Array(CAR_FLOATS * MAX_CARS)
+  const buffer = new Float32Array(CAR_FLOATS * MAX_CARS * BUSY_MAX)
   let origin: { lng: number; lat: number } | null = null
   let night = dark
   let on = false
@@ -55,8 +57,7 @@ export function addTraffic(map: MapLibreMap, dark: boolean): Traffic {
 
   const readRoads = () => {
     if (!on || !origin || map.isZooming() || map.getZoom() < MIN_ZOOM || !map.getSource('iso-nature')) return
-    const { lng, lat } = origin
-    const kx = M_PER_LAT * Math.cos((lat * Math.PI) / 180)
+    const local = toLocal(origin)
     const { clientWidth: w, clientHeight: h } = map.getContainer()
     // 화면 끝까지의 거리 — 위아래는 기울어 보이는 만큼 더 멀다
     const reach = (metersPerPx(map) ?? 1) * Math.hypot(w / 2, h / 2 / Math.cos((map.getPitch() * Math.PI) / 180))
@@ -68,7 +69,7 @@ export function addTraffic(map: MapLibreMap, dark: boolean): Traffic {
       const lines = g.type === 'LineString' ? [g.coordinates] : g.type === 'MultiLineString' ? g.coordinates : []
       for (const line of lines) {
         roads.push({
-          points: line.map(([x, y]) => [(x - lng) * kx, (y - lat) * M_PER_LAT]),
+          points: line.map(local),
           cls: p.class,
           oneway: p.oneway === 1 ? 1 : p.oneway === -1 ? -1 : 0,
           ramp: p.ramp === 1,
@@ -162,6 +163,12 @@ export function addTraffic(map: MapLibreMap, dark: boolean): Traffic {
       widenRoads(false)
       map.triggerRepaint()
     },
+    setFlow(roads) {
+      if (!on || !origin) return
+      const local = toLocal(origin)
+      sim.setFlow(roads.map((r) => ({ level: r.level, points: r.path.map(local) })))
+      readSoon()
+    },
     cover(next) {
       covered = next
       if (!next) map.triggerRepaint()
@@ -184,6 +191,12 @@ export function addTraffic(map: MapLibreMap, dark: boolean): Traffic {
   }
 }
 
+/** [경도, 위도] → 그 점을 원점으로 한 m */
+function toLocal({ lng, lat }: { lng: number; lat: number }) {
+  const kx = M_PER_LAT * Math.cos((lat * Math.PI) / 180)
+  return (p: number[]): [number, number] => [(p[0] - lng) * kx, (p[1] - lat) * M_PER_LAT]
+}
+
 /** 길을 실제 폭(m)으로 — 확대할수록 두 배씩 */
 function realWidth(): ExpressionSpecification {
   const meters: ExpressionSpecification = [
@@ -193,22 +206,6 @@ function realWidth(): ExpressionSpecification {
   ]
   const at = (z: number): ExpressionSpecification => ['*', meters, 2 ** z / METERS_PER_PX_Z0]
   return ['interpolate', ['exponential', 2], ['zoom'], 13, at(13), 20, at(20)]
-}
-
-/** 단지를 원점으로 한 m 좌표(x 동, y 북, z 위) → 화면. 좌표가 작아야 떨리지 않으므로 64비트로 미리 곱해 둔다 */
-function localMatrix(m: ArrayLike<number>, { lng, lat }: { lng: number; lat: number }): Float32Array {
-  const rad = (lat * Math.PI) / 180
-  const x = (lng + 180) / 360
-  const y = (1 - Math.log(Math.tan(rad) + 1 / Math.cos(rad)) / Math.PI) / 2
-  const k = 1 / (EARTH_M * Math.cos(rad))
-  const out = new Float32Array(16)
-  for (let i = 0; i < 4; i++) {
-    out[i] = m[i] * k
-    out[4 + i] = -m[4 + i] * k
-    out[8 + i] = m[8 + i] * k
-    out[12 + i] = m[i] * x + m[4 + i] * y + m[12 + i]
-  }
-  return out
 }
 
 interface Gpu {
@@ -281,28 +278,6 @@ precision mediump float;
 in vec3 v_color;
 out vec4 color;
 void main() { color = vec4(v_color, 1.0); }`
-
-function link(gl: WebGL2RenderingContext, vertex: string, fragment: string): WebGLProgram | null {
-  const program = gl.createProgram()
-  for (const [type, source] of [
-    [gl.VERTEX_SHADER, vertex],
-    [gl.FRAGMENT_SHADER, fragment],
-  ] as const) {
-    const shader = gl.createShader(type)
-    if (!shader) return null
-    gl.shaderSource(shader, source)
-    gl.compileShader(shader)
-    gl.attachShader(program, shader)
-    gl.deleteShader(shader)
-  }
-  gl.linkProgram(program)
-  // 차가 안 그려져도 지도는 그대로 쓸 수 있게
-  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
-    console.warn('차 그리기 준비 실패', gl.getProgramInfoLog(program))
-    return null
-  }
-  return program
-}
 
 function createGpu(gl: WebGL2RenderingContext): Gpu | null {
   const program = link(gl, VERTEX, FRAGMENT)

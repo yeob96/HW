@@ -29,11 +29,12 @@ public class RealEstateController {
 	private final ComplexDongService dongs;
 	private final KaptFeeService fees;
 	private final PresaleHistoryService presales;
+	private final RoadTrafficService traffic;
 
 	public RealEstateController(SigunguCatalog sigungu, ComplexService complexes, KakaoLocalClient kakao,
 			GeocodeService geocode, AptComplexRepository complexRepo, ComplexParcelService parcels,
 			ComplexBuildingService buildings, ComplexDongService dongs, KaptFeeService fees,
-			PresaleHistoryService presales) {
+			PresaleHistoryService presales, RoadTrafficService traffic) {
 		this.sigungu = sigungu;
 		this.complexes = complexes;
 		this.kakao = kakao;
@@ -44,6 +45,7 @@ public class RealEstateController {
 		this.dongs = dongs;
 		this.fees = fees;
 		this.presales = presales;
+		this.traffic = traffic;
 	}
 
 	/** 주소로 찾았는지, 이름(장소 검색)으로 어림했는지 */
@@ -159,6 +161,12 @@ public class RealEstateController {
 	@GetMapping("/complexes/{id}/dongs")
 	public List<ComplexDongService.Dong> complexDongs(@PathVariable String id) {
 		return dongs.dongs(id);
+	}
+
+	/** 단지 둘레 도로의 지금 소통 상태 (카카오모빌리티) — 지도의 차가 막히는 만큼 늘고 준다. 못 받으면 빈 목록 */
+	@GetMapping("/complexes/{id}/traffic")
+	public RoadTrafficService.Traffic complexTraffic(@PathVariable String id) {
+		return traffic.around(id);
 	}
 
 	/** 직장 등 장소 검색 */

@@ -1,6 +1,7 @@
 import type { Map as MapLibreMap } from 'maplibre-gl'
 import type { IsoRegions } from './isoMap'
-import { type IsoRail, type RailHover, setupIsoRail } from './isoRail'
+import { type IsoRail, setupIsoRail } from './isoRail'
+import { createRailTip } from './railTip'
 
 /**
  * 철도 노선도 + 마우스를 올린 노선·역 안내 — 공매 지도(OnbidMap)와 같은 것을 createIsoMap 지도(단지·관심·임대·분양·위치)에 붙인다.
@@ -28,43 +29,10 @@ export function mountRailToggle(
   let on = false
   let ready = false
 
-  // 안내 — 커서 옆, 오른쪽 끝 가까이면 왼쪽에 (공매 지도와 같은 모양)
-  const tip = document.createElement('div')
-  tip.className = 'pointer-events-none absolute z-40 max-w-60 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs shadow dark:bg-neutral-900/95'
-  tip.style.display = 'none'
-  container.appendChild(tip)
-  const showTip = (hover: RailHover | null) => {
-    if (!hover) {
-      tip.style.display = 'none'
-      return
-    }
-    tip.replaceChildren()
-    if (hover.station) {
-      const p = document.createElement('p')
-      p.className = 'mb-1 font-semibold text-neutral-900 dark:text-neutral-50'
-      p.textContent = hover.station.endsWith('역') ? hover.station : `${hover.station}역`
-      tip.appendChild(p)
-    }
-    const ul = document.createElement('ul')
-    ul.className = 'flex flex-wrap gap-1'
-    for (const l of hover.lines) {
-      const li = document.createElement('li')
-      li.className = 'flex items-center gap-1 whitespace-nowrap text-neutral-700 dark:text-neutral-200'
-      const dot = document.createElement('span')
-      dot.className = 'h-2.5 w-2.5 shrink-0 rounded-full'
-      dot.style.backgroundColor = l.color
-      li.append(dot, l.name)
-      ul.appendChild(li)
-    }
-    tip.appendChild(ul)
-    tip.style.top = `${hover.y + 14}px`
-    tip.style.left = hover.flip ? '' : `${hover.x + 14}px`
-    tip.style.right = hover.flip ? `calc(100% - ${hover.x - 14}px)` : ''
-    tip.style.display = ''
-  }
-
+  // 역 안내 기둥(stationPillars)에 마우스를 올린 동안은 기둥의 말풍선만
+  const tip = createRailTip(container, '[.pillar-hover_&]:hidden')
   let rail: IsoRail | null = null
-  const ensureRail = () => (rail ??= setupIsoRail(map, dark, showTip))
+  const ensureRail = () => (rail ??= setupIsoRail(map, dark, tip.show))
   if (map.loaded()) ensureRail()
   else map.once('load', ensureRail)
 

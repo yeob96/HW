@@ -87,3 +87,43 @@ test('길을 다시 받아도 그대로인 길의 차는 제자리', () => {
   sim.setRoads([twoWay, { points: [[0, 0], [0, 300]], cls: 'minor', oneway: 0 }], 400)
   assert.deepEqual(cars(sim).slice(0, before.length), before)
 })
+
+const flow = (level: 'FREE' | 'SLOW' | 'JAM', points: [number, number][] = [[-300, -5], [300, -5]]) => ({ level, points })
+
+test('소통 상태 — 막히면 차가 늘고 느려지고, 널널하면 준다', () => {
+  const count = (level?: 'FREE' | 'SLOW' | 'JAM') => {
+    const sim = new TrafficSim(100, seeded())
+    // 두 방향 모두 같은 상태
+    if (level) sim.setFlow([flow(level), flow(level, [[300, 5], [-300, 5]])])
+    sim.setRoads([twoWay], 400)
+    const before = cars(sim).map((c) => c.x)
+    run(sim, 1 / 60)
+    const step = cars(sim).map((c, i) => Math.abs(c.x - before[i]))
+    return { n: sim.count, fast: Math.max(...step) }
+  }
+  const [usual, free, slow, jam] = [count(), count('FREE'), count('SLOW'), count('JAM')]
+  assert.ok(free.n < usual.n && usual.n <= slow.n && slow.n < jam.n, `${free.n} ${usual.n} ${slow.n} ${jam.n}`)
+  assert.ok(jam.fast < slow.fast && slow.fast < free.fast)
+})
+
+test('소통 상태는 달리는 방향마다 따로 — 동쪽만 막히면 동쪽 차가 많다', () => {
+  const sim = new TrafficSim(400, seeded())
+  sim.setFlow([flow('JAM'), flow('FREE', [[300, 5], [-300, 5]])])
+  sim.setRoads([twoWay], 400)
+  const list = cars(sim)
+  const east = list.filter((c) => c.cos > 0).length
+  assert.ok(east > (list.length - east) * 2.5, `동 ${east} / 서 ${list.length - east}`)
+})
+
+test('소통 상태 — 멀거나 가로지르는 도로는 상관없고, 상한에 걸려도 두 배까지만', () => {
+  const plain = new TrafficSim(400, seeded())
+  plain.setRoads([twoWay], 400)
+  const other = new TrafficSim(400, seeded())
+  other.setFlow([flow('JAM', [[-300, 60], [300, 60]]), flow('JAM', [[0, -300], [0, 300]])])
+  other.setRoads([twoWay], 400)
+  assert.equal(other.count, plain.count)
+  const full = new TrafficSim(10, seeded())
+  full.setFlow([flow('JAM'), flow('JAM', [[300, 5], [-300, 5]])])
+  full.setRoads([twoWay], 400)
+  assert.equal(full.count, 20)
+})
