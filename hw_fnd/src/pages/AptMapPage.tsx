@@ -234,11 +234,11 @@ export function AptMapPage() {
   }, [regions])
 
   /**
-   * 철도 노선도 — 읍면동(이나 단지)까지 들어가면 저절로 보이고, 그보다 넓은 전국·시도·시군구에서는 지도 설정 단추로 켠다.
+   * 철도 노선도 — 시군구로 들어가면(읍면동·단지까지) 저절로 보이고, 그보다 넓은 전국·시도에서는 지도 설정 단추로 켠다.
    * 단추로 고른 뜻(railPref)은 단계를 옮겨도 이어지고, 저절로와 같아지게 누르면 다시 저절로(null)에 맡긴다
    */
   const [railPref, setRailPref] = useState<boolean | null>(null)
-  const railAuto = area != null || picked?.open === true
+  const railAuto = focus != null
   const railShown = railPref ?? railAuto
   useEffect(() => mapControls.current?.setRail(railShown), [railShown])
 
