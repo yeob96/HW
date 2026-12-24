@@ -1,0 +1,551 @@
+import { type ComplexSummary, type OnbidItem, apiGet, apiSend, apiUpload, mediaUrl } from './client'
+
+/**
+ * 목적별 기능(내 자산 · 매물 거래 · 공매 투자) API. 금액은 모두 원이다.
+ * 단지 요약(ComplexSummary)의 stats.price 만 국토부 자료 그대로 만원이다.
+ */
+
+export type PropertyType = 'APT' | 'OFFI' | 'VILLA' | 'HOUSE' | 'STORE' | 'LAND' | 'ETC'
+export type TradeType = 'SALE' | 'JEONSE' | 'MONTHLY'
+
+/** 빈 값을 뺀 쿼리 문자열. 목록은 쉼표로 잇는다 */
+export function queryOf(params: Record<string, string | number | boolean | string[] | null | undefined>): string {
+  const q = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v == null || v === '' || v === false || (Array.isArray(v) && v.length === 0)) continue
+    q.set(k, Array.isArray(v) ? v.join(',') : String(v))
+  }
+  const text = q.toString()
+  return text ? `?${text}` : ''
+}
+
+/** 단지 이름 찾기 — 받아 둔 단지 가운데서. 시세(stats)는 비어 온다 */
+export type ComplexHit = Omit<ComplexSummary, 'stats'>
+
+export function searchComplexes(q: string, lawdCd: string | null, signal?: AbortSignal): Promise<ComplexHit[]> {
+  return apiGet(`/api/complexes/search${queryOf({ q, lawdCd })}`, { signal })
+}
+
+// ───────────────────────── 내 자산 ─────────────────────────
+
+/** OWN 자가 · JEONSE 전세 · MONTHLY 월세 · FREE 무상 거주 */
+export type Tenure = 'OWN' | 'JEONSE' | 'MONTHLY' | 'FREE'
+
+export interface AssetInput {
+  name: string
+  residence: boolean
+  tenure: Tenure
+  propertyType: PropertyType
+  address: string | null
+  complexId: string | null
+  areaM2: number | null
+  floorNo: number | null
+  buildYear: number | null
+  acquiredOn: string | null
+  acquiredPrice: number | null
+  deposit: number | null
+  monthlyRent: number | null
+  loanBalance: number | null
+  loanRate: number | null
+  maintenanceFee: number | null
+  manualValue: number | null
+  memo: string | null
+}
+
+export interface AssetProperty extends AssetInput {
+  id: string
+  lawdCd: string | null
+  lat: number | null
+  lng: number | null
+}
+
+/** MANUAL 직접 적은 값 · TRADE 단지의 같은 면적 실거래 · TRADE_UNIT 단지 ㎡당가로 어림 · NONE 모름 */
+export type ValueBasis = 'MANUAL' | 'TRADE' | 'TRADE_UNIT' | 'NONE'
+
+export interface AssetItem {
+  property: AssetProperty
+  value: number | null
+  valueBasis: ValueBasis
+  growthPct: number | null
+  tradeCount12m: number | null
+  lastDealDate: string | null
+  equity: number | null
+  liability: number
+  gain: number | null
+  gainPct: number | null
+  monthlyInterest: number
+  monthlyCost: number
+}
+
+export interface AssetOverview {
+  consented: boolean
+  items: AssetItem[]
+  total: { value: number; liability: number; netWorth: number; gain: number; monthlyCost: number; unknownValues: number }
+}
+
+export const fetchAssets = (signal?: AbortSignal) => apiGet<AssetOverview>('/api/assets', { signal })
+export const consentAssets = () => apiSend<null>('/api/assets/consent', 'POST')
+export const withdrawAssets = () => apiSend<null>('/api/assets/consent', 'DELETE')
+export const deleteAsset = (id: string) => apiSend<null>(`/api/assets/${id}`, 'DELETE')
+
+export function saveAsset(id: string | null, input: AssetInput): Promise<AssetProperty> {
+  return apiSend<AssetProperty>(id ? `/api/assets/${id}` : '/api/assets', id ? 'PUT' : 'POST', input) as Promise<AssetProperty>
+}
+
+export type BetterFocus = 'BALANCED' | 'SPACE' | 'NEWNESS' | 'COMMUTE' | 'GROWTH' | 'SAVING'
+
+export interface BetterCandidate {
+  complex: ComplexSummary
+  price: number
+  acquisitionTax: number
+  brokerageFee: number
+  needed: number
+  left: number
+  /** 50 = 지금 집과 같음 */
+  score: number
+  commuteKm: number | null
+  changes: { item: string; better: boolean; text: string }[]
+  listingCount: number
+}
+
+export interface BetterHomes {
+  home: AssetProperty
+  homeValue: number | null
+  homeValueBasis: ValueBasis
+  fromHome: number
+  cash: number
+  houseCount: number
+  regions: { code: string; name: string }[]
+  areaMin: number
+  areaMax: number
+  workplaceUsed: boolean
+  compared: number
+  candidates: BetterCandidate[]
+  notes: string[]
+}
+
+export interface BetterQuery {
+  lawdCds: string[]
+  extraCash: number | null
+  newLoan: number | null
+  areaMin: number | null
+  areaMax: number | null
+  focus: BetterFocus
+  regulated: boolean
+}
+
+export function fetchBetterHomes(query: BetterQuery, signal?: AbortSignal): Promise<BetterHomes> {
+  return apiGet(`/api/assets/better${queryOf({ ...query })}`, { signal })
+}
+
+// ───────────────────────── 매물 ─────────────────────────
+
+export type ListingStatus = 'ACTIVE' | 'RESERVED' | 'DONE' | 'HIDDEN'
+
+export interface BrokerCard {
+  id: string
+  officeName: string
+  registrationNo: string
+  representative: string
+  officeAddress: string
+  phone: string
+}
+
+export interface ListingCard {
+  id: string
+  postedAs: 'OWNER' | 'BROKER'
+  tradeType: TradeType
+  propertyType: PropertyType
+  title: string
+  address: string
+  lawdCd: string | null
+  lat: number | null
+  lng: number | null
+  complexId: string | null
+  areaM2: number | null
+  floorNo: number | null
+  totalFloors: number | null
+  rooms: number | null
+  baths: number | null
+  buildYear: number | null
+  price: number | null
+  deposit: number | null
+  monthlyRent: number | null
+  maintenanceFee: number | null
+  moveInOn: string | null
+  status: ListingStatus
+  imageUrl: string | null
+  broker: BrokerCard | null
+  createdAt: string
+  confirmedAt: string
+}
+
+export interface ListingPage {
+  items: ListingCard[]
+  page: number
+  size: number
+  total: number
+  totalPages: number
+}
+
+export type ListingSort = 'RECENT' | 'PRICE_ASC' | 'PRICE_DESC' | 'AREA_DESC'
+
+export interface ListingQuery {
+  tradeType?: TradeType | null
+  propertyType?: PropertyType | null
+  lawdCds?: string[]
+  complexId?: string | null
+  brokerId?: string | null
+  postedAs?: 'OWNER' | 'BROKER' | null
+  priceMin?: number | null
+  priceMax?: number | null
+  rentMax?: number | null
+  areaMin?: number | null
+  areaMax?: number | null
+  roomsMin?: number | null
+  q?: string
+  sort?: ListingSort
+  page?: number
+  size?: number
+}
+
+export interface ListingImage {
+  id: string
+  url: string
+}
+
+export interface ListingDetail {
+  listing: ListingCard
+  direction: string | null
+  description: string | null
+  images: ListingImage[]
+  history: { status: ListingStatus; tradeType: TradeType; price: number | null; deposit: number | null; monthlyRent: number | null; changedAt: string }[]
+  /** 집주인이 직접 올린 매물의 표시 이름 (일부를 가린 것) */
+  ownerName: string | null
+  market: { price: number; diffPct: number; tradeCount12m: number; lastDealDate: string } | null
+  viewer: 'OWNER' | 'BROKER' | 'VISITOR'
+  /** 올린 사람·맡은 중개사만 */
+  sellerOnly: { addressDetail: string | null; missing: string[]; buyers: number; favorites: number } | null
+}
+
+export interface MyListing {
+  listing: ListingCard
+  inquiries: number
+  favorites: number
+  buyers: number
+  missing: string[]
+  needsConfirm: boolean
+}
+
+export interface ListingInput {
+  postedAs: 'OWNER' | 'BROKER'
+  tradeType: TradeType
+  propertyType: PropertyType
+  title: string
+  address: string | null
+  addressDetail: string | null
+  complexId: string | null
+  areaM2: number | null
+  floorNo: number | null
+  totalFloors: number | null
+  rooms: number | null
+  baths: number | null
+  direction: string | null
+  buildYear: number | null
+  price: number | null
+  deposit: number | null
+  monthlyRent: number | null
+  maintenanceFee: number | null
+  moveInOn: string | null
+  description: string | null
+}
+
+export const LISTING_MAX_IMAGES = 10
+
+const cardWithBase = (c: ListingCard): ListingCard => ({ ...c, imageUrl: mediaUrl(c.imageUrl) })
+const imageWithBase = (i: ListingImage): ListingImage => ({ ...i, url: mediaUrl(i.url) ?? i.url })
+const detailWithBase = (d: ListingDetail): ListingDetail => ({
+  ...d,
+  listing: cardWithBase(d.listing),
+  images: d.images.map(imageWithBase),
+})
+
+export async function fetchListings(query: ListingQuery, signal?: AbortSignal): Promise<ListingPage> {
+  const page = await apiGet<ListingPage>(`/api/listings${queryOf({ ...query })}`, { signal })
+  return { ...page, items: page.items.map(cardWithBase) }
+}
+
+export async function fetchMyListings(signal?: AbortSignal): Promise<MyListing[]> {
+  const list = await apiGet<MyListing[]>('/api/listings/mine', { signal })
+  return list.map((m) => ({ ...m, listing: cardWithBase(m.listing) }))
+}
+
+export async function fetchListing(id: string, signal?: AbortSignal): Promise<ListingDetail> {
+  return detailWithBase(await apiGet<ListingDetail>(`/api/listings/${encodeURIComponent(id)}`, { signal }))
+}
+
+export async function saveListing(id: string | null, input: ListingInput): Promise<ListingDetail> {
+  const saved = await apiSend<ListingDetail>(id ? `/api/listings/${id}` : '/api/listings', id ? 'PUT' : 'POST', input)
+  return detailWithBase(saved as ListingDetail)
+}
+
+export const setListingStatus = (id: string, status: ListingStatus, closedPrice?: number | null) =>
+  apiSend<unknown>(`/api/listings/${id}/status`, 'PUT', { status, closedPrice: closedPrice ?? null })
+export const confirmListing = (id: string) => apiSend<unknown>(`/api/listings/${id}/confirm`, 'POST')
+export const deleteListing = (id: string) => apiSend<null>(`/api/listings/${id}`, 'DELETE')
+export const deleteListingImage = (id: string, imageId: string) => apiSend<unknown>(`/api/listings/${id}/images/${imageId}`, 'DELETE')
+
+export async function addListingImages(id: string, files: Blob[]): Promise<ListingImage[]> {
+  const form = new FormData()
+  files.forEach((f, i) => form.append('files', f, f instanceof File ? f.name : `photo-${i + 1}.jpg`))
+  return (await apiUpload<ListingImage[]>(`/api/listings/${id}/images`, form)).map(imageWithBase)
+}
+
+// ───────────────────────── 문의 ─────────────────────────
+
+export type MessageKind = 'TEXT' | 'VISIT' | 'OFFER'
+
+export interface InquiryInput {
+  kind: MessageKind
+  content: string | null
+  offerPrice?: number | null
+  /** 방문하고 싶은 때 — yyyy-MM-ddTHH:mm (한국 시간) */
+  visitAt?: string | null
+}
+
+export interface InquiryMessage {
+  id: string
+  side: 'BUYER' | 'SELLER'
+  senderName: string
+  kind: MessageKind
+  content: string | null
+  offerPrice: number | null
+  visitAt: string | null
+  decision: 'PENDING' | 'ACCEPTED' | 'DECLINED' | null
+  createdAt: string
+}
+
+export interface InquiryRoom {
+  id: string
+  listing: ListingCard
+  /** 내가 구매자 쪽인지 파는 쪽인지 */
+  side: 'BUYER' | 'SELLER'
+  buyerName: string
+  last: InquiryMessage | null
+  unread: number
+  lastMessageAt: string
+}
+
+export interface InquiryThread {
+  room: InquiryRoom
+  messages: InquiryMessage[]
+}
+
+const threadWithBase = (t: InquiryThread): InquiryThread => ({ ...t, room: { ...t.room, listing: cardWithBase(t.room.listing) } })
+
+export async function fetchInquiries(signal?: AbortSignal): Promise<InquiryRoom[]> {
+  const rooms = await apiGet<InquiryRoom[]>('/api/inquiries', { signal })
+  return rooms.map((r) => ({ ...r, listing: cardWithBase(r.listing) }))
+}
+
+export async function fetchInquiry(id: string, signal?: AbortSignal): Promise<InquiryThread> {
+  return threadWithBase(await apiGet<InquiryThread>(`/api/inquiries/${encodeURIComponent(id)}`, { signal }))
+}
+
+export async function openInquiry(listingId: string, input: InquiryInput): Promise<InquiryThread> {
+  return threadWithBase((await apiSend<InquiryThread>(`/api/listings/${listingId}/inquiries`, 'POST', input)) as InquiryThread)
+}
+
+export async function sendInquiry(id: string, input: InquiryInput): Promise<InquiryThread> {
+  return threadWithBase((await apiSend<InquiryThread>(`/api/inquiries/${id}/messages`, 'POST', input)) as InquiryThread)
+}
+
+export async function decideInquiry(messageId: string, accept: boolean): Promise<InquiryThread> {
+  return threadWithBase((await apiSend<InquiryThread>(`/api/inquiries/messages/${messageId}/decision`, 'POST', { accept })) as InquiryThread)
+}
+
+// ───────────────────────── 중개사무소 · 중개 의뢰 ─────────────────────────
+
+export interface Broker extends BrokerCard {
+  intro: string | null
+  lawdCds: string[]
+  openListings: number
+  status: 'PENDING' | 'VERIFIED' | 'REJECTED'
+  rejectReason: string | null
+  createdAt: string
+}
+
+export type BrokerInput = Pick<Broker, 'officeName' | 'registrationNo' | 'representative' | 'officeAddress' | 'phone' | 'intro' | 'lawdCds'>
+
+export const fetchBrokers = (lawdCd: string | null, signal?: AbortSignal) => apiGet<Broker[]>(`/api/brokers${queryOf({ lawdCd })}`, { signal })
+export const saveMyBroker = (input: BrokerInput) => apiSend<Broker>('/api/brokers/me', 'PUT', input) as Promise<Broker>
+/** 등록하지 않았으면 null */
+export const fetchMyBroker = () => apiSend<Broker>('/api/brokers/me', 'GET')
+export const fetchBrokerReviews = (signal?: AbortSignal) => apiGet<Broker[]>('/api/brokers/reviews', { signal })
+export const reviewBroker = (id: string, approve: boolean, reason: string | null) =>
+  apiSend<Broker>(`/api/brokers/${id}/review`, 'POST', { approve, reason })
+
+export interface Brokerage {
+  id: string
+  status: 'REQUESTED' | 'ACCEPTED' | 'DECLINED' | 'CANCELLED'
+  message: string | null
+  requestedAt: string
+  /** 내가 받은 의뢰면 true */
+  received: boolean
+  listing: ListingCard
+  broker: BrokerCard
+}
+
+export async function fetchBrokerages(signal?: AbortSignal): Promise<Brokerage[]> {
+  const list = await apiGet<Brokerage[]>('/api/brokerages', { signal })
+  return list.map((b) => ({ ...b, listing: cardWithBase(b.listing) }))
+}
+export const requestBrokerage = (listingId: string, brokerId: string, message: string | null) =>
+  apiSend<Brokerage>('/api/brokerages', 'POST', { listingId, brokerId, message })
+export const decideBrokerage = (id: string, accept: boolean) => apiSend<Brokerage>(`/api/brokerages/${id}/decision`, 'POST', { accept })
+export const cancelBrokerage = (id: string) => apiSend<Brokerage>(`/api/brokerages/${id}`, 'DELETE')
+
+// ───────────────────────── 찾는 조건 ─────────────────────────
+
+export interface BuyerNeedInput {
+  name: string
+  tradeType: TradeType
+  propertyType: PropertyType | null
+  lawdCds: string[]
+  maxPrice: number | null
+  maxMonthlyRent: number | null
+  minArea: number | null
+  maxArea: number | null
+  minRooms: number | null
+  minBuildYear: number | null
+  active: boolean
+}
+export interface BuyerNeed extends BuyerNeedInput {
+  id: string
+}
+
+export const fetchBuyerNeeds = (signal?: AbortSignal) => apiGet<BuyerNeed[]>('/api/buyer-needs', { signal })
+export const saveBuyerNeed = (id: string | null, input: BuyerNeedInput) =>
+  apiSend<BuyerNeed>(id ? `/api/buyer-needs/${id}` : '/api/buyer-needs', id ? 'PUT' : 'POST', input) as Promise<BuyerNeed>
+export const deleteBuyerNeed = (id: string) => apiSend<null>(`/api/buyer-needs/${id}`, 'DELETE')
+
+/** 시군구·거래 방식별로 찾는 사람 수. medianBudget 은 3명 이상일 때만 */
+export interface Demand {
+  lawdCd: string
+  tradeType: TradeType
+  buyers: number
+  medianBudget: number | null
+}
+export const fetchDemand = (lawdCds: string[], signal?: AbortSignal) => apiGet<Demand[]>(`/api/buyer-needs/demand${queryOf({ lawdCds })}`, { signal })
+
+// ───────────────────────── 공매 투자 ─────────────────────────
+
+export interface Recommendation {
+  item: OnbidItem
+  score: number
+  marketPrice: number | null
+  marketScope: string | null
+  marketSamples: number
+  discountPct: number | null
+  expectedBid: number | null
+  reasons: string[]
+  risks: string[]
+}
+
+export interface Recommendations {
+  compared: number
+  withMarket: number
+  items: Recommendation[]
+}
+
+export interface RecommendQuery {
+  budget: number | null
+  /** "시도" 또는 "시도>시군구" */
+  areas: string[]
+  usgSclsNm: string | null
+  includeWarning: boolean
+}
+
+export function fetchRecommendations(query: RecommendQuery, signal?: AbortSignal): Promise<Recommendations> {
+  return apiGet(`/api/invest/recommendations${queryOf({ ...query })}`, { signal })
+}
+
+export type CheckItem = 'RIGHTS' | 'TENANT' | 'OWNERSHIP' | 'BUILDING' | 'LAND' | 'EVICTION' | 'SITE' | 'FEE' | 'MONEY' | 'NOTICE'
+export type CheckResult = 'OK' | 'PROBLEM'
+
+export interface BidPlan {
+  onbidCltrno: number
+  propertyType: PropertyType
+  lowestBid: number | null
+  appraisal: number | null
+  cost: {
+    bid: number
+    acquisitionRatePct: number
+    acquisitionTax: number
+    legal: number
+    assumed: number
+    repair: number
+    eviction: number
+    interest: number
+    total: number
+    /** 총비용에서 대출을 뺀, 내가 준비할 돈 */
+    cash: number
+  }
+  marketAvailable: boolean
+  marketPrice: number | null
+  marketScope: string | null
+  marketReason: string | null
+  expectedBid: number | null
+  medianRatePct: number | null
+  profit: number | null
+  roiPct: number | null
+  marginPct: number
+  /** 목표 이익이 남는 가장 높은 입찰가 */
+  maxBid: number | null
+  checklist: { item: CheckItem; label: string; help: string; level: 'WARNING' | 'CAUTION' | null; messages: string[]; result: CheckResult | null; memo: string | null }[]
+  notes: string[]
+}
+
+export interface BidPlanQuery {
+  bid: number | null
+  assumed: number | null
+  repair: number | null
+  eviction: number | null
+  loan: number | null
+  loanRate: number | null
+  months: number | null
+  houseCount: number | null
+  regulated: boolean
+  marginPct: number | null
+}
+
+export function fetchBidPlan(id: number | string, query: BidPlanQuery, signal?: AbortSignal): Promise<BidPlan> {
+  return apiGet(`/api/invest/items/${id}/plan${queryOf({ ...query })}`, { signal })
+}
+
+export type NoteStage = 'RESEARCH' | 'READY' | 'BID' | 'WON' | 'LOST' | 'DROPPED'
+
+export interface AuctionNoteInput {
+  stage: NoteStage
+  myBid: number | null
+  assumedCost: number | null
+  repairCost: number | null
+  evictionCost: number | null
+  loanAmount: number | null
+  memo: string | null
+  checks: { item: CheckItem; result: CheckResult; memo: string | null }[]
+}
+export interface AuctionNote extends Omit<AuctionNoteInput, 'checks'> {
+  item: OnbidItem
+  checklist: BidPlan['checklist']
+  checkedCount: number
+  problemCount: number
+  updatedAt: string
+}
+
+export const fetchAuctionNotes = (signal?: AbortSignal) => apiGet<AuctionNote[]>('/api/auction-notes', { signal })
+/** 적어 둔 것이 없으면 null */
+export const fetchAuctionNote = (id: number | string) => apiSend<AuctionNote>(`/api/auction-notes/${id}`, 'GET')
+export const saveAuctionNote = (id: number | string, input: AuctionNoteInput) =>
+  apiSend<AuctionNote>(`/api/auction-notes/${id}`, 'PUT', input) as Promise<AuctionNote>
+export const deleteAuctionNote = (id: number | string) => apiSend<null>(`/api/auction-notes/${id}`, 'DELETE')

@@ -6,6 +6,7 @@ export const FAVORITE_COLOR: Record<FavoriteType, string> = {
   AUCTION: '#ea580c',
   RENTAL: '#16a34a',
   PRESALE: '#9333ea',
+  LISTING: '#0891b2',
 }
 
 export const FAVORITE_LABEL: Record<FavoriteType, string> = {
@@ -13,4 +14,5 @@ export const FAVORITE_LABEL: Record<FavoriteType, string> = {
   AUCTION: '경·공매',
   RENTAL: '임대',
   PRESALE: '분양',
+  LISTING: '매물',
 }

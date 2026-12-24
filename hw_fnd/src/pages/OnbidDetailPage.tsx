@@ -17,6 +17,7 @@ import { MarketComparePanel } from '../components/MarketComparePanel'
 import { CommunityPanel } from '../components/CommunityPanel'
 import { LocationPanel } from '../components/LocationPanel'
 import { FavoriteButton } from '../components/FavoriteButton'
+import { BidPlanPanel } from '../components/platform/BidPlanPanel'
 import { useRecordView } from '../utils/useRecordView'
 import { formatBidTime, formatWon } from '../utils/format'
 import {
@@ -133,6 +134,7 @@ function Detail({ item: i, rounds, results }: { item: OnbidItemDetail; rounds: L
           <MarketComparePanel onbidCltrno={i.onbidCltrno} />
           <Facts item={i} />
           <CautionSection item={i} />
+          <BidPlanPanel item={i} />
           <RoundsSection item={i} rounds={rounds} results={results} />
           <BidResultSection results={results} />
           {/* 같은 시도 안 시군구별 낙찰가율 — 이 물건이 얼마에 팔릴지 가늠해 본다 */}

@@ -8,6 +8,7 @@ const NOUN: Record<FavoriteType, string> = {
   AUCTION: '관심 물건',
   RENTAL: '관심 공고',
   PRESALE: '관심 공고',
+  LISTING: '관심 매물',
 }
 
 /**

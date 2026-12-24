@@ -60,7 +60,7 @@ export function FavoritesPage() {
       <main className="mx-auto max-w-3xl px-4 py-16 text-center">
         <h1 className="text-xl font-bold">관심</h1>
         <p className="mt-3 text-sm text-neutral-500 dark:text-neutral-400">
-          아파트·경공매·임대·분양에서 하트를 누른 것을 여기 한 지도에 모아 보여 드려요.
+          아파트·매물·경공매·임대·분양에서 하트를 누른 것을 여기 한 지도에 모아 보여 드려요.
         </p>
         <button type="button" onClick={() => openAuthModal(AUTH_REQUIRED_MESSAGE)} className="btn-accent mt-6 h-10 rounded-lg px-5 text-sm font-semibold">
           로그인

@@ -167,6 +167,14 @@ export interface AnalysisPayload {
   openQuestions: string[]
   warnings: string[]
   disclaimer: string
+  /** 수집한 공매 물건과 이어졌을 때만 — 온비드 공고의 주의와 실거래 시세 */
+  onbid?: {
+    onbidCltrno: number
+    /** 물건상세(임대차·점유)까지 봤는지 */
+    checked: boolean
+    cautions: OnbidCaution[]
+    market?: { medianPrice: number; scopeLabel: string | null; sampleCount: number; lowestToMarketPct: number | null }
+  }
 }
 
 export interface AnalysisView {
@@ -292,17 +300,27 @@ export type SubscriptionInput = Omit<AlertSubscription, 'id' | 'enabled' | 'crea
 export interface AlertNotification {
   id: string
   subscriptionName: string
-  onbidCltrno: number
+  /** 공매 물건 알림일 때만 */
+  onbidCltrno: number | null
   cltrMngNo: string | null
+  /** 눌렀을 때 갈 곳 */
+  targetType: AlertTargetType
+  targetId: string | null
   title: string
   body: string
   createdAt: string
   readAt: string | null
-  /** NEW_ITEM: 관심조건 신규 물건 · DEADLINE: 관심 물건 마감 임박 */
-  kind: 'NEW_ITEM' | 'DEADLINE'
+  kind: AlertKind
   /** 마감 임박 알림의 기준 시간 (24 = 마감 24시간 전) */
   deadlineHours: number | null
 }
+
+/**
+ * NEW_ITEM: 관심조건 신규 물건 · DEADLINE: 관심 물건 마감 임박 · LISTING_MATCH: 찾는 조건에 맞는 매물 ·
+ * INQUIRY: 매물 문의 · BROKERAGE: 중개 의뢰 · BROKER_REVIEW: 중개사무소 확인
+ */
+export type AlertKind = 'NEW_ITEM' | 'DEADLINE' | 'LISTING_MATCH' | 'INQUIRY' | 'BROKERAGE' | 'BROKER_REVIEW'
+export type AlertTargetType = 'AUCTION' | 'LISTING' | 'INQUIRY' | 'BROKER'
 
 export interface Inbox {
   unreadCount: number
@@ -337,6 +355,18 @@ export async function apiSend<T>(path: string, method: string, body?: unknown): 
   }
   if (res.status === 204) return null
   return (await res.json()) as T
+}
+
+/** 파일이 든 양식 보내기 */
+export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
+  const res = await fetch(`${BASE_URL}${path}`, { method: 'POST', headers: authHeaders(), body: form })
+  if (!res.ok) throw await toError(res)
+  return (await res.json()) as T
+}
+
+/** 서버가 준 사진 주소(/api/…)를 이 화면에서 열 수 있는 주소로 */
+export function mediaUrl(path: string | null): string | null {
+  return path == null ? null : `${BASE_URL}${path}`
 }
 
 export function fetchSubscriptions(): Promise<AlertSubscription[]> {
@@ -403,6 +433,15 @@ export interface MeView {
   workplace?: Workplace | null
   /** 관리자(APP_ADMIN_LOGIN_IDS) — 수집·정리 실행 API 를 부를 수 있다 */
   admin?: boolean
+  /** 이 서비스를 쓰는 목적 — 첫 화면과 메뉴가 달라진다. 고르기 전이면 null */
+  purpose?: Purpose | null
+}
+
+/** 쓰는 목적. 화면만 바꾸고 권한은 주지 않는다 */
+export type Purpose = 'EXPLORE' | 'ASSET' | 'BUY' | 'SELL' | 'BROKER' | 'AUCTION'
+
+export function savePurpose(purpose: Purpose | null): Promise<MeView> {
+  return apiSend<MeView>('/api/auth/me/purpose', 'PUT', { purpose }) as Promise<MeView>
 }
 
 export interface Workplace {
@@ -1233,9 +1272,9 @@ export function cancelAnalysis(analysisId: string): Promise<AnalysisView> {
 
 // ───────────────────────── 관심 단지·물건·공고 ─────────────────────────
 
-export type FavoriteType = 'COMPLEX' | 'AUCTION' | 'RENTAL' | 'PRESALE'
+export type FavoriteType = 'COMPLEX' | 'AUCTION' | 'RENTAL' | 'PRESALE' | 'LISTING'
 
-export const FAVORITE_TYPES: FavoriteType[] = ['COMPLEX', 'AUCTION', 'RENTAL', 'PRESALE']
+export const FAVORITE_TYPES: FavoriteType[] = ['COMPLEX', 'LISTING', 'AUCTION', 'RENTAL', 'PRESALE']
 
 /** 관심을 누를 때 함께 보내는 이름·주소·좌표 — 관심 탭이 한 지도·목록에 모아 그린다 */
 export interface FavoriteSnapshot {
@@ -1288,6 +1327,8 @@ export function favoriteHref(type: FavoriteType, targetId: string): string {
       return `/apt/${encodeURIComponent(targetId)}`
     case 'AUCTION':
       return `/auction/${encodeURIComponent(targetId)}`
+    case 'LISTING':
+      return `/listings/${encodeURIComponent(targetId)}`
     case 'RENTAL':
       return `/rental/${encodeURIComponent(targetId)}`
     case 'PRESALE': {

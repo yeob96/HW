@@ -51,6 +51,20 @@ const EMPTY_FORM = {
 
 type Form = typeof EMPTY_FORM
 
+/** 알림을 누르면 갈 곳 — 공매 물건은 물건 상세, 그 밖에는 매물·문의·중개 업무 */
+function placeOf(n: AlertNotification): { to: string; label: string } | null {
+  switch (n.targetType) {
+    case 'LISTING':
+      return n.targetId ? { to: `/listings/${n.targetId}`, label: '매물 보기' } : null
+    case 'INQUIRY':
+      return n.targetId ? { to: `/inquiries/${n.targetId}`, label: '문의 보기' } : null
+    case 'BROKER':
+      return { to: '/broker', label: '중개 업무' }
+    default:
+      return n.onbidCltrno != null ? { to: `/auction/${n.onbidCltrno}`, label: '물건 보기' } : null
+  }
+}
+
 function eokToWon(value: string): number | null {
   const n = Number(value)
   return value.trim() === '' || Number.isNaN(n) ? null : Math.round(n * 100_000_000)
@@ -167,8 +181,8 @@ export function AlertsPage() {
   if (!userId) {
     return (
       <div className="mx-auto max-w-xl px-6 py-20 text-center">
-        <h1 className="text-lg font-semibold text-slate-900">신규 물건 알림</h1>
-        <p className="mt-2 text-sm text-slate-500">관심조건을 등록하려면 로그인이 필요합니다.</p>
+        <h1 className="text-lg font-semibold text-slate-900">알림</h1>
+        <p className="mt-2 text-sm text-slate-500">로그인하면 매물 문의와 공매 물건 소식을 받아 볼 수 있어요.</p>
         <button
           onClick={() => openAuthModal(AUTH_REQUIRED_MESSAGE)}
           className="mt-4 cursor-pointer rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
@@ -237,11 +251,10 @@ export function AlertsPage() {
 
   return (
     <div className="mx-auto w-full max-w-4xl px-6 py-6">
-      <p className="text-sm font-medium text-emerald-600">알림</p>
-      <h1 className="text-lg font-semibold text-slate-900">신규 물건 알림</h1>
+      <h1 className="text-lg font-semibold text-slate-900">알림</h1>
       <p className="mt-1 text-sm text-slate-500">
-        관심조건을 걸어두면 새 공매 물건이 올라올 때 알려드립니다. 수집기가 주기적으로 온비드를 확인합니다.
-        관심 물건으로 담은 공매 물건은 입찰 마감 24시간 전과 3시간 전에 한 번씩 알려드립니다.
+        매물 문의·중개 의뢰와 찾는 조건에 맞는 새 매물을 알려 드려요. 아래에 공매 조건을 적어 두면 새 공매 물건도 알려 드리고,
+        관심에 담은 공매 물건은 입찰 마감 24시간 전과 3시간 전에 한 번씩 알려 드려요.
       </p>
 
       {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
@@ -305,6 +318,17 @@ export function AlertsPage() {
                             {n.title.includes(' 1건 ') ? '물건 보기' : '먼저 마감하는 물건'}
                           </Link>
                         )}
+                        {!deadline && placeOf(n) && (
+                          <Link
+                            to={placeOf(n)!.to}
+                            onClick={() => {
+                              if (!n.readAt) void markNotificationRead(n.id).then(reload)
+                            }}
+                            className="rounded-lg bg-orange-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-orange-500 dark:bg-orange-500 dark:hover:bg-orange-400"
+                          >
+                            {placeOf(n)!.label}
+                          </Link>
+                        )}
                         {!deadline && n.cltrMngNo && (
                           <Link
                             to={`/analysis?target=${encodeURIComponent(n.cltrMngNo)}`}
@@ -330,7 +354,7 @@ export function AlertsPage() {
           )}
         </Panel>
 
-        <Panel title={editingId ? '관심조건 수정' : '관심조건 등록'}>
+        <Panel title={editingId ? '공매 관심조건 수정' : '공매 관심조건 등록'}>
           <div className="flex flex-col gap-4">
             <div>
               <label className="block text-xs font-semibold text-slate-700">이름</label>

@@ -82,6 +82,7 @@ public class BrokerageService {
 	/** 중개사가 받거나 거절한다. 받으면 같은 매물의 다른 의뢰는 취소된다 */
 	@Transactional
 	public Request decide(UUID memberId, UUID id, boolean accept) {
+		brokerages.lockListing(id);
 		ListingBrokerage b = brokerages.findById(id).filter(x -> x.getBrokerId().equals(memberId))
 				.orElseThrow(() -> ApiException.notFound("의뢰를 찾지 못했어요."));
 		if (b.getStatus() != ListingBrokerage.Status.REQUESTED) {
@@ -106,6 +107,7 @@ public class BrokerageService {
 	/** 그만두기 — 집주인·중개사 어느 쪽이든. 그 뒤로 중개사는 동·호수와 문의를 볼 수 없다 */
 	@Transactional
 	public Request cancel(UUID memberId, UUID id) {
+		brokerages.lockListing(id);
 		ListingBrokerage b = brokerages.findById(id).orElseThrow(() -> ApiException.notFound("의뢰를 찾지 못했어요."));
 		Listing l = service.find(b.getListingId());
 		boolean owner = l.getOwnerId().equals(memberId);
@@ -120,9 +122,12 @@ public class BrokerageService {
 		return with(List.of(b), memberId).get(0);
 	}
 
+	/** 집주인은 매물로, 중개사는 의뢰에 답하는 중개 업무 화면으로 이어진다 */
 	private void tell(UUID memberId, Listing l, String title, String body) {
-		alerts.notify(memberId, AlertNotification.KIND_BROKERAGE, AlertNotification.TARGET_LISTING,
-				l.getId().toString(), "중개 의뢰", title + " · " + l.getTitle(), body, null);
+		boolean owner = memberId.equals(l.getOwnerId());
+		alerts.notify(memberId, AlertNotification.KIND_BROKERAGE,
+				owner ? AlertNotification.TARGET_LISTING : AlertNotification.TARGET_BROKER,
+				(owner ? l.getId() : memberId).toString(), "중개 의뢰", title + " · " + l.getTitle(), body, null);
 	}
 
 	private List<Request> with(List<ListingBrokerage> list, UUID memberId) {

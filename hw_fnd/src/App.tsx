@@ -1,17 +1,26 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, Route, Routes, useLocation, useNavigate } from 'react-router-dom'
 import { AuthModal } from './components/AuthModal'
-import { NavIcon, type NavIconName } from './components/NavIcon'
+import { NavIcon } from './components/NavIcon'
 import { PendingSocialLinker } from './components/PendingSocialLinker'
+import { PurposeMenu } from './components/PurposeMenu'
 import { ThemeMenu } from './components/ThemeMenu'
 import { AlertsPage } from './pages/AlertsPage'
 import { AnalysisPage } from './pages/AnalysisPage'
 import { AptMapPage } from './pages/AptMapPage'
+import { AssetPage } from './pages/AssetPage'
 import { AuthCallbackPage } from './pages/AuthCallbackPage'
+import { BrokerPage } from './pages/BrokerPage'
+import { BuyPage } from './pages/BuyPage'
 import { ComplexDetailPage } from './pages/ComplexDetailPage'
 import { FavoritesPage } from './pages/FavoritesPage'
 import { HealthPage } from './pages/HealthPage'
+import { InquiriesPage } from './pages/InquiriesPage'
+import { InvestPage } from './pages/InvestPage'
 import { JevSearchPage } from './pages/JevSearchPage'
+import { ListingDetailPage } from './pages/ListingDetailPage'
+import { ListingFormPage } from './pages/ListingFormPage'
+import { ListingsPage } from './pages/ListingsPage'
 import { OnbidDetailPage } from './pages/OnbidDetailPage'
 import { OnbidListPage } from './pages/OnbidListPage'
 import { PresaleDetailPage } from './pages/PresaleDetailPage'
@@ -19,23 +28,14 @@ import { PresalePage } from './pages/PresalePage'
 import { RentalDetailPage } from './pages/RentalDetailPage'
 import { RentalNoticePage } from './pages/RentalNoticePage'
 import { ProfilePage } from './pages/ProfilePage'
+import { HomePage, PurposePage } from './pages/PurposePage'
+import { SellPage } from './pages/SellPage'
 import { TestPage } from './pages/TestPage'
 import { useAuthStore, useCurrentUser } from './store/authStore'
+import { usePurpose } from './store/purposeStore'
 import { useUiStore } from './store/uiStore'
 import { missingProfileFields } from './utils/profileFields'
-
-/**
- * 상단 메뉴 — 아이콘만 보이고 마우스를 올리면 이름이 뜬다.
- * JEV 검색·AI 등기분석은 나중에 부동산 매물 검색·공매/경매 탭 안으로 들어갈 예정이라 메뉴에서 뺐다 (주소는 그대로 열린다)
- */
-const NAV_MENUS: Array<{ to: string; label: string; icon: NavIconName }> = [
-  { to: '/', label: '아파트 시세', icon: 'apt' },
-  { to: '/rental', label: '임대주택 공고', icon: 'rental' },
-  { to: '/presale', label: '분양', icon: 'presale' },
-  { to: '/auction', label: '공매·경매', icon: 'auction' },
-  { to: '/favorites', label: '관심', icon: 'favorites' },
-  { to: '/alerts', label: '알림', icon: 'alerts' },
-]
+import { MENUS, menusOf } from './utils/purpose'
 
 function AuthArea() {
   const navigate = useNavigate()
@@ -120,6 +120,8 @@ function ScrollToTop() {
 }
 
 function App() {
+  // 상단 메뉴 — 목적마다 다르다. 아이콘만 보이고 마우스를 올리면 이름이 뜬다
+  const menus = menusOf(usePurpose())
   const refreshMe = useAuthStore((s) => s.refreshMe)
   useEffect(() => {
     void refreshMe()
@@ -132,47 +134,62 @@ function App() {
   return (
     <>
       {/* 위 메뉴 줄은 지도 위 창들(단지 창 z-60·검색창 z-70)보다 위 — 테마·계정 메뉴가 그 아래로 깔리지 않게. 사진·신고 창(z-100)부터는 이 줄을 덮는다 */}
-      <div className="relative z-[80] flex items-center justify-between gap-2 border-b border-slate-100 px-3 py-3 sm:px-6 dark:border-neutral-800 dark:bg-neutral-900">
+      <div className="relative z-[80] flex flex-wrap items-center gap-x-2 border-b border-slate-100 px-3 pt-3 pb-1.5 sm:flex-nowrap sm:gap-x-5 sm:px-6 sm:pb-3 dark:border-neutral-800 dark:bg-neutral-900">
         <div className="flex min-w-0 items-center gap-2 sm:gap-5">
           <Link to="/" className="text-base font-bold tracking-tight text-slate-900 hover:text-slate-700 dark:text-neutral-100">
             HW
           </Link>
-          <nav className="flex items-center sm:gap-1">
-            {NAV_MENUS.map((menu) => (
-              <NavLink
-                key={menu.to}
-                to={menu.to}
-                end={menu.to === '/'}
-                aria-label={menu.label}
-                className={({ isActive }) =>
-                  [
-                    'group relative rounded-lg p-1.5 transition-colors sm:p-2',
-                    isActive
-                      ? 'text-orange-600 dark:text-orange-400'
-                      : 'text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100',
-                  ].join(' ')
-                }
-              >
-                <NavIcon name={menu.icon} />
-                {/* 마우스를 올리면 메뉴 이름 */}
-                <span
-                  role="tooltip"
-                  className="pointer-events-none absolute top-full left-1/2 z-50 mt-1.5 -translate-x-1/2 rounded-md bg-neutral-900 px-2 py-1 text-xs font-medium whitespace-nowrap text-white opacity-0 shadow transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 dark:bg-neutral-100 dark:text-neutral-900"
-                >
-                  {menu.label}
-                </span>
-              </NavLink>
-            ))}
-          </nav>
+          <PurposeMenu />
         </div>
-        <div className="flex shrink-0 items-center gap-1">
+        {/* 좁은 화면에서는 아랫줄로 내려 아이콘 밑에 이름을 붙인다 (손가락으로는 이름을 띄울 수 없다). 넘치면 옆으로 민다 */}
+        <nav className="order-last mt-1.5 flex w-full min-w-0 items-center overflow-x-auto [scrollbar-width:none] sm:order-none sm:mt-0 sm:w-auto sm:gap-1 sm:overflow-visible">
+          {menus.map((key) => (
+            <NavLink
+              key={key}
+              to={MENUS[key].to}
+              aria-label={MENUS[key].label}
+              className={({ isActive }) =>
+                [
+                  'group relative flex min-w-14 flex-auto shrink-0 flex-col items-center gap-0.5 rounded-lg px-2 py-1.5 transition-colors sm:min-w-0 sm:flex-none sm:p-2',
+                  isActive
+                    ? 'text-orange-600 dark:text-orange-400'
+                    : 'text-neutral-500 hover:bg-neutral-100 hover:text-neutral-800 dark:text-neutral-400 dark:hover:bg-neutral-800 dark:hover:text-neutral-100',
+                ].join(' ')
+              }
+            >
+              <NavIcon name={key} />
+              <span className="text-[11px] whitespace-nowrap sm:hidden">{MENUS[key].label}</span>
+              {/* 마우스를 올리면 메뉴 이름 */}
+              <span
+                role="tooltip"
+                className="pointer-events-none absolute top-full left-1/2 z-50 mt-1.5 hidden -translate-x-1/2 rounded-md bg-neutral-900 px-2 py-1 text-xs font-medium whitespace-nowrap text-white opacity-0 shadow transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 sm:block dark:bg-neutral-100 dark:text-neutral-900"
+              >
+                {MENUS[key].label}
+              </span>
+            </NavLink>
+          ))}
+        </nav>
+        <div className="ml-auto flex shrink-0 items-center gap-1">
           <ThemeMenu />
           <AuthArea />
         </div>
       </div>
       <ScrollToTop />
       <Routes>
-        <Route path="/" element={<AptMapPage />} />
+        <Route path="/" element={<HomePage />} />
+        <Route path="/purpose" element={<PurposePage />} />
+        <Route path="/asset" element={<AssetPage />} />
+        <Route path="/buy" element={<BuyPage />} />
+        <Route path="/sell" element={<SellPage />} />
+        <Route path="/broker" element={<BrokerPage />} />
+        <Route path="/invest" element={<InvestPage />} />
+        <Route path="/listings" element={<ListingsPage />} />
+        <Route path="/listings/new" element={<ListingFormPage />} />
+        <Route path="/listings/:id" element={<ListingDetailPage />} />
+        <Route path="/listings/:id/edit" element={<ListingFormPage />} />
+        <Route path="/inquiries" element={<InquiriesPage />} />
+        <Route path="/inquiries/:id" element={<InquiriesPage />} />
+        <Route path="/apt" element={<AptMapPage />} />
         <Route path="/apt/:id" element={<ComplexDetailPage />} />
         <Route path="/jev" element={<JevSearchPage />} />
         <Route path="/rental" element={<RentalNoticePage />} />

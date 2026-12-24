@@ -113,7 +113,11 @@ public class BrokerService {
 		BrokerProfile b = brokers.findById(brokerId)
 				.orElseThrow(() -> ApiException.notFound("중개사무소를 찾지 못했어요."));
 		String why = approve ? null : InputCheck.required(reason, 300, "돌려보내는 까닭");
+		boolean already = approve && b.verified();
 		b.review(adminId, approve, why);
+		if (already) {
+			return with(List.of(b)).get(0);
+		}
 		alerts.notify(brokerId, AlertNotification.KIND_BROKER_REVIEW, AlertNotification.TARGET_BROKER,
 				brokerId.toString(), "중개사무소 확인", approve ? "중개사무소가 확인됐어요" : "중개사무소 정보를 다시 확인해 주세요",
 				approve ? "이제 중개 매물을 올리고 의뢰를 받을 수 있어요." : why, null);

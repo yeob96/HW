@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import {
   ANALYSIS_RUNNING,
   ANALYSIS_TERMINAL,
@@ -235,7 +235,9 @@ export function AnalysisPage() {
           <Panel title="부동산 표시">
             <p className="text-sm text-slate-700">{result.propertyDescription ?? '표제부에서 읽지 못했습니다.'}</p>
             <p className="mt-2 text-xs text-slate-400">
-              {result.document.originalFilename} · {result.document.pageCount ?? '?'}쪽 · 권리 {result.document.rightCount}건
+              {/* 파일 이름은 분석을 요청한 사람에게만 온다 (이름이 들어 있을 수 있다) */}
+              {result.document.originalFilename && `${result.document.originalFilename} · `}
+              {result.document.pageCount ?? '?'}쪽 · 권리 {result.document.rightCount}건
               {!result.document.textExtracted && ' · 텍스트 추출 실패(스캔본)'}
             </p>
           </Panel>
@@ -292,6 +294,36 @@ export function AnalysisPage() {
               </table>
             </div>
           </Panel>
+
+          {result.onbid && (
+            <Panel title="공매 공고와 시세">
+              {result.onbid.cautions.length > 0 ? (
+                <ul className="flex flex-col gap-1.5">
+                  {result.onbid.cautions.map((c) => (
+                    <li key={c.code} className="flex items-start gap-2 text-sm text-slate-700">
+                      <span className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-medium ${c.level === 'WARNING' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-700'}`}>
+                        {c.level === 'WARNING' ? '경고' : '주의'}
+                      </span>
+                      {c.message}
+                    </li>
+                  ))}
+                </ul>
+              ) : (
+                <p className="text-sm text-slate-600">
+                  {result.onbid.checked ? '온비드 자료에서 걸리는 문구를 찾지 못했어요. 안전하다는 뜻은 아니에요.' : '온비드 물건상세를 아직 받지 못해 임차·점유 정보를 확인하지 못했어요.'}
+                </p>
+              )}
+              {result.onbid.market && (
+                <p className="mt-3 text-sm text-slate-700">
+                  실거래 시세 <b>{formatWon(result.onbid.market.medianPrice)}</b> ({result.onbid.market.scopeLabel ?? '비슷한 거래'} {result.onbid.market.sampleCount}건 중앙값)
+                  {result.onbid.market.lowestToMarketPct != null && ` · 최저입찰가는 시세의 ${result.onbid.market.lowestToMarketPct}%`}
+                </p>
+              )}
+              <Link to={`/auction/${result.onbid.onbidCltrno}`} className="mt-3 inline-block text-xs font-medium text-emerald-700 hover:underline">
+                물건 상세에서 입찰가 계산·점검하기
+              </Link>
+            </Panel>
+          )}
 
           <Panel title="인수 예상 부담">
             <p className="text-lg font-semibold text-slate-900">

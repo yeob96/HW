@@ -55,7 +55,17 @@ class BetterHomeFinderTest {
 		assertThat(c.changes()).filteredOn(Change::better).extracting(Change::item).contains("AREA", "AGE", "COMMUTE",
 				"GROWTH", "LIQUIDITY");
 		assertThat(c.changes()).filteredOn(x -> !x.better()).extracting(Change::text)
-				.containsExactly("집값이 8,000만원 비싸요");
+				.containsExactly("집값이 8,000만원 비싸요", "㎡당 시세가 19% 낮은 곳이에요. 입지·단지 평가가 지금보다 낮을 수 있어요");
+	}
+
+	@Test
+	@DisplayName("한두 가지만 나아졌으면 비슷한 항목이 점수를 눌러 만점이 되지 않는다")
+	void similarItemsKeepScoreDown() {
+		// 넓고 싸지만 나머지는 지금 집과 비슷하다
+		Candidate c = find(700_000_000L, Focus.BALANCED, complex("cheap", 35_000, 90, 1998, 37.6, 1.0, 20)).get(0);
+		assertThat(c.changes()).filteredOn(Change::better).extracting(Change::item).containsExactlyInAnyOrder("AREA",
+				"PRICE");
+		assertThat(c.score()).isBetween(51, 70);
 	}
 
 	@Test

@@ -16,7 +16,9 @@ import {
   fetchMe,
   importFavorites,
   removeFavorite,
+  type Purpose,
   saveDefaultRegions,
+  savePurpose,
   saveWorkplace,
   clearWorkplace,
   login as apiLogin,
@@ -72,6 +74,8 @@ interface AuthState {
   setDefaultRegions: (regions: string[]) => Promise<Result>
   /** 직장 저장 — null 이면 지운다. 매물 상세의 출퇴근 경로가 여기까지 잰다 */
   setWorkplace: (workplace: { name?: string | null; address?: string | null; lat?: number | null; lng?: number | null } | null) => Promise<Result>
+  /** 쓰는 목적 저장 — null 이면 비운다 */
+  setPurpose: (purpose: Purpose | null) => Promise<Result>
   unlinkSocial: (provider: string) => Promise<Result>
   deleteAccount: (currentPassword: string) => Promise<Result>
   toggleLikeAuction: (auctionId: string) => void
@@ -99,7 +103,7 @@ export const useAuthStore = create<AuthState>()(
         set({ prefs: { ...get().prefs, [me.id]: { ...current, ...fn(current) } } })
       }
 
-      const EMPTY_FAVORITES: Favorites = { COMPLEX: [], AUCTION: [], RENTAL: [], PRESALE: [] }
+      const EMPTY_FAVORITES: Favorites = { COMPLEX: [], AUCTION: [], RENTAL: [], PRESALE: [], LISTING: [] }
 
       const group = (list: FavoriteView[]): Favorites =>
         Object.fromEntries(
@@ -226,6 +230,15 @@ export const useAuthStore = create<AuthState>()(
         setDefaultRegions: async (regions) => {
           try {
             set({ me: await saveDefaultRegions(regions) })
+            return { ok: true }
+          } catch (err) {
+            return { ok: false, error: errorText(err) }
+          }
+        },
+
+        setPurpose: async (purpose) => {
+          try {
+            set({ me: await savePurpose(purpose) })
             return { ok: true }
           } catch (err) {
             return { ok: false, error: errorText(err) }

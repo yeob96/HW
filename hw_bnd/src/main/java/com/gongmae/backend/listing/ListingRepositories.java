@@ -5,7 +5,10 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import jakarta.persistence.LockModeType;
+
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 
@@ -56,6 +59,11 @@ interface ListingHistoryRepository extends JpaRepository<ListingHistory, UUID> {
 }
 
 interface ListingBrokerageRepository extends JpaRepository<ListingBrokerage, UUID> {
+
+	/** 의뢰가 걸린 매물 행을 잠근다 — 두 중개사가 동시에 받아들여도 한 곳만 맡도록 차례를 세운다 */
+	@Lock(LockModeType.PESSIMISTIC_WRITE)
+	@Query("select l from Listing l where l.id = (select b.listingId from ListingBrokerage b where b.id = :id)")
+	Optional<Listing> lockListing(@Param("id") UUID id);
 
 	Optional<ListingBrokerage> findByListingIdAndBrokerId(UUID listingId, UUID brokerId);
 

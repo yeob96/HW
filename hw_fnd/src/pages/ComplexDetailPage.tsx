@@ -68,7 +68,7 @@ export function ComplexDetailPage() {
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-8">
-      <Link to="/" className="text-xs text-slate-400 hover:text-slate-600">
+      <Link to="/apt" className="text-xs text-slate-400 hover:text-slate-600">
         ← 지도로
       </Link>
       <div className="mt-2 flex items-start justify-between gap-4">

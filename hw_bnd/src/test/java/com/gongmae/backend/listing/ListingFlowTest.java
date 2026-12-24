@@ -1,5 +1,6 @@
 package com.gongmae.backend.listing;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.containsString;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -8,6 +9,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
@@ -95,6 +97,11 @@ class ListingFlowTest extends PlatformTestSupport {
 				.andExpect(jsonPath("$.history[0].price").value(780_000_000L));
 		// 값이 그대로면 기록을 더하지 않는다
 		put("/api/listings/" + id, owner, sale(title, 780_000_000L)).andExpect(jsonPath("$.history.length()").value(2));
+		// 거래 방식을 바꾸면 옛 기록은 그때의 방식으로 남는다
+		String jeonse = sale(title, 500_000_000L).replace("\"SALE\"", "\"JEONSE\"").replace("\"price\"", "\"deposit\"");
+		put("/api/listings/" + id, owner, jeonse).andExpect(jsonPath("$.history[0].tradeType").value("JEONSE"))
+				.andExpect(jsonPath("$.history[1].tradeType").value("SALE"));
+		put("/api/listings/" + id, owner, sale(title, 780_000_000L)).andExpect(jsonPath("$.history.length()").value(4));
 
 		put("/api/listings/" + id + "/status", owner, "{\"status\":\"DONE\",\"closedPrice\":770000000}")
 				.andExpect(status().isOk());
@@ -137,7 +144,9 @@ class ListingFlowTest extends PlatformTestSupport {
 
 		post("/api/brokers/" + id + "/review", admin(), "{\"approve\":false}").andExpect(status().isBadRequest());
 		post("/api/brokers/" + id + "/review", admin(), "{\"approve\":true}").andExpect(status().isOk());
-		get("/api/alerts/notifications", broker)
+		// 이미 확인된 곳을 또 눌러도 알림은 한 번
+		post("/api/brokers/" + id + "/review", admin(), "{\"approve\":true}").andExpect(status().isOk());
+		get("/api/alerts/notifications", broker).andExpect(jsonPath("$.notifications.length()").value(1))
 				.andExpect(content().string(containsString("중개사무소가 확인됐어요")));
 
 		String listing = read(post("/api/listings", broker, asBroker), "$.listing.id");
@@ -156,6 +165,36 @@ class ListingFlowTest extends PlatformTestSupport {
 	}
 
 	@Test
+	@DisplayName("두 중개사무소가 동시에 의뢰를 받아들여도 한 곳만 맡는다")
+	void onlyOneBrokerWins() throws Exception {
+		String owner = signup();
+		String[] brokers = { signup(), signup() };
+		for (int round = 0; round < 5; round++) {
+			String listing = read(post("/api/listings", owner, sale("동시 수락 " + round, 800_000_000L)), "$.listing.id");
+			String[] ids = new String[2];
+			for (int i = 0; i < 2; i++) {
+				String brokerId = round == 0 ? verifiedBroker(brokers[i]) : read(get("/api/brokers/me", brokers[i]), "$.id");
+				ids[i] = read(post("/api/brokerages", owner,
+						"{\"listingId\":\"%s\",\"brokerId\":\"%s\"}".formatted(listing, brokerId)), "$.id");
+			}
+			var start = new java.util.concurrent.CountDownLatch(1);
+			try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+				var results = new java.util.ArrayList<java.util.concurrent.Future<Integer>>();
+				for (int i = 0; i < 2; i++) {
+					int n = i;
+					results.add(pool.submit(() -> {
+						start.await();
+						return post("/api/brokerages/" + ids[n] + "/decision", brokers[n], "{\"accept\":true}").andReturn()
+								.getResponse().getStatus();
+					}));
+				}
+				start.countDown();
+				assertThat(List.of(results.get(0).get(), results.get(1).get())).containsExactlyInAnyOrder(200, 400);
+			}
+		}
+	}
+
+	@Test
 	@DisplayName("중개 의뢰 — 받은 중개사만 동·호수와 문의를 보고, 그만두면 다시 못 본다")
 	void brokerage() throws Exception {
 		String owner = signup();
@@ -166,11 +205,15 @@ class ListingFlowTest extends PlatformTestSupport {
 		String request = "{\"listingId\":\"%s\",\"brokerId\":\"%s\",\"message\":\"부탁드려요\"}".formatted(listing, brokerId);
 		String id = read(post("/api/brokerages", owner, request), "$.id");
 		post("/api/brokerages", owner, request).andExpect(status().isBadRequest());
+		// 중개사는 의뢰에 답하는 중개 업무 화면으로, 집주인은 매물로 이어진다
+		get("/api/alerts/notifications", broker).andExpect(jsonPath("$.notifications[0].kind").value("BROKERAGE"))
+				.andExpect(jsonPath("$.notifications[0].targetType").value("BROKER"));
 		get("/api/listings/" + listing, broker).andExpect(jsonPath("$.viewer").value("VISITOR"));
 
 		post("/api/brokerages/" + id + "/decision", owner, "{\"accept\":true}").andExpect(status().isNotFound());
 		post("/api/brokerages/" + id + "/decision", broker, "{\"accept\":true}").andExpect(status().isOk())
 				.andExpect(jsonPath("$.status").value("ACCEPTED")).andExpect(jsonPath("$.received").value(true));
+		get("/api/alerts/notifications", owner).andExpect(jsonPath("$.notifications[0].targetType").value("LISTING"));
 		get("/api/listings/" + listing, broker).andExpect(jsonPath("$.viewer").value("BROKER"))
 				.andExpect(jsonPath("$.sellerOnly.addressDetail").value("101동 1502호"));
 		get("/api/listings/" + listing, null).andExpect(jsonPath("$.listing.broker.id").value(brokerId));
@@ -183,7 +226,11 @@ class ListingFlowTest extends PlatformTestSupport {
 		post("/api/inquiries/" + room + "/messages", broker, "{\"content\":\"네, 오세요\"}").andExpect(status().isCreated())
 				.andExpect(jsonPath("$.messages[1].senderName").value("바른공인중개사사무소"));
 
-		delete("/api/brokerages/" + id, owner).andExpect(jsonPath("$.status").value("CANCELLED"));
+		delete("/api/brokerages/" + id, broker).andExpect(jsonPath("$.status").value("CANCELLED"));
+		// 앞선 알림을 안 읽었어도 취소 소식은 따로 온다
+		get("/api/alerts/notifications", owner)
+				.andExpect(jsonPath("$.notifications[*].title").value(org.hamcrest.Matchers.hasItems(
+						containsString("의뢰를 받았어요"), containsString("의뢰가 취소됐어요"))));
 		get("/api/inquiries/" + room, broker).andExpect(status().isNotFound());
 		get("/api/listings/" + listing, broker).andExpect(jsonPath("$.viewer").value("VISITOR"));
 		get("/api/inquiries/" + room, owner).andExpect(status().isOk());

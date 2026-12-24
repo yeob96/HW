@@ -15,6 +15,8 @@ import jakarta.persistence.JoinColumn;
 import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
+import com.gongmae.backend.property.TradeType;
+
 import org.hibernate.annotations.OnDelete;
 import org.hibernate.annotations.OnDeleteAction;
 
@@ -39,6 +41,11 @@ public class ListingHistory {
 	@Column(name = "status", nullable = false, length = 10)
 	private Listing.Status status;
 
+	/** 그때의 거래 방식 — 전세로 내놓았다가 매매로 바꾸면 금액의 뜻이 달라진다 */
+	@Enumerated(EnumType.STRING)
+	@Column(name = "trade_type", nullable = false, length = 10)
+	private TradeType tradeType;
+
 	@Column(name = "price")
 	private Long price;
 
@@ -60,6 +67,7 @@ public class ListingHistory {
 		this.id = UUID.randomUUID();
 		this.listingId = l.getId();
 		this.status = l.getStatus();
+		this.tradeType = l.getTradeType();
 		this.price = l.getPrice();
 		this.deposit = l.getDeposit();
 		this.monthlyRent = l.getMonthlyRent();
@@ -68,6 +76,10 @@ public class ListingHistory {
 
 	public Listing.Status getStatus() {
 		return status;
+	}
+
+	public TradeType getTradeType() {
+		return tradeType;
 	}
 
 	public Long getPrice() {

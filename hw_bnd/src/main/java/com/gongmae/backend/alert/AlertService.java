@@ -136,7 +136,7 @@ public class AlertService {
 	/**
 	 * 매물·문의·중개사무소 알림 한 건. 부르는 쪽 거래와 함께 저장하고, 실시간 신호는 커밋된 뒤에 보낸다.
 	 *
-	 * <p>같은 대상의 안 읽은 알림이 이미 있으면 새로 만들지 않는다 — 문의 답장이 열 번 와도 알림함에는 한 줄이면 된다.
+	 * <p>문의는 같은 방의 안 읽은 알림이 이미 있으면 새로 만들지 않는다 — 답장이 열 번 와도 알림함에는 한 줄이면 된다.
 	 *
 	 * @return 새로 만들었으면 true
 	 */
@@ -146,7 +146,8 @@ public class AlertService {
 		if (dedupKey != null && notifications.existsByDedupKey(dedupKey)) {
 			return false;
 		}
-		boolean waiting = !notifications
+		// 문의는 글마다 알리지 않고 방마다 하나로 모은다. 그 밖(의뢰·취소·확인)은 저마다 다른 소식이라 모두 남긴다
+		boolean waiting = AlertNotification.KIND_INQUIRY.equals(kind) && !notifications
 				.findByMemberIdAndTargetTypeAndTargetIdAndReadAtIsNull(memberId, targetType, targetId).isEmpty();
 		if (!waiting) {
 			notifications.save(AlertNotification.about(memberId, kind, targetType, targetId, sourceName, title, body,

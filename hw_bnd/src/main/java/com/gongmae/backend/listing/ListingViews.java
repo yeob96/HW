@@ -62,7 +62,8 @@ public final class ListingViews {
 		}
 	}
 
-	public record HistoryView(Listing.Status status, Long price, Long deposit, Long monthlyRent, Instant changedAt) {
+	public record HistoryView(Listing.Status status, TradeType tradeType, Long price, Long deposit, Long monthlyRent,
+			Instant changedAt) {
 	}
 
 	public record MarketView(long price, double diffPct, int tradeCount12m, LocalDate lastDealDate) {
@@ -79,8 +80,8 @@ public final class ListingViews {
 					d.images().isEmpty() ? null : d.images().get(0).getId(), d.broker());
 			return new DetailView(ListingCard.of(card), l.getDirection(), l.getDescription(),
 					d.images().stream().map(ImageView::of).toList(),
-					d.history().stream().map(h -> new HistoryView(h.getStatus(), h.getPrice(), h.getDeposit(),
-							h.getMonthlyRent(), h.getChangedAt())).toList(),
+					d.history().stream().map(h -> new HistoryView(h.getStatus(), h.getTradeType(), h.getPrice(),
+							h.getDeposit(), h.getMonthlyRent(), h.getChangedAt())).toList(),
 					d.ownerName(),
 					d.market() == null ? null : new MarketView(d.market().price(), d.market().diffPct(),
 							d.market().tradeCount12m(), d.market().lastDealDate()),
