@@ -4,9 +4,9 @@ import { describe, it } from 'node:test'
 import type { ComplexSummary, FavoriteView } from '../src/api/client.ts'
 import type { AssetItem } from '../src/api/platform.ts'
 import { boxOfItems, favoriteItems, homeItems, nextIndex, swipeStep } from '../src/utils/myPlaces.ts'
-import { decideStart, parsePlace } from '../src/utils/startPlace.ts'
+import { decideStart, parsePlace, placeItem } from '../src/utils/startPlace.ts'
 
-const last = { sido: '경기도', code: '41450', area: null, complexId: null }
+const last = { sido: '경기도', code: '41450', area: null, item: null }
 
 describe('어디서 시작할지', () => {
   it('손님 — 처음이면 위치로, 다시 왔으면 보던 곳으로', () => {
@@ -30,12 +30,17 @@ describe('어디서 시작할지', () => {
 
 describe('보던 곳 읽기', () => {
   it('저장한 그대로 읽는다', () => {
-    const place = { sido: '서울특별시', code: '11710', area: '1123064', complexId: 'c1' }
+    const place = { sido: '서울특별시', code: '11710', area: '1123064', item: 'AUCTION:12' }
     assert.deepEqual(parsePlace(JSON.stringify(place)), place)
+    assert.equal(placeItem(place, 'AUCTION'), '12')
+    // 다른 탭에서 연 것은 그 지역까지만
+    assert.equal(placeItem(place, 'COMPLEX'), null)
+    // 예전 모양 (단지만 적던 때)
+    assert.equal(parsePlace('{"sido":"경기도","code":"41450","area":null,"complexId":"c1"}')?.item, 'COMPLEX:c1')
   })
 
   it('시군구가 없으면 동·단지는 버리고, 깨진 값은 처음 온 것으로', () => {
-    assert.deepEqual(parsePlace('{"sido":"경기도","area":"1","complexId":"c"}'), { sido: '경기도', code: null, area: null, complexId: null })
+    assert.deepEqual(parsePlace('{"sido":"경기도","area":"1","complexId":"c"}'), { sido: '경기도', code: null, area: null, item: null })
     for (const raw of [null, '', '{', 'null', '3', '{}', '{"sido":3}', '{"sido":""}']) assert.equal(parsePlace(raw), null, String(raw))
   })
 })

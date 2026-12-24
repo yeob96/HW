@@ -1,5 +1,5 @@
-import type { LngLat, PaddingOptions } from 'maplibre-gl'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import type { LngLat } from 'maplibre-gl'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   type ComplexSummary,
   type FavoriteSnapshot,
@@ -17,28 +17,26 @@ import { FavoriteButton } from '../components/FavoriteButton'
 import { Pager } from '../components/ListPager'
 import { LabeledRange, LabeledSelect, SearchPanel } from '../components/ListTemplate'
 import { MapLoading } from '../components/MapLoading'
-import { MapToolsMenu } from '../components/MapToolsMenu'
+import { AreaTag, MapCorner, MapListPanel, MapSearchOverlay, MapStagePage, MapStatus, MineEntryButton, TopTenRow } from '../components/MapStageParts'
 import { MyItemPanel } from '../components/MyItemPanel'
 import { MyPlacesPanel } from '../components/MyPlacesPanel'
-import { ORBIT_CONTROLS_H, OrbitControls } from '../components/OrbitControls'
 import { TopTenCell } from '../components/PopularPanel'
 import { PriceRangePicker } from '../components/PriceRangePicker'
 import { RegionMultiPicker } from '../components/RegionMultiPicker'
 import { RegionNews } from '../components/RegionNews'
 import { StepRangePicker } from '../components/StepRangePicker'
-import { ISO_MAP_BG } from '../components/createIsoMap'
 import { GEO_VERSION, type IsoPick, type IsoRegions } from '../components/isoMap'
 import { kindColor } from '../utils/favoriteStyle'
 import { formatManwon } from '../utils/format'
 import { boxOf, containsPoint } from '../utils/geoShape'
 import { formatArea } from '../utils/area'
-import { listPanelW, sidePanelW, uiScale } from '../utils/layoutSize'
 import { type MyItem, boxOfItems, nextIndex } from '../utils/myPlaces'
 import { popularRange, scoreDetail } from '../utils/popular'
 import { newsPlaces } from '../utils/regionNews'
-import { NARROW_MIN_H, type PanelPager, type SheetPos, narrowPeekRem } from '../utils/sidePanel'
-import { type LastPlace, type MineKind, decideStart, mineLabel, readLastPlace, saveLastPlace } from '../utils/startPlace'
+import type { PanelPager, SheetPos } from '../utils/sidePanel'
+import { type LastPlace, type MineKind, decideStart, mineLabel, placeItem, readLastPlace, saveLastPlace, visitOf } from '../utils/startPlace'
 import { useLoad } from '../utils/useLoad'
+import { isCompact, isTouch, isWide, useMapStage } from '../utils/useMapStage'
 import { useMyPlaces } from '../utils/useMyPlaces'
 import { ROW_H, usePageSize } from '../utils/usePageSize'
 
@@ -78,12 +76,6 @@ interface Filters {
 }
 const EMPTY: Filters = { q: '', minPrice: '', maxPrice: '', areaMin: '', areaMax: '', ageMin: '', ageMax: '', minTrades: '' }
 
-/** TOP 10 기간 — 목록 창 정렬 자리의 고르개 */
-const TOP_PERIODS: { value: PopularPeriod; label: string }[] = [
-  { value: 'day', label: '일간' },
-  { value: 'week', label: '주간' },
-  { value: 'month', label: '월간' },
-]
 type Sort = 'popular' | 'price' | 'name'
 const SORTS: { value: Sort; label: string }[] = [
   { value: 'popular', label: '인기순' },
@@ -91,14 +83,6 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: 'name', label: '이름순' },
 ]
 
-/** 접은 검색창 손잡이 높이 (px) — 위 메뉴 줄 바로 아래에 이만큼 남는다 */
-const FOLD_HANDLE_H = 26
-/** 검색창을 접었을 때 양옆 창의 위 끝 (px) — 오른쪽 위 지도 설정 단추를 덮을 만큼 올린다 */
-const FOLDED_TOP = 12
-/** 창이 가운데 손잡이 자리까지 닿으면 손잡이 아래로 (겹치지 않게) */
-const FOLDED_TOP_UNDER_HANDLE = FOLD_HANDLE_H + 6
-/** 손잡이('검색 ⌄') 폭의 절반 + 여유 (px) */
-const HANDLE_HALF = 48
 /** 칸으로 들어갈 때 화면에 담을 가장 작은 범위(도, 약 800m) — 아주 작은 칸도 동네가 보이게 */
 const AREA_MIN_DEG = 0.008
 /** 시군구 안의 칸(행정동) — scripts/build-emd-areas.mjs (서울·인천·경기). 시군구를 처음 고를 때 한 번 받는다 */
@@ -107,20 +91,8 @@ const EMD_AREAS_URL = `/geo/korea-emd-areas.geojson?v=${GEO_VERSION}`
 const KOREA_CENTER = { lat: 36.0, lng: 127.8 }
 
 const pathOf = (r: Sigungu) => `${r.sido}>${r.name}`
-const isWide = () => window.matchMedia('(min-width: 640px)').matches
-/**
- * 이보다 좁으면 단지 창을 오른쪽 옆 창 대신 휴대폰처럼 아래 반에 (목록 창은 왼쪽으로 비켜 준다) —
- * 옆 창으로 두면 왼쪽 목록 창(384px)·가운데 지도(112px)를 빼고 480px 도 안 남아 단지명·탭·표가 찌그러진다 (태블릿 세로 768px → 272px)
- */
-const COMPACT_W = 976
-/** 손가락으로 쓰는 화면 — 태블릿·폴더블처럼 넓어도 */
-const isTouch = () => window.matchMedia('(pointer: coarse)').matches
-
-/** 좁은 화면에서 단지 창의 위 끝 (px, 지도 높이 h 에서) — ComplexSidePanel 과 같은 셈 (반이면 낮은 화면에서도 NARROW_MIN_H 는 보이게) */
-const sheetTop = (h: number, pos: 'half' | 'down', paged: boolean) => (pos === 'down' ? h - 12 - narrowPeekRem(paged) * 16 * uiScale() : Math.min(h * 0.5, h - 12 - NARROW_MIN_H))
-
-/** 이번 접속 동안 — 다른 탭에 다녀와도 내 목록과 지역 둘러보기 가운데 보던 쪽, 보던 물건으로 돌아온다 */
-const visit: { member: string | null; browsing: boolean; key: string | null } = { member: null, browsing: false, key: null }
+/** 이번 접속 동안 보던 쪽 — 다른 탭에 다녀와도 내 목록과 지역 둘러보기 가운데 보던 쪽, 보던 물건으로 돌아온다 */
+const visit = visitOf('apt')
 
 export function AptMapPage() {
   const [regions, setRegions] = useState<Sigungu[]>([])
@@ -138,8 +110,6 @@ export function AptMapPage() {
   const [filters, setFilters] = useState<Filters>(EMPTY)
   const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
   const [showDetail, setShowDetail] = useState(false)
-  /** 검색창 접기를 손잡이로 고른 뜻 — null 이면 저절로 (아래 canFold·searchFolded) */
-  const [searchPref, setSearchPref] = useState<boolean | null>(null)
   const [sort, setSort] = useState<Sort>('popular')
   const [period, setPeriod] = useState<PopularPeriod>('day')
   /** 왼쪽 목록에서 마우스를 올린 단지 — 지도의 그 자리에 핀 */
@@ -171,78 +141,16 @@ export function AptMapPage() {
   const mineItems = mine ? my[mine] : null
   const [hoverKey, setHoverKey] = useState<string | null>(null)
   const mapControls = useRef<ComplexMapControls>(null)
-  /** 좁은 화면에서 단지 창을 올리거나 내린 자리 — 단지를 새로 열면 다시 반부터 */
-  const [sheet, setSheet] = useState<{ id: string; pos: SheetPos } | null>(null)
-  /** 지도 설정 버튼들이 아래로 내려와 있는지 */
-  const [toolsOpen, setToolsOpen] = useState(false)
-
-  /**
-   * 동(읍·면) 칸에 들어가거나 오른쪽 단지 창이 뜨면 검색창·상세검색을 위로 스르륵 접는다 — 지도를 넓게.
-   * 위 메뉴 줄 바로 아래 손잡이를 누르면 내려오고 다시 누르면 올라간다 (양옆 창도 같이 오르내린다).
-   * 손잡이로 고른 뜻은 다른 칸·다른 단지로 옮기면 다시 저절로(접힘)
-   */
-  const placeKey = `${mine}|${area}|${picked?.open ? picked.id : ''}`
-  const [prevPlaceKey, setPrevPlaceKey] = useState(placeKey)
-  if (placeKey !== prevPlaceKey) {
-    setPrevPlaceKey(placeKey)
-    setSearchPref(null)
-  }
-  const canFold = area != null || picked?.open === true || mine != null
-  // 내 목록은 지역·조건으로 찾는 것이 아니라 검색창을 손잡이까지 감춘다 ('지역 둘러보기'를 누르면 내려온다)
-  const searchFolded = canFold && (mine != null || searchPref == null || !searchPref)
-
-  // 화면 가득 — 위 메뉴 줄 높이(글꼴·버튼에 따라 57~61px)를 재서 나머지를 모두 지도로. 창 크기가 바뀌면 다시 잰다
-  const pageRef = useRef<HTMLDivElement>(null)
-  useLayoutEffect(() => {
-    const el = pageRef.current
-    if (!el) return
-    const fit = () => {
-      el.style.height = `calc(100dvh - ${Math.max(0, el.getBoundingClientRect().top + window.scrollY)}px)`
-    }
-    fit()
-    window.addEventListener('resize', fit)
-    return () => window.removeEventListener('resize', fit)
-  }, [])
-
-  // 검색창 아래 끝 — 목록 창은 그 아래부터. 상세검색을 펼치면 같이 내려간다
-  const searchRef = useRef<HTMLDivElement>(null)
-  const [searchBottom, setSearchBottom] = useState(84)
-  const searchBottomRef = useRef(84)
-  useLayoutEffect(() => {
-    const el = searchRef.current
-    if (!el) return
-    const measure = () => {
-      const page = pageRef.current?.getBoundingClientRect().top ?? 0
-      const bottom = Math.round(el.getBoundingClientRect().bottom - page)
-      searchBottomRef.current = bottom
-      setSearchBottom(bottom)
-    }
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-
-  // 검색창 덩어리(검색창·안내·손잡이) 높이 — 접을 때 손잡이만 남기고 그만큼 올린다
-  const overlayRef = useRef<HTMLDivElement>(null)
-  const [overlayH, setOverlayH] = useState(0)
-  useLayoutEffect(() => {
-    const el = overlayRef.current
-    if (!el) return
-    const measure = () => setOverlayH(el.offsetHeight)
-    measure()
-    const ro = new ResizeObserver(measure)
-    ro.observe(el)
-    return () => ro.disconnect()
-  }, [])
-
-  /** 시군구를 맞출 때 목록 창 자리를 비운다 — 넓은 화면은 왼쪽, 휴대폰은 아래 반 */
-  const cityPadding = (): PaddingOptions => {
-    const top = searchBottomRef.current + 16
-    if (isWide()) return { top, left: listPanelW() + 40, right: 72, bottom: 56 }
-    const h = pageRef.current?.clientHeight ?? 700
-    return { top, left: 16, right: 16, bottom: Math.round(h * 0.5) + 16 }
-  }
+  const stage = useMapStage({
+    controls: mapControls,
+    pickedId,
+    placeKey: `${mine}|${area}`,
+    foldable: area != null || mine != null,
+    // 내 목록은 지역·조건으로 찾는 것이 아니라 검색창을 손잡이까지 감춘다 ('지역 둘러보기'를 누르면 내려온다)
+    bare: mine != null,
+    paged: (mineItems?.length ?? 0) > 1,
+  })
+  const { narrow, listYields, panelTop, showSpot, setSheet } = stage
 
   useEffect(() => {
     fetchRegions().then(setRegions).catch(setRegionsError)
@@ -438,23 +346,6 @@ export function AptMapPage() {
     mapControls.current?.showBox([w - padX, s - padY, e + padX, n + padY])
   }
 
-  /** 내 목록에서 옆으로 넘겨 볼 것이 있는지 — 창 손잡이 줄이 그만큼 높다 */
-  const paged = (mineItems?.length ?? 0) > 1
-  /** 휴대폰·태블릿 세로에서 단지를 둘 자리 — 검색 손잡이 아래부터 단지 창 위까지 */
-  const roomAbove = (pos: 'half' | 'down') => {
-    // 단지 창이 뜨면 검색창이 접히므로 접힌 높이로 맞춘다
-    const top = FOLDED_TOP_UNDER_HANDLE + 16
-    const h = pageRef.current?.clientHeight ?? 700
-    const side = pos === 'down' ? 4 : 16
-    return { top, left: side, right: side, bottom: Math.min(h - Math.max(top, sheetTop(h, pos, paged)) + 16, h - top - 40) }
-  }
-  /** 단지 창을 올리고 내린다 — 끝까지 내리면 도는 단지를 넓어진 지도 가운데로, 다시 올리면 위 반으로 */
-  const moveSheet = (id: string, pos: SheetPos) => {
-    setSheet({ id, pos })
-    const was = sheet?.id === id ? sheet.pos : 'half'
-    if ((was === 'down') !== (pos === 'down')) mapControls.current?.reframe(roomAbove(pos === 'down' ? 'down' : 'half'))
-  }
-
   /** 단지를 고른다 — 오른쪽 창을 띄우고, 지도는 그 단지를 양옆 창 사이 가운데에 크게 */
   const openComplex = (id: string) => {
     setResume(null)
@@ -462,19 +353,6 @@ export function AptMapPage() {
     setSheet(null)
     const c = complexes.find((x) => x.id === id)
     if (c?.lat != null && c.lng != null) showSpot(c.lng, c.lat, c.id)
-  }
-  /** 지도를 그 자리로 — 창이 가리지 않는 곳 가운데에 크게. id 는 단지면 (대지가 다 보이게 맞춘다) */
-  const showSpot = (lng: number, lat: number, id?: string, pos: 'half' | 'down' = 'half') => {
-    if (window.innerWidth < COMPACT_W) {
-      // 휴대폰·태블릿 세로 — 단지 창이 아래 반을 차지하므로 위 반 가운데에 두고, 여기서도 오빗 촬영처럼 빙 돈다
-      mapControls.current?.showComplex(lng, lat, roomAbove(pos), true, id)
-      return
-    }
-    const top = FOLDED_TOP_UNDER_HANDLE + 16
-    const side = sidePanelW(window.innerWidth)
-    // 단지를 가운데 두고 카메라가 빙 돈다 — 오빗 촬영처럼.
-    // 넓은 터치 화면은 목록 창이 왼쪽으로 비켜 주므로 그 자리까지 써서 단지를 둔다
-    mapControls.current?.showComplex(lng, lat, { top, left: isTouch() ? 16 : listPanelW() + 40, right: side + 28, bottom: 56 }, true, id)
   }
   /** 오른쪽 창 닫기 — 지도는 보던 칸(동)으로, 칸을 안 골랐으면 시군구로 다시 */
   const closeComplex = () => {
@@ -500,8 +378,7 @@ export function AptMapPage() {
       mapControls.current?.home()
       return
     }
-    const h = pageRef.current?.clientHeight ?? 700
-    mapControls.current?.showBox(box, isWide() ? { top: 72, left: listPanelW() + 64, right: 88, bottom: 72 } : { top: 56, left: 36, right: 64, bottom: Math.round(h * 0.5) + 32 })
+    mapControls.current?.showBox(box, stage.boxPadding())
   }
   /** 목록에서 하나를 연다 — from 은 넘겨 온 쪽, 휴대폰에서 창을 올리고 내려 둔 자리(pos)는 넘겨도 그대로 */
   const openMine = (item: MyItem, from: PanelPager['from'] = 0, pos: SheetPos = 'half') => {
@@ -523,7 +400,7 @@ export function AptMapPage() {
     setHoverKey(null)
     setPicked(null)
     const items = my[kind] ?? []
-    const first = window.innerWidth < COMPACT_W || isTouch() ? null : (items.find((i) => i.key === visit.key) ?? items[0])
+    const first = isCompact() || isTouch() ? null : (items.find((i) => i.key === visit.key) ?? items[0])
     if (first) openMine(first)
     else showMine(items)
   }
@@ -536,13 +413,13 @@ export function AptMapPage() {
   const mineIndex = mineItems && shownPick ? mineItems.findIndex((i) => i.key === shownPick) : -1
   const mineItem = mineIndex >= 0 ? mineItems![mineIndex] : null
   const pager: PanelPager | undefined =
-    mine && mineItems && mineIndex >= 0 && paged
+    mine && mineItems && mineIndex >= 0 && mineItems.length > 1
       ? {
           label: mineLabel(mine),
           index: mineIndex,
           total: mineItems.length,
           from: picked?.from ?? 0,
-          go: (step) => openMine(mineItems[nextIndex(mineIndex, step, mineItems.length)], step, narrow && sheet?.id === shownPick ? sheet.pos : 'half'),
+          go: (step) => openMine(mineItems[nextIndex(mineIndex, step, mineItems.length)], step, narrow ? stage.sheetOf(shownPick) : 'half'),
         }
       : undefined
   /** 지도에 넘기는 것 — 시세를 아는 단지(대지·동 번호·차·역 기둥), 점, 단지가 아닌 고른 곳 */
@@ -575,14 +452,15 @@ export function AptMapPage() {
   }, [mine, sido])
   /** 보던 곳으로 — deep 이면 동·단지까지 */
   const goPlace = (place: LastPlace, deep: boolean) => {
-    const r = regions.find((x) => x.code === place.code)
+    // 공매·경매에서 보던 곳은 시 코드라, 구가 나뉜 시면 그 시의 첫 구로
+    const r = regions.find((x) => x.code === place.code) ?? regions.find((x) => x.sido === place.sido && x.code.slice(0, 4) === place.code?.slice(0, 4))
     if (!r) {
       setSido(place.sido)
       mapControls.current?.showSido(place.sido)
       return
     }
     openRegion(r, true)
-    if (deep && (place.area || place.complexId)) setResume(place)
+    if (deep && (place.area || placeItem(place, 'COMPLEX'))) setResume(place)
   }
   /** 처음 온 사람 — 지금 있는 곳의 시도로. 위치는 이 안에서 시도를 찾는 데만 쓰고 어디에도 보내지 않는다. 못 받으면 전국 그대로 */
   const goHere = (map: IsoRegions) => {
@@ -627,16 +505,17 @@ export function AptMapPage() {
 
   // 보던 동·단지로 이어서 — 동 칸이 오면 칸을 고르고, 단지 목록이 오면 단지를 연다 (칸을 바꾸면 단지 창이 닫히므로 한 번에 하나씩)
   useEffect(() => {
-    if (!resume || !focus || focus.code !== resume.code) return
+    if (!resume || !focus) return
+    const complexId = placeItem(resume, 'COMPLEX')
     if (resume.area && resume.area !== area) {
       if (areasData.loading) return
       if (!areaIndex.info.has(resume.area)) setResume({ ...resume, area: null })
-      else if (resume.complexId) setArea(resume.area)
+      else if (complexId) setArea(resume.area)
       else enterArea(resume.area)
       return
     }
-    if (resume.complexId && loading) return
-    if (resume.complexId && complexes.some((c) => c.id === resume.complexId)) openComplex(resume.complexId)
+    if (complexId && loading) return
+    if (complexId && complexes.some((c) => c.id === complexId)) openComplex(complexId)
     else {
       setResume(null)
       if (area) enterArea(area) // 단지가 없어졌으면 보던 동까지만
@@ -647,7 +526,7 @@ export function AptMapPage() {
   // 지금 보는 곳을 이 브라우저에 적어 둔다 — 다음에 여기서 시작한다. 내 목록과 전국은 적지 않고, 이어서 들어가는 중에는 다 들어간 뒤에
   useEffect(() => {
     if (mine || resume || !sido) return
-    saveLastPlace({ sido, code: focus?.code ?? null, area, complexId: focus ? pickedId : null })
+    saveLastPlace({ sido, code: focus?.code ?? null, area, item: focus && pickedId ? `COMPLEX:${pickedId}` : null })
   }, [mine, resume, sido, focus, area, pickedId])
 
   /**
@@ -761,66 +640,18 @@ export function AptMapPage() {
   // 그동안은 마우스를 올려도 판·칸이 늦게 반응하므로 지도에 '불러오는 중'을 띄운다 (지도 조작은 막지 않는다)
   const busy = mapBusy || loading || (focus != null && areasData.loading) || (regions.length === 0 && regionsError == null)
 
-  // 접힌 손잡이와 양옆 창이 겹치는지 — 휴대폰은 창이 가로를 다 쓰고, 좁은 창에서는 오른쪽 단지 창(최대 780px)이 가운데까지 온다
-  const [viewW, setViewW] = useState(() => window.innerWidth)
-  const [viewH, setViewH] = useState(() => window.innerHeight)
-  useEffect(() => {
-    const onResize = () => {
-      setViewW(window.innerWidth)
-      setViewH(window.innerHeight)
-    }
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-  const center = viewW / 2
-  const leftReachesHandle = listPanelW() + 16 > center - HANDLE_HALF
-  /** 단지 창을 휴대폰처럼 아래 반에 (가로를 다 쓴다) — 태블릿 세로까지 */
-  const narrow = viewW < COMPACT_W
-  const rightReachesHandle = picked?.open === true && (narrow || viewW - 12 - sidePanelW(viewW) < center + HANDLE_HALF)
-  const handleCovered = viewW < 640 || leftReachesHandle || rightReachesHandle
-  /**
-   * 왼쪽 목록 창 — 단지 창이 뜨면 왼쪽으로 스르륵 비켜 준다: 좁은 화면, 그리고 넓어도 터치 화면(태블릿 가로·펼친 폴더블)은
-   * 목록 창과 단지 창 사이가 좁아 도는 지도가 거의 안 보이므로 목록 자리에서 돌게 한다. 닫으면 목록 창이 왼쪽에서 돌아온다
-   */
-  const listYields = (narrow || isTouch()) && pickedId != null
   const listShown = panelOpen && !listYields
   /** 둘러보는 중에 내 목록으로 돌아가는 단추 — 관심이 있으면 관심, 없으면 내 집 */
   const mineEntry: MineKind | null = mine ? null : my.favorites?.length ? 'favorites' : my.homes?.length ? 'homes' : null
-  const foldedTop = handleCovered && !mine ? FOLDED_TOP_UNDER_HANDLE : FOLDED_TOP
-
-  /** 목록 창·누른 단지 카드의 위 끝 — 검색창 아래 (접었으면 손잡이 아래) */
-  const panelTop = canFold ? (searchFolded ? foldedTop : overlayH + 8) : searchBottom + 8
-
-  /** 좁은 화면에서 단지 창의 자리 — 위까지 펼치면 지도가 가려지므로 도는 것을 멈추고, 내리면 이어서 돈다 */
-  const sheetPos = narrow && pickedId != null && sheet?.id === pickedId ? sheet.pos : 'half'
-  const raised = sheetPos === 'up'
-  useEffect(() => mapControls.current?.coverOrbit(raised), [raised])
-  /**
-   * 회전 멈춤 단추·나침반 자리 — 좁은 화면은 지도 설정 단추 자리(검색창이 접혀 설정 단추가 숨었을 때), 검색창이 내려와 있으면 그 아래.
-   * 설정 버튼들이 내려오면 그만큼 더 아래로. 넓은 화면은 오른쪽이 단지 창이라 창 바로 왼쪽, 창과 같은 높이에
-   */
-  const toolsTop = viewW < 640 ? 22 : 26
-  const orbitTop = !narrow ? panelTop : searchFolded ? toolsTop : toolsTop + 48 + (toolsOpen ? 94 : 0)
-  const orbitRight = !narrow ? 12 + sidePanelW(viewW) + 12 : viewW < 640 ? 12 : 16
-  /** 단지 창 위로 단추가 들어갈 자리가 있는지 — 가로로 눕힌 휴대폰은 지도가 거의 안 남는다 */
-  const mapH = viewH - 57
-  const orbitFits = !narrow || sheetTop(mapH, sheetPos === 'down' ? 'down' : 'half', paged) >= orbitTop + ORBIT_CONTROLS_H + 8
 
   return (
-    // 화면 가득 — 위 메뉴 줄을 뺀 나머지가 모두 지도 (높이는 위에서 잰다. 재기 전에는 57px 로)
-    // 단지 창이 떠 있으면 지도 오른쪽 아래 정보(i) 단추를 숨긴다 — 넓은 화면은 창 모서리 밖으로 반쯤 삐져나와 보였다 (닫으면 다시).
-    // 좁은 화면은 단지 창이 아래 끝까지 덮으므로 왼쪽 아래 축척도 숨긴다 (비치는 창 뒤로 어른거리지 않게)
-    <div
-      ref={pageRef}
-      className={`relative h-[calc(100dvh-57px)] overflow-hidden text-neutral-900 dark:text-neutral-100 ${ISO_MAP_BG} ${shownPick ? '[&_.maplibregl-ctrl-bottom-right]:invisible' : ''} ${shownPick && narrow ? '[&_.map-scale]:invisible' : ''}`}
-    >
-      <h1 className="sr-only">아파트 시세</h1>
+    <MapStagePage stage={stage} title="아파트 시세" covered={shownPick != null}>
       <ComplexMap
         ref={mapControls}
         externalControls
         locked
         onWheelOut={wheelOut}
-        cityPadding={cityPadding}
+        cityPadding={stage.cityPadding}
         nearDetail
         complexes={mine ? mineComplexes : items}
         heatPoints={heatPoints}
@@ -861,133 +692,84 @@ export function AptMapPage() {
 
       <MapLoading show={busy} />
 
-      {/* 지도 위 — 가운데 검색창과 그 아래 안내 한 줄. 빈 자리는 지도를 그대로 누를 수 있게 */}
-      {/* 동 칸에 들어가면 위로 접힌다 — 손잡이만 위 메뉴 줄 바로 아래에 남는다 */}
-      <div
-        ref={overlayRef}
-        style={{ transform: searchFolded ? `translateY(-${Math.max(overlayH - (mine ? 0 : FOLD_HANDLE_H), 0)}px)` : undefined }}
-        className={`pointer-events-none absolute inset-x-0 top-0 z-[70] flex flex-col gap-2 p-3 pr-16 transition-transform duration-500 ease-out sm:p-4 sm:pr-[72px] min-[1040px]:pr-4 ${canFold ? 'pb-0!' : ''}`}
-      >
-        <div className={`pointer-events-auto mx-auto w-full max-w-(--search-w) transition-opacity duration-500 ${searchFolded ? 'pointer-events-none! opacity-0' : ''}`} inert={searchFolded}>
-          <div ref={searchRef}>
-            <SearchPanel
-              floating
-              label="아파트 단지 검색"
-              region={
-                // 임대와 같은 지역 창 — 아파트 시세는 시군구 하나만 (고르면 그 시군구로 스르륵 가고 창이 닫힌다)
-                <RegionMultiPicker
-                  regions={tree}
-                  depth={2}
-                  single
-                  value={focus ? [pathOf(focus)] : []}
-                  onChange={(paths) => {
-                    const r = regions.find((x) => pathOf(x) === paths[0])
-                    if (r) openRegion(r, true)
-                  }}
-                />
-              }
-              second={
-                // 공매와 같은 가격 슬라이더 — 최근 6개월 실거래 중앙값
-                <PriceRangePicker title="시세 (최근 6개월 실거래 중앙값)" min={filters.minPrice} max={filters.maxPrice} onChange={(range) => update(range)} />
-              }
-              query={filters.q}
-              onQuery={(q) => update({ q })}
-              placeholder="단지명·동"
-              detailCount={[filters.areaMin || filters.areaMax, filters.ageMin || filters.ageMax, filters.minTrades].filter(Boolean).length}
-              detailOpen={showDetail}
-              onDetailToggle={() => setShowDetail((v) => !v)}
-              onReset={() => setFilters(EMPTY)}
-              detail={
-                // 전용면적·연식은 가격처럼 슬라이더로 범위를 고른다
-                <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
-                  <LabeledRange label="전용면적 (대표 평형)">
-                    <AreaRangePicker min={filters.areaMin} max={filters.areaMax} onChange={(areaMin, areaMax) => update({ areaMin, areaMax })} />
-                  </LabeledRange>
-                  <LabeledRange label="연식">
-                    <AgeRangePicker min={filters.ageMin} max={filters.ageMax} onChange={(ageMin, ageMax) => update({ ageMin, ageMax })} />
-                  </LabeledRange>
-                  <LabeledSelect label="1년 거래" value={filters.minTrades} onChange={(minTrades) => update({ minTrades })}>
-                    <option value="">전체</option>
-                    <option value="5">5건 이상</option>
-                    <option value="10">10건 이상</option>
-                    <option value="20">20건 이상</option>
-                  </LabeledSelect>
-                </div>
-              }
-            />
-          </div>
-          {(status || mineEntry) && (
-            // 목록 창이 열려 있으면 오른쪽 끝으로 — 가운데에 두면 좁은 창에서 목록 머리를 덮는다
-            <div className={`mt-2 flex flex-wrap items-center justify-center gap-1.5 ${focus ? 'sm:justify-end' : ''}`}>
-              {status && (
-                <p className="w-fit max-w-full truncate rounded-full bg-white/70 px-3 py-1 text-xs text-neutral-600 shadow-sm backdrop-blur-md dark:bg-neutral-900/70 dark:text-neutral-300" role="status">
-                  {status}
-                </p>
-              )}
+      <MapSearchOverlay
+        stage={stage}
+        listOpen={focus != null}
+        search={
+          <SearchPanel
+            floating
+            label="아파트 단지 검색"
+            region={
+              // 임대와 같은 지역 창 — 아파트 시세는 시군구 하나만 (고르면 그 시군구로 스르륵 가고 창이 닫힌다)
+              <RegionMultiPicker
+                regions={tree}
+                depth={2}
+                single
+                value={focus ? [pathOf(focus)] : []}
+                onChange={(paths) => {
+                  const r = regions.find((x) => pathOf(x) === paths[0])
+                  if (r) openRegion(r, true)
+                }}
+              />
+            }
+            second={
+              // 공매와 같은 가격 슬라이더 — 최근 6개월 실거래 중앙값
+              <PriceRangePicker title="시세 (최근 6개월 실거래 중앙값)" min={filters.minPrice} max={filters.maxPrice} onChange={(range) => update(range)} />
+            }
+            query={filters.q}
+            onQuery={(q) => update({ q })}
+            placeholder="단지명·동"
+            detailCount={[filters.areaMin || filters.areaMax, filters.ageMin || filters.ageMax, filters.minTrades].filter(Boolean).length}
+            detailOpen={showDetail}
+            onDetailToggle={() => setShowDetail((v) => !v)}
+            onReset={() => setFilters(EMPTY)}
+            detail={
+              // 전용면적·연식은 가격처럼 슬라이더로 범위를 고른다
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+                <LabeledRange label="전용면적 (대표 평형)">
+                  <AreaRangePicker min={filters.areaMin} max={filters.areaMax} onChange={(areaMin, areaMax) => update({ areaMin, areaMax })} />
+                </LabeledRange>
+                <LabeledRange label="연식">
+                  <AgeRangePicker min={filters.ageMin} max={filters.ageMax} onChange={(ageMin, ageMax) => update({ ageMin, ageMax })} />
+                </LabeledRange>
+                <LabeledSelect label="1년 거래" value={filters.minTrades} onChange={(minTrades) => update({ minTrades })}>
+                  <option value="">전체</option>
+                  <option value="5">5건 이상</option>
+                  <option value="10">10건 이상</option>
+                  <option value="20">20건 이상</option>
+                </LabeledSelect>
+              </div>
+            }
+          />
+        }
+        below={
+          (status || mineEntry || regionsError != null) && (
+            <>
+              {status && <MapStatus>{status}</MapStatus>}
               {mineEntry && (
-                <button
-                  type="button"
-                  onClick={() => enterMine(mineEntry)}
-                  className="cursor-pointer rounded-full bg-orange-500 px-3 py-1 text-xs font-semibold text-white shadow-sm transition-colors hover:bg-orange-600"
-                >
+                <MineEntryButton onClick={() => enterMine(mineEntry)}>
                   내 {mineEntry === 'homes' ? '집' : '관심'} {my[mineEntry]?.length} 보기
-                </button>
+                </MineEntryButton>
               )}
-            </div>
-          )}
-          {regionsError != null && (
-            <div className="mt-2">
-              <ApiProblem error={regionsError} />
-            </div>
-          )}
-        </div>
-        {/* 손잡이 — 누르면 검색창이 내려오고, 다시 누르면 올라간다 (동 칸에 들어갔을 때만) */}
-        {canFold && !mine && (
-          <button
-            type="button"
-            onClick={() => setSearchPref(searchFolded)}
-            aria-expanded={!searchFolded}
-            aria-label={searchFolded ? '검색창 펼치기' : '검색창 접기'}
-            title={searchFolded ? '검색창 펼치기' : '검색창 접기'}
-            style={{ height: FOLD_HANDLE_H }}
-            className="pointer-events-auto mx-auto -mt-2 flex cursor-pointer items-center gap-1 rounded-b-xl border border-t-0 border-white/50 bg-white/70 px-4 text-xs font-medium text-neutral-600 shadow-md backdrop-blur-md transition-colors hover:bg-white/90 hover:text-neutral-900 dark:border-neutral-700/50 dark:bg-neutral-900/70 dark:text-neutral-300 dark:hover:bg-neutral-900/90 dark:hover:text-neutral-50"
-          >
-            {searchFolded && <span>검색</span>}
-            <svg viewBox="0 0 24 24" className={`size-4 transition-transform duration-300 ${searchFolded ? '' : 'rotate-180'}`} fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
-              <path d="m6 9 6 6 6-6" />
-            </svg>
-          </button>
-        )}
-      </div>
+              {regionsError != null && (
+                <div className="w-full">
+                  <ApiProblem error={regionsError} />
+                </div>
+              )}
+            </>
+          )
+        }
+      />
 
       {/* 시군구 안에서 마우스를 올린 동 — 지도 아래 가운데 (구역 이름표 자리) */}
       {focus && hoverArea && areaIndex.info.get(hoverArea) && (() => {
         const hovered = areaIndex.info.get(hoverArea)
         // 같은 시의 다른 구 칸 — 그 구 단지는 아직 안 받아 단지 수 대신 구 이름을 앞에 붙인다
         const other = hovered && hovered.sgg !== focus.code ? regions.find((r) => r.code === hovered.sgg) : null
-        return (
-          <p className="pointer-events-none absolute bottom-3 left-1/2 z-40 -translate-x-1/2 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs whitespace-nowrap shadow dark:bg-neutral-900/95">
-            {other && <span className="mr-1 text-neutral-500 dark:text-neutral-400">{other.name}</span>}
-            <span className="font-semibold text-neutral-900 dark:text-neutral-50">{hovered?.name}</span>
-            {!other && (
-              <span className="ml-1.5 font-semibold text-orange-600 dark:text-orange-400">{(hovered?.count ?? 0).toLocaleString()}단지</span>
-            )}
-            <span className="ml-1.5 text-neutral-500 dark:text-neutral-400">{hoverArea === area ? '· 보고 있는 구역' : '· 눌러서 보기'}</span>
-          </p>
-        )
+        return <AreaTag city={other?.name} name={hovered?.name ?? ''} count={other ? null : (hovered?.count ?? 0)} unit="단지" current={hoverArea === area} />
       })()}
 
-      {/* 지도 설정 — 검색창 밖 오른쪽 위, 검색창 버튼과 같은 높이. 누르면 2D·노선도가 아래로 (확대·축소는 없다) */}
-      {/* 검색창을 접고 단지 창이 떠 있으면 숨긴다 — 단지 창이 손잡이 아래로 내려올 때 설정 단추 윗머리만 삐져나왔다 */}
-      <div
-        inert={searchFolded && picked?.open === true}
-        className={`absolute top-[22px] right-3 z-50 rounded-lg shadow-lg transition-[opacity,translate] duration-500 ease-out sm:top-[26px] sm:right-4 ${searchFolded && picked?.open ? 'pointer-events-none -translate-y-14 opacity-0' : ''}`}
-      >
-        <MapToolsMenu controls={mapControls} zoom={false} rail={railShown} onRail={(on) => setRailPref(on === railAuto ? null : on)} onOpenChange={setToolsOpen} />
-      </div>
-
-      {/* 도는 지도 멈춤·다시 시작과 나침반 — 단지를 골랐을 때만. 단지 창을 위까지 펼치면 설정 단추처럼 위로 올라가 사라진다 */}
-      {shownPick && <OrbitControls controls={mapControls} top={orbitTop} right={orbitRight} hidden={pickedId == null || raised || !orbitFits} />}
+      <MapCorner stage={stage} controls={mapControls} picked={pickedId != null} shown={shownPick != null} rail={railShown} onRail={(on) => setRailPref(on === railAuto ? null : on)} />
 
       {/* 고른 단지 — 오른쪽 창 (상세 화면 대신). 단지가 바뀌면 처음부터 */}
       {/* 휴대폰은 목록 창과 같은 아래 반에 오른쪽에서 들어오고(목록 창은 왼쪽으로 빠진다), 닫으면 반대로 */}
@@ -998,8 +780,8 @@ export function AptMapPage() {
           top: panelTop,
           narrow,
           leaving: pickedId !== shownPick,
-          pos: sheet?.id === shownPick ? sheet.pos : ('half' as const),
-          onMove: (pos: SheetPos) => moveSheet(shownPick, pos),
+          pos: stage.sheetOf(shownPick),
+          onMove: (pos: SheetPos) => stage.moveSheet(shownPick, pos),
           onClose: closeComplex,
           pager,
         }
@@ -1028,58 +810,21 @@ export function AptMapPage() {
         />
       )}
 
-      {/* 왼쪽 목록 창 — 시군구를 고르면 왼쪽에서 스르륵. 많이 비치게. 휴대폰은 아래 반 */}
-      <aside
-        aria-label="고른 시군구 단지 목록"
-        inert={!listShown}
-        style={{ top: panelTop }}
-        className={[
-          'group/list absolute bottom-11 left-3 z-40 flex w-[calc(100%-24px)] flex-col rounded-2xl border border-white/50 bg-white/45 shadow-xl backdrop-blur-md transition-[translate,opacity,top] duration-500 ease-out max-sm:top-[50%]! sm:left-4 sm:w-(--list-w) dark:border-neutral-700/50 dark:bg-neutral-900/45',
-          listShown ? 'translate-x-0 opacity-100' : 'pointer-events-none -translate-x-[110%] opacity-0',
-        ].join(' ')}
+      <MapListPanel
+        label="고른 시군구 단지 목록"
+        shown={listShown}
+        top={panelTop}
+        eyebrow={shownRegion?.sido}
+        title={shownRegion?.name}
+        area={area ? areaIndex.info.get(area)?.name : null}
+        count={loading ? '…' : `${sorted.length.toLocaleString()}건`}
+        sort={sort}
+        sorts={SORTS}
+        onSort={setSort}
+        onClose={closeRegion}
+        closeLabel={area ? '구역 닫기 — 시군구 화면으로' : '목록 닫기 — 시도 화면으로'}
       >
-        {/* 지역 이름과 정렬·닫기를 한 줄에 — 정렬·닫기는 이름 줄 높이에 (창을 384px 로 넓혀 긴 이름도 한 줄에) */}
-        <div className="flex items-end justify-between gap-2 px-4 pt-3 pb-2">
-          <div className="min-w-0">
-            <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">{shownRegion?.sido}</p>
-            <p className="flex items-baseline gap-2">
-              <span className="truncate text-base font-bold">
-                {shownRegion?.name}
-                {area && <span className="text-neutral-500 dark:text-neutral-400"> › {areaIndex.info.get(area)?.name}</span>}
-              </span>
-              <span className="shrink-0 text-sm font-semibold text-orange-600 dark:text-orange-400">{loading ? '…' : `${sorted.length.toLocaleString()}건`}</span>
-            </p>
-          </div>
-          {/* 목록 정렬 · 닫기 */}
-          <div className="flex shrink-0 items-center gap-1">
-          <select
-            aria-label="정렬"
-            value={sort}
-            onChange={(e) => setSort(e.target.value as Sort)}
-            className="h-7 shrink-0 cursor-pointer rounded-lg border border-neutral-300/70 bg-white/70 px-1.5 text-xs text-neutral-700 outline-none focus:border-orange-500 dark:border-neutral-600/70 dark:bg-neutral-800/70 dark:text-neutral-200"
-          >
-            {SORTS.map((s) => (
-              <option key={s.value} value={s.value}>
-                {s.label}
-              </option>
-            ))}
-          </select>
-          <button
-            type="button"
-            onClick={closeRegion}
-            aria-label={area ? '구역 닫기 — 시군구 화면으로' : '목록 닫기 — 시도 화면으로'}
-            title="닫기"
-            className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-500/15 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100"
-          >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
-              <path d="M6 6l12 12M18 6 6 18" />
-            </svg>
-          </button>
-          </div>
-        </div>
-
-        {/* TOP 10 과 그 기간(일간·주간·월간, 처음은 일간)을 한 줄에 — 기간 고르개는 오른쪽 */}
-        <div className="flex items-center gap-1.5 border-y border-neutral-500/15 py-1 pr-2">
+        <TopTenRow period={period} onPeriod={setPeriod}>
         {shownRegion && (
           <TopTenCell
             size="sm"
@@ -1107,20 +852,7 @@ export function AptMapPage() {
             empty="순위 정보 없음"
           />
         )}
-
-          <select
-            aria-label="TOP 10 기간"
-            value={period}
-            onChange={(e) => setPeriod(e.target.value as PopularPeriod)}
-            className="h-7 shrink-0 cursor-pointer rounded-lg border border-neutral-300/70 bg-white/70 px-1.5 text-xs text-neutral-700 outline-none focus:border-orange-500 dark:border-neutral-600/70 dark:bg-neutral-800/70 dark:text-neutral-200"
-          >
-            {TOP_PERIODS.map((p) => (
-              <option key={p.value} value={p.value}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        </div>
+        </TopTenRow>
 
         {/* 목록 — 끌어 내리지 않고 쪽으로 넘긴다. 단지마다 구분선 */}
         <ul ref={listRef} className="min-h-0 flex-1 basis-0 divide-y divide-neutral-500/20 overflow-hidden px-2 max-sm:group-has-data-[news=full]/list:hidden">
@@ -1151,9 +883,8 @@ export function AptMapPage() {
         )}
 
         {places.length > 0 && <RegionNews places={places} open={newsOpen} onOpen={setNewsOpen} />}
-      </aside>
-
-    </div>
+      </MapListPanel>
+    </MapStagePage>
   )
 }
 

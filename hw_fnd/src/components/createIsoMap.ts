@@ -22,6 +22,8 @@ export interface IsoMapHandle {
   track(marker: Marker, lng: number, lat: number): void
   /** 등록한 마커를 모두 잊는다 (마커를 다시 만들기 전에) */
   untrackAll(): void
+  /** 그 마커만 잊는다 */
+  untrack(marker: Marker): void
   /** 히트맵 — 좌표를 시마다 세어 많을수록 판 윗면을 짙은 주황으로 (공매 지도처럼). 확대해 숲·물을 칠할 때는 안 보인다 */
   setHeat(points: readonly [number, number][]): void
   /** 그 시군구가 화면에 꽉 차게 옮긴다 (고른 시군구로 삼지는 않는다) — 목록에서 고를 때 */
@@ -55,6 +57,8 @@ export interface IsoMapHandle {
   stopOrbit(restore?: boolean): void
   /** 그 좌표가 든 시군구를 누른 것처럼 맞춘다 — 스르륵, cityPadding 을 띄운다. onRegionClick 은 부르지 않는다 */
   fitCityAt(lng: number, lat: number, duration?: number): IsoPick | null
+  /** 시 코드로 — 나머지는 fitCityAt 과 같다 */
+  fitCity(code: string, duration?: number): IsoPick | null
   /** 고른 시군구를 푼다 (onFocus(null)) — "범위 전체 보기" */
   clearFocus(): void
   /** 그 구역을 누른 것처럼 — 꽉 차게 옮기고, 시군구면 고른 시군구로 (focusOnClick 과 같다). 다른 시군구의 점을 눌렀을 때 등 */
@@ -381,6 +385,16 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   })
   themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
 
+  const fitCity = (code: string, duration = 900): IsoPick | null => {
+    const pick = iso?.cityPick(code)
+    if (!pick) return null
+    lastSido = null
+    options.onHover?.(null)
+    fit(pick.bbox, duration, cityPadding())
+    setFocus(pick)
+    return pick
+  }
+
   return {
     map,
     iso: () => iso,
@@ -390,6 +404,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       place(marker, code)
     },
     untrackAll: () => tracked.clear(),
+    untrack: (marker) => void tracked.delete(marker),
     setHeat(points) {
       heat = points
       iso?.setHeat(points)
@@ -454,16 +469,11 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       map.easeTo({ bearing: restoreBearing, duration: 600 })
       restoreBearing = null
     },
-    fitCityAt(lng, lat, duration = 900) {
+    fitCityAt(lng, lat, duration) {
       const code = iso?.regionAt(lng, lat)
-      const pick = code ? iso?.cityPick(code) : null
-      if (!pick) return null
-      lastSido = null
-      options.onHover?.(null)
-      fit(pick.bbox, duration, cityPadding())
-      setFocus(pick)
-      return pick
+      return code ? fitCity(code, duration) : null
     },
+    fitCity,
     clearFocus: () => setFocus(null),
     focusRegion(pick) {
       const [w, s, e, n] = pick.bbox

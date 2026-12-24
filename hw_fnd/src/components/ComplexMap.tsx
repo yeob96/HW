@@ -35,6 +35,8 @@ export interface ComplexMapControls {
   showSido(name: string): void
   /** 그 좌표가 든 시군구를 누른 것처럼 스르륵 (cityPadding 만큼 비우고) */
   showCity(lng: number, lat: number): void
+  /** 시 코드로 그 시군구 (IsoPick.code) — 나머지는 showCity 와 같다 */
+  showRegion(code: string): void
   /** 그 상자가 꽉 차게 스르륵 (padding, 안 주면 cityPadding 만큼 비우고) — 시군구 안의 동 하나, 내 목록 전체 */
   showBox(box: [number, number, number, number], padding?: PaddingOptions): void
   /**
@@ -58,13 +60,17 @@ export interface ComplexMapControls {
   onRotate(listener: (bearing: number) => void): () => void
 }
 
-/** 내 목록(관심·내 집)의 핀 */
+/** 색 점 — 내 목록(관심·내 집)이나 공매 물건 자리 */
 export interface MapPin {
   key: string
   lng: number
   lat: number
   label: string
   color: string
+  /** 같은 자리에 겹친 수 — 둘 이상이면 점 안에 숫자를 적는다 */
+  count?: number
+  /** 어림한 자리 (읍면동 가운데) — 속이 빈 점 */
+  approx?: boolean
 }
 
 interface ComplexMapProps {
@@ -146,6 +152,12 @@ interface ComplexMapProps {
   pins?: MapPin[]
   activePins?: readonly (string | null)[]
   onPin?: (key: string) => void
+  /** 핀에 마우스를 올리거나 내릴 때 */
+  onPinHover?: (key: string | null) => void
+  /** 구역 이름표의 건수 — 시군구·시도 코드마다. 안 주면 좌표(heatPoints·complexes)를 세어 쓴다 */
+  regionCounts?: ReadonlyMap<string, number>
+  /** 구역 이름표의 단위 */
+  unit?: string
   /** 단지가 아닌 고른 곳 — 단지를 고른 것처럼 둘레를 흐리게 하고 차·역 기둥을 띄운다 */
   place?: { lng: number; lat: number } | null
   /** 지도를 눌러도 구역으로 옮기지 않고, 구역을 띄우지도 않는다 (내 목록의 물건을 보는 동안) */
@@ -230,11 +242,12 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, onSubAreaHover, onSubAreaClick, parcels, onParcelHover, onParcelClick, onBusy, onReady, pins, activePins, onPin, place, frozen = false }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, onSubAreaHover, onSubAreaClick, parcels, onParcelHover, onParcelClick, onBusy, onReady, pins, activePins, onPin, onPinHover, regionCounts, unit = '단지', place, frozen = false }: ComplexMapProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
   const markersRef = useRef<Marker[]>([])
+  const pinsRef = useRef(new Map<string, { marker: Marker; pin: MapPin }>())
   const onSelectRef = useRef(onSelect)
   const onRegionRef = useRef(onRegionClick)
   const centerZoomRef = useRef(centerZoom)
@@ -246,6 +259,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   const onBusyRef = useRef(onBusy)
   const onReadyRef = useRef(onReady)
   const onPinRef = useRef(onPin)
+  const onPinHoverRef = useRef(onPinHover)
   const frozenRef = useRef(frozen)
   const orbitRef = useRef({ state: 'off' as OrbitState, listeners: new Set<(state: OrbitState) => void>() })
   /** 그 화면 좌표에 고른 시군구의 칸(동)이 있는지 — 있으면 지도 판(시) 클릭은 칸에 맡긴다. 칸을 그린 뒤 채운다 */
@@ -318,6 +332,11 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
         leaveComplex()
         touchedRef.current = true
         void handleRef.current?.fitCityAt(lng, lat)
+      },
+      showRegion: (code) => {
+        leaveComplex()
+        touchedRef.current = true
+        void handleRef.current?.fitCity(code)
       },
       showBox: (box, padding) => {
         leaveComplex()
@@ -399,13 +418,15 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     onBusyRef.current = onBusy
     onReadyRef.current = onReady
     onPinRef.current = onPin
+    onPinHoverRef.current = onPinHover
     frozenRef.current = frozen
     selectedRef.current = selectedId
     // 단지를 새로 고르면 날아가야 한다 — 남은 멈춤 표시는 지운다 (이 효과가 아래 center 효과보다 먼저 돈다)
     if (selectedId != null) holdCenterRef.current = false
-  }, [onSelect, onRegionClick, centerZoom, onUserMove, onViewport, onWheelOut, cityPadding, onInsideClick, onBusy, onReady, onPin, frozen, selectedId])
+  }, [onSelect, onRegionClick, centerZoom, onUserMove, onViewport, onWheelOut, cityPadding, onInsideClick, onBusy, onReady, onPin, onPinHover, frozen, selectedId])
 
   useEffect(() => {
+    const pinMarkers = pinsRef.current
     if (!containerRef.current) return
     const handle = createIsoMap(
       containerRef.current,
@@ -463,6 +484,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     })
     return () => {
       handle.destroy()
+      pinMarkers.clear()
       handleRef.current = null
       setMap(null)
     }
@@ -488,9 +510,11 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   useEffect(() => {
     const handle = handleRef.current
     if (!handle) return
-    markersRef.current.forEach((m) => m.remove())
+    for (const m of markersRef.current) {
+      handle.untrack(m)
+      m.remove()
+    }
     markersRef.current = []
-    handle.untrackAll()
 
     const add = (el: HTMLElement, lng: number, lat: number) => {
       const marker = new Marker({ element: el }).setLngLat([lng, lat]).addTo(handle.map)
@@ -531,17 +555,6 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       add(el, c.lng, c.lat)
     }
 
-    for (const p of pins ?? []) {
-      const active = activePins?.includes(p.key) ?? false
-      const el = createDot(p, active)
-      el.style.zIndex = active ? '46' : '42'
-      el.addEventListener('click', (e) => {
-        e.stopPropagation()
-        onPinRef.current?.(p.key)
-      })
-      add(el, p.lng, p.lat)
-    }
-
     if (workplace) {
       const el = document.createElement('div')
       el.style.zIndex = '20'
@@ -550,7 +563,44 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       el.textContent = `🏢 ${workplace.name}`
       add(el, workplace.lng, workplace.lat)
     }
-  }, [complexes, selectedId, workplace, label, map, pinsOnly, previewId, parcelsShown, parcelTick, pins, activePins])
+  }, [complexes, selectedId, workplace, label, map, pinsOnly, previewId, parcelsShown, parcelTick])
+
+  // 색 점 — 바뀐 것만 새로 꽂는다 (수백 개라 마우스를 올릴 때마다 다 다시 만들면 끊긴다)
+  useEffect(() => {
+    const handle = handleRef.current
+    if (!handle) return
+    const have = pinsRef.current
+    const next = new Map((pins ?? []).map((p) => [p.key, p]))
+    for (const [key, { marker, pin }] of have) {
+      const p = next.get(key)
+      if (p && samePin(p, pin)) continue
+      handle.untrack(marker)
+      marker.remove()
+      have.delete(key)
+    }
+    for (const [key, pin] of next) {
+      if (have.has(key)) continue
+      const el = createDot(pin)
+      el.addEventListener('click', (e) => {
+        e.stopPropagation()
+        onPinRef.current?.(key)
+      })
+      el.addEventListener('mouseenter', () => onPinHoverRef.current?.(key))
+      el.addEventListener('mouseleave', () => onPinHoverRef.current?.(null))
+      const marker = new Marker({ element: el }).setLngLat([pin.lng, pin.lat]).addTo(handle.map)
+      handle.track(marker, pin.lng, pin.lat)
+      have.set(key, { marker, pin })
+    }
+  }, [pins, map])
+  // 고르거나 목록에서 마우스를 올린 점은 크게, 이름표와 함께
+  useEffect(() => {
+    for (const [key, { marker }] of pinsRef.current) {
+      const el = marker.getElement()
+      const active = activePins?.includes(key) ?? false
+      el.toggleAttribute('data-active', active)
+      el.style.zIndex = active ? '46' : '42'
+    }
+  }, [activePins, pins, map])
 
   // 넓게 보면 가격 라벨은 숨기고 히트맵만 (고른 단지·직장은 그대로)
   useEffect(() => {
@@ -885,7 +935,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   }, [map, parcels])
 
   // 판에 마우스를 올린 구역의 단지 수
-  const counts = useMemo(() => countByRegion(iso, heat), [iso, heat])
+  const counts = useMemo(() => regionCounts ?? countByRegion(iso, heat), [regionCounts, iso, heat])
 
   return (
     <div ref={rootRef} className={`relative overflow-hidden ${ISO_MAP_BG} ${className ?? 'h-full w-full'}`}>
@@ -897,7 +947,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
         <div ref={containerRef} className="h-full w-full" />
       </div>
       <TiltShift spot={miniature && (selectedId || place) && !reframing ? spot : null} />
-      <IsoHoverTag pick={hoverTag ? hover : null} count={iso ? (counts.get(hover?.code ?? '') ?? 0) : null} unit="단지" className={hoverTagClassName} />
+      <IsoHoverTag pick={hoverTag ? hover : null} count={iso ? (counts.get(hover?.code ?? '') ?? 0) : null} unit={unit} className={hoverTagClassName} />
       {map && <MapScaleBar map={map} className="map-scale absolute bottom-3 left-3 z-40" />}
       {flowAt && flowAt.id === flowId && (
         <p className="map-scale pointer-events-none absolute bottom-10 left-3 z-40 text-[10px] font-medium text-neutral-700 dark:text-neutral-200">
@@ -933,18 +983,29 @@ function createPin(price: string, label: string): HTMLElement {
   return wrap
 }
 
-/** 내 목록의 색 점 — 누를 수 있다. 마우스를 올리거나 고르면 위에 이름표 (점이 좌표 한가운데에 오게 이름표는 띄워 둔다) */
-function createDot(pin: MapPin, active: boolean): HTMLButtonElement {
+const samePin = (a: MapPin, b: MapPin) => a === b || (a.lng === b.lng && a.lat === b.lat && a.label === b.label && a.color === b.color && a.count === b.count && a.approx === b.approx)
+
+/** 색 점 — 누를 수 있다. 마우스를 올리거나 고르면(data-active) 위에 이름표 (점이 좌표 한가운데에 오게 이름표는 띄워 둔다) */
+function createDot(pin: MapPin): HTMLButtonElement {
+  const many = (pin.count ?? 1) > 1
   const el = document.createElement('button')
   el.type = 'button'
   el.setAttribute('aria-label', pin.label)
   el.className = 'group flex size-7 cursor-pointer items-center justify-center'
   el.innerHTML = `
-    <span data-dot class="rounded-full ring-2 ring-white shadow-md transition-transform group-hover:scale-125 ${active ? 'size-4.5' : 'size-3.5'}"></span>
-    <span data-name class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 max-w-48 truncate rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-bold text-white shadow-md transition-opacity ${active ? '' : 'opacity-0 group-hover:opacity-100'}"></span>`
-  for (const part of el.querySelectorAll<HTMLElement>('span')) part.style.background = pin.color
+    <span data-dot class="flex items-center justify-center rounded-full text-[10px] leading-none font-bold text-white shadow-md transition-transform group-hover:scale-125 group-data-active:scale-125 ${many ? 'h-5 min-w-5 px-1' : 'size-3.5'} ${pin.approx ? 'border-2 border-dashed bg-white/80 dark:bg-neutral-900/80' : 'ring-2 ring-white'}"></span>
+    <span data-name class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 max-w-48 truncate rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-bold text-white opacity-0 shadow-md transition-opacity group-hover:opacity-100 group-data-active:opacity-100"></span>`
+  const dot = el.querySelector<HTMLElement>('[data-dot]')
+  if (dot) {
+    if (many) dot.textContent = String(pin.count)
+    if (pin.approx) dot.style.borderColor = dot.style.color = pin.color
+    else dot.style.background = pin.color
+  }
   const name = el.querySelector<HTMLElement>('[data-name]')
-  if (name) name.textContent = pin.label
+  if (name) {
+    name.textContent = pin.label
+    name.style.background = pin.color
+  }
   return el
 }
 

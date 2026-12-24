@@ -3,6 +3,15 @@ import { useMapViewStore } from '../store/mapViewStore'
 import type { ComplexMapControls } from './ComplexMap'
 import { fieldClass } from './RegionMultiPicker'
 
+/** 지도 설정에 내려오는 단추 하나 */
+export interface MapTool {
+  key: string
+  label: string
+  active?: boolean
+  onClick: () => void
+  children: ReactNode
+}
+
 /**
  * 지도 설정 — 검색창 오른쪽 톱니 버튼. 누르면 아래로 확대(+)·축소(−)·2D/3D·철도 노선도 버튼이 하나씩 스르륵 내려온다.
  * 지도 위에 따로 두던 버튼(createIsoMap 의 오른쪽 위)을 아파트 시세 전체 화면 지도에서는 여기로 모은다 (externalControls).
@@ -13,6 +22,7 @@ export function MapToolsMenu({
   zoom = true,
   rail,
   onRail,
+  extra = [],
   onOpenChange,
 }: {
   controls: RefObject<ComplexMapControls | null>
@@ -21,6 +31,8 @@ export function MapToolsMenu({
   /** 철도 노선도가 보이는지 */
   rail: boolean
   onRail: (on: boolean) => void
+  /** 화면마다 더 두는 단추 (공매·경매 — 카드·목록으로 보기, 새 물건 알림) */
+  extra?: MapTool[]
   /** 버튼들이 내려오거나 들어가면 — 바로 아래에 둔 것(회전 멈춤·나침반)이 비켜 서게 */
   onOpenChange?: (open: boolean) => void
 }) {
@@ -46,7 +58,7 @@ export function MapToolsMenu({
     }
   }, [open])
 
-  const all: { key: string; label: string; active?: boolean; onClick: () => void; children: ReactNode }[] = [
+  const all: MapTool[] = [
     {
       key: 'in',
       label: '확대',
@@ -89,7 +101,7 @@ export function MapToolsMenu({
     },
   ]
 
-  const items = zoom ? all : all.filter((it) => it.key !== 'in' && it.key !== 'out')
+  const items = [...(zoom ? all : all.filter((it) => it.key !== 'in' && it.key !== 'out')), ...extra]
 
   return (
     <div ref={boxRef} className="relative">
