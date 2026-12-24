@@ -1,15 +1,22 @@
+import type { ReactNode } from 'react'
 import { type ComplexBuilding, type FeeAmounts, fetchComplexBuilding, fetchComplexFee } from '../api/client'
 import { useLoad } from '../utils/useLoad'
+import { InfoTip } from './InfoTip'
 
 /**
  * 아파트 시세 단지 창의 '단지 정보' 칸 — 시세 그래프 아래, 분양 당시 정보 위.
  * 왼쪽은 평형 구조도 자리, 오른쪽은 건축물대장에서 읽은 세대수·사용승인·동수·최고층·용적률·건폐율, K-apt 의 관리비, 주차공간.
- * 구조도는 아직 받을 곳이 없어 자리만 둔다. area 는 지금 보는 전용면적(㎡) — 구조도 칸의 이름표와 관리비 추정에 쓴다
+ * 출처와 관리비의 여름·겨울 금액은 오른쪽 물음표 안에 둔다. 구조도는 아직 받을 곳이 없어 자리만 둔다. area 는 지금 보는 전용면적(㎡) — 구조도 칸의 이름표와 관리비 추정에 쓴다
  */
 export function ComplexInfoBox({ complexId, area, className = '' }: { complexId: string; area: number | null; className?: string }) {
   const loaded = useLoad(`building:${complexId}`, (signal) => fetchComplexBuilding(complexId, signal))
   const b: ComplexBuilding | null = loaded.loading ? null : (loaded.data ?? null)
   const areaLabel = area != null ? `${Math.round(area)}㎡` : null
+  const source = b?.available && b.source && (
+    <InfoTip label="단지 정보·주차공간 출처" place={TIP_PLACE}>
+      단지 정보·주차공간 — {b.source} 기준
+    </InfoTip>
+  )
 
   return (
     <section aria-label="단지 정보" className={`@container rounded-xl border border-neutral-300/70 p-3 dark:border-neutral-700/70 ${className}`}>
@@ -49,8 +56,7 @@ export function ComplexInfoBox({ complexId, area, className = '' }: { complexId:
           {/* 관리비는 건축물대장을 못 불러와도 보인다 */}
           <Fee complexId={complexId} area={area} />
 
-          {b?.available && b.parkingPerHousehold != null && <Parking perHousehold={b.parkingPerHousehold} total={b.parking} />}
-          {b?.available && b.source && <p className="mt-2 text-[10px] text-neutral-400">{b.source} 기준</p>}
+          {b?.available && <Parking perHousehold={b.parkingPerHousehold} total={b.parking} tip={source} />}
         </div>
       </div>
     </section>
@@ -69,33 +75,46 @@ function Fee({ complexId, area }: { complexId: string; area: number | null }) {
   const amounts: FeeAmounts | null = !fee?.available ? null : byArea ? fee.perM2 : fee.perHousehold
   const times = byArea ? area : 1
   const period = fee?.from && fee.to ? `${fee.from.replace('-', '.')}~${fee.to.replace('-', '.')}` : ''
-  const note = loaded.loading
-    ? '관리비를 불러오는 중…'
-    : !fee?.available
-      ? (fee?.message ?? '관리비를 불러오지 못했어요')
-      : `K-apt ${period} 월 관리비 · ${byArea ? '단지 전체를 전용면적으로 나눈 추정' : '세대당 평균'}`
+  const show = (value: number | null | undefined) => (value == null ? '—' : won(value * times))
 
   return (
-    <div className="mt-3 border-t border-neutral-500/15 pt-2.5">
-      <p className="text-xs font-semibold">
-        관리비
-        {amounts && <span className="ml-1.5 font-normal text-neutral-400">{byArea ? `전용 ${Math.round(area)}㎡ 추정` : '세대당'}</span>}
-      </p>
-      <div className="mt-1.5 grid grid-cols-3 gap-2 text-center">
-        {(
-          [
-            ['겨울', amounts?.winter],
-            ['여름', amounts?.summer],
-            ['평균', amounts?.avg],
-          ] as const
-        ).map(([season, value]) => (
-          <div key={season}>
-            <p className="text-[11px] text-neutral-400">{season}</p>
-            <p className={`mt-0.5 font-semibold ${value == null ? 'text-neutral-400' : ''}`}>{value == null ? '—' : won(value * times)}</p>
-          </div>
-        ))}
-      </div>
-      <p className="mt-1 text-[11px] break-keep text-neutral-400">{note}</p>
+    <Row
+      tip={
+        amounts && (
+          <InfoTip label="관리비 여름·겨울 금액과 출처" place={TIP_PLACE}>
+            <span className="font-semibold">
+              여름 : {show(amounts.summer)} / 겨울 : {show(amounts.winter)}
+            </span>
+            <span className="mt-0.5 block opacity-75">
+              K-apt {period} 월 관리비 · {byArea ? `단지 전체를 전용면적으로 나눈 전용 ${Math.round(area)}㎡ 추정` : '세대당 평균'}
+            </span>
+          </InfoTip>
+        )
+      }
+    >
+      {amounts ? (
+        <>
+          <span className="font-semibold">관리비 평균 :</span> <b className="font-bold">{show(amounts.avg)}</b>
+        </>
+      ) : (
+        <>
+          <span className="font-semibold">관리비</span>
+          <span className="ml-2 text-neutral-400">{loaded.loading ? '불러오는 중…' : (fee?.message ?? '불러오지 못했어요')}</span>
+        </>
+      )}
+    </Row>
+  )
+}
+
+/** 설명은 물음표 위로, 오른쪽 끝을 맞춰 — 아래로 열면 다음 칸에 가려진다 */
+const TIP_PLACE = 'right-0 bottom-full mb-1.5'
+
+/** 줄 하나 — 오른쪽 끝에 물음표 */
+function Row({ tip, children }: { tip: ReactNode; children: ReactNode }) {
+  return (
+    <div className="mt-3 flex items-center justify-between gap-3 border-t border-neutral-500/15 pt-2.5 text-xs">
+      <p className="min-w-0 break-keep">{children}</p>
+      {tip}
     </div>
   )
 }
@@ -125,15 +144,15 @@ function approved(month: string | null): string | null {
   return `${y}년 ${m}월${age > 0 ? ` (${age}년차)` : ''}`
 }
 
-/** 주차공간 — '세대당 1.3대 (총 12,602대)', 세대당 대수는 굵은 주황 */
-function Parking({ perHousehold, total }: { perHousehold: number; total: number | null }) {
+/** 주차공간 — '세대당 1.3대 (총 12,602대)', 세대당 대수는 굵은 주황. 세대당을 모르면 총 대수만, 둘 다 모르면 '정보 없음' */
+function Parking({ perHousehold, total, tip }: { perHousehold: number | null; total: number | null; tip: ReactNode }) {
   return (
-    <p className="mt-3 border-t border-neutral-500/15 pt-2.5 text-xs">
+    <Row tip={tip}>
       <span className="font-semibold">주차공간</span>
       <span className="ml-2">
-        <b className="font-bold text-orange-600 dark:text-orange-400">세대당 {perHousehold.toFixed(1)}대</b>
-        {total != null && <span className="text-neutral-500 dark:text-neutral-400"> (총 {total.toLocaleString()}대)</span>}
+        {perHousehold != null && <b className="font-bold text-orange-600 dark:text-orange-400">세대당 {perHousehold.toFixed(1)}대 </b>}
+        <span className="text-neutral-500 dark:text-neutral-400">{total == null ? perHousehold == null && '정보 없음' : perHousehold == null ? `총 ${total.toLocaleString()}대` : `(총 ${total.toLocaleString()}대)`}</span>
       </span>
-    </p>
+    </Row>
   )
 }
