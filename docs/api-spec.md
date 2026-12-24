@@ -143,7 +143,9 @@
 | GET | `/api/complexes/{id}/dongs` | 단지의 동 번호와 자리 `[{name:"101동", lat, lng, floors}]` — 브이월드 건물통합정보에서 단지 대지 안의 사는 동만 (상가·경비실 제외). 한 번 받으면 DB 에 두고, 없거나 못 받으면 `[]` |
 | GET | `/api/complexes/{id}/traffic` | 단지 둘레(1km) 도로의 지금 소통 상태 `{observedAt, roads:[{level:"FREE"\|"SLOW"\|"JAM", path:[[경도, 위도], …]}]}` — `path` 는 달리는 방향대로. **기본은 꺼 둔다**(`ROAD_TRAFFIC_ENABLED`): 꺼져 있거나 못 받으면 `observedAt: null` 에 빈 목록. 5분 동안 같은 답 |
 | GET | `/api/geo/search?q=` | 장소 검색 (카카오 로컬) |
-| GET | `/api/presales?area=&fromDate=` | 분양 공고 — 청약홈 APT·무순위·임의공급·오피스텔 + LH 분양주택 (`category`) |
+| GET | `/api/geo/road?q=` | 적힌 주소의 `{road, jibun, zoneNo}` — 도로명주소·지번·우편번호. 주소는 1~200자 (`address_cache` 에 둔다) |
+| GET | `/api/presales?area=&fromDate=` | 분양 공고 — 청약홈 APT·무순위·임의공급·오피스텔 + LH 분양주택 (`category`). `range` 는 주택형별 최고 분양가와 면적의 범위 (LH 는 없음) |
+| GET | `/api/presales/points` · `/api/rental-notices/points` | 공고의 자리 `[{id, label, lat, lng, approx}]` — 적힌 주소 → 번지까지만 → 읍면동 가운데 순으로 찾는다. 읍면동 가운데면 `approx: true`, 못 찾은 공고는 빠진다 |
 | GET | `/api/presales/{houseManageNo}/models?category=` | 주택형별 공급세대·분양가 (category: APT·REMNDR·OPT·URBTY, LH 는 빈 목록) |
 | GET | `/api/rental-notices/{id}/detail` | LH 임대 공고 원문 상세 — 첨부파일·단지·접수처·`images`(평면도·조감도·배치도 …, `fileId`)·`floorPlans`(주택형별 평면도·투시도 파일 번호, LH 공고 화면에서) |
 | GET | `/api/rental-notices/lh-image/{fileId}` | LH 단지 이미지·평면도의 실제 그림으로 302 (LH 링크는 그림을 감싼 HTML) |

@@ -11,7 +11,7 @@ import { PanelChip, PanelChips, PanelPrice, PlacePanel } from './PlacePanel'
 const PRICE_NAME = { SALE: '매매가', JEONSE: '전세 보증금', MONTHLY: '보증금 / 월세' }
 
 /** 지도에서 중개 매물을 누르면 뜨는 창 — 아파트 시세의 단지 창과 같은 틀. 올린 사람의 관리(고치기·상태)는 전체 화면에서 */
-export function ListingSidePanel({ id, title, placed, ...panel }: PlacePanelProps & { id: string; title: string | null; placed?: Placed }) {
+export function ListingSidePanel({ id, title, placed, savedAddress = null, ...panel }: PlacePanelProps & { id: string; title: string | null; placed?: Placed; /** 관심에 담을 때 적어 둔 주소 — 끝나서 다시 못 받는 물건에 */ savedAddress?: string | null }) {
   // 올린 사람인지 구경하는 사람인지에 따라 답이 다르다 — 로그인하면 다시 받는다
   const me = useCurrentUser()?.id
   const loaded = useLoad(`${id}|${me ?? ''}`, (signal) => fetchListing(id, signal))
@@ -27,7 +27,7 @@ export function ListingSidePanel({ id, title, placed, ...panel }: PlacePanelProp
       placed={placed}
       name={l?.title ?? title ?? '매물'}
       favorite={{ type: 'LISTING', id }}
-      address={l?.address ?? null}
+      address={l ? l.address : loaded.loading ? null : savedAddress}
       loading={loaded.loading}
       error={loaded.error}
       gone="거래가 끝났거나 내려간 매물이에요"

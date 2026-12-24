@@ -21,7 +21,7 @@ import { PresaleComplexes, PresaleLinks, PresaleModels, PresaleOverview, Presale
  * 지도에서 분양 공고를 누르면 뜨는 창 — 아파트 시세의 단지 창과 같은 틀. id 는 관심과 같은 "주택관리번호:공고번호" (LH 는 끝에 ~단지 차례).
  * 이야기(커뮤니티)와 둘레 지도는 전체 화면(상세)에 있다
  */
-export function PresaleSidePanel({ id, title, placed, ...panel }: PlacePanelProps & { id: string; /** 목록의 이름 — LH 는 누른 단지 */ title: string | null; placed?: Placed }) {
+export function PresaleSidePanel({ id, title, placed, savedAddress = null, ...panel }: PlacePanelProps & { id: string; /** 목록의 이름 — LH 는 누른 단지 */ title: string | null; placed?: Placed; /** 관심에 담을 때 적어 둔 주소 — 끝나서 다시 못 받는 물건에 */ savedAddress?: string | null }) {
   const noticeId = noticeIdOf(id)
   const [houseManageNo, pblancNo = null] = noticeId.split(':')
   const [today] = useState(todayKst)
@@ -48,7 +48,7 @@ export function PresaleSidePanel({ id, title, placed, ...panel }: PlacePanelProp
       name={name}
       fullName={p?.houseName}
       favorite={{ type: 'PRESALE', id: noticeId, snapshot: fav?.snapshot }}
-      address={picked?.address ?? facts?.address ?? null}
+      address={picked?.address ?? facts?.address ?? (p || loaded.loading ? null : savedAddress)}
       where={p && (extra.loading ? '주소를 찾는 중…' : whereOf(p.area))}
       loading={loaded.loading}
       error={loaded.error}

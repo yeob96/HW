@@ -82,7 +82,7 @@ function Chip({ active, onClick, children }: { active: boolean; onClick: () => v
       className={[
         'cursor-pointer rounded-full border px-3 py-1 text-xs font-medium transition-colors',
         active
-          ? 'border-emerald-600 bg-emerald-50 text-emerald-700'
+          ? 'border-orange-500 bg-orange-50 text-orange-700'
           : 'border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-700',
       ].join(' ')}
     >
@@ -185,7 +185,7 @@ export function AlertsPage() {
         <p className="mt-2 text-sm text-slate-500">로그인하면 매물 문의와 공매 물건 소식을 받아 볼 수 있어요.</p>
         <button
           onClick={() => openAuthModal(AUTH_REQUIRED_MESSAGE)}
-          className="mt-4 cursor-pointer rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+          className="mt-4 cursor-pointer rounded-lg btn-accent px-4 py-2 text-sm font-medium"
         >
           로그인
         </button>
@@ -290,7 +290,7 @@ export function AlertsPage() {
                         ? 'border-slate-200 bg-white'
                         : deadline
                           ? 'border-orange-300 bg-orange-50/60 dark:border-orange-500/50 dark:bg-orange-500/10'
-                          : 'border-emerald-200 bg-emerald-50/40',
+                          : 'border-orange-200 bg-orange-50/40',
                     ].join(' ')}
                   >
                     <div className="flex items-start justify-between gap-3">
@@ -332,7 +332,7 @@ export function AlertsPage() {
                         {!deadline && n.cltrMngNo && (
                           <Link
                             to={`/analysis?target=${encodeURIComponent(n.cltrMngNo)}`}
-                            className="rounded-lg bg-emerald-600 px-2.5 py-1 text-xs font-medium text-white hover:bg-emerald-700"
+                            className="rounded-lg btn-accent px-2.5 py-1 text-xs font-medium"
                           >
                             등기분석
                           </Link>
@@ -362,7 +362,7 @@ export function AlertsPage() {
                 value={form.name}
                 onChange={(e) => setForm({ ...form, name: e.target.value })}
                 placeholder="예: 강남 아파트 5억 이하"
-                className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-400"
+                className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-orange-400"
               />
             </div>
 
@@ -373,7 +373,7 @@ export function AlertsPage() {
                   value={form.sdNm}
                   onChange={(e) => setForm({ ...form, sdNm: e.target.value })}
                   placeholder="서울특별시"
-                  className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-400"
+                  className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-orange-400"
                 />
               </div>
               <div>
@@ -382,7 +382,7 @@ export function AlertsPage() {
                   value={form.sggNm}
                   onChange={(e) => setForm({ ...form, sggNm: e.target.value })}
                   placeholder="강남구"
-                  className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-400"
+                  className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-orange-400"
                 />
               </div>
             </div>
@@ -431,7 +431,7 @@ export function AlertsPage() {
                     onChange={(e) => setForm({ ...form, [field.key]: e.target.value })}
                     placeholder={field.placeholder}
                     inputMode="decimal"
-                    className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-emerald-400"
+                    className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-orange-400"
                   />
                 </div>
               ))}
@@ -441,7 +441,7 @@ export function AlertsPage() {
               <button
                 onClick={submit}
                 disabled={busy || !form.name.trim()}
-                className="cursor-pointer rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                className="cursor-pointer rounded-lg btn-accent px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
               >
                 {editingId ? '수정' : '등록'}
               </button>

@@ -152,7 +152,7 @@ export function AnalysisPage() {
 
   return (
     <div className="mx-auto w-full max-w-4xl px-6 py-6">
-      <p className="text-sm font-medium text-emerald-600">AI 등기 분석</p>
+      <p className="text-sm font-medium text-orange-600">AI 등기 분석</p>
       <h1 className="text-lg font-semibold text-slate-900">등기부등본 권리분석</h1>
       <p className="mt-1 text-sm text-slate-500">
         등기부등본 PDF를 올리면 말소기준권리와 권리별 인수·소멸을 정리해 드립니다. 같은 물건은 24시간 동안 분석 결과를
@@ -165,7 +165,7 @@ export function AnalysisPage() {
           value={targetKey}
           onChange={(e) => setTargetKey(e.target.value)}
           placeholder="예: 2025타경86319-1"
-          className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 outline-none focus:border-emerald-400"
+          className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 outline-none focus:border-orange-400"
         />
 
         <label className="mt-4 block text-xs font-semibold text-slate-700">등기부등본 PDF</label>
@@ -182,7 +182,7 @@ export function AnalysisPage() {
         <button
           onClick={submit}
           disabled={busy || !targetKey.trim() || running}
-          className="mt-4 cursor-pointer rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+          className="mt-4 cursor-pointer rounded-lg btn-accent px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
         >
           {busy ? '요청 중…' : running ? '분석 중…' : '분석 요청'}
         </button>
@@ -319,7 +319,7 @@ export function AnalysisPage() {
                   {result.onbid.market.lowestToMarketPct != null && ` · 최저입찰가는 시세의 ${result.onbid.market.lowestToMarketPct}%`}
                 </p>
               )}
-              <Link to={`/auction/${result.onbid.onbidCltrno}`} className="mt-3 inline-block text-xs font-medium text-emerald-700 hover:underline">
+              <Link to={`/auction/${result.onbid.onbidCltrno}`} className="mt-3 inline-block text-xs font-medium text-orange-700 hover:underline">
                 물건 상세에서 입찰가 계산·점검하기
               </Link>
             </Panel>

@@ -94,7 +94,7 @@ export function ProfilePage() {
         <p className="mt-2 text-sm text-slate-500">회원정보를 보려면 로그인이 필요합니다.</p>
         <button
           onClick={() => openAuthModal(AUTH_REQUIRED_MESSAGE)}
-          className="mt-4 cursor-pointer rounded-lg bg-emerald-600 px-4 py-2 text-sm font-medium text-white hover:bg-emerald-700"
+          className="mt-4 cursor-pointer rounded-lg btn-accent px-4 py-2 text-sm font-medium"
         >
           로그인
         </button>
@@ -174,7 +174,7 @@ export function ProfilePage() {
                 className={[
                   '-mb-px cursor-pointer border-b-2 px-1 py-2 text-sm font-medium transition-colors',
                   activeTab === tab.key
-                    ? 'border-emerald-600 text-emerald-700'
+                    ? 'border-orange-500 text-orange-700'
                     : 'border-transparent text-slate-400 hover:text-slate-600',
                 ].join(' ')}
               >

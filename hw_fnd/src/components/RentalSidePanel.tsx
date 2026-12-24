@@ -22,7 +22,7 @@ import { EligibilitySection, RentalLinks, RentalSchedule, RentalTerms, StatusBad
  * 한 공고에 단지가 여럿이면 누른 단지(id 끝의 ~차례)를 이름·주소·임대료 자리에 놓고, 나머지는 아래 '단지별 공급'에서 본다.
  * 이야기(커뮤니티)는 전체 화면(상세)에 있다
  */
-export function RentalSidePanel({ id, title, placed, ...panel }: PlacePanelProps & { id: string; /** 받기 전에 보일 이름 */ title: string | null; placed?: Placed }) {
+export function RentalSidePanel({ id, title, placed, savedAddress = null, ...panel }: PlacePanelProps & { id: string; /** 받기 전에 보일 이름 */ title: string | null; placed?: Placed; /** 관심에 담을 때 적어 둔 주소 — 끝나서 다시 못 받는 물건에 */ savedAddress?: string | null }) {
   const noticeId = noticeIdOf(id)
   const [today] = useState(todayKst)
   const loaded = useLoad(noticeId, (signal) => fetchRentalNotice(noticeId, signal))
@@ -46,7 +46,7 @@ export function RentalSidePanel({ id, title, placed, ...panel }: PlacePanelProps
       name={complex?.name?.trim() || (n ? noticeTitle(n.name) : (title ?? '임대 공고'))}
       fullName={n?.name}
       favorite={{ type: 'RENTAL', id: noticeId, snapshot: fav?.snapshot }}
-      address={complex?.address ?? n?.address ?? null}
+      address={complex?.address ?? n?.address ?? (n || loaded.loading ? null : savedAddress)}
       where={n && rentalWhere(n)}
       loading={loaded.loading}
       error={loaded.error}

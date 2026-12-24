@@ -21,7 +21,7 @@ import { PanelClose, PanelToast, SidePanelFrame } from './SidePanelFrame'
  * 위에서부터: 이름·관심·닫기 / 도로명주소 / 최저입찰가와 마감 / 입찰 전에 확인할 것 / 시세 비교 / 물건 정보 / 회차 이력 / 입찰 결과 / 원문·등기 분석.
  * 입찰 계획·낙찰가율 통계·이야기는 전체 화면(상세)에 있다
  */
-export function AuctionSidePanel({ id, title, ...panel }: PlacePanelProps & { id: string; /** 받기 전에 보일 이름 */ title: string | null }) {
+export function AuctionSidePanel({ id, title, savedAddress = null, ...panel }: PlacePanelProps & { id: string; /** 받기 전에 보일 이름 */ title: string | null; /** 관심에 담을 때 적어 둔 주소 — 끝나서 다시 못 받는 물건에 */ savedAddress?: string | null }) {
   useRecordView('AUCTION', id)
   const loaded = useLoad(id, (signal) => fetchOnbidItem(id, signal))
   const i = loaded.loading ? null : (loaded.data ?? null)
@@ -29,7 +29,7 @@ export function AuctionSidePanel({ id, title, ...panel }: PlacePanelProps & { id
   const results = useList(id, fetchOnbidBidResults)
   const [toast, setToast] = useToast()
   const name = i?.cltrNm ? placeName(i.cltrNm, i.sggNm, i.usgSclsNm).title : (title ?? '공매 물건')
-  const address = i && (i.displayAddress ?? ([i.sdNm, i.sggNm, i.emdNm].filter(Boolean).join(' ') || null))
+  const address = i ? (i.displayAddress ?? ([i.sdNm, i.sggNm, i.emdNm].filter(Boolean).join(' ') || null)) : loaded.loading ? null : savedAddress
   const feeRate = rounds.state === 'ok' ? (rounds.data.find((r) => String(r.pbctCdtnNo) === i?.pbctCdtnNo)?.feeRate ?? null) : null
 
   return (

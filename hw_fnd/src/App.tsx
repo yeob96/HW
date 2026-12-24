@@ -71,7 +71,7 @@ function AuthArea() {
     <div ref={menuRef} className="relative">
       <button
         onClick={() => setMenuOpen((v) => !v)}
-        className="cursor-pointer rounded-lg px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:text-neutral-200 dark:hover:bg-neutral-800"
+        className="max-w-40 cursor-pointer truncate whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50 dark:text-neutral-200 dark:hover:bg-neutral-800"
       >
         {user.id}님
         {missing.length > 0 && <span className="ml-1 inline-block h-1.5 w-1.5 rounded-full bg-orange-500 align-middle" title={`비어 있는 회원정보: ${missing.join('·')}`} />}

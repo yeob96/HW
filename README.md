@@ -67,7 +67,9 @@
 | 기능 | 화면 | 데이터 |
 |---|---|---|
 | 실거래가 단지 시세 지도 | `/apt`, `/apt/:id` | 국토교통부 아파트 매매·전월세 실거래가 |
-| 분양 정보 | `/presale` | 청약홈 분양정보 (APT·무순위·임의공급·오피스텔) + LH 분양주택 |
+| 분양 정보 | `/presale` — 지도(기본)·달력·목록 | 청약홈 분양정보 (APT·무순위·임의공급·오피스텔) + LH 분양주택 |
+| 임대주택 공고 | `/rental` — 지도(기본)·달력·목록 | LH·마이홈 임대주택 모집공고 |
+| 중개 매물 | `/listings` — 지도(기본)·목록 | 집주인과 확인된 중개사무소가 올린 매물 |
 | JEV 매물 점수 검색 | `/jev` | 실거래 단지 + 카카오모빌리티·MOTIS 출퇴근 시간 + JEV 에이전트(`hw_ai`) |
 | 등기부등본 권리분석 | `/analysis` | 업로드한 등기부 PDF → 규칙 엔진 + JEV 쉬운 설명 |
 
@@ -214,7 +216,7 @@ cd hw_fnd && npx tsc -b && npm run lint
 ├── hw_fnd/                 프론트엔드 (Vite + React)
 │   └── src/
 │       ├── pages/          OnbidListPage · OnbidDetailPage · AlertsPage · ProfilePage …
-│       ├── components/     PlaceMapScreen · AuctionMapScreen · CautionBadges · MarketComparePanel · BidRateStatsChart …
+│       ├── components/     PlaceMapScreen · Auction/Rental/Presale/ListingMapScreen · CautionBadges · MarketComparePanel · BidRateStatsChart …
 │       ├── store/          Zustand (auth · theme · search …)
 │       └── api/client.ts   백엔드 API 타입과 호출
 ├── hw_bnd/                 백엔드 (Spring Boot)
