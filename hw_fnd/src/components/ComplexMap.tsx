@@ -36,7 +36,7 @@ export interface ComplexMapControls {
   /** 그 좌표가 든 시군구를 누른 것처럼 스르륵 (cityPadding 만큼 비우고) */
   showCity(lng: number, lat: number): void
   /** 시 코드로 그 시군구 (IsoPick.code) — 나머지는 showCity 와 같다 */
-  showRegion(code: string): void
+  showRegion(code: string, padding?: PaddingOptions): void
   /** 그 상자가 꽉 차게 스르륵 (padding, 안 주면 cityPadding 만큼 비우고) — 시군구 안의 동 하나, 내 목록 전체 */
   showBox(box: [number, number, number, number], padding?: PaddingOptions): void
   /**
@@ -333,10 +333,10 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
         touchedRef.current = true
         void handleRef.current?.fitCityAt(lng, lat)
       },
-      showRegion: (code) => {
+      showRegion: (code, padding) => {
         leaveComplex()
         touchedRef.current = true
-        void handleRef.current?.fitCity(code)
+        void handleRef.current?.fitCity(code, undefined, padding)
       },
       showBox: (box, padding) => {
         leaveComplex()

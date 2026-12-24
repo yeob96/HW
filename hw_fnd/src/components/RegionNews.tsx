@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { fetchRegionNews } from '../api/client'
 import { timeAgo } from '../utils/format'
 import { type NewsPlace, newsSource, newsText } from '../utils/regionNews'
@@ -10,7 +10,7 @@ import { useLoad } from '../utils/useLoad'
  * 네이버 뉴스 검색 결과는 받은 순서 그대로 보여 주고, 다른 내용을 섞거나 고치지 않는다 (이용 조건 — 백엔드 NaverNewsClient).
  * 서버에 뉴스 키가 없으면 자리를 줄여 네이버 뉴스 화면으로 가는 링크만 둔다
  */
-export function RegionNews({ places, open, onOpen }: { places: NewsPlace[]; open: boolean; onOpen: (open: boolean) => void }) {
+export function RegionNews({ places, open, onOpen, pager }: { places: NewsPlace[]; open: boolean; onOpen: (open: boolean) => void; /** 휴대폰에서 이 줄 오른쪽에 얹는 목록의 쪽 넘기기 — 목록에 한 줄이라도 더 보이게 */ pager?: ReactNode }) {
   const home = places[0]
   // 다른 시군구를 고르면 그 지역 것부터
   const [picked, setPicked] = useState<{ home: string; code: string } | null>(null)
@@ -27,6 +27,7 @@ export function RegionNews({ places, open, onOpen }: { places: NewsPlace[]; open
             <path d="m6 9 6 6 6-6" />
           </svg>
         </button>
+        {!open && pager && <div className="hidden shrink-0 tight:block">{pager}</div>}
         {open && data && !loading && error == null && (
           <a href={data.searchUrl} target="_blank" rel="noopener noreferrer" className="shrink-0 rounded-md px-2 py-1 text-xs text-neutral-600 hover:bg-neutral-500/15 dark:text-neutral-300">
             {data.configured ? '네이버 뉴스 검색 결과' : '네이버 뉴스에서 보기'} ↗
@@ -35,7 +36,7 @@ export function RegionNews({ places, open, onOpen }: { places: NewsPlace[]; open
       </div>
 
       {open && places.length > 1 && (
-        <div role="group" aria-label="붙어 있는 지역" className="flex flex-wrap gap-1 px-3 pb-2 max-sm:flex-nowrap max-sm:overflow-x-auto max-sm:[scrollbar-width:none]">
+        <div role="group" aria-label="붙어 있는 지역" className="flex flex-wrap gap-1 px-3 pb-2 tight:flex-nowrap tight:overflow-x-auto tight:[scrollbar-width:none]">
           {places.map((p) => (
             <button
               key={p.code}

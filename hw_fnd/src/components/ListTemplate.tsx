@@ -15,7 +15,7 @@ export type { View }
 export function ListPage({ children }: { children: ReactNode }) {
   return (
     <div className="min-h-[calc(100vh-57px)] bg-white text-neutral-900 dark:bg-neutral-900 dark:text-neutral-100">
-      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6">{children}</div>
+      <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 [&>:first-child]:mt-0">{children}</div>
     </div>
   )
 }
@@ -138,7 +138,7 @@ export function SearchPanel({
   }
   const search = (
     <div className={floating ? 'relative min-w-0 flex-1' : 'relative'}>
-      <input className={`${fieldClass} w-full pl-9`} placeholder={placeholder} value={query} onChange={(e) => onQuery(e.target.value)} aria-label="검색어" />
+      <input className={`${fieldClass} w-full pr-2 pl-9 max-[380px]:placeholder:text-xs`} placeholder={placeholder} value={query} onChange={(e) => onQuery(e.target.value)} aria-label="검색어" />
       <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" className="absolute top-1/2 left-3 -translate-y-1/2 text-neutral-400" aria-hidden>
         <circle cx="11" cy="11" r="7" />
         <path d="m20 20-3.5-3.5" />
@@ -158,7 +158,7 @@ export function SearchPanel({
         aria-label={label}
         className="relative z-10 rounded-2xl border border-white/60 bg-white/60 p-2.5 shadow-lg backdrop-blur-md dark:border-neutral-700/60 dark:bg-neutral-900/60"
       >
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-[minmax(0,1.55fr)_minmax(0,1fr)_minmax(0,3.45fr)]">
+        <div className="grid grid-cols-2 gap-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.15fr)_minmax(0,3.2fr)]">
           {region}
           {second}
           <div className="col-span-2 flex gap-2 lg:col-span-1">

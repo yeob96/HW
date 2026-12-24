@@ -293,7 +293,7 @@ function PresaleTable({ items, today, verdicts }: { items: Presale[]; today: str
   return (
     <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
       <table className="w-full min-w-[760px] text-sm">
-        <thead className="bg-neutral-50 text-left text-xs text-neutral-500 dark:bg-neutral-800/60 dark:text-neutral-400">
+        <thead className="bg-neutral-50 text-left text-xs whitespace-nowrap text-neutral-500 dark:bg-neutral-800/60 dark:text-neutral-400">
           <tr>
             <th className="w-10 px-2 py-2 font-medium"><span className="sr-only">관심</span></th>
             <th className="px-3 py-2 font-medium">단지</th>
@@ -312,7 +312,7 @@ function PresaleTable({ items, today, verdicts }: { items: Presale[]; today: str
             return (
               <tr key={`${p.houseManageNo}-${p.pblancNo}`} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40">
                 <td className="px-2 py-2">{fav && <FavoriteButton type="PRESALE" id={fav.id} snapshot={fav.snapshot} small />}</td>
-                <td className="max-w-80 px-3 py-2">
+                <td className="w-full max-w-0 min-w-48 px-3 py-2 break-keep">
                   {presaleHref(p) ? (
                     <a href={presaleHref(p)!} target="_blank" rel="noopener" className="font-medium hover:text-orange-600 hover:underline dark:hover:text-orange-400">
                       {p.houseName ?? '단지명 없음'}
@@ -322,7 +322,7 @@ function PresaleTable({ items, today, verdicts }: { items: Presale[]; today: str
                   )}
                   <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">{p.address ?? '-'}</p>
                 </td>
-                <td className="px-3 py-2 text-xs">{p.houseType ?? '-'}</td>
+                <td className="px-3 py-2 text-xs whitespace-nowrap">{p.houseType ?? '-'}</td>
                 <td className="px-3 py-2 text-right text-xs">{p.totalHouseholds?.toLocaleString() ?? '-'}</td>
                 <td className="px-3 py-2 text-xs whitespace-nowrap">{p.announceDate ?? '-'}</td>
                 <td className="px-3 py-2 text-xs whitespace-nowrap">

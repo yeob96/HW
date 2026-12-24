@@ -57,8 +57,8 @@ export interface IsoMapHandle {
   stopOrbit(restore?: boolean): void
   /** 그 좌표가 든 시군구를 누른 것처럼 맞춘다 — 스르륵, cityPadding 을 띄운다. onRegionClick 은 부르지 않는다 */
   fitCityAt(lng: number, lat: number, duration?: number): IsoPick | null
-  /** 시 코드로 — 나머지는 fitCityAt 과 같다 */
-  fitCity(code: string, duration?: number): IsoPick | null
+  /** 시 코드로 — 나머지는 fitCityAt 과 같다. padding 을 주면 cityPadding 대신 */
+  fitCity(code: string, duration?: number, padding?: PaddingOptions): IsoPick | null
   /** 고른 시군구를 푼다 (onFocus(null)) — "범위 전체 보기" */
   clearFocus(): void
   /** 그 구역을 누른 것처럼 — 꽉 차게 옮기고, 시군구면 고른 시군구로 (focusOnClick 과 같다). 다른 시군구의 점을 눌렀을 때 등 */
@@ -385,12 +385,12 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   })
   themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['class'] })
 
-  const fitCity = (code: string, duration = 900): IsoPick | null => {
+  const fitCity = (code: string, duration = 900, padding?: PaddingOptions): IsoPick | null => {
     const pick = iso?.cityPick(code)
     if (!pick) return null
     lastSido = null
     options.onHover?.(null)
-    fit(pick.bbox, duration, cityPadding())
+    fit(pick.bbox, duration, padding ?? cityPadding())
     setFocus(pick)
     return pick
   }

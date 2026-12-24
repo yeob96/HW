@@ -65,7 +65,7 @@ export function MyPlacesPanel({
       inert={!shown}
       style={{ top }}
       className={[
-        'absolute bottom-11 left-3 z-40 flex w-[calc(100%-24px)] flex-col rounded-2xl border border-white/50 bg-white/45 shadow-xl backdrop-blur-md transition-[translate,opacity,top] duration-500 ease-out max-sm:top-[50%]! sm:left-4 sm:w-(--list-w) dark:border-neutral-700/50 dark:bg-neutral-900/45',
+        'absolute bottom-11 left-3 z-40 flex w-[calc(100%-24px)] flex-col rounded-2xl border border-white/50 bg-white/45 shadow-xl backdrop-blur-md transition-[translate,opacity,top] duration-500 ease-out max-sm:top-[50%]! max-sm:[@media(max-height:700px)]:top-[44%]! sm:left-4 sm:w-(--list-w) dark:border-neutral-700/50 dark:bg-neutral-900/45',
         shown ? 'translate-x-0 opacity-100' : 'pointer-events-none -translate-x-[110%] opacity-0',
       ].join(' ')}
     >

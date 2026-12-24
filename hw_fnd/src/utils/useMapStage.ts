@@ -22,6 +22,9 @@ export const KOREA_CENTER = { lat: 36.0, lng: 127.8 }
 export const AREA_MIN_DEG = 0.008
 
 export const isWide = () => window.matchMedia('(min-width: 640px)').matches
+/** 이보다 낮은 넓은 화면(가로로 눕힌 휴대폰)에서는 목록을 열면 검색창을 접는다 — 펼쳐 두면 목록이 한 줄도 안 보인다. index.css 의 tight 와 같은 값 */
+const SHORT_H = 540
+export const isShort = () => isWide() && window.innerHeight < SHORT_H
 /**
  * 이보다 좁으면 물건 창을 오른쪽 옆 창 대신 휴대폰처럼 아래 반에 (목록 창은 왼쪽으로 비켜 준다) —
  * 옆 창으로 두면 왼쪽 목록 창(384px)·가운데 지도(112px)를 빼고 480px 도 안 남아 이름·탭·표가 찌그러진다 (태블릿 세로 768px → 272px)
@@ -44,6 +47,7 @@ export function useMapStage({
   pickedId,
   placeKey,
   foldable,
+  listOpen,
   bare,
   paged,
   tools = 2,
@@ -55,6 +59,8 @@ export function useMapStage({
   placeKey: string
   /** 물건 창이 없어도 검색창을 접을지 (동 칸·내 목록) */
   foldable: boolean
+  /** 목록 창이 열려 있는지 — 낮은 화면에서는 이것만으로도 접는다 */
+  listOpen: boolean
   /** 손잡이까지 감출지 (내 목록) */
   bare: boolean
   /** 물건 창에 ‹ › 줄이 있는지 — 손잡이 줄이 그만큼 높다 */
@@ -82,7 +88,17 @@ export function useMapStage({
     setPrevFoldKey(foldKey)
     setSearchPref(null)
   }
-  const canFold = foldable || pickedId != null
+  const [viewW, setViewW] = useState(() => window.innerWidth)
+  const [viewH, setViewH] = useState(() => window.innerHeight)
+  useEffect(() => {
+    const onResize = () => {
+      setViewW(window.innerWidth)
+      setViewH(window.innerHeight)
+    }
+    window.addEventListener('resize', onResize)
+    return () => window.removeEventListener('resize', onResize)
+  }, [])
+  const canFold = foldable || pickedId != null || (listOpen && viewW >= 640 && viewH < SHORT_H)
   const searchFolded = canFold && (bare || searchPref == null || !searchPref)
 
   // 화면 가득 — 위 메뉴 줄 높이(글꼴·버튼에 따라 57~61px)를 재서 나머지를 모두 지도로. 창 크기가 바뀌면 다시 잰다
@@ -127,23 +143,14 @@ export function useMapStage({
     return () => ro.disconnect()
   }, [])
 
-  const [viewW, setViewW] = useState(() => window.innerWidth)
-  const [viewH, setViewH] = useState(() => window.innerHeight)
-  useEffect(() => {
-    const onResize = () => {
-      setViewW(window.innerWidth)
-      setViewH(window.innerHeight)
-    }
-    window.addEventListener('resize', onResize)
-    return () => window.removeEventListener('resize', onResize)
-  }, [])
-
   /** 시군구를 맞출 때 목록 창 자리를 비운다 — 넓은 화면은 왼쪽, 휴대폰은 아래 반 */
   const cityPadding = (): PaddingOptions => {
-    const top = searchBottomRef.current + 16
+    const top = (isShort() ? FOLDED_TOP_UNDER_HANDLE : searchBottomRef.current) + 16
     if (isWide()) return { top, left: listPanelW() + 40, right: 72, bottom: 56 }
     const h = pageRef.current?.clientHeight ?? 700
-    return { top, left: 16, right: 16, bottom: Math.round(h * 0.5) + 16 }
+    // 짧은 휴대폰에서는 목록 창이 조금 더 올라온다 (MapListPanel)
+    const low = window.innerHeight <= 700
+    return { top: low ? top - 10 : top, left: 12, right: 12, bottom: Math.round(h * (low ? 0.56 : 0.5)) + (low ? 6 : 16) }
   }
   /** 휴대폰·태블릿 세로에서 물건을 둘 자리 — 검색 손잡이 아래부터 물건 창 위까지 */
   const roomAbove = (pos: 'half' | 'down'): PaddingOptions => {

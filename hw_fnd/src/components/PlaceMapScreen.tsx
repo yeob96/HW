@@ -9,7 +9,7 @@ import { newsPlaces } from '../utils/regionNews'
 import { type PanelPager, type SheetPos, useLinger } from '../utils/sidePanel'
 import { type LastPlace, decideStart, mineLabel, placeItem, readLastPlace, saveLastPlace, visitOf } from '../utils/startPlace'
 import { useLoad } from '../utils/useLoad'
-import { AREA_MIN_DEG, KOREA_CENTER, isCompact, isTouch, isWide, useMapStage } from '../utils/useMapStage'
+import { AREA_MIN_DEG, KOREA_CENTER, isCompact, isTouch, isShort, isWide, useMapStage } from '../utils/useMapStage'
 import { useMyPlaces } from '../utils/useMyPlaces'
 import { ROW_H, useListPages } from '../utils/usePageSize'
 import { ApiProblem } from './ApiProblem'
@@ -207,6 +207,7 @@ export function PlaceMapScreen<T extends MapPlace>({
     pickedId: openId,
     placeKey: `${mine}|${area}`,
     foldable: area != null || mine,
+    listOpen: city != null,
     bare: mine,
     paged: flipping.length > 1,
     tools: 2 + extra.length,
@@ -268,7 +269,7 @@ export function PlaceMapScreen<T extends MapPlace>({
     if (mine) visit.key = p.id
     if (still) return
     if (p.lng != null && p.lat != null) stage.showSpot(p.lng, p.lat, undefined, pos === 'down' ? 'down' : 'half')
-    else if (city && !mine) mapControls.current?.showRegion(city.code)
+    else if (city && !mine) mapControls.current?.showRegion(city.code, stage.spotPadding(pos === 'down' ? 'down' : 'half')) // 자리를 모르면 그 시를 창에 가리지 않게
     else mapControls.current?.home() // 위치를 모르면 앞에 보던 곳을 계속 돌지 않게
   }
   /** 다른 지역에 있어도 그 지역으로 가서 연다 (TOP 10) */
@@ -457,7 +458,7 @@ export function PlaceMapScreen<T extends MapPlace>({
     const home: Sigungu | undefined = shownCity ? regions.data?.find((r) => r.sido === shownCity.sido && r.code.slice(0, 4) === shownCity.code.slice(0, 4)) : undefined
     return home ? newsPlaces(home, regions.data ?? [], areasData.data?.features ?? []) : []
   }, [shownCity, regions.data, areasData.data])
-  const [newsOpen, setNewsOpen] = useState(isWide)
+  const [newsOpen, setNewsOpen] = useState(() => isWide() && !isShort())
 
   const sidoCode = sido ? cities.find((c) => c.sido === sido)?.code.slice(0, 2) : null
   const status =
@@ -601,14 +602,14 @@ export function PlaceMapScreen<T extends MapPlace>({
             {shownCity && topTen(period, setPeriod, openAnywhere)}
           </TopTenRow>
         )}
-        <ul ref={pages.listRef} className={`flex min-h-0 flex-1 basis-0 flex-col divide-y divide-neutral-500/20 overflow-hidden px-2 transition-opacity max-sm:group-has-data-[news=full]/list:hidden ${loading && places ? 'opacity-60' : ''}`}>
+        <ul ref={pages.listRef} className={`flex min-h-0 flex-1 basis-0 flex-col divide-y divide-neutral-500/20 overflow-hidden px-2 transition-opacity tight:group-has-data-[news=full]/list:hidden ${loading && places ? 'opacity-60' : ''}`}>
           {error != null && (
             <li className="px-1 py-2">
               <ApiProblem error={error} />
             </li>
           )}
           {loading && !places && <li className="px-2 py-6 text-center text-xs text-neutral-500">불러오는 중…</li>}
-          {error == null && places && listed.length === 0 && <li className="px-2 py-6 text-center text-xs text-neutral-500">{notice ?? empty}</li>}
+          {error == null && places && listed.length === 0 && <li className="px-2 py-6 text-center text-xs break-keep text-neutral-500">{notice ?? empty}</li>}
           {pages.items.map((p) => (
             <Row
               key={p.id}
@@ -623,11 +624,11 @@ export function PlaceMapScreen<T extends MapPlace>({
           ))}
         </ul>
         {pages.count > 1 && (
-          <div className="max-sm:group-has-data-[news=full]/list:hidden">
+          <div className="tight:group-has-data-news/list:hidden">
             <Pager page={pages.page} count={pages.count} onPage={pages.setPage} />
           </div>
         )}
-        {news.length > 0 && <RegionNews places={news} open={newsOpen} onOpen={setNewsOpen} />}
+        {news.length > 0 && <RegionNews places={news} open={newsOpen} onOpen={setNewsOpen} pager={pages.count > 1 && <Pager mini page={pages.page} count={pages.count} onPage={pages.setPage} />} />}
       </MapListPanel>
 
       {children}

@@ -28,7 +28,7 @@ export function ListingCardItem({ listing: l, favorite = true, children }: { lis
         <div className="min-w-0 flex-1 p-3 sm:p-4">
           <div className="flex items-start gap-2">
             <div className="min-w-0 flex-1">
-              <p className="font-bold tabular-nums">{priceText(l)}</p>
+              <p className="font-bold break-keep tabular-nums">{priceText(l)}</p>
               <Link to={`/listings/${l.id}`} className="mt-0.5 block truncate text-sm font-medium hover:underline">
                 {l.title}
               </Link>

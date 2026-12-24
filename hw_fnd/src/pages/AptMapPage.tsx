@@ -41,7 +41,7 @@ import { newsPlaces } from '../utils/regionNews'
 import { type PanelPager, type SheetPos, useLinger } from '../utils/sidePanel'
 import { type LastPlace, type MineKind, decideStart, mineLabel, placeItem, readLastPlace, saveLastPlace, visitOf } from '../utils/startPlace'
 import { useLoad } from '../utils/useLoad'
-import { AREA_MIN_DEG, KOREA_CENTER, isCompact, isTouch, isWide, useMapStage } from '../utils/useMapStage'
+import { AREA_MIN_DEG, KOREA_CENTER, isCompact, isTouch, isShort, isWide, useMapStage } from '../utils/useMapStage'
 import { useMyPlaces } from '../utils/useMyPlaces'
 import { ROW_H, useListPages } from '../utils/usePageSize'
 
@@ -141,6 +141,7 @@ export function AptMapPage() {
     pickedId,
     placeKey: `${mine}|${area}`,
     foldable: area != null || mine != null,
+    listOpen: focus != null,
     // 내 목록은 지역·조건으로 찾는 것이 아니라 검색창을 손잡이까지 감춘다 ('지역 둘러보기'를 누르면 내려온다)
     bare: mine != null,
     paged: (mineItems?.length ?? 0) > 1,
@@ -567,7 +568,7 @@ export function AptMapPage() {
   if (focus && focus !== shownRegion) setShownRegion(focus)
   /** 목록 창 아래 절반의 뉴스 — 고른 시군구와 붙어 있는 지역. 휴대폰은 창이 낮아 접어 두고, 펴면 목록 자리를 다 쓴다 */
   const places = useMemo(() => (shownRegion ? newsPlaces(shownRegion, regions, areasData.data?.features ?? []) : []), [shownRegion, regions, areasData.data])
-  const [newsOpen, setNewsOpen] = useState(isWide)
+  const [newsOpen, setNewsOpen] = useState(() => isWide() && !isShort())
   const panelOpen = focus != null
 
   // 검색창 아래 한 줄 안내 — 목록 창이 열려 있으면 창 안에서 알린다
@@ -803,7 +804,7 @@ export function AptMapPage() {
         </TopTenRow>
 
         {/* 목록 — 끌어 내리지 않고 쪽으로 넘긴다. 단지마다 구분선 */}
-        <ul ref={pages.listRef} className="flex min-h-0 flex-1 basis-0 flex-col divide-y divide-neutral-500/20 overflow-hidden px-2 max-sm:group-has-data-[news=full]/list:hidden">
+        <ul ref={pages.listRef} className="flex min-h-0 flex-1 basis-0 flex-col divide-y divide-neutral-500/20 overflow-hidden px-2 tight:group-has-data-[news=full]/list:hidden">
           {loading && (
             <li className="px-2 py-6 text-center text-xs text-neutral-500">
               실거래가를 불러오는 중…
@@ -825,12 +826,12 @@ export function AptMapPage() {
         </ul>
 
         {pages.count > 1 && (
-          <div className="max-sm:group-has-data-[news=full]/list:hidden">
+          <div className="tight:group-has-data-news/list:hidden">
             <Pager page={pages.page} count={pages.count} onPage={pages.setPage} />
           </div>
         )}
 
-        {places.length > 0 && <RegionNews places={places} open={newsOpen} onOpen={setNewsOpen} />}
+        {places.length > 0 && <RegionNews places={places} open={newsOpen} onOpen={setNewsOpen} pager={pages.count > 1 && <Pager mini page={pages.page} count={pages.count} onPage={pages.setPage} />} />}
       </MapListPanel>
     </MapStagePage>
   )

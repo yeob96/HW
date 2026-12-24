@@ -162,17 +162,17 @@ export function EligibilitySection({ n, noticeFile }: { n: RentalNotice; noticeF
           <table className="w-full text-sm">
             <thead className="bg-neutral-50 text-left text-xs text-neutral-500 dark:bg-neutral-800/60 dark:text-neutral-400">
               <tr>
-                <th className="px-3 py-2 font-medium">대상</th>
-                <th className="px-3 py-2 font-medium break-keep">해당 조건</th>
-                <th className="px-3 py-2 font-medium break-keep">소득 <span className="font-normal">(도시근로자 기준)</span></th>
+                <th className="px-2 py-2 sm:px-3 font-medium">대상</th>
+                <th className="px-2 py-2 sm:px-3 font-medium break-keep">해당 조건</th>
+                <th className="px-2 py-2 sm:px-3 font-medium break-keep">소득 <span className="font-normal">(도시근로자 기준)</span></th>
               </tr>
             </thead>
             <tbody className="divide-y divide-neutral-100 dark:divide-neutral-800">
               {crowds.map((c) => (
                 <tr key={c.crowd}>
-                  <td className="px-3 py-2 font-semibold whitespace-nowrap">{c.crowd === '일반' ? '일반 공급' : c.crowd}</td>
-                  <td className="px-3 py-2 break-keep text-neutral-700 dark:text-neutral-200">{c.who ?? '—'}</td>
-                  <td className="px-3 py-2 break-keep text-neutral-700 dark:text-neutral-200">{c.income}</td>
+                  <td className="px-2 py-2 sm:px-3 font-semibold whitespace-nowrap">{c.crowd === '일반' ? '일반 공급' : c.crowd}</td>
+                  <td className="px-2 py-2 sm:px-3 break-keep text-neutral-700 dark:text-neutral-200">{c.who ?? '—'}</td>
+                  <td className="px-2 py-2 sm:px-3 break-keep text-neutral-700 dark:text-neutral-200">{c.income}</td>
                 </tr>
               ))}
             </tbody>

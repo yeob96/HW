@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import { EmptyResult } from './ListTemplate'
 
 /**
@@ -71,6 +71,14 @@ export function EventCalendar<T>({
 
   const weeks = useMemo(() => buildWeeks(month, events, maxLanes), [month, events, maxLanes])
 
+  // 좁은 화면에서는 열두 달이 한 줄에 다 안 들어온다 — 보고 있는 달이 보이게 그 줄만 옆으로 민다 (화면은 움직이지 않게 scrollIntoView 대신)
+  const monthsRef = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const row = monthsRef.current
+    const cur = row?.children[mon - 1] as HTMLElement | undefined
+    if (row && cur) row.scrollLeft = cur.offsetLeft - row.offsetLeft - (row.clientWidth - cur.offsetWidth) / 2
+  }, [mon])
+
   const go = (y: number, m: number) => {
     const d = new Date(Date.UTC(y, m - 1, 1))
     setMonth(d.toISOString().slice(0, 7))
@@ -111,7 +119,7 @@ export function EventCalendar<T>({
       </div>
 
       {/* 1~12월 바로 가기 */}
-      <div className="flex gap-1 overflow-x-auto border-b border-neutral-200 px-3 py-1.5 dark:border-neutral-800">
+      <div ref={monthsRef} className="flex gap-1 overflow-x-auto border-b border-neutral-200 px-3 py-1.5 [scrollbar-width:none] dark:border-neutral-800">
         {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
           <button
             key={m}

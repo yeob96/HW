@@ -329,7 +329,7 @@ function SummaryBar({ summary, onJump }: { summary: OnbidSummary; onJump: (patch
           <span className="text-lg font-bold">{summary.closingToday.toLocaleString()}건</span>
         </SummaryJump>
         <span className="text-neutral-500 dark:text-neutral-400">처분기관 {summary.orgsClosingToday.toLocaleString()}곳</span>
-        <span className="text-neutral-300 dark:text-neutral-600" aria-hidden>
+        <span className="hidden text-neutral-300 lg:inline dark:text-neutral-600" aria-hidden>
           |
         </span>
         <SummaryJump label="입찰 중인 물건" onClick={() => onJump({ onlyOpen: true })}>
@@ -462,7 +462,7 @@ function ItemTable({ items }: { items: OnbidItem[] }) {
                     <CautionBadges cautions={i.cautions} />
                   </span>
                 </td>
-                <td className="max-w-md px-3 py-3 align-top">
+                <td className="w-full min-w-60 px-3 py-3 align-top break-keep">
                   <Link to={`/auction/${id}`} target="_blank" rel="noopener" className="font-medium hover:underline">
                     {i.cltrNm}
                   </Link>

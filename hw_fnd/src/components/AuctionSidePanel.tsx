@@ -96,7 +96,7 @@ function Price({ item: i, feeRate }: { item: OnbidItemDetail; feeRate: number | 
   const gap = i.apslEvlAmt != null && i.lowstBidPrc != null ? i.apslEvlAmt - i.lowstBidPrc : 0
   return (
     <div className="flex items-start justify-between gap-3">
-      <div className="min-w-0">
+      <div className="min-w-0 break-keep">
         <div className="flex flex-wrap items-center gap-1.5 text-xs">
           <span className="rounded-md bg-neutral-500/15 px-2 py-0.5 font-medium">{i.usgSclsNm ?? i.usgMclsNm ?? '용도 미상'}</span>
           <UsbdBadge count={i.usbdNft} />

@@ -124,10 +124,10 @@ export function RegionMultiPicker({
         className={`${fieldClass} flex w-full min-w-0 items-center justify-between gap-2 text-left`}
       >
         {single && value.length === 1 ? (
-          // 지도 위의 좁은 칸 — 자리가 모자라면 시도부터 줄여 시군구 이름은 늘 다 보이게
-          <span className="flex min-w-0 gap-1">
-            <span className="min-w-0 shrink-[99] truncate">{value[0].split('>')[0]}</span>
-            <span className="min-w-0 truncate">{value[0].split('>').at(-1)}</span>
+          // 지도 위의 좁은 칸 — 휴대폰에서는 시도를 빼고(목록 창 머리에 있다) 시군구 이름이 다 보이게
+          <span className="@container flex min-w-0 flex-1 gap-1">
+            <span className="hidden min-w-0 shrink-[99] truncate @[8rem]:inline">{value[0].split('>')[0]}</span>
+            <span className="min-w-0 truncate @max-[5.75rem]:text-xs @max-[5.75rem]:leading-5">{value[0].split('>').at(-1)}</span>
           </span>
         ) : (
           <span className="truncate">

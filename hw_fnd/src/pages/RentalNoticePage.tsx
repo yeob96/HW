@@ -367,8 +367,8 @@ function NoticeCard({ notice: n, today, verdict }: { notice: RentalNotice; today
 function NoticeTable({ items, today, verdicts }: { items: RentalNotice[]; today: string; verdicts: Map<RentalNotice, Judgement> | null }) {
   return (
     <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-800">
-      <table className="w-full min-w-[720px] text-sm">
-        <thead className="bg-neutral-50 text-left text-xs text-neutral-500 dark:bg-neutral-800/60 dark:text-neutral-400">
+      <table className="w-full min-w-[52.5rem] text-sm">
+        <thead className="bg-neutral-50 text-left text-xs whitespace-nowrap text-neutral-500 dark:bg-neutral-800/60 dark:text-neutral-400">
           <tr>
             <th className="w-10 px-2 py-2 font-medium"><span className="sr-only">관심</span></th>
             <th className="px-3 py-2 font-medium">공고명</th>
@@ -386,7 +386,7 @@ function NoticeTable({ items, today, verdicts }: { items: RentalNotice[]; today:
             return (
             <tr key={`${n.url ?? n.name}-${i}`} className="hover:bg-neutral-50 dark:hover:bg-neutral-800/40">
               <td className="px-2 py-2">{fav && <FavoriteButton type="RENTAL" id={fav.id} snapshot={fav.snapshot} small />}</td>
-              <td className="max-w-96 px-3 py-2">
+              <td className="w-full max-w-0 min-w-56 px-3 py-2">
                 {rentalHref(n) ? (
                   <a href={rentalHref(n)!} target="_blank" rel="noopener" className="line-clamp-1 font-medium hover:text-orange-600 hover:underline dark:hover:text-orange-400">
                     {n.name}
@@ -397,7 +397,9 @@ function NoticeTable({ items, today, verdicts }: { items: RentalNotice[]; today:
               </td>
               <td className="px-3 py-2 text-xs whitespace-nowrap">{n.type ?? '-'}</td>
               <td className="px-3 py-2 text-xs whitespace-nowrap">{n.region ?? '-'}</td>
-              <td className="px-3 py-2 text-xs whitespace-nowrap">{n.supplier ?? '-'}</td>
+              <td className="max-w-28 truncate px-3 py-2 text-xs" title={n.supplier ?? undefined}>
+                {n.supplier ?? '-'}
+              </td>
               <td className="px-3 py-2 text-xs whitespace-nowrap">{n.postedDate ?? '-'}</td>
               <td className="px-3 py-2 text-xs whitespace-nowrap">{n.receiptStart ? `${n.receiptStart} ~ ${n.receiptEnd ?? ''}` : (n.closeDate ?? '-')}</td>
               <td className="px-3 py-2 whitespace-nowrap">
