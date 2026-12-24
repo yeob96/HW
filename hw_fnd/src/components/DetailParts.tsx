@@ -170,7 +170,8 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
   const hover = (label: string) => ({ onMouseEnter: () => setHot(label), onMouseLeave: () => setHot(null) })
 
   return (
-    <div>
+    // 칸 수는 화면이 아니라 이 칸의 폭으로 — 지도 옆 창은 넓은 화면에서도 좁다. 넷이면 2×2 아니면 한 줄, 하나만 남아 떨어지지 않게
+    <div className="@container">
       {onAxis.length > 0 && (
         <div className="relative mx-1 mt-14 mb-9 h-2 rounded-full bg-neutral-100 dark:bg-neutral-800" aria-hidden>
           {onAxis.map((s) => {
@@ -218,7 +219,7 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
         </div>
       )}
 
-      <ol className="grid gap-2 sm:grid-cols-2 lg:grid-cols-[repeat(auto-fit,minmax(130px,1fr))]">
+      <ol className={`grid gap-2 ${shown.length === 4 ? 'grid-cols-2 @2xl:grid-cols-4' : '@md:grid-cols-[repeat(auto-fit,minmax(130px,1fr))]'}`}>
         {shown.map((s) => {
           const a = s.from ? dayNum(s.from) : null
           const b = s.from ? dayNum(s.to ?? s.from) : null

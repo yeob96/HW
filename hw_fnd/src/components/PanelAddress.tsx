@@ -2,6 +2,9 @@ import { type ReactNode, useId, useState } from 'react'
 import { type PlaceKind, fetchPlaceAddress } from '../api/client'
 import { useLoad } from '../utils/useLoad'
 
+/** 도로명으로 적힌 주소 — "경기도 수원시 권선구 당수로 178". 이런 주소는 '지번' 줄에 다시 적지 않는다 */
+const ROAD_ADDRESS = /[로길]\s?\d/
+
 /**
  * 지도 옆 창의 주소 한 줄 — 도로명주소와 작은 화살표, 복사 단추. 누르면 아래에 지번·우편번호를 편다.
  * place 를 주면 도로명주소를 받아 앞에 보이고, 없거나 도로명주소가 없는 땅이면 준 주소(지번)를 그대로 보인다.
@@ -28,10 +31,10 @@ export function PanelAddress({
   const [open, setOpen] = useState(false)
   const listId = useId()
 
-  const jibun = found?.jibun ?? address
+  const jibun = place?.kind === 'ADDRESS' ? address : (found?.jibun ?? address)
   const main = found?.road ?? jibun
   const rows = [
-    { name: '지번', value: found?.road ? jibun : null, done: '지번 주소를 복사했어요' },
+    { name: '지번', value: found?.road && !ROAD_ADDRESS.test(jibun) ? jibun : null, done: '지번 주소를 복사했어요' },
     { name: '우편번호', value: found?.zoneNo ?? null, done: '우편번호를 복사했어요' },
   ].filter((r): r is { name: string; value: string; done: string } => r.value != null)
   const shown = open && !folded

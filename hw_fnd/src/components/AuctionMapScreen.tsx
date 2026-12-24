@@ -1,9 +1,9 @@
-import { type Dispatch, type ReactNode, type SetStateAction, useMemo, useState } from 'react'
+import { type Dispatch, type SetStateAction, useMemo, useState } from 'react'
 import { type OnbidPlace, fetchOnbidOrgs, fetchOnbidPlaces, fetchPopularAuctions } from '../api/client'
 import { DEFAULT_USAGES, EMPTY, type Filters, detailCount, sameSet, toSearch } from '../utils/auctionFilters'
 import { formatWon } from '../utils/format'
 import { dDay, daysLeft, ratioTone } from '../utils/onbidFormat'
-import { type MapPlace, placeName } from '../utils/placeList'
+import { type MapPlace, byNumber, placeName } from '../utils/placeList'
 import { popularRange, scoreDetail } from '../utils/popular'
 import { useAuctionAlert } from '../utils/useAuctionAlert'
 import { useLoad } from '../utils/useLoad'
@@ -16,6 +16,7 @@ import { PlaceMapScreen, type PlaceRow } from './PlaceMapScreen'
 import { TopTenCell } from './PopularPanel'
 import { PriceRangePicker } from './PriceRangePicker'
 import { PanelToast } from './SidePanelFrame'
+import { BellIcon, CardsIcon, ListIcon } from './ToolIcons'
 
 /** area — 이름에서 뗀 동네 (문산읍 선유리) */
 type AuctionPlace = MapPlace & { area: string | null } & Pick<OnbidPlace, 'usage' | 'kind' | 'price' | 'ratio' | 'failed' | 'endAt' | 'warning' | 'rent'>
@@ -38,20 +39,14 @@ const toPlace = (p: OnbidPlace): AuctionPlace => ({
   rent: p.rent,
 })
 
-/** 모르는 값은 늘 뒤로 */
-const by = (value: (p: AuctionPlace) => number | null, dir: 1 | -1) => (a: AuctionPlace, b: AuctionPlace) => {
-  const x = value(a)
-  const y = value(b)
-  return x === y ? 0 : x == null ? 1 : y == null ? -1 : (x - y) * dir
-}
 const SORTS = [
-  { value: 'end', label: '마감순', compare: by((p) => (p.endAt ? Number(p.endAt) : null), 1) },
-  { value: 'ratio', label: '감정가 대비 싼 순', compare: by((p) => p.ratio, 1) },
-  { value: 'cheap', label: '낮은 가격순', compare: by((p) => p.price, 1) },
-  { value: 'dear', label: '높은 가격순', compare: by((p) => p.price, -1) },
-  { value: 'failed', label: '유찰 많은 순', compare: by((p) => p.failed ?? 0, -1) },
+  { value: 'end', label: '마감순', compare: byNumber((p: AuctionPlace) => (p.endAt ? Number(p.endAt) : null), 1) },
+  { value: 'ratio', label: '감정가 대비 싼 순', compare: byNumber((p: AuctionPlace) => p.ratio, 1) },
+  { value: 'cheap', label: '낮은 가격순', compare: byNumber((p: AuctionPlace) => p.price, 1) },
+  { value: 'dear', label: '높은 가격순', compare: byNumber((p: AuctionPlace) => p.price, -1) },
+  { value: 'failed', label: '유찰 많은 순', compare: byNumber((p: AuctionPlace) => p.failed ?? 0, -1) },
   // 온비드 물건번호는 올라온 차례대로 커진다
-  { value: 'new', label: '새로 올라온 순', compare: by((p) => Number(p.id), -1) },
+  { value: 'new', label: '새로 올라온 순', compare: byNumber((p: AuctionPlace) => Number(p.id), -1) },
 ]
 
 function row(p: AuctionPlace): PlaceRow {
@@ -184,19 +179,14 @@ export function AuctionMapScreen({
       )}
       panel={(item, props) => <AuctionSidePanel key={item.id} {...item} {...props} />}
       tools={(here) => [
-        { key: 'card', label: '카드로 보기', onClick: () => onView('card', here), children: icon(<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z" />) },
-        { key: 'list', label: '목록으로 보기', onClick: () => onView('list', here), children: icon(<path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01" />) },
+        { key: 'card', label: '카드로 보기', onClick: () => onView('card', here), children: <CardsIcon /> },
+        { key: 'list', label: '목록으로 보기', onClick: () => onView('list', here), children: <ListIcon /> },
         {
           key: 'alert',
           label: alert.label,
           active: alert.on,
           onClick: () => void alert.toggle({ ...filters, areas: here }),
-          children: icon(
-            <>
-              <path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-              <path d="M10.3 21a1.9 1.9 0 0 0 3.4 0" />
-            </>,
-          ),
+          children: <BellIcon />,
         },
       ]}
     >
@@ -206,9 +196,3 @@ export function AuctionMapScreen({
     </PlaceMapScreen>
   )
 }
-
-const icon = (path: ReactNode) => (
-  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-    {path}
-  </svg>
-)

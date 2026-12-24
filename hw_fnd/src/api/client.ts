@@ -711,10 +711,12 @@ export interface PlaceAddress {
   jibun: string | null
   zoneNo: string | null
 }
-export type PlaceKind = 'COMPLEX' | 'AUCTION'
+/** ADDRESS 는 id 자리에 주소 글자를 그대로 — 번호 없이 주소만 있는 공고·매물 */
+export type PlaceKind = 'COMPLEX' | 'AUCTION' | 'ADDRESS'
 
-/** 단지·공매 물건의 도로명주소와 우편번호 */
+/** 단지·공매 물건·공고 주소의 도로명주소와 우편번호 */
 export function fetchPlaceAddress(kind: PlaceKind, id: string, signal?: AbortSignal): Promise<PlaceAddress> {
+  if (kind === 'ADDRESS') return apiGet<PlaceAddress>(`/api/geo/road?q=${encodeURIComponent(id)}`, { signal })
   return apiGet<PlaceAddress>(`/api/${kind === 'COMPLEX' ? 'complexes' : 'auction-items'}/${id}/address`, { signal })
 }
 
@@ -818,6 +820,8 @@ export interface Presale {
   pblancUrl: string | null
   /** 어느 API 에서 왔는지 — 청약홈 APT · 무순위·잔여(REMNDR) · 임의공급(OPT) · 오피스텔·도시형(URBTY), LH 분양주택(LH) */
   category: PresaleCategory
+  /** 주택형들의 최고 분양가(만원)·전용면적(㎡) 범위 — 모르면(LH) null */
+  range: { priceMin: number | null; priceMax: number | null; areaMin: number | null; areaMax: number | null } | null
 }
 
 export type PresaleCategory = 'APT' | 'REMNDR' | 'OPT' | 'URBTY' | 'LH'
@@ -922,6 +926,8 @@ export interface NoticePoint {
   label: string | null
   lat: number
   lng: number
+  /** 읍면동 가운데로 어림한 자리 */
+  approx: boolean
 }
 
 /** 임대 공고 좌표 (목록 지도의 히트맵·점). 처음 보는 주소는 서버가 찾느라 조금 걸린다 */

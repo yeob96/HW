@@ -19,7 +19,10 @@ import { AuctionSidePanel } from '../components/AuctionSidePanel'
 import { LabeledRange, LabeledSelect, SearchPanel } from '../components/ListTemplate'
 import { MapLoading } from '../components/MapLoading'
 import { AreaTag, MapCorner, MapListPanel, MapSearchOverlay, MapStagePage, MapStatus, MineEntryButton, TopTenRow } from '../components/MapStageParts'
+import { ListingSidePanel } from '../components/ListingSidePanel'
 import { MyItemPanel } from '../components/MyItemPanel'
+import { PresaleSidePanel } from '../components/PresaleSidePanel'
+import { RentalSidePanel } from '../components/RentalSidePanel'
 import { MyPlacesPanel } from '../components/MyPlacesPanel'
 import { TopTenCell } from '../components/PopularPanel'
 import { PriceRangePicker } from '../components/PriceRangePicker'
@@ -41,6 +44,9 @@ import { useLoad } from '../utils/useLoad'
 import { AREA_MIN_DEG, KOREA_CENTER, isCompact, isTouch, isWide, useMapStage } from '../utils/useMapStage'
 import { useMyPlaces } from '../utils/useMyPlaces'
 import { ROW_H, useListPages } from '../utils/usePageSize'
+
+/** 내 목록에서 고른 것을 그 탭의 창으로 연다 */
+const TAB_PANELS = { AUCTION: AuctionSidePanel, RENTAL: RentalSidePanel, PRESALE: PresaleSidePanel, LISTING: ListingSidePanel }
 
 /**
  * 아파트 시세 — 지도가 화면을 가득 채우고, 그 위 가운데에 반투명 검색창(지역·가격 슬라이더·단지명 + 상세검색·초기화), 오른쪽 위에 지도 설정.
@@ -713,7 +719,7 @@ export function AptMapPage() {
 
       {/* 고른 단지 — 오른쪽 창 (상세 화면 대신). 단지가 바뀌면 처음부터 */}
       {/* 휴대폰은 목록 창과 같은 아래 반에 오른쪽에서 들어오고(목록 창은 왼쪽으로 빠진다), 닫으면 반대로 */}
-      {/* 내 목록이면 관심·내 집의 그것 — 시세를 아는 아파트는 같은 창, 공매는 공매 탭의 창, 나머지는 간단한 창. 옆으로 밀어 앞·다음 것으로 */}
+      {/* 내 목록이면 관심·내 집의 그것 — 시세를 아는 아파트는 같은 창, 공매·임대·분양·매물은 그 탭의 창, 나머지는 간단한 창. 옆으로 밀어 앞·다음 것으로 */}
       {shownPick && (() => {
         const c = mine ? mineItem?.complex : complexes.find((x) => x.id === shownPick)
         const panel = {
@@ -726,8 +732,9 @@ export function AptMapPage() {
           pager,
         }
         if (c) return <ComplexSidePanel key={shownPick} c={c} {...panel} snapshot={() => complexSnapshot(c)} />
-        if (mineItem?.kind === 'AUCTION') return <AuctionSidePanel key={shownPick} id={mineItem.id} title={mineItem.title} {...panel} />
-        return mineItem ? <MyItemPanel key={shownPick} item={mineItem} {...panel} /> : null
+        if (!mineItem) return null
+        const Panel = mineItem.kind in TAB_PANELS ? TAB_PANELS[mineItem.kind as keyof typeof TAB_PANELS] : null
+        return Panel ? <Panel key={shownPick} id={mineItem.id} title={mineItem.title} {...panel} /> : <MyItemPanel key={shownPick} item={mineItem} {...panel} />
       })()}
 
       {/* 왼쪽 내 목록 — 관심·내 집. 단지 창이 뜨면 좁은 화면에서는 시군구 목록처럼 비켜 준다 */}
@@ -796,7 +803,7 @@ export function AptMapPage() {
         </TopTenRow>
 
         {/* 목록 — 끌어 내리지 않고 쪽으로 넘긴다. 단지마다 구분선 */}
-        <ul ref={pages.listRef} className="min-h-0 flex-1 basis-0 divide-y divide-neutral-500/20 overflow-hidden px-2 max-sm:group-has-data-[news=full]/list:hidden">
+        <ul ref={pages.listRef} className="flex min-h-0 flex-1 basis-0 flex-col divide-y divide-neutral-500/20 overflow-hidden px-2 max-sm:group-has-data-[news=full]/list:hidden">
           {loading && (
             <li className="px-2 py-6 text-center text-xs text-neutral-500">
               실거래가를 불러오는 중…

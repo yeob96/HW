@@ -1,44 +1,30 @@
-import { useCallback, useMemo, useState } from 'react'
-import { type RentalNotice, favoriteHref, fetchPopularRentals, fetchRentalNotices, fetchRentalPoints } from '../api/client'
-import { TopTenCell } from '../components/PopularPanel'
+import { type Dispatch, type SetStateAction, useMemo, useState } from 'react'
+import { type RentalNotice, favoriteHref, fetchPopularRentals } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
+import { VerdictBadge } from '../components/EligibilityFilter'
+import { type CalEvent, DayCards, EventCalendar } from '../components/EventCalendar'
 import { FavoriteButton } from '../components/FavoriteButton'
-import { EligibilityFilter, VerdictBadge } from '../components/EligibilityFilter'
-import { type CalEvent, DayCards, EventCalendar, ToneChip } from '../components/EventCalendar'
-import {
-  CheckOption,
-  Chip,
-  ChipGroup,
-  EmptyResult,
-  LabeledSelect,
-  ListPage,
-  ResultHeader,
-  SearchPanel,
-  SummaryBadge,
-  SummaryCell,
-  SummaryGrid,
-  SummaryJump,
-} from '../components/ListTemplate'
-import { useEligibilityStore } from '../store/eligibilityStore'
-import { NoticeHeatMap } from '../components/NoticeHeatMap'
+import { EmptyResult, ListPage, ResultHeader, SummaryBadge, SummaryCell, SummaryGrid, SummaryJump } from '../components/ListTemplate'
+import { TopTenCell } from '../components/PopularPanel'
 import { RegionMultiPicker } from '../components/RegionMultiPicker'
-import { MultiSelectField } from '../components/MultiSelectField'
-import { currentDefaultRegions } from '../utils/defaultRegions'
-import { rentalFavorite } from '../utils/favoriteSnapshots'
+import { RentalSearch } from '../components/RentalFilters'
+import { RentalMapScreen } from '../components/RentalMapScreen'
+import { StatusBadge } from '../components/RentalSections'
+import { useEligibilityStore } from '../store/eligibilityStore'
 import { itemsOn } from '../utils/calendarItems'
-import { type Judgement, judgeRental } from '../utils/eligibility'
+import type { Judgement } from '../utils/eligibility'
+import { rentalFavorite } from '../utils/favoriteSnapshots'
 import { formatWon } from '../utils/format'
+import { daysBetween, fullSido } from '../utils/noticePlaces'
 import { popularRange, scoreDetail } from '../utils/popular'
-import { RENTAL_TYPES, rentalTypeTone } from '../utils/rentalTone'
-import { matchesAreas } from '../utils/regionMatch'
-import { useEligibility } from '../utils/useEligibility'
-import { useLoad } from '../utils/useLoad'
+import { EMPTY_RENTAL, type RentalFilters, compareRentalDeadline, isAnnouncing, isClosedRental, isOngoing, isPrivateRental } from '../utils/rentalFilters'
+import { rentalTypeTone } from '../utils/rentalTone'
+import { defaultRentalFilters, useRentals } from '../utils/useRentals'
 import { useStoredView } from '../utils/useStoredView'
-import { useBigMapStore } from '../store/bigMapStore'
 
 /**
- * 임대주택 공고 — 공매 목록과 같은 틀(ListTemplate). 민간·공공은 탭 대신 상세 검색 체크박스(기본 둘 다).
- * 보기는 갤러리(달력 — 청약 접수 기간만 긴 띠로, 색은 공급 유형, 앞 동그라미는 민·공)·목록·지도.
+ * 임대주택 공고. 달력·목록은 공매 목록과 같은 틀(ListTemplate). 민간·공공은 탭 대신 상세 검색 체크박스(기본 둘 다).
+ * 처음에는 아파트 시세와 같은 지도 화면(RentalMapScreen)으로 열고, 지도 설정(톱니)에서 달력(청약 접수 기간만 긴 띠로, 색은 공급 유형, 앞 동그라미는 민·공)·목록으로 바꾼다 — 고른 보기는 브라우저에 기억한다.
  * 공급 유형 칩은 검색 칸 첫 줄 아래에 늘 보이고, 고른 칩은 갤러리 띠와 같은 색으로 칠해진다 (utils/rentalTone.ts).
  *  - 공공 임대: 마이홈포털 공공주택 모집공고 (LH·지방 공사, 청약 접수 기간·임대료까지). 안 되면 LH 분양임대공고문(최근 석 달)으로.
  *    전부 한 번 받아 지역(여러 곳)·상태·유형·마감은 화면에서 거른다. 공고를 누르면 LH 청약플러스 공고가 새 탭으로.
@@ -67,253 +53,94 @@ const SIDOS = [
   '부산광역시',
   '대구광역시',
   '대전광역시',
-  '광주광역시',
+  '전남광주통합특별시',
   '울산광역시',
   '세종특별자치시',
   '강원특별자치도',
   '충청북도',
   '충청남도',
   '전북특별자치도',
-  '전라남도',
   '경상북도',
   '경상남도',
   '제주특별자치도',
 ]
 const SIDO_ONLY: Record<string, string[]> = Object.fromEntries(SIDOS.map((s) => [s, []]))
 
-interface Filters {
-  /** 공급 주체 — 민간(준비 중)·공공(LH) */
-  kinds: { private: boolean; public: boolean }
-  areas: string[]
-  /** 공고 상태 — 여러 개 골라 하나라도 맞으면 (공고중은 정정공고중도). 비우면 전체 */
-  statuses: string[]
-  q: string
-  /** 공급 유형 (행복주택·국민임대 …) — 비우면 전체 */
-  types: string[]
-  /** 공급 기관 (LH · 지방 공사 …) — 비우면 전체 */
-  suppliers: string[]
-  /** 마감 — '' 전체, '0' 오늘, N 일 이내 */
-  closeWithin: string
-  /** 게시 — '' 석 달 전체, '7' · '30' 일 이내 */
-  postedWithin: string
-  /** 마감된 공고 빼기 */
-  hideClosed: boolean
-  /** 상시·수시 모집(접수 기간 60일 넘게) 빼기 — 기본 켬 */
-  hideOngoing: boolean
-}
-
-const STATUS_OPTIONS = [
-  { value: '공고중', label: '공고중' },
-  { value: '접수중', label: '접수중' },
-  { value: '접수마감', label: '접수마감' },
-] as const
-
-const EMPTY: Filters = { kinds: { private: true, public: true }, areas: [], statuses: [], q: '', types: [], suppliers: [], closeWithin: '', postedWithin: '', hideClosed: false, hideOngoing: true }
-
-const VIEWS = ['calendar', 'list', 'map'] as const
+type View = 'map' | 'calendar' | 'list'
+/** 처음 열면 지도 — 예전 보기 기록(hw-rental-view, 달력이 기본)은 이어 쓰지 않는다 */
+const VIEWS: readonly View[] = ['map', 'calendar', 'list']
 
 export function RentalNoticePage() {
-  // 로그인한 회원이 정해 둔 기본 지역으로 시작한다 (이 화면은 시도까지만)
-  const [filters, setFilters] = useState<Filters>(() => ({ ...EMPTY, areas: currentDefaultRegions(true) }))
+  const [filters, setFilters] = useState<RentalFilters>(defaultRentalFilters)
+  const [view, setView] = useStoredView('hw-rental-screen', VIEWS)
+  /** 달력·목록에서 지도로 넘어올 때 보던 시도 */
+  const [startAt, setStartAt] = useState<string | null>(null)
+
+  if (view === 'map') {
+    return (
+      <RentalMapScreen
+        filters={filters}
+        setFilters={setFilters}
+        startAt={startAt}
+        onView={(v, sido) => {
+          setFilters((f) => ({ ...f, areas: sido ? [sido] : [] }))
+          setView(v)
+          window.scrollTo(0, 0)
+        }}
+      />
+    )
+  }
   return (
     <ListPage>
-      <RentalList filters={filters} setFilters={setFilters} />
+      <RentalList
+        filters={filters}
+        setFilters={setFilters}
+        view={view === 'list' ? 'list' : 'calendar'}
+        onView={(v) => {
+          if (v === 'map') setStartAt(fullSido(filters.areas[0]))
+          setView(v)
+        }}
+      />
     </ListPage>
   )
 }
 
-function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f: Filters | ((f: Filters) => Filters)) => void }) {
+function RentalList({ filters, setFilters, view, onView }: { filters: RentalFilters; setFilters: Dispatch<SetStateAction<RentalFilters>>; view: 'calendar' | 'list'; onView: (view: View) => void }) {
   const { kinds } = filters
-  const pub = kinds.public
-  const [showDetail, setShowDetail] = useState(false)
+  const { today, loading, error, all, items: found, verdicts, options } = useRentals(filters)
   const [sort, setSort] = useState<Sort>('newest')
-  const [view, setView] = useStoredView('hw-rental-view', VIEWS)
-  const bigMapOn = useBigMapStore((st) => st.big)
   const [day, setDay] = useState<string | null>(null)
-
-  // 공고를 한 번 받는다 (서버 30분 캐시) — 공공(마이홈·LH) + 민간(청약홈 공공지원민간임대). 민간·공공은 화면에서 가른다
-  const loaded = useLoad('lh', (signal) => fetchRentalNotices({}, signal))
-  const { loading, error } = loaded
-  const all = useMemo(
-    () => (loaded.data?.items ?? []).filter((n) => (isPrivateRental(n) ? kinds.private : pub)),
-    [pub, kinds.private, loaded.data],
-  )
-
-  const today = todayIso()
-  // 공급 유형 칩 — 고정 유형 전부(공고 없으면 흐리게) + 받은 공고에만 있는 유형. 건수는 받은 공고 전체 기준
-  const typeCounts = useMemo(() => {
-    const c = new Map<string, number>(RENTAL_TYPES.map((t) => [t, 0]))
-    for (const n of all) if (n.type) c.set(n.type, (c.get(n.type) ?? 0) + 1)
-    return [...c]
-  }, [all])
-  const suppliers = useMemo(() => [...new Set(all.map((n) => n.supplier).filter((v): v is string => !!v))].sort(), [all])
-  // 신청 가능한 공고만 — 로그인 + 켰을 때만 판정 (조건은 저장 안 함)
-  const { keep, verdicts, counts: verdictCounts } = useEligibility(all, judgeRental)
-
   const items = useMemo(() => {
-    const q = filters.q.trim()
-    const list = all.filter((n) => {
-      if (!matchesAreas(filters.areas, n.region, null, n.region?.startsWith('전국'))) return false
-      if (filters.statuses.length > 0 && !filters.statuses.some((s) => n.status === s || (s === '공고중' && n.status === '정정공고중'))) return false
-      if (q && ![n.name, n.address].some((v) => v?.includes(q))) return false
-      if (filters.types.length > 0 && !(n.type && filters.types.includes(n.type))) return false
-      if (filters.suppliers.length > 0 && !(n.supplier && filters.suppliers.includes(n.supplier))) return false
-      if (filters.hideClosed && isClosed(n, today)) return false
-      if (filters.hideOngoing && isOngoing(n)) return false
-      if (!keep(n)) return false
-      if (filters.closeWithin) {
-        const left = n.closeDate ? daysBetween(today, n.closeDate) : null
-        if (left == null || left < 0 || left > Number(filters.closeWithin)) return false
-      }
-      if (filters.postedWithin && (!n.postedDate || daysBetween(n.postedDate, today) > Number(filters.postedWithin))) return false
-      return true
-    })
     const by: Record<Sort, (a: RentalNotice, b: RentalNotice) => number> = {
       newest: (a, b) => (b.postedDate ?? '').localeCompare(a.postedDate ?? ''),
-      // 아직 안 끝난 것 중 마감이 가까운 순, 끝난 것은 뒤로
-      closeSoon: (a, b) => closeKey(a, today).localeCompare(closeKey(b, today)),
+      closeSoon: (a, b) => compareRentalDeadline(a, b, today),
     }
-    return list.sort(by[sort])
-  }, [all, filters, sort, today, keep])
+    return [...found].sort(by[sort])
+  }, [found, sort, today])
   // 상시·수시 모집(접수 기간이 두 달 넘게)은 달력 칸을 다 덮으니 달력에서 빼고 위에 따로 모은다
   const ongoing = useMemo(() => items.filter(isOngoing), [items])
   const events = useMemo(() => items.filter((n) => !isOngoing(n)).flatMap((n, i) => rentalEvent(n, i, verdicts?.get(n))), [items, verdicts])
   const [showOngoing, setShowOngoing] = useState(false)
-  // 지도 — 단지 좌표는 지도로 볼 때만 받는다 (처음 보는 주소는 서버가 찾느라 조금 걸린다). 점은 목록과 같은 조건으로 거른다
-  const points = useLoad(view === 'map' ? 'points' : null, (signal) => fetchRentalPoints(signal))
-  const byId = useMemo(() => new Map(items.map((n) => [n.id, n])), [items])
-  const mapPoints = useMemo(() => (points.data ?? []).filter((p) => byId.has(p.id)), [points.data, byId])
-  const pointRow = useCallback(
-    (id: string) => {
-      const n = byId.get(id)
-      return n ? { href: `/rental/${encodeURIComponent(id)}`, sub: [n.name, n.type, n.status].filter(Boolean).join(' · ') } : null
-    },
-    [byId],
-  )
 
-  const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
   /**
    * 요약 건수를 누르면 — 상세검색까지 모두 비우고(지역은 전국, 상시 모집도 넣어 요약 건수와 같은 범위로)
    * 그 조건 하나만 걸어 목록으로 보여 준다. '신청 가능한 공고만'도 끈다
    */
-  const jump = (patch: Partial<Filters>, nextSort: Sort = 'newest') => {
-    setFilters({ ...EMPTY, hideOngoing: false, ...patch })
+  const jump = (patch: Partial<RentalFilters>, nextSort: Sort = 'newest') => {
+    setFilters({ ...EMPTY_RENTAL, hideOngoing: false, ...patch })
     setSort(nextSort)
     setDay(null)
-    setView('list')
+    onView('list')
     useEligibilityStore.getState().setEnabled(false)
   }
-  const detailCount = [!(kinds.private && kinds.public), filters.suppliers.length > 0, filters.closeWithin, filters.postedWithin, filters.hideClosed, !filters.hideOngoing].filter(Boolean).length
 
-  const known = (pub || kinds.private) && error == null
+  const known = (kinds.public || kinds.private) && error == null
   const receiving = all.filter((n) => n.status === '접수중').length
-  const announcing = all.filter((n) => n.status === '공고중' || n.status === '정정공고중').length
+  const announcing = all.filter(isAnnouncing).length
   const closingWeek = all.filter((n) => {
     const left = n.closeDate ? daysBetween(today, n.closeDate) : null
-    return left != null && left >= 0 && left <= 7 && !isClosed(n, today)
+    return left != null && left >= 0 && left <= 7 && !isClosedRental(n, today)
   }).length
-
-  // 지도 크게 보기면 검색창을 지도 위에 띄운다 (아래 지도 컴포넌트가 search 로 받는다). 그때는 원래 자리에 그리지 않는다
-  const bigMap = view === 'map' && bigMapOn
-  const searchPanel = (floating: boolean) => (
-  <SearchPanel
-    floating={floating}
-      label="임대주택 공고 검색"
-      region={<RegionMultiPicker regions={SIDO_ONLY} sidoOnly value={filters.areas} onChange={(areas) => update({ areas })} />}
-      second={
-        <MultiSelectField
-          label="공고 상태"
-          allLabel="공고 상태 전체"
-          options={STATUS_OPTIONS}
-          value={filters.statuses}
-          onChange={(statuses) => update({ statuses })}
-        />
-      }
-      query={filters.q}
-      onQuery={(q) => update({ q })}
-      placeholder="공고명·주소 (예: 행복주택, 하남)"
-      detailCount={detailCount}
-      detailOpen={showDetail}
-      onDetailToggle={() => setShowDetail((v) => !v)}
-      onReset={() => setFilters({ ...EMPTY, areas: currentDefaultRegions(true) })}
-      always={
-        <div className="space-y-2.5">
-          <EligibilityFilter counts={verdictCounts} />
-          {(pub || kinds.private) && (
-            <ChipGroup label="공급 유형">
-              <Chip active={filters.types.length === 0} onClick={() => update({ types: [] })}>
-                전체
-              </Chip>
-              {typeCounts.map(([t, count]) => (
-                <ToneChip
-                  key={t}
-                  tone={rentalTypeTone(t)}
-                  disabled={count === 0 && !filters.types.includes(t)}
-                  title={count === 0 ? '지금 받은 공고가 없어요' : `${count}건`}
-                  active={filters.types.includes(t)}
-                  onClick={() => update({ types: filters.types.includes(t) ? filters.types.filter((x) => x !== t) : [...filters.types, t] })}
-                >
-                  {t}
-                </ToneChip>
-              ))}
-            </ChipGroup>
-          )}
-        </div>
-      }
-      detail={
-        <div className="space-y-3">
-          <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <span className="text-xs font-medium text-neutral-500 dark:text-neutral-400">공급 주체</span>
-            <CheckOption checked={kinds.private} onChange={(v) => update({ kinds: { ...kinds, private: v } })}>
-              민간 임대
-            </CheckOption>
-            <CheckOption checked={kinds.public} onChange={(v) => update({ kinds: { ...kinds, public: v } })}>
-              공공 임대
-            </CheckOption>
-          </div>
-          {suppliers.length > 1 && (
-            <ChipGroup label="공급 기관">
-              <Chip active={filters.suppliers.length === 0} onClick={() => update({ suppliers: [] })}>
-                전체
-              </Chip>
-              {suppliers.map((t) => (
-                <Chip
-                  key={t}
-                  active={filters.suppliers.includes(t)}
-                  onClick={() => update({ suppliers: filters.suppliers.includes(t) ? filters.suppliers.filter((x) => x !== t) : [...filters.suppliers, t] })}
-                >
-                  {t}
-                </Chip>
-              ))}
-            </ChipGroup>
-          )}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
-            <LabeledSelect label="접수 마감" value={filters.closeWithin} onChange={(v) => update({ closeWithin: v })}>
-              <option value="">전체</option>
-              <option value="0">오늘</option>
-              <option value="3">3일 이내</option>
-              <option value="7">7일 이내</option>
-              <option value="14">14일 이내</option>
-              <option value="30">30일 이내</option>
-            </LabeledSelect>
-            <LabeledSelect label="게시일" value={filters.postedWithin} onChange={(v) => update({ postedWithin: v })}>
-              <option value="">최근 3개월</option>
-              <option value="7">7일 이내</option>
-              <option value="30">30일 이내</option>
-            </LabeledSelect>
-          </div>
-          <div className="flex flex-wrap gap-x-4 gap-y-2">
-            <CheckOption checked={filters.hideClosed} onChange={(hideClosed) => update({ hideClosed })}>
-              마감된 공고 빼기
-            </CheckOption>
-            <CheckOption checked={filters.hideOngoing} onChange={(hideOngoing) => update({ hideOngoing })}>
-              상시·수시 모집 제외 <span className="text-xs text-neutral-400">(접수 기간 두 달 넘게)</span>
-            </CheckOption>
-          </div>
-        </div>
-      }
-    />
-  )
 
   return (
     <>
@@ -352,7 +179,12 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
         />
       </SummaryGrid>
 
-      {!bigMap && searchPanel(false)}
+      <RentalSearch
+        region={<RegionMultiPicker regions={SIDO_ONLY} sidoOnly value={filters.areas} onChange={(areas) => setFilters((f) => ({ ...f, areas }))} />}
+        filters={filters}
+        setFilters={setFilters}
+        options={options}
+      />
 
       <ResultHeader
         count={
@@ -364,16 +196,11 @@ function RentalList({ filters, setFilters }: { filters: Filters; setFilters: (f:
         sort={sort}
         onSort={setSort}
         view={view}
-        onView={setView}
+        onView={(v) => onView(v as View)}
         views={VIEWS}
       />
 
-      {view === 'map' ? (
-        <div className="mt-3">
-          {points.error != null && <ApiProblem error={points.error} />}
-          <NoticeHeatMap big={bigMap} search={searchPanel(true)} points={mapPoints} rowOf={pointRow} noun="단지" loading={points.loading} />
-        </div>
-      ) : !pub && !kinds.private ? (
+      {!kinds.public && !kinds.private ? (
         <EmptyResult>상세 검색에서 민간·공공 임대 중 하나 이상 골라 주세요.</EmptyResult>
       ) : (
         <div className="mt-3">
@@ -462,16 +289,6 @@ function rentalEvent(n: RentalNotice, i: number, verdict?: Judgement): CalEvent<
       item: n,
     },
   ]
-}
-
-/** 상시·수시 모집 — 청약 접수 기간이 60일을 넘는다 (정례·상시 모집은 몇 달~몇 년) */
-/** 민간 임대 — 청약홈 공공지원민간임대 (서버 id 가 PR 로 시작) */
-function isPrivateRental(n: RentalNotice): boolean {
-  return n.id?.startsWith('PR') === true
-}
-
-function isOngoing(n: RentalNotice): boolean {
-  return !!n.receiptStart && !!n.receiptEnd && daysBetween(n.receiptStart, n.receiptEnd) > 60
 }
 
 /** 공고 상세 화면 주소 — id 가 없으면(서버가 id 를 주기 전에 받아 둔 목록) 원문으로, 그것도 없으면 null */
@@ -595,19 +412,9 @@ function NoticeTable({ items, today, verdicts }: { items: RentalNotice[]; today:
   )
 }
 
-export function StatusBadge({ status }: { status: string }) {
-  const tone =
-    status === '접수중'
-      ? 'bg-orange-600 text-white dark:bg-orange-500'
-      : status === '공고중' || status === '정정공고중'
-        ? 'border border-orange-300 text-orange-700 dark:border-orange-500/50 dark:text-orange-400'
-        : 'bg-neutral-100 text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400'
-  return <span className={`rounded-md px-1.5 py-0.5 text-xs font-medium ${tone}`}>{status}</span>
-}
-
 /** 마감까지 남은 날 — 마감된 공고는 없음 */
 function CloseDDay({ notice: n, today }: { notice: RentalNotice; today: string }) {
-  if (!n.closeDate || isClosed(n, today)) return null
+  if (!n.closeDate || isClosedRental(n, today)) return null
   const left = daysBetween(today, n.closeDate)
   if (left < 0) return null
   return (
@@ -615,22 +422,4 @@ function CloseDDay({ notice: n, today }: { notice: RentalNotice; today: string }
       {left === 0 ? '오늘 마감' : `D-${left}`}
     </span>
   )
-}
-
-function isClosed(n: RentalNotice, today: string): boolean {
-  return n.status === '접수마감' || (!!n.closeDate && n.closeDate < today)
-}
-
-/** 마감 임박순 — 안 끝난 것(마감일 순) → 끝난 것 */
-function closeKey(n: RentalNotice, today: string): string {
-  return isClosed(n, today) ? `1${n.closeDate ?? ''}` : `0${n.closeDate ?? '9999'}`
-}
-
-function todayIso(): string {
-  const d = new Date()
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
-}
-
-function daysBetween(from: string, to: string): number {
-  return Math.round((new Date(`${to}T00:00:00`).getTime() - new Date(`${from}T00:00:00`).getTime()) / 86_400_000)
 }

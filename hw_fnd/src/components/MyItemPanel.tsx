@@ -1,14 +1,11 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { favoriteHref } from '../api/client'
-import { fetchListing } from '../api/platform'
 import { formatWon } from '../utils/format'
 import { kindLabel } from '../utils/favoriteStyle'
 import { type MyItem, dueText } from '../utils/myPlaces'
-import { BASIS_LABEL, areaText, listingFacts, priceText, signedWon } from '../utils/platformText'
+import { BASIS_LABEL, areaText, signedWon } from '../utils/platformText'
 import { type PanelPager, type SheetPos, nameSize, useToast } from '../utils/sidePanel'
-import { useLoad } from '../utils/useLoad'
-import { ApiProblem } from './ApiProblem'
 import { FavoriteButton } from './FavoriteButton'
 import { MyItemIcon } from './MyItemIcon'
 import { PanelAddress } from './PanelAddress'
@@ -17,8 +14,8 @@ import { PanelClose, PanelToast, SidePanelFrame } from './SidePanelFrame'
 type Fact = [name: string, value: ReactNode]
 
 /**
- * 내 목록에서 시세를 아는 아파트가 아닌 것을 골랐을 때의 창 — 매물·임대·분양, 단지를 모르는 내 집 (공매는 AuctionSidePanel).
- * 이름·주소·금액·마감만 보여 주고 나머지는 그 상세 화면으로 잇는다. 각 탭을 시세 지도와 같은 모습으로 바꾸면 그 창으로 갈아 끼운다
+ * 내 목록에서 시세를 모르는 아파트나 단지를 모르는 내 집을 골랐을 때의 창 (공매·임대·분양·매물은 그 탭의 창).
+ * 이름·주소·금액만 보여 주고 나머지는 그 상세 화면으로 잇는다
  */
 export function MyItemPanel({
   item,
@@ -40,16 +37,8 @@ export function MyItemPanel({
   pager?: PanelPager
 }) {
   const [toast, setToast] = useToast()
-  // 금액은 담을 때 적어 두지 않는다 (매물 가격은 바뀐다) — 열 때 받는다
-  const listing = useLoad(item.kind === 'LISTING' ? item.id : null, (signal) => fetchListing(item.id, signal))
-  const l = listing.data?.listing
-  const { loading, error } = listing
-
   const home = item.asset
-  const price = l ? priceText(l) : item.price
-  const priceName = home ? '평가액' : l ? '올린 금액' : null
   const facts: Fact[] = []
-  if (l) facts.push(['매물', listingFacts(l)])
   if (home) {
     facts.push(['금액 근거', BASIS_LABEL[home.valueBasis]])
     facts.push(['면적', areaText(home.property.areaM2)])
@@ -99,13 +88,8 @@ export function MyItemPanel({
         <span className="font-semibold">{kindLabel(item.kind)}</span>
         <span className="min-w-0 truncate text-neutral-500 dark:text-neutral-400">{item.sub}</span>
       </p>
-      {priceName && <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">{priceName}</p>}
-      {(price || loading) && <p className="text-xl font-bold text-orange-600 sm:text-2xl dark:text-orange-400">{price ?? '…'}</p>}
-      {error != null && (
-        <div className="mt-3">
-          <ApiProblem error={error} />
-        </div>
-      )}
+      {home && <p className="mt-3 text-xs text-neutral-500 dark:text-neutral-400">평가액</p>}
+      {item.price && <p className="text-xl font-bold text-orange-600 sm:text-2xl dark:text-orange-400">{item.price}</p>}
       {item.kind === 'COMPLEX' && <p className="mt-3 text-sm text-neutral-500 dark:text-neutral-400">최근 실거래가 없어 시세를 보여 드리지 못해요.</p>}
       {facts.some(([, v]) => v) && (
         <dl className="mt-3 divide-y divide-neutral-500/15 rounded-xl bg-white/80 px-3 text-sm dark:bg-neutral-900/80">

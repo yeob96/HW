@@ -34,8 +34,8 @@ export function useSigungu() {
         const r = byCode.get(code)
         return r ? `${r.sido}>${r.name}` : null
       },
-      /** "시도" 나 "시도>시군구" 경로에 드는 시군구코드 */
-      codesOf: (path: string) => data.filter((r) => path === r.sido || path === `${r.sido}>${r.name}`).map((r) => r.code),
+      /** "시도" 나 "시도>시군구" 경로에 드는 시군구코드 — "경기도>수원시" 면 그 구들 모두 */
+      codesOf: (path: string) => data.filter((r) => path === r.sido || path === `${r.sido}>${r.name}` || `${r.sido}>${r.name}`.startsWith(`${path} `)).map((r) => r.code),
     }
   }, [data, error])
 }

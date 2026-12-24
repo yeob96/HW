@@ -22,12 +22,12 @@ export function Page({ title, summary, actions, children }: { title: string; sum
 }
 
 /** 로그인해야 볼 수 있는 화면 — 로그인 전이면 무엇을 할 수 있는지와 로그인 버튼 */
-export function LoginGate({ text, children }: { text: string; children: ReactNode }) {
+export function LoginGate({ text, plain, children }: { text: string; /** 이미 칸 안이라 테두리 없이 */ plain?: boolean; children: ReactNode }) {
   const user = useCurrentUser()
   const openAuthModal = useUiStore((s) => s.openAuthModal)
   if (user) return children
   return (
-    <div className={`${cardBox} py-12 text-center`}>
+    <div className={plain ? 'text-center' : `${cardBox} py-12 text-center`}>
       <p className="text-sm break-keep">{text}</p>
       <button type="button" className={`${primaryButton} mt-4`} onClick={() => openAuthModal()}>
         로그인

@@ -98,7 +98,7 @@ export function MyPlacesPanel({
         </button>
       </div>
 
-      <ul ref={listRef} className="min-h-0 flex-1 basis-0 divide-y divide-neutral-500/15 overflow-hidden px-2">
+      <ul ref={listRef} className="flex min-h-0 flex-1 basis-0 flex-col divide-y divide-neutral-500/15 overflow-hidden px-2">
         {items == null && <li className="px-2 py-6 text-center text-xs text-neutral-500">불러오는 중…</li>}
         {items?.length === 0 && <li className="px-2 py-6 text-center text-xs text-neutral-500">{TABS.find((t) => t.kind === kind)?.empty}</li>}
         {list.slice(pageNow * pageSize, (pageNow + 1) * pageSize).map((i) => (

@@ -14,6 +14,15 @@ export interface MapPlace {
   approx: boolean
 }
 
+/** 숫자로 세우기 — 모르는 값은 어느 차례든 늘 뒤로 */
+export function byNumber<T>(value: (p: T) => number | null, dir: 1 | -1): (a: T, b: T) => number {
+  return (a, b) => {
+    const x = value(a)
+    const y = value(b)
+    return x === y ? 0 : x == null ? 1 : y == null ? -1 : (x - y) * dir
+  }
+}
+
 /** 지도의 시군구 — 구가 나뉜 시(수원시)는 시 하나 */
 export interface City {
   code: string

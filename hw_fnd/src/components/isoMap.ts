@@ -497,8 +497,11 @@ export function setupIsoRegions(
     })
   }
 
-  /** 윗면 색 — 평소는 히트맵, 확대하면(nature) 히트맵 없이 빈 땅 색 (그 위에 숲·물을 칠한다) */
-  const topPaint = (base: string): ExpressionSpecification | string => (nature ? base : topColor(base, palette.heat))
+  /**
+   * 윗면 색 — 평소는 히트맵, 확대하면(nature) 히트맵 없이 빈 땅 색 (그 위에 숲·물을 칠한다).
+   * 빈 땅 색도 feature-state 를 읽는 식으로 둔다 — 글자 하나로 바꾸면, 타일을 다시 만들기 전에 heat 가 바뀔 때 MapLibre 가 오류를 낸다
+   */
+  const topPaint = (base: string): ExpressionSpecification => topColor(base, nature ? base : palette.heat)
   const natureColor = (): ExpressionSpecification => ['match', ['get', 'class'], 'wood', palette.wood, palette.grass]
 
   /**

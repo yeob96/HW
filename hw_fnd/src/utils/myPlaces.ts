@@ -2,6 +2,7 @@ import type { ComplexSummary, FavoriteType, FavoriteView } from '../api/client'
 import type { AssetItem, Tenure } from '../api/platform'
 import { formatManwon, formatWon } from './format.ts'
 import { atLeast } from './geoShape.ts'
+import { noticeTitle } from './noticePlaces.ts'
 import { placeName } from './placeList.ts'
 
 /** 내 목록 한 줄 — 관심(아파트·매물·경공매·임대·분양)과 내 집을 같은 모양으로 */
@@ -30,6 +31,13 @@ export interface MyItem {
 
 const TENURE: Record<Tenure, string> = { OWN: '자가', JEONSE: '전세', MONTHLY: '월세', FREE: '무상 거주' }
 
+/** 탭의 목록과 같은 짧은 이름 — 공매는 시도·시군구를, 공고는 "입주자 모집공고(2026.12.15)" 따위를 뗀다 */
+function shortName({ title, targetType, subtitle }: FavoriteView): string | null {
+  if (!title) return null
+  if (targetType === 'AUCTION') return placeName(title, null, subtitle?.split(' · ').at(-1) ?? null).title
+  return targetType === 'RENTAL' || targetType === 'PRESALE' ? noticeTitle(title) : title
+}
+
 /** 관심 — 서버가 준 차례(최근에 담은 것부터) 그대로 */
 export function favoriteItems(views: readonly FavoriteView[], complexes: ReadonlyMap<string, ComplexSummary>): MyItem[] {
   return views.map((f) => {
@@ -38,7 +46,7 @@ export function favoriteItems(views: readonly FavoriteView[], complexes: Readonl
       key: `${f.targetType}:${f.targetId}`,
       kind: f.targetType,
       id: f.targetId,
-      title: c?.aptNm ?? (f.title && f.targetType === 'AUCTION' ? placeName(f.title, null, f.subtitle?.split(' · ').at(-1) ?? null).title : f.title) ?? '이름을 불러오지 못했어요',
+      title: c?.aptNm ?? shortName(f) ?? '이름을 불러오지 못했어요',
       sub: c ? [c.umdNm, c.buildYear && `${c.buildYear}년`].filter(Boolean).join(' · ') : (f.subtitle ?? f.address ?? ''),
       address: c ? [c.sggName, c.umdNm, c.jibun].filter(Boolean).join(' ') : f.address,
       lat: c?.lat ?? f.lat,

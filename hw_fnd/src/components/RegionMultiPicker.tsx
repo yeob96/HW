@@ -119,12 +119,22 @@ export function RegionMultiPicker({
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
+        aria-label={`지역: ${label}`}
+        title={label}
         className={`${fieldClass} flex w-full min-w-0 items-center justify-between gap-2 text-left`}
       >
-        <span className="truncate">
-          <span className="mr-1.5 text-neutral-400">지역</span>
-          {label}
-        </span>
+        {single && value.length === 1 ? (
+          // 지도 위의 좁은 칸 — 자리가 모자라면 시도부터 줄여 시군구 이름은 늘 다 보이게
+          <span className="flex min-w-0 gap-1">
+            <span className="min-w-0 shrink-[99] truncate">{value[0].split('>')[0]}</span>
+            <span className="min-w-0 truncate">{value[0].split('>').at(-1)}</span>
+          </span>
+        ) : (
+          <span className="truncate">
+            <span className="mr-1.5 text-neutral-400">지역</span>
+            {label}
+          </span>
+        )}
         <Chevron />
       </button>
 

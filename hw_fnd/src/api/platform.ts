@@ -275,6 +275,15 @@ export async function fetchListings(query: ListingQuery, signal?: AbortSignal): 
   return { ...page, items: page.items.map(cardWithBase) }
 }
 
+/** 지도에 한 번에 보이려고 조건에 맞는 전부를 — 100건씩 많아야 20쪽(2,000건) */
+export async function fetchAllListings(query: ListingQuery, signal?: AbortSignal): Promise<ListingPage> {
+  const first = await fetchListings({ ...query, page: 0, size: 100 }, signal)
+  const rest = await Promise.all(Array.from({ length: Math.max(0, Math.min(first.totalPages, 20) - 1) }, (_, i) => fetchListings({ ...query, page: i + 1, size: 100 }, signal)))
+  // 받는 사이에 새 매물이 끼면 같은 것이 두 쪽에 올 수 있다
+  const items = new Map([first, ...rest].flatMap((p) => p.items).map((l) => [l.id, l]))
+  return { ...first, items: [...items.values()] }
+}
+
 export async function fetchMyListings(signal?: AbortSignal): Promise<MyListing[]> {
   const list = await apiGet<MyListing[]>('/api/listings/mine', { signal })
   return list.map((m) => ({ ...m, listing: cardWithBase(m.listing) }))

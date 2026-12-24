@@ -1,5 +1,5 @@
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
-import { type FavoriteType, type PopularPeriod, type Sigungu, fetchRegions } from '../api/client'
+import { type FavoriteSnapshot, type FavoriteType, type PopularPeriod, type Sigungu, fetchRegions } from '../api/client'
 import { type AreaInfo, indexAreas, useEmdAreas } from '../utils/emdAreas'
 import { kindColor } from '../utils/favoriteStyle'
 import { atLeast } from '../utils/geoShape'
@@ -28,10 +28,14 @@ import { RegionNews } from './RegionNews'
 export interface PlaceRow {
   /** 이름 앞의 작은 표시 (경고) */
   badge?: ReactNode
-  /** 오른쪽 큰 글자 */
+  /** 둘째 줄의 큰 글자 */
   price: string
+  /** 금액이 아닌 말("임대료는 공고문에")이라 회색으로 */
+  muted?: boolean
   sub: string
   note?: ReactNode
+  /** 핀 이름 뒤에 붙일 짧은 금액 — 없으면 price, null 이면 이름만 */
+  pin?: string | null
 }
 
 /** 물건 창(SidePanelFrame)에 그대로 넘길 것 */
@@ -44,6 +48,9 @@ export interface PlacePanelProps {
   onClose: () => void
   pager?: PanelPager
 }
+
+/** 지도의 자리 — 정확히 / 읍면동 가운데로 어림 / 모름 */
+export type Placed = 'exact' | 'approx' | 'none'
 
 /** 어디를 보는지 — 전국 → 시도 → 시군구(목록 창이 열린다) → 동 */
 interface Where {
@@ -67,7 +74,7 @@ const hasAreas = (sido: string | null) => sido === '서울특별시' || sido ===
 const NO_COMPLEXES: never[] = []
 
 /**
- * 지도가 화면을 가득 채우는 물건 화면 — 아파트 시세(AptMapPage)와 같은 모습과 움직임. 지금은 공매·경매가 쓰고, 임대·분양·매물도 이것으로 바꾼다.
+ * 지도가 화면을 가득 채우는 물건 화면 — 아파트 시세(AptMapPage)와 같은 모습과 움직임. 공매·경매, 임대, 분양, 중개 매물이 함께 쓴다.
  *
  * 조건에 맞는 물건 전부(places)를 한 번에 받아 시도·시군구 건수, 목록, 핀을 모두 이것으로 그린다. 시도 → 시군구 → 동(수도권) → 물건으로 들어가고
  * 휠을 아래로 굴리면 한 단계씩 나온다. 로그인한 사람의 관심이 있으면 그 목록에서 시작해 옆으로 넘겨 본다.
@@ -77,6 +84,9 @@ export function PlaceMapScreen<T extends MapPlace>({
   title,
   kind,
   unit = '건',
+  spread = false,
+  favorite,
+  faded,
   places,
   loading,
   error,
@@ -98,6 +108,12 @@ export function PlaceMapScreen<T extends MapPlace>({
   title: string
   kind: FavoriteType
   unit?: string
+  /** 시군구를 모르는 것(시도 전체·전국을 대상으로 한 공고)을 그 시도의 시군구 목록 끝에 함께 보인다. 끄면 목록에 없다 */
+  spread?: boolean
+  /** 관심에 담을 id 와 보일 정보 — 없으면 물건 id 그대로 (공고는 한 공고가 여러 자리다) */
+  favorite?: (place: T) => { id: string; snapshot?: FavoriteSnapshot } | null
+  /** 흐린 점으로 — 이미 끝난 것 */
+  faded?: (place: T) => boolean
   /** 조건에 맞는 전부 — 처음 받는 중이면 undefined */
   places: T[] | undefined
   loading: boolean
@@ -118,7 +134,8 @@ export function PlaceMapScreen<T extends MapPlace>({
   row: (place: T) => PlaceRow
   /** 목록 창의 TOP 10 — open 은 그 물건이 지도에 있으면 그 지역으로 가서 연다 (없으면 null) */
   topTen?: (period: PopularPeriod, onPeriod: (p: PopularPeriod) => void, open: (id: string) => (() => void) | undefined) => ReactNode
-  panel: (item: { id: string; title: string | null }, props: PlacePanelProps) => ReactNode
+  /** 물건 창 — placed 는 지도에 어떻게 표시했는지 (목록에 없는 것이면 모른다) */
+  panel: (item: { id: string; title: string | null; placed?: Placed }, props: PlacePanelProps) => ReactNode
   /** 지도 설정에 더할 단추 — here 는 보고 있는 지역 ("경기도>수원시 장안구", …) */
   tools?: (here: string[]) => MapTool[]
   children?: ReactNode
@@ -147,7 +164,17 @@ export function PlaceMapScreen<T extends MapPlace>({
   const all = useMemo(() => places ?? [], [places])
   const cities = useMemo(() => iso?.cities() ?? [], [iso])
   const cityOf = useMemo(() => (iso ? cityOfPlaces(all, cities, (lng, lat) => iso.regionAt(lng, lat)) : new Map<string, string>()), [iso, cities, all])
-  const counts = useMemo(() => countCities(cityOf.values()), [cityOf])
+  /** 시군구를 모르는 것 — 시도도 없으면 전국 */
+  const wide = useMemo(() => (spread && iso ? all.filter((p) => !cityOf.has(p.id)) : []), [spread, iso, all, cityOf])
+  const counts = useMemo(() => {
+    const out = countCities(cityOf.values())
+    const sidos = new Map(cities.map((c) => [c.sido, c.code.slice(0, 2)]))
+    for (const p of wide) {
+      const code = p.sido && sidos.get(p.sido)
+      if (code) out.set(code, (out.get(code) ?? 0) + 1)
+    }
+    return out
+  }, [cityOf, cities, wide])
   const points = useMemo(() => all.flatMap((p) => (p.lng != null && p.lat != null ? [[p.lng, p.lat] as [number, number]] : [])), [all])
 
   // ── 고른 시군구 ──
@@ -163,7 +190,9 @@ export function PlaceMapScreen<T extends MapPlace>({
   }, [city, areasData.data])
   const areaIndex = useMemo(() => indexAreas(subAreas?.features ?? [], cityPlaces), [subAreas, cityPlaces])
   const compare = sorts.find((s) => s.value === sort)?.compare ?? sorts[0].compare
-  const listed = useMemo(() => cityPlaces.filter((p) => !area || areaIndex.areaOf.get(p.id) === area).sort(compare), [cityPlaces, area, areaIndex, compare])
+  const here = useMemo(() => cityPlaces.filter((p) => !area || areaIndex.areaOf.get(p.id) === area).sort(compare), [cityPlaces, area, areaIndex, compare])
+  const wideHere = useMemo(() => (city && !area ? wide.filter((p) => !p.sido || p.sido === city.sido).sort(compare) : []), [city, area, wide, compare])
+  const listed = useMemo(() => (wideHere.length ? [...here, ...wideHere] : here), [here, wideHere])
   const pages = useListPages(listed, `${city?.code}|${area}|${sort}|${places?.length}`, hoverSpot ? listed.findIndex((p) => spotKey(p) === hoverSpot) : -1)
 
   // ── 자리 ──
@@ -303,18 +332,22 @@ export function PlaceMapScreen<T extends MapPlace>({
   const openedTitle = openId ? (mineItems ?? listed).find((p) => p.id === openId)?.title : undefined
   const pins = useMemo<MapPin[] | undefined>(() => {
     const color = kindColor(kind)
+    const name = (p: T, n: number) => {
+      const { pin, price } = row(p)
+      return labelOf(p.title, n, pin === undefined ? price : (pin ?? undefined))
+    }
     if (mineItems) return [...groupSpots(mineItems).values()].map((s) => ({ key: s.key, lng: s.lng, lat: s.lat, color, count: s.items.length, label: labelOf((s.key === openedKey && openedTitle) || s.items[0].title, s.items.length) }))
     if (!city) return undefined
     return [...groupSpots(listed).values()].map((s) => ({
       key: s.key,
       lng: s.lng,
       lat: s.lat,
-      color,
+      color: faded && s.items.every(faded) ? FADED : color,
       count: s.items.length,
       approx: s.items.every((p) => p.approx),
-      label: labelOf((s.key === openedKey && openedTitle) || s.items[0].title, s.items.length, row(s.items[0]).price),
+      label: s.key === openedKey && openedTitle ? labelOf(openedTitle, s.items.length) : name(s.items[0], s.items.length),
     }))
-    // row 는 화면마다 새로 만들어지는 함수라 물건이 바뀔 때만 다시 적는다
+    // row·faded 는 화면마다 새로 만들어지는 함수라 물건이 바뀔 때만 다시 적는다
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mineItems, city, listed, kind, openedKey, openedTitle])
   const hovered = hoverId ? (mineItems ?? listed).find((p) => p.id === hoverId) : null
@@ -441,6 +474,7 @@ export function PlaceMapScreen<T extends MapPlace>({
   const busy = mapBusy || (loading && !places) || (city != null && areasData.loading)
   const hoveredArea = city && hoverArea ? areaIndex.info.get(hoverArea) : null
   const mineCount = favorites?.length ?? 0
+  const shownPlace = shownId ? all.find((p) => p.id === shownId) : undefined
 
   return (
     <MapStagePage stage={stage} title={title} covered={shownId != null}>
@@ -520,7 +554,7 @@ export function PlaceMapScreen<T extends MapPlace>({
 
       {shownId &&
         panel(
-          { id: shownId, title: (all.find((p) => p.id === shownId) ?? favorites?.find((i) => i.id === shownId))?.title ?? null },
+          { id: shownId, title: (shownPlace ?? favorites?.find((i) => i.id === shownId))?.title ?? null, placed: shownPlace && (shownPlace.lat == null ? 'none' : shownPlace.approx ? 'approx' : 'exact') },
           { top: panelTop, narrow, leaving: openId !== shownId, pos: stage.sheetOf(shownId), onMove: (pos) => stage.moveSheet(shownId, pos), onClose: closeItem, pager },
         )}
 
@@ -551,7 +585,8 @@ export function PlaceMapScreen<T extends MapPlace>({
         label="고른 시군구 물건 목록"
         shown={city != null && !listYields}
         top={panelTop}
-        eyebrow={shownCity?.sido}
+        eyebrow={[shownCity?.sido, wideHere.length > 0 && `전역 공고 ${wideHere.length.toLocaleString()}`].filter(Boolean).join(' · ')}
+        eyebrowTitle={wideHere.length > 0 ? `시군구를 정하지 않은 공고(시도 전체·전국) ${wideHere.length}건을 목록 끝에 함께 보여요` : undefined}
         title={shownCity?.name}
         area={area ? areaIndex.info.get(area)?.name : null}
         count={places ? `${listed.length.toLocaleString()}${unit}` : '…'}
@@ -566,7 +601,7 @@ export function PlaceMapScreen<T extends MapPlace>({
             {shownCity && topTen(period, setPeriod, openAnywhere)}
           </TopTenRow>
         )}
-        <ul ref={pages.listRef} className={`min-h-0 flex-1 basis-0 divide-y divide-neutral-500/20 overflow-hidden px-2 transition-opacity max-sm:group-has-data-[news=full]/list:hidden ${loading && places ? 'opacity-60' : ''}`}>
+        <ul ref={pages.listRef} className={`flex min-h-0 flex-1 basis-0 flex-col divide-y divide-neutral-500/20 overflow-hidden px-2 transition-opacity max-sm:group-has-data-[news=full]/list:hidden ${loading && places ? 'opacity-60' : ''}`}>
           {error != null && (
             <li className="px-1 py-2">
               <ApiProblem error={error} />
@@ -578,11 +613,12 @@ export function PlaceMapScreen<T extends MapPlace>({
             <Row
               key={p.id}
               title={p.title}
-              {...row(p)}
+              {...rowOnly(row(p))}
+              over={faded?.(p)}
               active={p.id === openId || (hoverSpot != null && spotKey(p) === hoverSpot)}
               onHover={(on) => setHoverId(on ? p.id : null)}
               onPick={() => p.id !== openId && openItem(p)}
-              heart={<FavoriteButton type={kind} id={p.id} small />}
+              heart={<Heart kind={kind} target={favorite ? favorite(p) : { id: p.id }} />}
             />
           ))}
         </ul>
@@ -599,18 +635,25 @@ export function PlaceMapScreen<T extends MapPlace>({
   )
 }
 
+const rowOnly = ({ badge, price, muted, sub, note }: PlaceRow) => ({ badge, price, muted, sub, note })
+
+/** 끝난 것의 점 */
+const FADED = '#9a928b'
+
+const Heart = ({ kind, target }: { kind: FavoriteType; target: { id: string; snapshot?: FavoriteSnapshot } | null }) => target && <FavoriteButton type={kind} id={target.id} snapshot={target.snapshot} small />
+
 const labelOf = (title: string, n: number, price?: string) => (n > 1 ? `${title} 외 ${n - 1}건` : [title, price].filter(Boolean).join(' '))
 
-/** 보고 있는 지역을 목록 조건(시도>시군구)으로 — 지도의 시 하나에 든 구들을 모두 */
+/** 보고 있는 지역을 목록 조건(시도>시군구)으로 — 지도의 시 하나에 든 구들을 모두. 세종은 시군구가 없어 시도로 */
 function hereOf({ sido, city }: Where, cityPlaces: readonly MapPlace[]): string[] {
   if (!sido) return []
   if (!city) return [sido]
-  const names = new Set(cityPlaces.flatMap((p) => (p.sido === city.sido ? [p.sgg ? `${p.sido}>${p.sgg}` : p.sido] : [])))
-  return names.size ? [...names] : [`${city.sido}>${city.name}`]
+  const names = new Set(cityPlaces.flatMap((p) => (p.sido === city.sido && p.sgg ? [`${p.sido}>${p.sgg}`] : [])))
+  return names.size ? [...names] : [city.sido.startsWith('세종') ? city.sido : `${city.sido}>${city.name}`]
 }
 
 /** 목록 한 줄 — 이름 / 가격·비고 / 설명. 한 건물의 여러 호는 이름 끝(호수)에서 갈리므로 이름이 한 줄을 다 쓴다. 높이는 시세 지도의 단지 줄과 같다 */
-function Row({ title, badge, price, sub, note, active, onHover, onPick, heart }: PlaceRow & { title: string; active: boolean; onHover: (on: boolean) => void; onPick: () => void; heart: ReactNode }) {
+function Row({ title, badge, price, muted, sub, note, over, active, onHover, onPick, heart }: Omit<PlaceRow, 'pin'> & { title: string; /** 이미 끝난 것 — 금액을 회색으로 */ over?: boolean; active: boolean; onHover: (on: boolean) => void; onPick: () => void; heart: ReactNode }) {
   return (
     <li
       className={`flex items-center gap-1.5 rounded-lg pr-2 transition-colors ${active ? 'bg-orange-500/15 ring-1 ring-orange-500/50 ring-inset' : 'hover:bg-neutral-500/10'}`}
@@ -626,7 +669,7 @@ function Row({ title, badge, price, sub, note, active, onHover, onPick, heart }:
           </span>
         </span>
         <span className="flex w-full items-baseline justify-between gap-2 leading-[1.125rem]">
-          <span className="truncate text-sm font-bold text-orange-600 dark:text-orange-400">{price}</span>
+          <span className={`truncate ${muted ? 'text-xs text-neutral-500 dark:text-neutral-400' : `text-sm font-bold ${over ? 'text-neutral-500 dark:text-neutral-400' : 'text-orange-600 dark:text-orange-400'}`}`}>{price}</span>
           <span className="shrink-0 text-xs text-neutral-500 dark:text-neutral-400">{note}</span>
         </span>
         <span className="w-full truncate text-[11px] leading-4 text-neutral-500 dark:text-neutral-400">{sub}</span>

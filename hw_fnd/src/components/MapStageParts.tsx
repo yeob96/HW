@@ -168,6 +168,7 @@ export function MapListPanel<S extends string>({
   shown,
   top,
   eyebrow,
+  eyebrowTitle,
   title,
   area,
   count,
@@ -184,6 +185,7 @@ export function MapListPanel<S extends string>({
   top: number
   /** 이름 위 작은 글자 (시도) */
   eyebrow?: string
+  eyebrowTitle?: string
   title?: string
   /** 들어가 있는 동 */
   area?: string | null
@@ -209,7 +211,9 @@ export function MapListPanel<S extends string>({
       {/* 지역 이름과 정렬·닫기를 한 줄에 — 정렬·닫기는 이름 줄 높이에 (창을 384px 로 넓혀 긴 이름도 한 줄에) */}
       <div className="flex items-end justify-between gap-2 px-4 pt-3 pb-2">
         <div className="min-w-0">
-          <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">{eyebrow}</p>
+          <p title={eyebrowTitle ?? eyebrow} className="truncate text-xs text-neutral-500 dark:text-neutral-400">
+            {eyebrow}
+          </p>
           <p className="flex items-baseline gap-2">
             <span className="truncate text-base font-bold">
               {title}
