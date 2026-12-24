@@ -26,7 +26,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
  * <p>로그인이 필요하다. 회원 식별값은 JWT 의 subject(회원 UUID)에서 꺼낸다.
  * SSE 스트림은 EventSource 가 헤더를 못 실어 {@code ?access_token=} 으로 토큰을 받는다.
  */
-@Tag(name = "공매 알림", description = "관심조건 신규 물건·관심 물건 마감 임박 알림 🔒")
+@Tag(name = "알림", description = "공매 신규·마감, 매물 문의·의뢰·조건 매칭 알림 🔒")
 @RestController
 @RequestMapping("/api/alerts")
 public class AlertController {
@@ -82,14 +82,18 @@ public class AlertController {
 			String body,
 			Instant createdAt,
 			Instant readAt,
-			/** NEW_ITEM(관심조건 신규 물건) · DEADLINE(관심 물건 마감 임박) */
+			/** NEW_ITEM(관심조건 신규 물건) · DEADLINE(관심 물건 마감) · LISTING_MATCH(조건에 맞는 새 매물) · INQUIRY(매물 문의) · BROKERAGE(중개 의뢰) · BROKER_REVIEW(중개사무소 확인) */
 			String kind,
 			/** 마감 임박 알림의 기준 시간. 신규 물건 알림은 null */
-			Integer deadlineHours) {
+			Integer deadlineHours,
+			/** 알림이 가리키는 것 — AUCTION(공매 물건) · LISTING(매물) · INQUIRY(문의) · BROKER(중개사무소) */
+			String targetType,
+			String targetId) {
 
 		static NotificationView of(AlertNotification n) {
 			return new NotificationView(n.getId(), n.getSubscriptionName(), n.getOnbidCltrno(), n.getCltrMngNo(),
-					n.getTitle(), n.getBody(), n.getCreatedAt(), n.getReadAt(), n.getKind(), n.getDeadlineHours());
+					n.getTitle(), n.getBody(), n.getCreatedAt(), n.getReadAt(), n.getKind(), n.getDeadlineHours(),
+					n.getTargetType(), n.getTargetId());
 		}
 	}
 

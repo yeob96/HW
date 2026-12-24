@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -21,7 +22,10 @@ import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.multipart.MultipartFile;
 import org.springframework.web.servlet.mvc.method.annotation.SseEmitter;
 
+import com.gongmae.backend.audit.DocumentAccessLog;
+import com.gongmae.backend.audit.DocumentAccessLogRepository;
 import com.gongmae.backend.common.ApiException;
+import com.gongmae.backend.registry.HolderMasker;
 
 import tools.jackson.core.JacksonException;
 import tools.jackson.core.type.TypeReference;
@@ -45,7 +49,11 @@ public class AnalysisController {
 	private final AnalysisEventPublisher events;
 	private final ObjectMapper objectMapper;
 
-	public AnalysisController(AnalysisService service, AnalysisEventPublisher events, ObjectMapper objectMapper) {
+	private final DocumentAccessLogRepository accessLogs;
+
+	public AnalysisController(AnalysisService service, AnalysisEventPublisher events, ObjectMapper objectMapper,
+			DocumentAccessLogRepository accessLogs) {
+		this.accessLogs = accessLogs;
 		this.service = service;
 		this.events = events;
 		this.objectMapper = objectMapper;
@@ -112,23 +120,25 @@ public class AnalysisController {
 				ticket.status(), ticket.origin().name(), ticket.cachedUntil(), message));
 	}
 
-	/** 현재 상태와 (완료됐다면) 결과 */
+	/** 현재 상태와 (완료됐다면) 결과. 권리자 이름은 분석을 요청한 회원에게만 그대로 보이고, 남에게는 "권리자A" 로 가린다 */
 	@GetMapping("/{analysisId}")
-	public ResponseEntity<AnalysisView> get(@PathVariable UUID analysisId) {
+	public ResponseEntity<AnalysisView> get(@PathVariable UUID analysisId, @AuthenticationPrincipal Jwt principal) {
 		Optional<AnalysisRequestEntity> request = service.findRequest(analysisId);
 		Optional<AnalysisResultEntity> result = service.findResult(analysisId);
 
 		if (request.isEmpty() && result.isEmpty()) {
 			throw ApiException.notFound("분석을 찾을 수 없습니다: " + analysisId);
 		}
-		return ResponseEntity.ok(toView(request.orElse(null), result.orElse(null)));
+		return ResponseEntity.ok(viewed(request.orElse(null), result.orElse(null), principal));
 	}
 
 	/** 물건 기준 조회 — 24시간 캐시가 살아 있으면 그 결과 */
 	@GetMapping("/by-target/{targetKey}")
-	public ResponseEntity<AnalysisView> getByTarget(@PathVariable String targetKey) {
+	public ResponseEntity<AnalysisView> getByTarget(@PathVariable String targetKey,
+			@AuthenticationPrincipal Jwt principal) {
 		return service.findFreshResult(targetKey)
-				.map(result -> ResponseEntity.ok(toView(service.findRequest(result.getId()).orElse(null), result)))
+				.map(result -> ResponseEntity
+						.ok(viewed(service.findRequest(result.getId()).orElse(null), result, principal)))
 				.orElseThrow(() -> ApiException.notFound("저장된 분석 결과가 없거나 만료됐습니다: " + targetKey));
 	}
 
@@ -138,7 +148,7 @@ public class AnalysisController {
 		UUID memberId = principal == null ? null : UUID.fromString(principal.getSubject());
 		AnalysisRequestEntity cancelled = service.cancel(analysisId, memberId);
 		events.publish(cancelled);
-		return toView(cancelled, service.findResult(analysisId).orElse(null));
+		return toView(cancelled, service.findResult(analysisId).orElse(null), memberId);
 	}
 
 	/** 상태 변경 스트림. 결과 본문은 싣지 않는다(§10.2) */
@@ -147,11 +157,25 @@ public class AnalysisController {
 		return events.subscribe(analysisId);
 	}
 
-	private AnalysisView toView(AnalysisRequestEntity request, AnalysisResultEntity result) {
+	/** 결과를 내보내며 누가 봤는지 남긴다 (설계 문서 §12) */
+	private AnalysisView viewed(AnalysisRequestEntity request, AnalysisResultEntity result, Jwt principal) {
+		UUID viewer = principal == null ? null : UUID.fromString(principal.getSubject());
+		if (result != null) {
+			accessLogs.save(new DocumentAccessLog(viewer, DocumentAccessLog.TargetType.ANALYSIS_RESULT,
+					result.getId(), DocumentAccessLog.Action.VIEW));
+		}
+		return toView(request, result, viewer);
+	}
+
+	private AnalysisView toView(AnalysisRequestEntity request, AnalysisResultEntity result, UUID viewer) {
+		boolean own = viewer != null && request != null && viewer.equals(request.getMemberId());
 		JsonNode payload = null;
 		if (result != null) {
 			try {
-				payload = objectMapper.readTree(result.getPayloadJson());
+				payload = own ? objectMapper.readTree(result.getPayloadJson())
+						: objectMapper.valueToTree(HolderMasker.maskForOthers(objectMapper
+								.readValue(result.getPayloadJson(), new TypeReference<Map<String, Object>>() {
+								})));
 			} catch (JacksonException e) {
 				payload = null;
 			}

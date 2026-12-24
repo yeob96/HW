@@ -213,7 +213,7 @@ public class DataRetentionJob {
 				"r.opbdDt is not null and r.opbdDt < :cutoff", "r.pbctCdtnNo",
 				params("cutoff", onbidCutoff(policy.bidResult()))));
 
-		// 7) 마감이 지난 공매 물건 — 일주일. 관심 물건·등기분석·알림에 걸린 것은 기간과 무관하게 남긴다.
+		// 7) 마감이 지난 공매 물건 — 일주일. 관심 물건·등기분석·알림·권리조사 노트에 걸린 것은 기간과 무관하게 남긴다.
 		//    입찰 결과가 아직 보존 기간(한 달) 안이면 물건도 그때까지 남긴다 — 낙찰가율 통계가 물건의 지역·용도로 결과를 묶고,
 		//    임대 물건(처분방식 0002)을 물건으로 가려내기 때문 (물건이 먼저 지워지면 그 결과가 통계에서 빠지거나 임대가 섞인다)
 		String itemKept = """
@@ -222,6 +222,7 @@ public class DataRetentionJob {
 				                and b.opbdDt is not null and b.opbdDt >= :bidCutoff)
 				and not exists (select 1 from AnalysisRequestEntity a where a.auctionItem.onbidCltrno = i.onbidCltrno)
 				and not exists (select 1 from AlertNotification n where n.onbidCltrno = i.onbidCltrno)
+				and not exists (select 1 from AuctionNote w where w.onbidCltrno = i.onbidCltrno)
 				and not exists (select 1 from Favorite f where f.targetType = :favoriteType
 				                and f.targetId = cast(i.onbidCltrno as String))
 				""";

@@ -11,6 +11,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.gongmae.backend.auction.AuctionItem;
 import com.gongmae.backend.auction.AuctionItemRepository;
+import com.gongmae.backend.listing.ListingRepository;
 import com.gongmae.backend.member.Favorite;
 import com.gongmae.backend.realestate.AptComplex;
 import com.gongmae.backend.realestate.AptComplexRepository;
@@ -55,6 +56,9 @@ public class ListingLocator {
 			if (ref.type() == Favorite.TargetType.AUCTION) {
 				return "A:" + ref.id();
 			}
+			if (ref.type() == Favorite.TargetType.LISTING) {
+				return "L:" + ref.id();
+			}
 			return "P:" + Math.round(lat * 10_000) / 10_000.0 + "," + Math.round(lng * 10_000) / 10_000.0;
 		}
 	}
@@ -63,7 +67,11 @@ public class ListingLocator {
 	private final AuctionItemRepository auctions;
 	private final GeocodeService geocode;
 
-	public ListingLocator(AptComplexRepository complexes, AuctionItemRepository auctions, GeocodeService geocode) {
+	private final ListingRepository listings;
+
+	public ListingLocator(AptComplexRepository complexes, AuctionItemRepository auctions, GeocodeService geocode,
+			ListingRepository listings) {
+		this.listings = listings;
 		this.complexes = complexes;
 		this.auctions = auctions;
 		this.geocode = geocode;
@@ -85,6 +93,8 @@ public class ListingLocator {
 				} catch (NumberFormatException e) {
 					out.put(i, new Spot(ref, Status.NOT_FOUND, null, null));
 				}
+			} else if (ref.type() == Favorite.TargetType.LISTING) {
+				out.put(i, listing(ref));
 			} else {
 				out.put(i, point(ref));
 			}
@@ -123,6 +133,16 @@ public class ListingLocator {
 
 	public Spot locate(Ref ref) {
 		return locate(List.of(ref)).get(0);
+	}
+
+	private Spot listing(Ref ref) {
+		try {
+			return listings.findById(java.util.UUID.fromString(ref.id() == null ? "" : ref.id().strip()))
+					.map(l -> located(ref, l.getLat(), l.getLng()))
+					.orElseGet(() -> new Spot(ref, Status.NOT_FOUND, null, null));
+		} catch (IllegalArgumentException e) {
+			return new Spot(ref, Status.NOT_FOUND, null, null);
+		}
 	}
 
 	private static Spot point(Ref ref) {

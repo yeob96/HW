@@ -63,10 +63,14 @@ public class AuthController {
 	/**
 	 * @param defaultRegions 지역 검색 기본값 ("시도>시군구" 경로). 비어 있으면 전국
 	 * @param admin 관리자(APP_ADMIN_LOGIN_IDS) — 수집·정리 실행 API 를 부를 수 있다
+	 * @param purpose 고른 목적 (홈 화면·메뉴). 아직 안 골랐으면 null
 	 */
 	public record MeView(String id, String loginId, String displayName, String email, String phone, String address,
 			boolean hasPassword, List<SocialView> socialAccounts, List<String> defaultRegions,
-			Member.Workplace workplace, boolean admin) {
+			Member.Workplace workplace, boolean admin, MemberPurpose purpose) {
+	}
+
+	public record PurposeRequest(MemberPurpose purpose) {
 	}
 
 	public record DefaultRegionsRequest(List<String> regions) {
@@ -113,6 +117,12 @@ public class AuthController {
 	public MeView setDefaultRegions(@AuthenticationPrincipal Jwt principal,
 			@RequestBody DefaultRegionsRequest request) {
 		return view(members.setDefaultRegions(memberId(principal), request.regions()));
+	}
+
+	/** 목적 고르기 — EXPLORE·ASSET·BUY·SELL·BROKER·AUCTION. 비우면(null) 다시 고르는 화면부터 */
+	@PutMapping("/me/purpose")
+	public MeView setPurpose(@AuthenticationPrincipal Jwt principal, @RequestBody PurposeRequest request) {
+		return view(members.setPurpose(memberId(principal), request.purpose()));
 	}
 
 	/** 직장 위치 저장 — 매물에서 직장까지 출퇴근 시간(/api/commute/**)의 도착지 */
@@ -179,7 +189,7 @@ public class AuthController {
 				.toList();
 		return new MeView(m.getId().toString(), m.getLoginId(), m.displayName(), m.getEmail(), m.getPhone(),
 				m.getAddress(), m.getPasswordHash() != null, socials, m.defaultRegions(), m.workplace(),
-				admins.isAdmin(m));
+				admins.isAdmin(m), m.getPurpose());
 	}
 
 	static UUID memberId(Jwt principal) {

@@ -90,15 +90,19 @@ public class MarketTradeService {
 	 */
 	public Fetch trades(Kind kind, String lawdCd, int months) {
 		PublicApiException error = refresh(kind, lawdCd, RtmsSyncService.monthsBack(months + 1));
+		return new Fetch(stored(kind, lawdCd, months), error);
+	}
+
+	/** 이미 받아 둔 거래만 — 국토부를 부르지 않는다. 여러 물건을 한꺼번에 견줄 때(경·공매 추천) 호출 한도를 아끼려고 쓴다 */
+	public List<Trade> stored(Kind kind, String lawdCd, int months) {
 		LocalDate from = today().minusMonths(months);
-		List<Trade> list = switch (kind) {
+		return switch (kind) {
 			case APT -> aptTrades(lawdCd, from);
 			case OFFI, RH -> houseTrades.findActive(kind.name(), lawdCd, from).stream()
 					.map(t -> new Trade(t.getName(), t.getUmdNm(), t.getJibun(), t.getArea(), t.getFloor(),
 							t.getPrice(), t.getDealDate()))
 					.toList();
 		};
-		return new Fetch(list, error);
 	}
 
 	private List<Trade> aptTrades(String lawdCd, LocalDate from) {

@@ -88,7 +88,7 @@ public class AuctionItemController {
 			String thumbnailUrl, String useAprDay, Double landSqms, Double bldSqms, List<CautionRules.Caution> cautions,
 			boolean cautionChecked) {
 
-		static ItemView of(AuctionItem i) {
+		public static ItemView of(AuctionItem i) {
 			return new ItemView(i.getOnbidCltrno(), i.getCltrMngNo(), i.getPbctCdtnNo(), i.getCltrNm(),
 					i.getPrptDivNm(), i.getDspsMthodNm(), i.getUsgMclsId(), i.getUsgMclsNm(), i.getUsgSclsNm(),
 					i.getSdNm(), i.getSggNm(), i.getEmdNm(), i.getLtnoPnu(), i.getApslEvlAmt(), i.getLowstBidPrc(),

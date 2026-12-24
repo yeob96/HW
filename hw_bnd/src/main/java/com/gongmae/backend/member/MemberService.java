@@ -4,6 +4,7 @@ import java.util.List;
 import java.util.UUID;
 import java.util.regex.Pattern;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -18,11 +19,14 @@ public class MemberService {
 	private final MemberRepository members;
 	private final SocialAccountRepository socials;
 	private final PasswordEncoder passwordEncoder;
+	private final ApplicationEventPublisher events;
 
-	public MemberService(MemberRepository members, SocialAccountRepository socials, PasswordEncoder passwordEncoder) {
+	public MemberService(MemberRepository members, SocialAccountRepository socials, PasswordEncoder passwordEncoder,
+			ApplicationEventPublisher events) {
 		this.members = members;
 		this.socials = socials;
 		this.passwordEncoder = passwordEncoder;
+		this.events = events;
 	}
 
 	/** 사용자에게 그대로 보여줄 수 있는 거절 사유 */
@@ -75,6 +79,14 @@ public class MemberService {
 		Member member = get(memberId);
 		checkPassword(member, currentPassword);
 		member.updateProfile(email, phone, address);
+		return member;
+	}
+
+	/** 서비스를 쓰는 목적을 바꾼다. null 이면 아직 안 고른 상태로 */
+	@Transactional
+	public Member setPurpose(UUID memberId, MemberPurpose purpose) {
+		Member member = get(memberId);
+		member.setPurpose(purpose);
 		return member;
 	}
 
@@ -135,6 +147,7 @@ public class MemberService {
 	public void delete(UUID memberId, String currentPassword) {
 		Member member = get(memberId);
 		checkPassword(member, currentPassword);
+		events.publishEvent(new MemberLeaving(memberId));
 		socials.deleteByMemberId(memberId);
 		members.delete(member);
 	}

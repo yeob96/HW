@@ -11,6 +11,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import com.gongmae.backend.auction.AuctionItem;
 import com.gongmae.backend.auction.AuctionItemRepository;
@@ -129,6 +131,50 @@ public class AlertService {
 		unread.forEach(AlertNotification::markRead);
 		notifications.saveAll(unread);
 		return unread.size();
+	}
+
+	/**
+	 * 매물·문의·중개사무소 알림 한 건. 부르는 쪽 거래와 함께 저장하고, 실시간 신호는 커밋된 뒤에 보낸다.
+	 *
+	 * <p>같은 대상의 안 읽은 알림이 이미 있으면 새로 만들지 않는다 — 문의 답장이 열 번 와도 알림함에는 한 줄이면 된다.
+	 *
+	 * @return 새로 만들었으면 true
+	 */
+	@Transactional
+	public boolean notify(UUID memberId, String kind, String targetType, String targetId, String sourceName,
+			String title, String body, String dedupKey) {
+		if (dedupKey != null && notifications.existsByDedupKey(dedupKey)) {
+			return false;
+		}
+		boolean waiting = !notifications
+				.findByMemberIdAndTargetTypeAndTargetIdAndReadAtIsNull(memberId, targetType, targetId).isEmpty();
+		if (!waiting) {
+			notifications.save(AlertNotification.about(memberId, kind, targetType, targetId, sourceName, title, body,
+					dedupKey));
+		}
+		afterCommit(() -> events.publish(memberId.toString(), notifications.countByMemberIdAndReadAtIsNull(memberId),
+				title));
+		return !waiting;
+	}
+
+	/** 화면에서 그 대상을 열었다 — 그것에 대한 안 읽은 알림을 읽음으로 */
+	@Transactional
+	public void markTargetRead(UUID memberId, String targetType, String targetId) {
+		notifications.findByMemberIdAndTargetTypeAndTargetIdAndReadAtIsNull(memberId, targetType, targetId)
+				.forEach(AlertNotification::markRead);
+	}
+
+	private static void afterCommit(Runnable work) {
+		if (!TransactionSynchronizationManager.isSynchronizationActive()) {
+			work.run();
+			return;
+		}
+		TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+			@Override
+			public void afterCommit() {
+				work.run();
+			}
+		});
 	}
 
 	/**

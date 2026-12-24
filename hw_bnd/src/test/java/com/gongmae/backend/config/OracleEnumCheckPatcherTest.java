@@ -31,7 +31,7 @@ class OracleEnumCheckPatcherTest {
 				.anySatisfy(c -> {
 					assertThat(c.table()).isEqualTo("favorite");
 					assertThat(c.column()).isEqualTo("target_type");
-					assertThat(c.values()).containsExactly("COMPLEX", "AUCTION", "RENTAL", "PRESALE");
+					assertThat(c.values()).containsExactly("COMPLEX", "AUCTION", "RENTAL", "PRESALE", "LISTING");
 				});
 	}
 }

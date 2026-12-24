@@ -158,6 +158,47 @@ public class ComplexService {
 				"국토교통부 실거래가 공개시스템 기준 최근 " + sync.months() + "개월. 실거래 신고는 계약 후 30일 안에 하므로 최근 한 달은 덜 잡힐 수 있습니다.");
 	}
 
+	/** 이름으로 단지 찾기 (내 집·매물 등록에서 고르기) — 받아 둔 단지만, 거래 통계 없이 스무 곳까지 */
+	public List<ComplexSummary> search(String name, String lawdCd) {
+		String q = name == null ? "" : name.replaceAll("\\s+", "").toLowerCase();
+		if (q.length() < 2) {
+			throw com.gongmae.backend.common.ApiException.badRequest("단지 이름을 두 글자 이상 입력해 주세요.");
+		}
+		String like = "%" + q.replace("!", "!!").replace("%", "!%").replace("_", "!_") + "%";
+		return complexes.searchByName(like, lawdCd == null || lawdCd.isBlank() ? null : lawdCd,
+				org.springframework.data.domain.PageRequest.of(0, 20)).stream().map(c -> summary(c, null)).toList();
+	}
+
+	/** 단지 하나의 시세. similarArea 가 false 면 면적이 비슷한 거래가 없어 단지 전체로 셈한 것 */
+	public record Valuation(ComplexSummary complex, ComplexStats stats, boolean similarArea) {
+	}
+
+	/** 시세를 볼 때 면적이 비슷하다고 보는 범위 ±10% */
+	private static final double VALUATION_TOLERANCE = 0.1;
+
+	/**
+	 * 내 자산·매물 평가용 시세 — 면적이 비슷한 거래만으로, 없으면 단지 전체로 셈한다.
+	 * 실거래를 새로 받지 못해도(키 없음·한도 초과) 오류를 내지 않고 받아 둔 자료로 계산한다. 거래가 없으면 empty
+	 */
+	public java.util.Optional<Valuation> valuation(String id, Double area) {
+		AptComplex c = complexes.findById(id).orElse(null);
+		if (c == null) {
+			return java.util.Optional.empty();
+		}
+		try {
+			sync.ensureTrades(List.of(c.getLawdCd()));
+		} catch (PublicApiException e) {
+			// 받아 둔 거래로 계산한다
+		}
+		List<AptTrade> list = trades.findByComplexIdOrderByDealDateDesc(id);
+		LocalDate today = today();
+		ComplexStats similar = area == null ? null
+				: ComplexStats.of(list, today, area * (1 - VALUATION_TOLERANCE), area * (1 + VALUATION_TOLERANCE));
+		ComplexStats stats = similar != null ? similar : ComplexStats.of(list, today, null, null);
+		return stats == null ? java.util.Optional.empty()
+				: java.util.Optional.of(new Valuation(summary(c, stats), stats, similar != null));
+	}
+
 	/** 관심 목록에 이름·위치만 채울 때 — 거래 통계는 계산하지 않는다 */
 	public java.util.Optional<ComplexSummary> brief(String id) {
 		return complexes.findById(id).map(c -> summary(c, null));

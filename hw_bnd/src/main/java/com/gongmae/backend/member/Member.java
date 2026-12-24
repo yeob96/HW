@@ -8,6 +8,8 @@ import com.gongmae.backend.member.info.MemberDetails;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embedded;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
@@ -76,6 +78,15 @@ public class Member {
 	 */
 	@Embedded
 	private MemberDetails details;
+
+	/** 고른 목적 — 홈 화면과 메뉴를 정한다. 아직 안 골랐으면 null */
+	@Enumerated(EnumType.STRING)
+	@Column(name = "purpose", length = 20)
+	private MemberPurpose purpose;
+
+	/** 자산 정보(내 집·보유 부동산·대출) 수집·이용 동의 시각. 비면 동의하지 않은 것 — 목적이 달라 '내 정보' 동의와 따로 받는다 */
+	@Column(name = "asset_consented_at")
+	private Instant assetConsentedAt;
 
 	protected Member() {
 		// JPA
@@ -148,6 +159,27 @@ public class Member {
 		this.workplaceAddress = workplace == null ? null : workplace.address();
 		this.workplaceLat = workplace == null ? null : workplace.lat();
 		this.workplaceLng = workplace == null ? null : workplace.lng();
+	}
+
+	public MemberPurpose getPurpose() {
+		return purpose;
+	}
+
+	void setPurpose(MemberPurpose purpose) {
+		this.purpose = purpose;
+	}
+
+	public boolean assetConsented() {
+		return assetConsentedAt != null;
+	}
+
+	/** 동의하면 지금 시각, 거두면 null */
+	public void setAssetConsent(boolean consented) {
+		if (!consented) {
+			this.assetConsentedAt = null;
+		} else if (this.assetConsentedAt == null) {
+			this.assetConsentedAt = Instant.now();
+		}
 	}
 
 	public UUID getId() {

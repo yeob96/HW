@@ -10,6 +10,7 @@ import org.springframework.stereotype.Component;
 
 import com.gongmae.backend.auction.AuctionItem;
 import com.gongmae.backend.auction.AuctionItemRepository;
+import com.gongmae.backend.listing.ListingRepository;
 import com.gongmae.backend.realestate.ComplexService;
 import com.gongmae.backend.realestate.GeocodeService;
 
@@ -33,7 +34,11 @@ class FavoriteDescriber {
 
 	private final GeocodeService geocode;
 
-	FavoriteDescriber(ComplexService complexes, AuctionItemRepository auctionItems, GeocodeService geocode) {
+	private final ListingRepository listings;
+
+	FavoriteDescriber(ComplexService complexes, AuctionItemRepository auctionItems, GeocodeService geocode,
+			ListingRepository listings) {
+		this.listings = listings;
 		this.complexes = complexes;
 		this.auctionItems = auctionItems;
 		this.geocode = geocode;
@@ -49,6 +54,7 @@ class FavoriteDescriber {
 				case COMPLEX -> complex(f);
 				case AUCTION -> auction(f);
 				case RENTAL, PRESALE -> byAddress(f);
+				case LISTING -> listing(f);
 			};
 		} catch (RuntimeException e) {
 			log.debug("관심 항목 정보를 채우지 못했습니다 ({} {}): {}", f.getTargetType(), f.getTargetId(), e.getMessage());
@@ -80,6 +86,20 @@ class FavoriteDescriber {
 			if (!f.hasLocation() && address != null) {
 				locate(f, address);
 			}
+			return true;
+		}).orElse(false);
+	}
+
+	private boolean listing(Favorite f) {
+		java.util.UUID id;
+		try {
+			id = java.util.UUID.fromString(f.getTargetId());
+		} catch (IllegalArgumentException e) {
+			return false;
+		}
+		return listings.findById(id).map(l -> {
+			f.describe(l.getTitle(), "매물 · " + l.getTradeType().label() + " · " + l.getPropertyType().label(),
+					l.getAddress(), l.getLat(), l.getLng(), null);
 			return true;
 		}).orElse(false);
 	}

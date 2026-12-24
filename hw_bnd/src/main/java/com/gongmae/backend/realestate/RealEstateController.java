@@ -122,6 +122,13 @@ public class RealEstateController {
 		return parcels.parcels(List.of(ids.split(",")));
 	}
 
+	/** 이름으로 단지 찾기 — 내 집·매물을 적을 때 고른다. 받아 둔 단지만 나온다 */
+	@GetMapping("/complexes/search")
+	public List<ComplexService.ComplexSummary> searchComplexes(@RequestParam String q,
+			@RequestParam(required = false) String lawdCd) {
+		return complexes.search(q, lawdCd);
+	}
+
 	@GetMapping("/complexes/{id}")
 	public ComplexService.ComplexDetail complex(@PathVariable String id) {
 		return complexes.detail(id);

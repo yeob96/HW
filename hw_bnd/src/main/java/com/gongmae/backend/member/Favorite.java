@@ -44,7 +44,9 @@ public class Favorite {
 		/** 공공 임대 모집공고 (마이홈·LH 공고 id) */
 		RENTAL,
 		/** 청약홈 분양 공고 (주택관리번호:공고번호) */
-		PRESALE
+		PRESALE,
+		/** 중개·직거래 매물 (listing.id) */
+		LISTING
 	}
 
 	@Id

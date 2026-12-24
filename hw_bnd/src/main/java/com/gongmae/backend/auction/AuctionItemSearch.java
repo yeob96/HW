@@ -94,7 +94,7 @@ public record AuctionItemSearch(String sdNm, String sggNm, String usgMclsId, Str
 	}
 
 	/** @param now 지금 시각 yyyyMMddHHmm (KST) — 입찰 마감 비교용 */
-	Specification<AuctionItem> toSpecification(String now) {
+	public Specification<AuctionItem> toSpecification(String now) {
 		return (root, query, cb) -> {
 			List<Predicate> where = new ArrayList<>();
 			if (notBlank(sdNm)) where.add(root.get("sdNm").in(split(sdNm)));

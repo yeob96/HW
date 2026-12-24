@@ -44,7 +44,7 @@ public class AnalysisWorker {
 	private static final Logger log = LoggerFactory.getLogger(AnalysisWorker.class);
 
 	/** 결과 형식 버전 — AnalysisPayload 모양이 바뀌면 올린다 */
-	public static final String RESULT_SCHEMA_VERSION = "1";
+	public static final String RESULT_SCHEMA_VERSION = "2";
 	/** 처음 실행 포함 최대 실행 횟수 */
 	static final int MAX_ATTEMPTS = 3;
 	private static final Duration BASE_BACKOFF = Duration.ofSeconds(30);
@@ -59,6 +59,7 @@ public class AnalysisWorker {
 	private final RegistryParser parser;
 	private final RightsAnalyzer analyzer;
 	private final AnalysisEventPublisher events;
+	private final AuctionEvidence evidence;
 	private final ObjectMapper objectMapper;
 	private final TransactionTemplate tx;
 	private final Duration cacheTtl;
@@ -66,7 +67,7 @@ public class AnalysisWorker {
 	public AnalysisWorker(AnalysisRequestRepository requests, AnalysisResultRepository results,
 			AnalysisStepRepository steps, RegistryDocumentRepository documents, RegistryRightRepository rights,
 			DocumentStorage storage, RegistryTextExtractor extractor, RegistryParser parser, RightsAnalyzer analyzer,
-			AnalysisEventPublisher events, ObjectMapper objectMapper, TransactionTemplate tx,
+			AnalysisEventPublisher events, AuctionEvidence evidence, ObjectMapper objectMapper, TransactionTemplate tx,
 			@Value("${app.analysis.cache-ttl:PT24H}") Duration cacheTtl) {
 		this.requests = requests;
 		this.results = results;
@@ -78,6 +79,7 @@ public class AnalysisWorker {
 		this.parser = parser;
 		this.analyzer = analyzer;
 		this.events = events;
+		this.evidence = evidence;
 		this.objectMapper = objectMapper;
 		this.tx = tx;
 		this.cacheTtl = cacheTtl;
@@ -137,6 +139,8 @@ public class AnalysisWorker {
 		String extractionStatus;
 		List<String> missingItems = new ArrayList<>();
 		RightsAnalyzer.Analysis analysis;
+		AuctionEvidence.Item onbid;
+		com.gongmae.backend.market.MarketCompareService.MarketView market;
 
 		Run(UUID analysisId, int attempt, UUID documentId, Long auctionId) {
 			this.analysisId = analysisId;
@@ -170,11 +174,26 @@ public class AnalysisWorker {
 			skip(run, AnalysisStepName.COLLECT_AUCTION_INFO, "수집한 온비드 물건과 연결되지 않는 식별자입니다 (법원 사건번호 등).");
 			run.missingItems.add("경매·공매 기본정보(감정가·최저가·매각기일)와 연결되지 않음");
 		}
-		skip(run, AnalysisStepName.COLLECT_TENANT,
-				"임차인·점유 자료를 가져올 경로가 아직 없습니다. 온비드 API 에는 임차인 정보가 없습니다.");
-		run.missingItems.add("임차인·점유 자료 미수집 — 매각물건명세서·현황조사서로 전입·확정일자·배당요구를 확인해야 함");
-		skip(run, AnalysisStepName.COLLECT_MARKET, "등기 분석에는 아직 주변 실거래 비교를 붙이지 않았습니다.");
-		run.missingItems.add("주변 실거래 시세 비교 미수행");
+		run.onbid = evidence.item(run.auctionId);
+		if (run.onbid != null && run.onbid.checked()) {
+			step(run, AnalysisStepName.COLLECT_TENANT, FailureKind.COLLECTION, true,
+					() -> "온비드 물건상세의 임차·권리 정보에서 경고 %d건, 주의 %d건을 찾았습니다.".formatted(run.onbid.warnings(),
+							run.onbid.cautions().size() - run.onbid.warnings()));
+		} else {
+			skip(run, AnalysisStepName.COLLECT_TENANT, run.onbid == null
+					? "연결된 온비드 물건이 없어 임차인 정보를 가져오지 못했습니다."
+					: "온비드가 이 물건의 임차·권리 정보를 주지 않습니다 (압류재산만 제공).");
+			run.missingItems.add("임차인·점유 자료 미수집 — 매각물건명세서·현황조사서로 전입·확정일자·배당요구를 확인해야 함");
+		}
+		run.market = evidence.market(run.onbid);
+		if (run.market != null && run.market.available()) {
+			step(run, AnalysisStepName.COLLECT_MARKET, FailureKind.COLLECTION, true,
+					() -> "%s 비슷한 면적 실거래 %d건과 견줬습니다.".formatted(run.market.scopeLabel(), run.market.sampleCount()));
+		} else {
+			skip(run, AnalysisStepName.COLLECT_MARKET, run.market == null ? "연결된 온비드 물건이 없어 주변 실거래와 견주지 못했습니다."
+					: run.market.reason());
+			run.missingItems.add("주변 실거래 시세 비교 미수행");
+		}
 
 		step(run, AnalysisStepName.EXTRACT_TEXT, FailureKind.PARSE, false, () -> {
 			try {
@@ -225,13 +244,18 @@ public class AnalysisWorker {
 					run.savedRights.size());
 			run.analysis = analyzer.analyze(run.savedRights, run.parsed.propertyDescription(), run.parsed.warnings(),
 					info);
+			run.analysis = withOnbidWarnings(run.analysis, run.onbid);
 			return "위험도 %s — %s".formatted(run.analysis.riskLevel(), run.analysis.headline());
 		});
 
 		skip(run, AnalysisStepName.SEARCH_KNOWLEDGE, "법률 지식 색인(RAG)을 아직 만들지 않았습니다. 판정은 규칙 엔진만으로 했습니다.");
 
 		step(run, AnalysisStepName.SAVE_RESULT, FailureKind.SAVE, true, () -> {
-			String payload = objectMapper.writeValueAsString(run.analysis.payload());
+			tools.jackson.databind.node.ObjectNode body = objectMapper.valueToTree(run.analysis.payload());
+			if (run.onbid != null) {
+				body.set("onbid", objectMapper.valueToTree(AuctionEvidence.summary(run.onbid, run.market)));
+			}
+			String payload = objectMapper.writeValueAsString(body);
 			String missing = objectMapper.writeValueAsString(run.missingItems);
 			LocalDate asOf = run.parsed.issuedAt() == null ? null : run.parsed.issuedAt().toLocalDate();
 			// 결과 저장과 완료 처리는 한 트랜잭션 — 결과 없이 완료만 남는 일을 막는다 (§10.1)
@@ -246,12 +270,25 @@ public class AnalysisWorker {
 				result.recordProvenance(run.missingItems.isEmpty(), missing, asOf, RightsAnalyzer.ANALYSIS_VERSION,
 						RegistryParser.PARSE_VERSION, RESULT_SCHEMA_VERSION);
 				results.save(result);
+				evidence.record(r.getId(), run.document.getId(), asOf, run.analysis, run.savedRights, run.onbid,
+						run.market);
 				r.markCompleted();
 				return requests.saveAndFlush(r);
 			});
 			events.publish(done);
 			return run.missingItems.isEmpty() ? "완전 분석으로 저장" : "부분 분석으로 저장 (빠진 자료 %d건)".formatted(run.missingItems.size());
 		});
+	}
+
+	/** 등기부만 보면 위험이 낮아도 온비드 자료에 인수 위험이 있으면 "낮음" 으로 두지 않는다 */
+	static RightsAnalyzer.Analysis withOnbidWarnings(RightsAnalyzer.Analysis analysis, AuctionEvidence.Item item) {
+		if (item == null || item.warnings() == 0) {
+			return analysis;
+		}
+		String headline = analysis.headline() + " 온비드 자료에는 인수 위험이 " + item.warnings() + "건 있습니다.";
+		return new RightsAnalyzer.Analysis(analysis.payload(),
+				"LOW".equals(analysis.riskLevel()) ? "MEDIUM" : analysis.riskLevel(),
+				headline.length() > 500 ? headline.substring(0, 500) : headline);
 	}
 
 	@FunctionalInterface

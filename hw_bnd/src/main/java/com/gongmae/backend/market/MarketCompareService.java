@@ -133,6 +133,39 @@ public class MarketCompareService {
 				"국토교통부 " + kind.label() + " 매매 실거래가");
 	}
 
+	/** 여러 물건을 한 번에 견준 값. 금액은 원 */
+	public record QuickMarket(long medianPrice, String scope, int sampleCount) {
+	}
+
+	/** 물건을 견줄 실거래 묶음 — 같은 묶음끼리는 거래를 한 번만 읽는다 */
+	public record TradeGroup(Kind kind, String lawdCd) {
+	}
+
+	/** 물건이 속한 실거래 묶음. 시세를 견줄 수 없는 물건(토지·면적 없음 등)이면 null */
+	public TradeGroup groupOf(AuctionItem item) {
+		Kind kind = kindOf(item);
+		String lawdCd = kind == null || item.getBldSqms() == null || item.getBldSqms() <= 0 ? null : lawdCdOf(item);
+		return lawdCd == null ? null : new TradeGroup(kind, lawdCd);
+	}
+
+	/** 받아 둔 실거래만으로 견준다 (국토부를 부르지 않는다). {@code stored} 는 그 묶음의 24개월 거래 */
+	public QuickMarket quick(AuctionItem item, List<Trade> stored) {
+		MarketComparison.Target target = new MarketComparison.Target(item.getBldSqms(), item.getEmdNm(),
+				jibunOf(item));
+		for (int months : MarketComparison.WINDOWS) {
+			MarketComparison.Selection s = MarketComparison.select(stored, target, trades.today(), months);
+			if (s != null) {
+				return new QuickMarket(s.medianPrice() * 10_000L, scopeLabel(s.scope(), item), s.samples().size());
+			}
+		}
+		return null;
+	}
+
+	/** 그 묶음의 받아 둔 24개월 거래 */
+	public List<Trade> stored(TradeGroup group) {
+		return trades.stored(group.kind(), group.lawdCd(), MarketComparison.WINDOWS[1]);
+	}
+
 	/** 용도 소분류로 실거래 종류를 정한다. 비교할 수 없으면 null */
 	static Kind kindOf(AuctionItem item) {
 		String s = item.getUsgSclsNm() == null ? "" : item.getUsgSclsNm();

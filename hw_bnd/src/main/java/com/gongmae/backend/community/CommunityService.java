@@ -21,6 +21,7 @@ import org.springframework.web.multipart.MultipartFile;
 
 import com.gongmae.backend.common.ApiException;
 import com.gongmae.backend.common.ErrorCode;
+import com.gongmae.backend.common.ImageKind;
 import com.gongmae.backend.member.Favorite;
 import com.gongmae.backend.member.MemberService;
 
@@ -161,12 +162,12 @@ public class CommunityService {
 			UUID id = UUID.randomUUID();
 			String key;
 			try {
-				key = storage.store(id, kinds.get(i).extension, bytes.get(i));
+				key = storage.store(id, kinds.get(i).extension(), bytes.get(i));
 			} catch (IOException e) {
 				throw new UncheckedIOException("사진을 저장하지 못했습니다.", e);
 			}
 			written.add(key);
-			saved.add(images.save(new CommunityImage(id, post.getId(), i, kinds.get(i).contentType,
+			saved.add(images.save(new CommunityImage(id, post.getId(), i, kinds.get(i).contentType(),
 					bytes.get(i).length, key)));
 		}
 		return new Post(post, saved, List.of());
@@ -302,35 +303,5 @@ public class CommunityService {
 			throw ApiException.badRequest("대상 식별자가 올바르지 않습니다.");
 		}
 		return targetId.strip();
-	}
-
-	/** 올린 파일의 앞 몇 바이트로 진짜 사진인지 본다 (파일 이름·Content-Type 은 믿지 않는다) */
-	enum ImageKind {
-		JPEG("image/jpeg", "jpg"), PNG("image/png", "png"), GIF("image/gif", "gif"), WEBP("image/webp", "webp");
-
-		final String contentType;
-		final String extension;
-
-		ImageKind(String contentType, String extension) {
-			this.contentType = contentType;
-			this.extension = extension;
-		}
-
-		static ImageKind sniff(byte[] b) {
-			if (b.length >= 3 && (b[0] & 0xFF) == 0xFF && (b[1] & 0xFF) == 0xD8 && (b[2] & 0xFF) == 0xFF) {
-				return JPEG;
-			}
-			if (b.length >= 8 && (b[0] & 0xFF) == 0x89 && b[1] == 'P' && b[2] == 'N' && b[3] == 'G') {
-				return PNG;
-			}
-			if (b.length >= 6 && b[0] == 'G' && b[1] == 'I' && b[2] == 'F' && b[3] == '8') {
-				return GIF;
-			}
-			if (b.length >= 12 && b[0] == 'R' && b[1] == 'I' && b[2] == 'F' && b[3] == 'F' && b[8] == 'W'
-					&& b[9] == 'E' && b[10] == 'B' && b[11] == 'P') {
-				return WEBP;
-			}
-			return null;
-		}
 	}
 }

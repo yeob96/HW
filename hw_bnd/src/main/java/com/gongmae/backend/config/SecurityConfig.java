@@ -72,8 +72,14 @@ public class SecurityConfig {
 				.httpBasic(basic -> basic.disable())
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers("/api/auth/me", "/api/auth/me/**", "/api/auth/social/**", "/api/alerts/**",
-								"/api/favorites/**", "/api/commute/**")
+								"/api/favorites/**", "/api/commute/**", "/api/assets/**", "/api/inquiries/**",
+								"/api/brokerages/**", "/api/buyer-needs/**", "/api/auction-notes/**",
+								"/api/listings/mine", "/api/brokers/me", "/api/brokers/reviews")
 						.authenticated()
+						// 매물·중개사무소는 누구나 보고, 올리기·고치기만 로그인
+						.requestMatchers(HttpMethod.POST, "/api/listings/**", "/api/brokers/**").authenticated()
+						.requestMatchers(HttpMethod.PUT, "/api/listings/**", "/api/brokers/**").authenticated()
+						.requestMatchers(HttpMethod.DELETE, "/api/listings/**", "/api/brokers/**").authenticated()
 						// 커뮤니티 글은 누구나 읽고, 쓰기·지우기만 로그인
 						.requestMatchers(HttpMethod.POST, "/api/community/**").authenticated()
 						.requestMatchers(HttpMethod.DELETE, "/api/community/**").authenticated()

@@ -98,6 +98,9 @@ app:
   community:
     # 커뮤니티 글 사진 보관 위치 (운영에서는 S3 등으로 바꾼다)
     storage-dir: ${APP_COMMUNITY_STORAGE_DIR:./data/community}
+  listing:
+    # 매물 사진 보관 위치 (운영에서는 S3 등으로 바꾼다)
+    storage-dir: ${APP_LISTING_STORAGE_DIR:./data/listing}
   # 온비드 공매 API (공공데이터포털). 기관코드 B010003
   # 실호출로 확인: 서비스명·오퍼레이션명 양쪽에 접미사 2 가 붙는다
   onbid:

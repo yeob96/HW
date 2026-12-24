@@ -24,4 +24,7 @@ interface AlertNotificationRepository extends JpaRepository<AlertNotification, U
 	boolean existsBySubscriptionIdAndOnbidCltrno(UUID subscriptionId, Long onbidCltrno);
 
 	boolean existsByDedupKey(String dedupKey);
+
+	List<AlertNotification> findByMemberIdAndTargetTypeAndTargetIdAndReadAtIsNull(UUID memberId, String targetType,
+			String targetId);
 }

@@ -21,7 +21,10 @@ import com.gongmae.backend.auction.AuctionItem;
 import com.gongmae.backend.member.Member;
 
 /**
- * 사용자에게 간 알림 한 건. 두 종류다 — 관심조건에 맞는 신규 물건, 관심 물건의 입찰 마감 임박.
+ * 사용자에게 간 알림 한 건 — 공매(관심조건 신규 물건·입찰 마감), 매물(문의·중개 의뢰·조건에 맞는 새 매물), 중개사무소 확인 결과.
+ *
+ * <p><b>무엇에 대한 알림인지</b>는 {@code (target_type, target_id)} 가 가리키고, 화면은 이걸로 갈 곳을 정한다.
+ * 공매 알림만 물건 외래키({@code onbid_cltrno})를 함께 갖는다. 예전에는 이 칸이 필수라 공매 말고는 알림을 만들 수 없었다.
  *
  * <p>중복 방지 키({@code dedup_key})에 유니크 제약을 걸어, 수집·배치가 겹쳐 돌거나 재시도가 나도
  * 같은 알림이 두 번 가지 않게 한다. 신규 물건은 (관심조건, 물건), 마감 임박은 (회원, 물건, 마감 일시, 기준 시간)이 한 건이다.
@@ -38,6 +41,21 @@ public class AlertNotification {
 	public static final String KIND_NEW_ITEM = "NEW_ITEM";
 	/** 관심 물건의 입찰 마감 임박 */
 	public static final String KIND_DEADLINE = "DEADLINE";
+
+	/** 내 구매 조건에 맞는 새 매물 */
+	public static final String KIND_LISTING_MATCH = "LISTING_MATCH";
+	/** 매물 문의·답장·방문·가격 제안 */
+	public static final String KIND_INQUIRY = "INQUIRY";
+	/** 중개 의뢰가 왔거나, 보낸 의뢰에 답이 왔다 */
+	public static final String KIND_BROKERAGE = "BROKERAGE";
+	/** 중개사무소 확인 결과 */
+	public static final String KIND_BROKER_REVIEW = "BROKER_REVIEW";
+
+	/** 알림이 가리키는 것 */
+	public static final String TARGET_AUCTION = "AUCTION";
+	public static final String TARGET_LISTING = "LISTING";
+	public static final String TARGET_INQUIRY = "INQUIRY";
+	public static final String TARGET_BROKER = "BROKER";
 
 	/** 마감 임박 알림에 subscriptionName 대신 넣는 이름 */
 	public static final String DEADLINE_SOURCE_NAME = "관심 물건";
@@ -68,8 +86,16 @@ public class AlertNotification {
 	@Column(name = "subscription_name", nullable = false, length = 100)
 	private String subscriptionName;
 
-	@Column(name = "onbid_cltrno", nullable = false)
+	/** 공매 알림일 때 물건번호. 매물 알림은 null */
+	@Column(name = "onbid_cltrno")
 	private Long onbidCltrno;
+
+	/** 알림이 가리키는 것의 종류 (TARGET_*). 이 칸이 생기기 전의 알림은 null — 공매 물건으로 본다 */
+	@Column(name = "target_type", length = 20)
+	private String targetType;
+
+	@Column(name = "target_id", length = 40)
+	private String targetId;
 
 	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "onbid_cltrno", insertable = false, updatable = false,
@@ -120,7 +146,31 @@ public class AlertNotification {
 		this.body = body.length() > 500 ? body.substring(0, 500) : body;
 		this.createdAt = Instant.now();
 		this.kind = KIND_NEW_ITEM;
+		this.targetType = TARGET_AUCTION;
+		this.targetId = String.valueOf(onbidCltrno);
 		this.dedupKey = newItemKey(subscription.getId(), onbidCltrno);
+	}
+
+	/**
+	 * 공매가 아닌 알림 (매물·문의·중개사무소).
+	 *
+	 * @param sourceName 알림이 온 까닭 — 화면의 작은 머리글 ("매물 문의" 등)
+	 * @param dedupKey   같은 일로 두 번 알리지 않을 키. 없으면 null
+	 */
+	static AlertNotification about(UUID memberId, String kind, String targetType, String targetId, String sourceName,
+			String title, String body, String dedupKey) {
+		AlertNotification n = new AlertNotification();
+		n.id = UUID.randomUUID();
+		n.memberId = memberId;
+		n.kind = kind;
+		n.targetType = targetType;
+		n.targetId = targetId;
+		n.subscriptionName = sourceName;
+		n.title = title.length() > 300 ? title.substring(0, 300) : title;
+		n.body = body.length() > 500 ? body.substring(0, 500) : body;
+		n.dedupKey = dedupKey;
+		n.createdAt = Instant.now();
+		return n;
 	}
 
 	/**
@@ -139,6 +189,8 @@ public class AlertNotification {
 		n.body = body.length() > 500 ? body.substring(0, 500) : body;
 		n.createdAt = Instant.now();
 		n.kind = KIND_DEADLINE;
+		n.targetType = TARGET_AUCTION;
+		n.targetId = String.valueOf(first.getOnbidCltrno());
 		n.deadlineHours = null;
 		n.dedupKey = todayKey(memberId, day);
 		return n;
@@ -177,6 +229,14 @@ public class AlertNotification {
 
 	public Long getOnbidCltrno() {
 		return onbidCltrno;
+	}
+
+	public String getTargetType() {
+		return targetType == null ? TARGET_AUCTION : targetType;
+	}
+
+	public String getTargetId() {
+		return targetId == null && onbidCltrno != null ? String.valueOf(onbidCltrno) : targetId;
 	}
 
 	public String getCltrMngNo() {
