@@ -250,6 +250,93 @@ public class AuctionItemMapController {
 		return new PointsView(points, rows.size() > MAX_POINTS);
 	}
 
+	/** 지도 화면이 한 번에 받는 물건 상한 — 입찰 중인 물건 전부(약 2,500건)보다 넉넉하다 */
+	static final int MAX_PLACES = 10_000;
+
+	/**
+	 * 지도 화면의 물건 한 줄 — 왼쪽 목록과 핀에 필요한 값만.
+	 *
+	 * @param approx 읍면동 가운데로 어림한 위치인지. lat·lng 이 null 이면 위치를 모르는 물건 (목록에만 보인다)
+	 */
+	public record PlaceView(Long id, String name, String usage, String kind, String sdNm, String sggNm, String emdNm,
+			Double lat, Double lng, boolean approx, Long appraisal, Long price, Double ratio, Integer failed,
+			String endAt, boolean warning, boolean caution, boolean rent) {
+	}
+
+	/** @param truncated 상한을 넘어 일부만 줬는지 */
+	public record PlacesView(List<PlaceView> items, boolean truncated) {
+	}
+
+	/**
+	 * 조건에 맞는 물건 전부를 가볍게 — 지도 화면이 한 번 받아 시도·시군구 건수, 목록, 핀을 모두 이것으로 그린다.
+	 * 지역을 누를 때마다 다시 묻지 않는다. 좌표가 없는 물건도 넣는다 (목록에서 빠지지 않게). 마감이 가까운 순.
+	 */
+	@Operation(summary = "지도 화면 물건 전부", description = "목록 검색과 같은 조건의 물건을 이름·지역·좌표·가격·마감만 가볍게 (최대 "
+			+ MAX_PLACES + "). 좌표가 없는 물건도 들어 있다. 마감이 가까운 순.")
+	@GetMapping("/map/places")
+	public PlacesView places(@RequestParam(required = false) String sdNm,
+			@RequestParam(required = false) String sggNm,
+			@RequestParam(required = false) String usgMclsId,
+			@RequestParam(required = false) String prptDivCd,
+			@RequestParam(required = false) String dspsMthodCd,
+			@RequestParam(required = false) String q,
+			@RequestParam(required = false) Long minPrice,
+			@RequestParam(required = false) Long maxPrice,
+			@RequestParam(required = false) Double minRatio,
+			@RequestParam(required = false) Double maxRatio,
+			@RequestParam(required = false) Integer minUsbdNft,
+			@RequestParam(required = false) Integer maxUsbdNft,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endFrom,
+			@RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate endTo,
+			@RequestParam(defaultValue = "true") boolean onlyOpen,
+			@RequestParam(required = false) String emdNm,
+			@RequestParam(required = false) String usgSclsNm,
+			@RequestParam(required = false) String pbctStatCd,
+			@RequestParam(required = false) String orgNm,
+			@RequestParam(required = false) String areas,
+			@RequestParam(defaultValue = "false") boolean excludeCaution,
+			@RequestParam(defaultValue = "false") boolean excludeWarning,
+			@RequestParam(required = false) Integer minAge,
+			@RequestParam(required = false) Integer maxAge) {
+		AuctionItemSearch search = new AuctionItemSearch(sdNm, sggNm, usgMclsId, prptDivCd, dspsMthodCd, q, minPrice,
+				maxPrice, minRatio, maxRatio, minUsbdNft, maxUsbdNft, endFrom, endTo, onlyOpen, emdNm, usgSclsNm,
+				pbctStatCd, orgNm, areas, excludeCaution, excludeWarning, minAge, maxAge);
+		search.validate();
+		String now = LocalDateTime.now(KST).format(BID_TIME);
+
+		CriteriaBuilder cb = em.getCriteriaBuilder();
+		CriteriaQuery<Tuple> query = cb.createTupleQuery();
+		Root<AuctionItem> root = query.from(AuctionItem.class);
+		List<jakarta.persistence.criteria.Selection<?>> columns = new java.util.ArrayList<>();
+		for (String name : PLACE_COLUMNS) {
+			columns.add(root.get(name).alias(name));
+		}
+		query.multiselect(columns).where(search.toSpecification(now).toPredicate(root, query, cb))
+				.orderBy(cb.asc(root.get("bidEndDt")), cb.asc(root.get("onbidCltrno")));
+		List<Tuple> rows = em.createQuery(query).setHint("org.hibernate.fetchSize", 500).setMaxResults(MAX_PLACES + 1)
+				.getResultList();
+		return new PlacesView(rows.stream().limit(MAX_PLACES).map(AuctionItemMapController::place).toList(),
+				rows.size() > MAX_PLACES);
+	}
+
+	private static final List<String> PLACE_COLUMNS = List.of("onbidCltrno", "cltrNm", "usgSclsNm", "usgMclsNm", "sdNm",
+			"sggNm", "emdNm", "lat", "lng", "geoStatus", "apslEvlAmt", "lowstBidPrc", "lowstRatio", "usbdNft", "bidEndDt",
+			"hasWarning", "hasCaution", "dspsMthodCd");
+
+	private static PlaceView place(Tuple t) {
+		Double lat = t.get("lat", Double.class);
+		Double lng = t.get("lng", Double.class);
+		return new PlaceView(t.get("onbidCltrno", Long.class), t.get("cltrNm", String.class),
+				t.get("usgSclsNm", String.class), t.get("usgMclsNm", String.class), t.get("sdNm", String.class),
+				t.get("sggNm", String.class), t.get("emdNm", String.class), lat == null ? null : round5(lat),
+				lng == null ? null : round5(lng),
+				t.get("geoStatus", AuctionItem.GeoStatus.class) == AuctionItem.GeoStatus.APPROX,
+				t.get("apslEvlAmt", Long.class), t.get("lowstBidPrc", Long.class), t.get("lowstRatio", Double.class),
+				t.get("usbdNft", Integer.class), t.get("bidEndDt", String.class),
+				Boolean.TRUE.equals(t.get("hasWarning", Boolean.class)), Boolean.TRUE.equals(t.get("hasCaution", Boolean.class)),
+				"0002".equals(t.get("dspsMthodCd", String.class)));
+	}
+
 	private static double round5(double v) {
 		return Math.round(v * 100_000) / 100_000.0;
 	}

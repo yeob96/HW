@@ -189,6 +189,25 @@ class AuctionItemMapTest {
 	}
 
 	@Test
+	@DisplayName("지도 화면 물건 전부 — 좌표 없는 물건도, 마감이 가까운 순")
+	void places() throws Exception {
+		mvc.perform(get("/api/auction-items/map/places").param("q", "지도시")).andExpect(status().isOk())
+				.andExpect(jsonPath("$.truncated").value(false))
+				// 좌표가 없는 E 도 들어 있고, 마감된 C 는 빠진다. 마감이 가까운 순
+				.andExpect(jsonPath("$.items[*].id").value(Matchers.contains(A, B, D, E)))
+				.andExpect(jsonPath("$.items[0].lat").value(10.2)).andExpect(jsonPath("$.items[0].lng").value(20.2))
+				.andExpect(jsonPath("$.items[0].approx").value(false))
+				.andExpect(jsonPath("$.items[0].price").value(50_000_000))
+				.andExpect(jsonPath("$.items[0].appraisal").value(100_000_000))
+				.andExpect(jsonPath("$.items[0].ratio").value(50.0)).andExpect(jsonPath("$.items[0].failed").value(1))
+				.andExpect(jsonPath("$.items[0].warning").value(true)).andExpect(jsonPath("$.items[0].rent").value(false))
+				.andExpect(jsonPath("$.items[1].approx").value(true)).andExpect(jsonPath("$.items[3].lat").isEmpty());
+		// 목록과 같은 조건이 걸린다
+		mvc.perform(get("/api/auction-items/map/places").param("q", "지도시").param("usgMclsId", "10100"))
+				.andExpect(jsonPath("$.items[*].id").value(Matchers.contains(B)));
+	}
+
+	@Test
 	@DisplayName("히트맵 좌표 — 범위 없이 조건에 맞는 좌표 전부, 좌표 없는 물건은 빠진다")
 	void points() throws Exception {
 		// 지역 조건으로 테스트 물건만 — 열린 A·B·D (E 는 좌표 없음, C 는 마감)
