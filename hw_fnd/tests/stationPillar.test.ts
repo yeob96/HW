@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { MAX_PILLARS, type StationPlace, pickPillars } from '../src/utils/stationPillar.ts'
+import { MAX_PILLARS, type StationPlace, lineSummary, pickPillars, stationName } from '../src/utils/stationPillar.ts'
 
 const HOME = { lng: 127.19, lat: 37.56 }
 /** 단지에서 동쪽 x m, 북쪽 y m */
@@ -31,4 +31,17 @@ test('먼 역은 빼고, 많으면 가까운 역부터 몇 개만', () => {
   const list = pickPillars(many.reverse(), [], HOME)
   assert.equal(list.length, MAX_PILLARS)
   assert.equal(list[0].name, '역0')
+})
+
+test('이름표 — 번호 노선은 묶고, 노선이 많으면 줄인다', () => {
+  const s = (...names: string[]) => lineSummary(names.map((name) => ({ name })))
+  assert.equal(s('8호선'), '8호선')
+  assert.equal(s('9호선', '8호선'), '8·9호선')
+  assert.equal(s('부산 2호선', '부산 1호선'), '부산 1·2호선')
+  assert.equal(s('수인·분당선', '신분당선'), '수인분당선 · 신분당선')
+  assert.equal(s('3호선', '수인·분당선', 'GTX-A'), '3호선 · 수인분당선 외 1')
+  assert.equal(s('의정부경전철: 발곡 → 탑석선', '의정부경전철'), '의정부경전철')
+  assert.equal(s(), '')
+  assert.equal(stationName('송파'), '송파역')
+  assert.equal(stationName('서울역'), '서울역')
 })

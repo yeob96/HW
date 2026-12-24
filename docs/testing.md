@@ -109,7 +109,7 @@ registry 분기의 0.4%p 차이는 분석 작업자 스레드의 실행 순서�
 | `config/RelaxedColumnPatcherTest` | NOT NULL 을 한 번만 풀기 |
 | `hw_fnd/tests/regionNews.test.ts` | 붙어 있는 지역 찾기(실제 동 경계로 하남시 확인), 기사 제목의 HTML 을 글자로 풀기 |
 | `hw_fnd/tests/trafficSim.test.ts` | 단지 둘레 길의 차 — 우측통행·일방통행, 길이 이어질 때 튀지 않는지, 차 수 상한, 도로 소통 상태에 따른 차 수·빠르기, 멀리서 볼 때 차·길을 키우는 배율 |
-| `hw_fnd/tests/stationPillar.test.ts` | 단지 둘레 역 안내 기둥 — 역마다 하나, 가장 가까운 출구 자리, 먼 역은 빼고 가까운 역부터 |
+| `hw_fnd/tests/stationPillar.test.ts` | 단지 둘레 역 안내 기둥 — 역마다 하나, 가장 가까운 출구 자리, 먼 역은 빼고 가까운 역부터, 이름표에 넣을 호선 줄여 적기 |
 | `hw_fnd/tests/purpose.test.ts` | 어느 목적이든 모든 화면에 갈 수 있는지, 매물 금액·면적 표기 |
 
 API 테스트는 `PlatformTestSupport` 를 물려받는다 — 자기만의 H2 DB 를 쓰고 단지·좌표 조회는 가짜로 바꿔 바깥을 부르지 않는다.

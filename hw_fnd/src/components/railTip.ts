@@ -1,3 +1,4 @@
+import { stationName } from '../utils/stationPillar'
 import type { RailHover } from './isoRail'
 
 export interface RailTip {
@@ -21,7 +22,7 @@ export function createRailTip(container: HTMLElement, className = ''): RailTip {
       if (hover.station) {
         const p = document.createElement('p')
         p.className = 'mb-1 font-semibold text-neutral-900 dark:text-neutral-50'
-        p.textContent = hover.station.endsWith('역') ? hover.station : `${hover.station}역`
+        p.textContent = stationName(hover.station)
         tip.appendChild(p)
       }
       const ul = document.createElement('ul')

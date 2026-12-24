@@ -23,6 +23,26 @@ const WITHIN_M = 1200
 const EXIT_OF_M = 400
 const M_PER_LAT = 110_990
 
+/** "미사" → "미사역" */
+export const stationName = (name: string) => (name.endsWith('역') ? name : `${name}역`)
+
+/**
+ * 지나는 노선을 이름표에 넣을 만큼 짧게 — 번호 노선은 묶어서 "3·8호선", "부산 1·2호선", 그 밖은 이름 그대로 "수인분당선".
+ * 셋이 넘으면 앞의 둘과 "외 n"
+ */
+export function lineSummary(lines: { name: string }[]): string {
+  const numbered = new Map<string, Set<number>>()
+  const named = new Set<string>()
+  for (const { name } of lines) {
+    const m = /^(.*?)\s*(\d+)호선/.exec(name)
+    if (m) numbered.set(m[1], (numbered.get(m[1]) ?? new Set()).add(Number(m[2])))
+    else named.add(name.replace(/[:(].*$/, '').replace(/·/g, '').trim())
+  }
+  const parts = [...numbered].map(([city, n]) => `${city} ${[...n].sort((a, b) => a - b).join('·')}호선`.trim())
+  parts.push(...named)
+  return parts.length > 2 ? `${parts.slice(0, 2).join(' · ')} 외 ${parts.length - 2}` : parts.join(' · ')
+}
+
 const distance = (a: Place, b: Place) =>
   Math.hypot((a.lng - b.lng) * Math.cos((b.lat * Math.PI) / 180), a.lat - b.lat) * M_PER_LAT
 

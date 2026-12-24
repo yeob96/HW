@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { MAX_PILLARS } from '../utils/stationPillar'
 
 /** 또렷하게 둘 자리 — 지도 상자 안의 타원 (px) */
 export interface FocusSpot {
@@ -9,19 +8,21 @@ export interface FocusSpot {
   ry: number
 }
 
-/** 흐림을 겹쳐 가운데에서 멀수록 더 흐리게 — from·to 는 타원 반지름의 몇 % 에서 시작해 다 흐려지는지 */
+/**
+ * 흐림을 겹친다 — 단지 둘레와 화면 가운데는 옅게(첫 겹만), 화면 위아래와 모서리는 진하게(edge 가 있는 겹).
+ * from·to 는 타원 반지름의 몇 % 에서 시작해 다 흐려지는지: focus 는 단지를 둘러싼 타원, edge 는 화면에 맞춘 타원(100% 가 위 끝)
+ */
 const LAYERS = [
-  { blur: 1.5, from: 96, to: 122 },
-  { blur: 4, from: 120, to: 165 },
-  { blur: 8, from: 160, to: 230 },
+  { blur: 1, focus: [105, 160], edge: null },
+  { blur: 4, focus: [105, 135], edge: [62, 90] },
+  { blur: 8, focus: [105, 135], edge: [80, 106] },
 ]
 
-/** 역 안내 기둥 자리는 흐리지 않게 비운다 — 자리는 stationPillars 가 지도 상자에 CSS 변수로 적는다 (기둥이 없으면 화면 밖) */
-const HOLES = Array.from({ length: MAX_PILLARS }, (_, i) =>
-  `radial-gradient(ellipse var(--pillar-rx, 1px) var(--pillar-ry, 1px) at var(--pillar-x${i}, -999px) var(--pillar-y${i}, -999px), transparent 70%, #000 100%)`)
+const ring = (rx: number, ry: number, spot: FocusSpot, [from, to]: number[]) =>
+  `radial-gradient(ellipse ${rx}px ${ry}px at ${spot.x}px ${spot.y}px, transparent ${from}%, #000 ${to}%)`
 
 /**
- * 미니어처 사진(틸트 시프트)처럼 — 고른 단지 둘레만 또렷하고 멀어질수록 흐리게. 지도 바로 위에 덮고 마우스는 그대로 지나간다.
+ * 미니어처 사진(틸트 시프트)처럼 — 고른 단지는 또렷하고 화면 위아래·모서리로 갈수록 흐리게. 지도 바로 위에 덮고 마우스는 그대로 지나간다.
  * 투명도는 겹마다 준다: 감싼 상자에 주면 그 안의 backdrop-filter 는 지도를 못 보고 흐려지지 않는다
  */
 export function TiltShift({ spot }: { spot: FocusSpot | null }) {
@@ -30,7 +31,9 @@ export function TiltShift({ spot }: { spot: FocusSpot | null }) {
   if (spot && spot !== shown) setShown(spot)
   if (!shown) return null
   return LAYERS.map((l) => {
-    const mask = [`radial-gradient(ellipse ${shown.rx}px ${shown.ry}px at ${shown.x}px ${shown.y}px, transparent ${l.from}%, #000 ${l.to}%)`, ...HOLES].join(', ')
+    // 단지는 창에 가리지 않은 지도의 가운데에 있다 — 단지에서 위 끝까지를 세로 반지름으로 잡으면 보이는 지도의 위아래가 똑같이 흐려진다.
+    // 가로는 1.5배라 좌우 끝 가운데는 옅고 모서리는 진하다
+    const mask = [ring(shown.rx, shown.ry, shown, l.focus), ...(l.edge ? [ring(Math.max(shown.x * 1.5, 1), Math.max(shown.y, 1), shown, l.edge)] : [])].join(', ')
     return (
       <div
         key={l.blur}

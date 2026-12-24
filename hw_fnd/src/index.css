@@ -325,3 +325,30 @@ html.dark body {
 .maplibregl-ctrl-top-right .maplibregl-ctrl-group:hover {
   opacity: 1;
 }
+
+/* 역 안내 기둥 위 이름표 (stationPillars) — 아파트 동 번호(지도 글자, dongLabels)와 같은 크기·테두리 */
+.station-label {
+  --halo: #ffffff;
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 10;
+  pointer-events: none;
+  text-align: center;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 13px;
+  font-weight: 700;
+  color: #1c1917;
+  text-shadow:
+    1.2px 0 var(--halo), -1.2px 0 var(--halo), 0 1.2px var(--halo), 0 -1.2px var(--halo),
+    0.9px 0.9px var(--halo), -0.9px 0.9px var(--halo), 0.9px -0.9px var(--halo), -0.9px -0.9px var(--halo),
+    0 0 2px var(--halo);
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.2s, visibility 0.2s;
+}
+.dark .station-label {
+  --halo: #1c1b1a;
+  color: #ffffff;
+}
