@@ -74,7 +74,7 @@ test('차 수 — 길이에 따라 늘고 상한을 넘지 않으며, 보이는 
   assert.equal(sim.count, 20)
   const few = new TrafficSim(500, seeded())
   few.setRoads([twoWay, { points: [[5000, 0], [6000, 0]], cls: 'primary', oneway: 0 }], 400)
-  assert.equal(few.count, Math.round((600 / 20) * 2))
+  assert.equal(few.count, Math.round((600 / 40) * 2))
   few.setRoads([], 400)
   assert.equal(few.count, 0)
 })

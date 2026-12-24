@@ -16,12 +16,12 @@ export interface RoadLine {
 
 /** 길 폭(m)·한쪽 차로 수·차 사이 간격(m, 한쪽 기준)·빠르기(m/s — 빨리 감은 영상처럼 실제의 두 배쯤) */
 const ROAD: Record<RoadClass, { width: number; lanes: number; gap: number; speed: number; rank: number }> = {
-  motorway: { width: 13, lanes: 2, gap: 22, speed: 50, rank: 5 },
-  trunk: { width: 13, lanes: 2, gap: 22, speed: 44, rank: 5 },
-  primary: { width: 14, lanes: 2, gap: 20, speed: 32, rank: 4 },
-  secondary: { width: 12, lanes: 2, gap: 23, speed: 28, rank: 3 },
-  tertiary: { width: 9, lanes: 1, gap: 30, speed: 23, rank: 2 },
-  minor: { width: 6, lanes: 1, gap: 85, speed: 14, rank: 1 },
+  motorway: { width: 13, lanes: 2, gap: 44, speed: 50, rank: 5 },
+  trunk: { width: 13, lanes: 2, gap: 44, speed: 44, rank: 5 },
+  primary: { width: 14, lanes: 2, gap: 40, speed: 32, rank: 4 },
+  secondary: { width: 12, lanes: 2, gap: 46, speed: 28, rank: 3 },
+  tertiary: { width: 9, lanes: 1, gap: 60, speed: 23, rank: 2 },
+  minor: { width: 6, lanes: 1, gap: 170, speed: 14, rank: 1 },
 }
 
 /** 길을 실제 폭으로 그릴 때 — 연결로는 반 */

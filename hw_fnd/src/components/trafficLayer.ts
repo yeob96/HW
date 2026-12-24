@@ -7,8 +7,8 @@ const LAYER = 'apt-traffic'
 const ROADS = 'iso-street'
 const CLASSES: RoadClass[] = ['motorway', 'trunk', 'primary', 'secondary', 'tertiary', 'minor']
 /** 한꺼번에 달리는 차의 상한 — 손가락 화면(휴대폰·태블릿)은 적게 */
-const MAX_CARS = 700
-const MAX_CARS_TOUCH = 260
+const MAX_CARS = 350
+const MAX_CARS_TOUCH = 130
 /** 단지에서 이보다 먼 길은 쓰지 않는다 (m) */
 const MAX_RADIUS = 1000
 /** 이보다 멀리서 보면(확대가 덜 되면) 차가 점만 해서 띄우지 않는다 */
