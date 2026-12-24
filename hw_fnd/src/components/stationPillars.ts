@@ -1,9 +1,8 @@
 import type { CustomLayerInterface, Map as MapLibreMap } from 'maplibre-gl'
 import { type StationPlace, lineSummary, pickPillars, stationName } from '../utils/stationPillar'
 import { METERS_PER_PX_Z0, slabTopMeters } from './isoMap'
-import { FLIP_PX, loadStationPlaces } from './isoRail'
+import { loadStationPlaces } from './isoRail'
 import { link, localMatrix } from './mapGl'
-import { createRailTip } from './railTip'
 
 const LAYER = 'apt-station-pillar'
 /** 화면에서 보이는 기둥 높이 (px) — 확대해도 같은 크기. 좁은 화면(휴대폰)은 작게 */
@@ -14,8 +13,6 @@ const NARROW = 640
 const SLIM = 2.4
 const TEX_W = 128
 const TEX_H = Math.round(TEX_W * SLIM)
-/** 마우스가 기둥에서 이만큼(px) 벗어나도 올린 것으로 본다 — 기둥이 작아서 */
-const HIT_PX = 8
 /** 이름표와 기둥 사이 (px) */
 const LABEL_GAP = 5
 /** 솟아오르고 내려가는 시간 (초) */
@@ -24,8 +21,6 @@ const M_PER_LAT = 110_990
 const DARK = '#4b5044'
 const FACE = '#5d6253'
 const YELLOW = '#ffc80a'
-/** 기둥에 마우스를 올린 동안 노선도의 말풍선을 감춘다 — railToggle 이 이 이름을 본다 */
-export const PILLAR_HOVER = 'pillar-hover'
 
 export interface StationPillars {
   /** 이 좌표(고른 단지) 둘레의 역마다 기둥을 세운다 */
@@ -36,8 +31,7 @@ export interface StationPillars {
 }
 
 /**
- * 고른 단지 둘레의 지하철역마다 역 안내 기둥 — 노란 전철 그림만 있는 똑같은 기둥이고, 마우스를 올리면 어느 역인지 알려 준다.
- * 마우스를 올릴 수 없는 휴대폰·태블릿과 좁은 화면에서는 기둥 위에 호선과 역 이름을 늘 적어 둔다 (동 번호와 같은 글자 모양).
+ * 고른 단지 둘레의 지하철역마다 역 안내 기둥 — 노란 전철 그림만 있는 똑같은 기둥이고, 그 위에 호선과 역 이름을 늘 적어 둔다 (동 번호와 같은 글자 모양).
  * 네 면이 같은 네모 기둥이라 카메라가 어느 쪽으로 돌아도 같아 보인다. 지도와 같은 WebGL 화면에 건물과 깊이를 나눠 쓰는 입체로 그려
  * 건물 뒤에서는 가려진다. 3D 보기에서만 부른다.
  *
@@ -54,23 +48,17 @@ export function addStationPillars(map: MapLibreMap, dark: boolean, root: HTMLEle
   let gpu: Gpu | null = null
   /** 화면에서 기둥 한가운데 (px) — 그릴 때마다 */
   let spots: { x: number; y: number }[] = []
-  let pointer: { x: number; y: number } | null = null
-  let hovered = -1
   const container = map.getContainer()
-  const tip = createRailTip(container)
   let labels: { el: HTMLElement; w: number; h: number }[] = []
-  const noHover = window.matchMedia('(hover: none)')
-  const labelled = () => noHover.matches || container.clientWidth < NARROW
 
   const heightPx = () => (container.clientWidth < NARROW ? HEIGHT_PX_NARROW : HEIGHT_PX)
 
-  /** 기둥이 화면 어디에 있는지 — 이름표를 얹고 마우스가 닿았는지 본다 */
+  /** 기둥이 화면 어디에 있는지 보고 이름표를 얹는다 */
   const locate = (height: number) => {
     const zoom = map.getZoom()
     const up = ((slabTopMeters(zoom) + height / 2) * Math.sin((map.getPitch() * Math.PI) / 180) * 2 ** zoom) / METERS_PER_PX_Z0
     spots = on ? pillars.map((p) => map.project([p.lng, p.lat])).map(({ x, y }) => ({ x, y: y - up })) : []
     placeLabels()
-    checkHover(false)
   }
 
   const clearLabels = () => {
@@ -93,11 +81,10 @@ export function addStationPillars(map: MapLibreMap, dark: boolean, root: HTMLEle
   }
   /** 이름표를 기둥 위에 — 서로 겹치면 단지에서 먼 역의 것을 숨긴다 */
   const placeLabels = () => {
-    const show = on && labelled()
     const taken: { x: number; y: number; w: number; h: number }[] = []
     labels.forEach(({ el, w, h }, i) => {
       const spot = spots[i]
-      const box = show && spot ? { x: spot.x - w / 2, y: spot.y - heightPx() / 2 - LABEL_GAP - h, w, h } : null
+      const box = spot ? { x: spot.x - w / 2, y: spot.y - heightPx() / 2 - LABEL_GAP - h, w, h } : null
       const free = box != null && !taken.some((t) => box.x < t.x + t.w && t.x < box.x + box.w && box.y < t.y + t.h && t.y < box.y + box.h)
       if (box && free) {
         taken.push(box)
@@ -106,27 +93,6 @@ export function addStationPillars(map: MapLibreMap, dark: boolean, root: HTMLEle
       el.style.opacity = free ? '1' : '0'
       el.style.visibility = free ? 'visible' : 'hidden'
     })
-  }
-
-  /** 카메라가 도는 동안은 가만히 둔 마우스 밑으로 기둥이 들고 나므로 그릴 때마다 본다 */
-  const checkHover = (moved: boolean) => {
-    const h = heightPx() / 2 + HIT_PX
-    const w = (heightPx() / SLIM) * 0.9 + HIT_PX
-    // 이름표가 늘 보이는 화면에서는 말풍선을 또 띄우지 않는다
-    const next = pointer && !labelled() ? spots.findIndex((s) => Math.abs(s.x - pointer!.x) <= w && Math.abs(s.y - pointer!.y) <= h) : -1
-    if (next === hovered && !(moved && next >= 0)) return
-    hovered = next
-    container.classList.toggle(PILLAR_HOVER, next >= 0)
-    const p = pillars[next]
-    tip.show(p && pointer ? { ...pointer, flip: pointer.x > container.clientWidth - FLIP_PX, station: p.name, lines: p.lines } : null)
-  }
-  const onMove = (e: { point: { x: number; y: number } }) => {
-    pointer = { x: e.point.x, y: e.point.y }
-    checkHover(true)
-  }
-  const onOut = () => {
-    pointer = null
-    checkHover(true)
   }
 
   const layer: CustomLayerInterface = {
@@ -166,8 +132,6 @@ export function addStationPillars(map: MapLibreMap, dark: boolean, root: HTMLEle
     map.removeLayer(LAYER)
   }
 
-  map.on('mousemove', onMove)
-  map.on('mouseout', onOut)
   return {
     show(lng, lat) {
       const mine = ++seq
@@ -202,11 +166,7 @@ export function addStationPillars(map: MapLibreMap, dark: boolean, root: HTMLEle
     destroy() {
       seq++
       on = false
-      map.off('mousemove', onMove)
-      map.off('mouseout', onOut)
-      container.classList.remove(PILLAR_HOVER)
       clearLabels()
-      tip.remove()
       try {
         remove()
       } catch {

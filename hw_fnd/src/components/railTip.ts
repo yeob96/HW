@@ -7,9 +7,9 @@ export interface RailTip {
 }
 
 /** 철도 안내 말풍선 — 역 이름과 지나는 노선. 커서 옆, 오른쪽 끝 가까이면 왼쪽에 (공매 지도와 같은 모양) */
-export function createRailTip(container: HTMLElement, className = ''): RailTip {
+export function createRailTip(container: HTMLElement): RailTip {
   const tip = document.createElement('div')
-  tip.className = `pointer-events-none absolute z-40 max-w-60 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs shadow dark:bg-neutral-900/95 ${className}`
+  tip.className = 'pointer-events-none absolute z-40 max-w-60 rounded-lg bg-white/95 px-2.5 py-1.5 text-xs shadow dark:bg-neutral-900/95'
   tip.style.display = 'none'
   container.appendChild(tip)
   return {

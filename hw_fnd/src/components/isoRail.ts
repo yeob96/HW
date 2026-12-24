@@ -23,7 +23,7 @@ const STATION_LAYER = 'rail-station'
 /** 마우스를 올린 곳을 찾을 너비 (화면 px, 가운데에서 위아래·양옆으로) */
 const HIT_PX = 5
 /** 오른쪽 끝에서 이만큼(px) 안이면 안내를 커서 왼쪽에 띄운다 */
-export const FLIP_PX = 200
+const FLIP_PX = 200
 
 /** ref|색 → 노선 이름. ref 만으로는 도시가 갈리지 않는 것(1·2·3호선)과 약칭인 것만 적는다 — 나머지는 아래 규칙으로 */
 const LINE_NAMES: Record<string, string> = {

@@ -29,8 +29,7 @@ export function mountRailToggle(
   let on = false
   let ready = false
 
-  // 역 안내 기둥(stationPillars)에 마우스를 올린 동안은 기둥의 말풍선만
-  const tip = createRailTip(container, '[.pillar-hover_&]:hidden')
+  const tip = createRailTip(container)
   let rail: IsoRail | null = null
   const ensureRail = () => (rail ??= setupIsoRail(map, dark, tip.show))
   if (map.loaded()) ensureRail()
