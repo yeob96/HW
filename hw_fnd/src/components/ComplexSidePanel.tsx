@@ -46,8 +46,8 @@ export function ComplexSidePanel({
   snapshot,
   narrow = false,
   leaving = false,
-  expanded = false,
-  onExpand,
+  pos = 'half',
+  onMove,
 }: {
   c: ComplexSummary
   /** 창 위 끝 — 휴대폰에서는 손잡이로 펼쳤을 때의 위 끝 */
@@ -56,14 +56,14 @@ export function ComplexSidePanel({
   snapshot: () => FavoriteSnapshot
   /**
    * 좁은 화면(휴대폰·태블릿 세로) — 처음에는 왼쪽 목록 창과 같은 아래 반에 오른쪽에서 스르륵 들어오고,
-   * 맨 위 손잡이를 누르거나 위로 밀면 top 까지 펼쳐진다 (아래로 밀면 다시 반)
+   * 손잡이를 누르거나 이름 줄을 위로 밀면 top 까지 펼쳐지고, 아래로 밀면 이름·주소만 남아 지도가 화면 가득 보인다
    */
   narrow?: boolean
   /** 닫히는 중 — 오른쪽으로 스르륵 빠진다 (다 빠지면 부르는 쪽이 치운다) */
   leaving?: boolean
-  /** 좁은 화면에서 손잡이로 위까지 펼쳤는지 — 부르는 쪽이 쥔다 (펼치면 가려진 지도를 멈춘다) */
-  expanded?: boolean
-  onExpand?: (expanded: boolean) => void
+  /** 좁은 화면에서 창을 어디까지 올렸는지 — 부르는 쪽이 쥔다 (펼치면 가려진 지도를 멈추고, 내리면 지도를 화면 가득 맞춘다) */
+  pos?: SheetPos
+  onMove?: (pos: SheetPos) => void
 }) {
   useRecordView('COMPLEX', c.id)
   const loaded = useLoad(c.id, (signal) => fetchComplex(c.id, signal))
@@ -83,8 +83,18 @@ export function ComplexSidePanel({
   const [page, setPage] = useState(0)
   const [mapOpen, setMapOpen] = useState(false)
   const [toast, setToast] = useState<string | null>(null)
-  /** 손잡이를 누른 자리(y) — 떼었을 때 위·아래로 민 거리를 잰다 */
+  /** 손잡이나 이름 줄을 누른 자리(y) — 떼었을 때 위·아래로 민 거리를 잰다 */
   const dragFrom = useRef<number | null>(null)
+  const down = narrow && pos === 'down'
+  /** 누른 데서 뗀 데까지 — 밀었으면 그쪽으로 옮기고 true */
+  const drop = (y: number) => {
+    const dy = dragFrom.current == null ? 0 : y - dragFrom.current
+    dragFrom.current = null
+    if (Math.abs(dy) <= 24) return false
+    onMove?.(slid(pos, dy))
+    return true
+  }
+  const tapped = () => onMove?.(pos === 'half' ? 'up' : 'half')
 
   // Esc 로 닫기 — 지도 크게 보기 창이 떠 있으면 그 창이 먼저
   useEffect(() => {
@@ -265,7 +275,7 @@ export function ComplexSidePanel({
       inert={leaving}
       // 좁은 화면은 아래 반(위 50%)에서 시작 — 가로로 눕힌 휴대폰처럼 낮은 화면에서도 240px 은 보이게.
       // 아래 끝은 넓은 화면처럼 12px — 지도 축척·정보(i) 단추까지 덮는다 (그동안 부르는 쪽이 숨긴다)
-      style={{ top: narrow && !expanded ? `max(${top}px, min(50%, calc(100% - ${12 + NARROW_MIN_H}px)))` : top }}
+      style={{ top: !narrow || pos === 'up' ? top : down ? `calc(100% - 12px - ${NARROW_PEEK_REM}rem)` : `max(${top}px, min(50%, calc(100% - ${12 + NARROW_MIN_H}px)))` }}
       className={[
         'absolute right-3 left-3 z-[60] flex flex-col overflow-hidden rounded-2xl border border-white/50 bg-white/45 shadow-2xl backdrop-blur-md transition-[translate,opacity,top] duration-500 ease-out dark:border-neutral-700/50 dark:bg-neutral-900/45',
         // 좁은 화면(휴대폰·태블릿 세로)은 가로를 다 쓰는 아래 반, 넓으면 오른쪽 옆 창
@@ -273,31 +283,51 @@ export function ComplexSidePanel({
         leaving ? (narrow ? 'pointer-events-none translate-x-[110%]' : 'pointer-events-none translate-x-6 opacity-0') : '',
       ].join(' ')}
     >
-      {/* 좁은 화면 손잡이 — 누르면 펼치고 접는다. 위로 밀면 펼치고 아래로 밀면 접는다 */}
+      {/* 좁은 화면 손잡이 — 누르면 펼치고 접는다. 위·아래로 밀면(키보드는 ↑·↓) 한 단계씩: 펼침 ↔ 반 ↔ 이름·주소만 */}
       {narrow && (
         <button
           type="button"
-          aria-expanded={expanded}
-          aria-label={expanded ? '단지 창 접기' : '단지 창 펼치기'}
+          aria-expanded={!down}
+          aria-label={pos === 'up' ? '단지 창 접기' : down ? '단지 창 올리기' : '단지 창 펼치기'}
           onPointerDown={(e) => {
             dragFrom.current = e.clientY
             e.currentTarget.setPointerCapture(e.pointerId)
           }}
           onPointerUp={(e) => {
-            const dy = dragFrom.current == null ? 0 : e.clientY - dragFrom.current
-            dragFrom.current = null
-            onExpand?.(dy < -24 ? true : dy > 24 ? false : !expanded)
+            if (!drop(e.clientY)) tapped()
           }}
           onPointerCancel={() => (dragFrom.current = null)}
           // 키보드(Enter·Space)는 click 만 온다 — 포인터로 누른 것은 pointerup 이 맡았다
-          onClick={(e) => e.detail === 0 && onExpand?.(!expanded)}
+          onClick={(e) => e.detail === 0 && tapped()}
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return
+            e.preventDefault()
+            onMove?.(slid(pos, e.key === 'ArrowUp' ? -1 : 1))
+          }}
           className="flex h-5 w-full shrink-0 cursor-grab touch-none items-center justify-center active:cursor-grabbing"
         >
           <span className="h-1 w-10 rounded-full bg-neutral-400/70 dark:bg-neutral-500/70" />
         </button>
       )}
       {/* 1·2. 단지명 · 알림 · 관심 · 닫기 / 주소 — 아래를 끌어 내려도 늘 위에 (스크롤 영역 밖) */}
-      <header className={`shrink-0 border-b border-neutral-500/20 px-4 pb-2 ${narrow ? 'pt-0' : 'pt-3'}`}>
+      {/* 좁은 화면은 여기를 밀어도 창이 오르내린다 — 손잡이가 얇아서. 안의 단추를 누르는 것은 그대로 */}
+      <header
+        className={`shrink-0 border-b px-4 pb-2 ${narrow ? 'touch-none pt-0 select-none' : 'pt-3'} ${down ? 'border-transparent' : 'border-neutral-500/20'}`}
+        {...(narrow && {
+          onPointerDown: (e: React.PointerEvent) => {
+            dragFrom.current = e.clientY
+            if (!(e.target as Element).closest('button')) e.currentTarget.setPointerCapture(e.pointerId)
+          },
+          onPointerMove: (e: React.PointerEvent) => {
+            // 단추에서 밀기 시작했으면 민 것이 분명해진 뒤에 붙잡는다 — 그냥 누른 것은 단추가 받게
+            if (dragFrom.current != null && Math.abs(e.clientY - dragFrom.current) > 8) e.currentTarget.setPointerCapture(e.pointerId)
+          },
+          onPointerUp: (e: React.PointerEvent) => {
+            if (!drop(e.clientY) && down && !(e.target as Element).closest('button')) onMove?.('half')
+          },
+          onPointerCancel: () => (dragFrom.current = null),
+        })}
+      >
         <div className="flex items-start gap-2">
           <div className="flex min-w-0 flex-1 items-center gap-2.5 pt-0.5">
             <h2 className="min-w-0 truncate text-lg font-bold">{c.aptNm}</h2>
@@ -332,7 +362,7 @@ export function ComplexSidePanel({
         </p>
       </header>
 
-      <div className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-4">
+      <div inert={down} className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-4">
         {/* 3. 최근 평균가 · 평형 단추 | 작은 지도 */}
         <div className="flex gap-3">
           <div className="min-w-0 flex-1">
@@ -547,6 +577,18 @@ export function ComplexSidePanel({
 
 /** 좁은 화면에서 반만 열었을 때 단지 창의 가장 낮은 높이 */
 export const NARROW_MIN_H = 240
+/** 좁은 화면에서 끝까지 내렸을 때 남는 높이 (rem) — 손잡이와 단지명·주소 줄까지 */
+export const NARROW_PEEK_REM = 5.5
+
+/** 좁은 화면 단지 창의 자리 — 이름·주소만 / 아래 반 / 위까지 */
+export type SheetPos = 'down' | 'half' | 'up'
+const SHEET: SheetPos[] = ['down', 'half', 'up']
+/** dy(px, 아래가 +)만큼 밀었을 때의 자리 — 한 단계씩, 화면을 거의 다 밀면 두 단계 */
+function slid(pos: SheetPos, dy: number): SheetPos {
+  const steps = Math.abs(dy) > window.innerHeight * 0.6 ? 2 : 1
+  const i = SHEET.indexOf(pos) - Math.sign(dy) * steps
+  return SHEET[Math.max(0, Math.min(SHEET.length - 1, i))]
+}
 
 /**
  * 창은 왼쪽 목록 창처럼 45% 로 비치고, 시세·분양·이야기 상자는 따로 깔아 예전처럼 또렷하게 —

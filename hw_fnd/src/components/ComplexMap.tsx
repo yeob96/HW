@@ -42,6 +42,8 @@ export interface ComplexMapControls {
    * id 를 주면 그 단지 대지(필지) 전체가 — 돌아도 — 다 보이게 맞춘다 (대지를 아직 안 받았으면 받아서 다시 맞춘다)
    */
   showComplex(lng: number, lat: number, padding: PaddingOptions, orbit?: boolean, id?: string): void
+  /** 크게 보던 단지를 새로 비운 자리로 — 돌던 방향과 멈춰 둔 것은 그대로 (휴대폰에서 단지 창을 끝까지 내리고 올릴 때) */
+  reframe(padding: PaddingOptions): void
   /** 돌던 카메라를 멈춘다 — restore 면 돌기 전 방향으로 되돌린다 */
   stopOrbit(restore?: boolean): void
   /** 도는 카메라를 사람이 멈추고(true) 이어서 돌리기(false) */
@@ -251,13 +253,15 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   /** 단지로 옮기기 번호 — 대지를 받는 동안 다른 곳으로 옮기면(닫기·다른 단지·시군구) 받은 뒤 다시 맞추지 않는다 */
   const showSeqRef = useRef(0)
   /** 지금 크게 보여 주는 단지를 다시 맞추는 일 — 2D/3D 를 바꾸면 기울기가 달라져 단지가 창 뒤로 밀리므로. 다른 곳으로 옮기면 비운다 */
-  const refitRef = useRef<(() => void) | null>(null)
+  const refitRef = useRef<((padding?: PaddingOptions) => void) | null>(null)
   const trafficRef = useRef<Traffic | null>(null)
   const pillarsRef = useRef<StationPillars | null>(null)
   /** 크게 보여 주는 단지의 자리 — 미니어처 효과가 이 둘레만 또렷하게 둔다 */
   const focusRef = useRef<ReturnType<typeof complexView> | null>(null)
   /** 화면에서 그 자리 — 단지에 다 오기 전과 떠난 뒤에는 null */
   const [spot, setSpot] = useState<FocusSpot | null>(null)
+  /** 단지를 새 자리로 옮기는 중 — 그동안 흐림만 걷는다 (차·기둥은 그대로) */
+  const [reframing, setReframing] = useState(false)
   const leaveComplex = () => {
     showSeqRef.current++
     refitRef.current = null
@@ -295,16 +299,20 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       showComplex: (lng, lat, padding, orbit, id) => {
         const seq = ++showSeqRef.current
         touchedRef.current = true
-        const go = (geometry: GeoJSON.Geometry | null | undefined, again = false) => {
+        let room = padding
+        const go = (geometry: GeoJSON.Geometry | null | undefined, again = false, slide = false) => {
           const view = complexView(lng, lat, geometry)
           // 미니어처 효과는 이 단지에 다 와서 멈춘 뒤에 켠다 — 옮기기를 시작하며 앞 움직임이 끝났다고 알리는 것(moveend)은 듣지 않게, 자리는 시작한 뒤에 적는다
           focusRef.current = null
           if (!again) setSpot(null)
-          handleRef.current?.fitBox(view.box, again ? 450 : 900, padding)
+          handleRef.current?.fitBox(view.box, slide ? 700 : again ? 450 : 900, room, slide)
           if (orbit) handleRef.current?.orbit(view.center[0], view.center[1], again)
           focusRef.current = view
         }
-        refitRef.current = () => go(id ? parcelCache.get(id) : null, true)
+        refitRef.current = (next) => {
+          if (next) room = next
+          go(id ? parcelCache.get(id) : null, true, next != null)
+        }
         const cached = id ? parcelCache.get(id) : null
         go(cached)
         // 대지를 아직 안 받았으면 받아서 — 그동안 다른 곳으로 옮기지 않았으면 — 대지가 다 보이게 다시 맞춘다
@@ -317,6 +325,11 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
             })
             .catch(() => {})
         }
+      },
+      reframe: (padding) => {
+        if (!refitRef.current) return
+        setReframing(true)
+        refitRef.current(padding)
       },
       stopOrbit: (restore) => {
         leaveComplex()
@@ -715,6 +728,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     // 도는 동안(오빗)에도 단지는 제자리라 멈출 때마다 재면 된다
     const place = () => {
       if (!focusRef.current) return
+      setReframing(false)
       const next = focusSpot(map, focusRef.current)
       setSpot((old) => (old && next && Math.abs(old.x - next.x) + Math.abs(old.y - next.y) + Math.abs(old.rx - next.rx) + Math.abs(old.ry - next.ry) < 6 ? old : next))
     }
@@ -815,7 +829,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       >
         <div ref={containerRef} className="h-full w-full" />
       </div>
-      <TiltShift spot={miniature && selectedId ? spot : null} />
+      <TiltShift spot={miniature && selectedId && !reframing ? spot : null} />
       <IsoHoverTag pick={hoverTag ? hover : null} count={iso ? (counts.get(hover?.code ?? '') ?? 0) : null} unit="단지" className={hoverTagClassName} />
       {map && <MapScaleBar map={map} className="map-scale absolute bottom-3 left-3 z-40" />}
       {flowAt && flowAt.id === flowId && (

@@ -12,7 +12,7 @@ import {
 } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
 import { ComplexMap, type ComplexMapControls } from '../components/ComplexMap'
-import { ComplexSidePanel, NARROW_MIN_H } from '../components/ComplexSidePanel'
+import { ComplexSidePanel, NARROW_MIN_H, NARROW_PEEK_REM, type SheetPos } from '../components/ComplexSidePanel'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { LabeledRange, LabeledSelect, SearchPanel } from '../components/ListTemplate'
 import { MapLoading } from '../components/MapLoading'
@@ -107,6 +107,9 @@ const COMPACT_W = 976
 /** 손가락으로 쓰는 화면 — 태블릿·폴더블처럼 넓어도 */
 const isTouch = () => window.matchMedia('(pointer: coarse)').matches
 
+/** 좁은 화면에서 단지 창의 위 끝 (px, 지도 높이 h 에서) — ComplexSidePanel 과 같은 셈 (반이면 낮은 화면에서도 NARROW_MIN_H 는 보이게) */
+const sheetTop = (h: number, pos: 'half' | 'down') => (pos === 'down' ? h - 12 - NARROW_PEEK_REM * 16 * uiScale() : Math.min(h * 0.5, h - 12 - NARROW_MIN_H))
+
 export function AptMapPage() {
   const [regions, setRegions] = useState<Sigungu[]>([])
   const [regionsError, setRegionsError] = useState<unknown>(null)
@@ -150,8 +153,8 @@ export function AptMapPage() {
   const mapControls = useRef<ComplexMapControls>(null)
   /** 단지를 가운데 두고 도는 카메라가 돌고 있는지 */
   const [orbit, setOrbit] = useState<OrbitState>('off')
-  /** 좁은 화면에서 손잡이로 위까지 펼친 단지 창 — 단지를 새로 열면 다시 반부터 */
-  const [raisedId, setRaisedId] = useState<string | null>(null)
+  /** 좁은 화면에서 단지 창을 올리거나 내린 자리 — 단지를 새로 열면 다시 반부터 */
+  const [sheet, setSheet] = useState<{ id: string; pos: SheetPos } | null>(null)
   /** 지도 설정 버튼들이 아래로 내려와 있는지 */
   const [toolsOpen, setToolsOpen] = useState(false)
 
@@ -409,23 +412,33 @@ export function AptMapPage() {
     mapControls.current?.showBox([w - padX, s - padY, e + padX, n + padY])
   }
 
+  /** 휴대폰·태블릿 세로에서 단지를 둘 자리 — 검색 손잡이 아래부터 단지 창 위까지 */
+  const roomAbove = (pos: 'half' | 'down') => {
+    // 단지 창이 뜨면 검색창이 접히므로 접힌 높이로 맞춘다
+    const top = FOLDED_TOP_UNDER_HANDLE + 16
+    const h = pageRef.current?.clientHeight ?? 700
+    const side = pos === 'down' ? 4 : 16
+    return { top, left: side, right: side, bottom: Math.min(h - Math.max(top, sheetTop(h, pos)) + 16, h - top - 40) }
+  }
+  /** 단지 창을 올리고 내린다 — 끝까지 내리면 도는 단지를 넓어진 지도 가운데로, 다시 올리면 위 반으로 */
+  const moveSheet = (id: string, pos: SheetPos) => {
+    setSheet({ id, pos })
+    const was = sheet?.id === id ? sheet.pos : 'half'
+    if ((was === 'down') !== (pos === 'down')) mapControls.current?.reframe(roomAbove(pos === 'down' ? 'down' : 'half'))
+  }
+
   /** 단지를 고른다 — 오른쪽 창을 띄우고, 지도는 그 단지를 양옆 창 사이 가운데에 크게 */
   const openComplex = (id: string) => {
     setPicked({ id, open: true })
-    setRaisedId(null)
+    setSheet(null)
     const c = complexes.find((x) => x.id === id)
     if (c?.lat == null || c.lng == null) return
-    // 단지 창이 뜨면 검색창이 접히므로 접힌 높이로 맞춘다
-    const top = FOLDED_TOP_UNDER_HANDLE + 16
     if (window.innerWidth < COMPACT_W) {
       // 휴대폰·태블릿 세로 — 단지 창이 아래 반을 차지하므로 위 반 가운데에 두고, 여기서도 오빗 촬영처럼 빙 돈다
-      // 단지 창 위 끝 — ComplexSidePanel 과 같은 셈 (반, 낮은 화면이면 NARROW_MIN_H 는 보이게)
-      const h = pageRef.current?.clientHeight ?? 700
-      const panelAt = Math.max(top, Math.min(h * 0.5, h - 12 - NARROW_MIN_H))
-      const bottom = Math.min(h - panelAt + 16, h - top - 40)
-      mapControls.current?.showComplex(c.lng, c.lat, { top, left: 16, right: 16, bottom }, true, c.id)
+      mapControls.current?.showComplex(c.lng, c.lat, roomAbove('half'), true, c.id)
       return
     }
+    const top = FOLDED_TOP_UNDER_HANDLE + 16
     const side = sidePanelW(window.innerWidth)
     // 단지를 가운데 두고 카메라가 빙 돈다 — 오빗 촬영처럼.
     // 넓은 터치 화면은 목록 창이 왼쪽으로 비켜 주므로 그 자리까지 써서 단지를 둔다
@@ -585,8 +598,9 @@ export function AptMapPage() {
   /** 목록 창·누른 단지 카드의 위 끝 — 검색창 아래 (접었으면 손잡이 아래) */
   const panelTop = canFold ? (searchFolded ? foldedTop : overlayH + 8) : searchBottom + 8
 
-  /** 좁은 화면에서 단지 창을 위까지 펼쳤는지 — 지도가 가려지므로 도는 것을 멈추고, 내리면 이어서 돈다 */
-  const raised = narrow && pickedId != null && raisedId === pickedId
+  /** 좁은 화면에서 단지 창의 자리 — 위까지 펼치면 지도가 가려지므로 도는 것을 멈추고, 내리면 이어서 돈다 */
+  const sheetPos = narrow && pickedId != null && sheet?.id === pickedId ? sheet.pos : 'half'
+  const raised = sheetPos === 'up'
   useEffect(() => mapControls.current?.coverOrbit(raised), [raised])
   /**
    * 회전 멈춤 단추·나침반 자리 — 좁은 화면은 지도 설정 단추 자리(검색창이 접혀 설정 단추가 숨었을 때), 검색창이 내려와 있으면 그 아래.
@@ -595,9 +609,9 @@ export function AptMapPage() {
   const toolsTop = viewW < 640 ? 22 : 26
   const orbitTop = !narrow ? panelTop : searchFolded ? toolsTop : toolsTop + 48 + (toolsOpen ? 94 : 0)
   const orbitRight = !narrow ? 12 + sidePanelW(viewW) + 12 : viewW < 640 ? 12 : 16
-  /** 반만 연 단지 창 위로 단추가 들어갈 자리가 있는지 — 가로로 눕힌 휴대폰은 지도가 거의 안 남는다 */
+  /** 단지 창 위로 단추가 들어갈 자리가 있는지 — 가로로 눕힌 휴대폰은 지도가 거의 안 남는다 */
   const mapH = viewH - 57
-  const orbitFits = !narrow || Math.min(mapH * 0.5, mapH - 12 - NARROW_MIN_H) >= orbitTop + ORBIT_CONTROLS_H + 8
+  const orbitFits = !narrow || sheetTop(mapH, sheetPos === 'down' ? 'down' : 'half') >= orbitTop + ORBIT_CONTROLS_H + 8
 
   return (
     // 화면 가득 — 위 메뉴 줄을 뺀 나머지가 모두 지도 (높이는 위에서 잰다. 재기 전에는 57px 로)
@@ -760,7 +774,7 @@ export function AptMapPage() {
       {/* 휴대폰은 목록 창과 같은 아래 반에 오른쪽에서 들어오고(목록 창은 왼쪽으로 빠진다), 닫으면 반대로 */}
       {shownPick && complexes.find((c) => c.id === shownPick) && (() => {
         const c = complexes.find((x) => x.id === shownPick)!
-        return <ComplexSidePanel key={c.id} c={c} top={panelTop} narrow={narrow} leaving={pickedId !== c.id} expanded={raisedId === c.id} onExpand={(up) => setRaisedId(up ? c.id : null)} onClose={closeComplex} snapshot={() => complexSnapshot(c)} />
+        return <ComplexSidePanel key={c.id} c={c} top={panelTop} narrow={narrow} leaving={pickedId !== c.id} pos={sheet?.id === c.id ? sheet.pos : 'half'} onMove={(pos) => moveSheet(c.id, pos)} onClose={closeComplex} snapshot={() => complexSnapshot(c)} />
       })()}
 
       {/* 왼쪽 목록 창 — 시군구를 고르면 왼쪽에서 스르륵. 많이 비치게. 휴대폰은 아래 반 */}

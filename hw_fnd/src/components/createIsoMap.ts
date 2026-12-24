@@ -36,7 +36,8 @@ export interface IsoMapHandle {
   fitSido(name: string, duration?: number): boolean
   /** 그 상자가 꽉 차게 — 스르륵, cityPadding 을 띄운다 (시군구 안의 동 하나로 들어갈 때). 고른 시군구는 그대로 */
   /** padding 을 주면 cityPadding 대신 그만큼 비운다 (아파트 시세 — 양옆 창 사이 가운데에 단지를 둘 때) */
-  fitBox(box: [number, number, number, number], duration?: number, padding?: PaddingOptions): void
+  /** keepBearing 이면 돌던 방향 그대로 (돌던 단지를 자리만 옮길 때) */
+  fitBox(box: [number, number, number, number], duration?: number, padding?: PaddingOptions, keepBearing?: boolean): void
   /**
    * 그 좌표를 가운데 두고 카메라가 빙 돈다 (드론 오빗 촬영처럼) — 지금 옮기는 중이면 다 옮긴 뒤에 돌기 시작.
    * 손으로 지도를 만지면(누르기·휠·키) 멈추고 pauseOrbit(false) 로 이어서 돈다. 다른 곳으로 옮기면 끝나고, 원래 방향으로 돌아온다.
@@ -296,10 +297,19 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   }
   for (const type of ['mousedown', 'wheel', 'touchstart', 'keydown'] as const) container.addEventListener(type, userTouch, { passive: true })
 
-  const fit = (box: [number, number, number, number], duration: number, padding: number | PaddingOptions = 40) => {
+  const fit = (box: [number, number, number, number], duration: number, padding: number | PaddingOptions = 40, keepBearing = false) => {
     stopOrbit()
     const camera = isoCamera(map)
     if (restoreBearing != null) camera.bearing = restoreBearing
+    if (keepBearing && typeof padding === 'object') {
+      // 상자를 돌려 재면 방향마다 배율이 달라진다(건물이 안 나오는 배율까지 멀어진다) — 돌기 전 방향으로 잰 배율로, 상자 가운데를 빈 자리 가운데에
+      const [w, s, e, n] = box
+      const zoom = map.cameraForBounds([[w, s], [e, n]], { padding, bearing: camera.bearing })?.zoom
+      const { top = 0, bottom = 0, left = 0, right = 0 } = padding
+      movingToBearing = map.getBearing()
+      map.easeTo({ center: [(w + e) / 2, (s + n) / 2], zoom, pitch: camera.pitch, bearing: movingToBearing, offset: [(left - right) / 2, (top - bottom) / 2], duration })
+      return
+    }
     restoreBearing = null
     movingToBearing = camera.bearing
     map.fitBounds(
@@ -417,9 +427,9 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       fit(box, duration)
       return true
     },
-    fitBox(box, duration = 900, padding) {
+    fitBox(box, duration = 900, padding, keepBearing) {
       options.onHover?.(null)
-      fit(box, duration, padding ?? cityPadding())
+      fit(box, duration, padding ?? cityPadding(), keepBearing)
     },
     orbit(lng, lat, keepPaused) {
       // 다른 단지에서 돌다 넘어오면 fit 이 이미 돌기 전 방향으로 되돌리며 옮기는 중 — 그 방향을 기억한다
