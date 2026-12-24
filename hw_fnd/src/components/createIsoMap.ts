@@ -474,8 +474,8 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   }
 }
 
-/** 오빗 속도 — 한 바퀴 24초 */
-const ORBIT_DEG_PER_SEC = 15
+/** 오빗 속도 — 한 바퀴 48초 */
+const ORBIT_DEG_PER_SEC = 7.5
 /** 오빗을 끊어 도는 한 토막 */
 const ORBIT_STEP_DEG = 90
 

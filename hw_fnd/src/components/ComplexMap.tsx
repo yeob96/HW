@@ -253,6 +253,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   const trafficRef = useRef<Traffic | null>(null)
   /** 크게 보여 주는 단지의 자리 — 미니어처 효과가 이 둘레만 또렷하게 둔다 */
   const focusRef = useRef<ReturnType<typeof complexView> | null>(null)
+  /** 화면에서 그 자리 — 단지에 다 오기 전과 떠난 뒤에는 null */
   const [spot, setSpot] = useState<FocusSpot | null>(null)
   const leaveComplex = () => {
     showSeqRef.current++
@@ -293,9 +294,12 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
         touchedRef.current = true
         const go = (geometry: GeoJSON.Geometry | null | undefined, again = false) => {
           const view = complexView(lng, lat, geometry)
-          focusRef.current = view
+          // 미니어처 효과는 이 단지에 다 와서 멈춘 뒤에 켠다 — 옮기기를 시작하며 앞 움직임이 끝났다고 알리는 것(moveend)은 듣지 않게, 자리는 시작한 뒤에 적는다
+          focusRef.current = null
+          if (!again) setSpot(null)
           handleRef.current?.fitBox(view.box, again ? 450 : 900, padding)
           if (orbit) handleRef.current?.orbit(view.center[0], view.center[1], again)
+          focusRef.current = view
         }
         refitRef.current = () => go(id ? parcelCache.get(id) : null, true)
         const cached = id ? parcelCache.get(id) : null
@@ -699,13 +703,14 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     }
   }, [map, parcels, selectedId])
 
-  // 미니어처 — 단지를 고르면 둘레를 흐리게 하고 길에 차를 띄운다. 2D 는 건물이 서 있지 않아 하지 않고, 움직임 줄이기를 켠 사람에게는 차를 띄우지 않는다
+  // 미니어처 — 단지를 골라 상세 창을 연 3D 화면에서만, 지도가 그 단지에 다 온 뒤에 둘레를 흐리게 하고 길에 차를 띄운다. 2D 는 건물이 서 있지 않아 하지 않고, 움직임 줄이기를 켠 사람에게는 차를 띄우지 않는다
   const miniature = useMapViewStore((s) => s.miniature && s.view === '3d')
   useEffect(() => {
     if (!map || !parcels) return
     // 도는 동안(오빗)에도 단지는 제자리라 멈출 때마다 재면 된다
     const place = () => {
-      const next = focusRef.current && focusSpot(map, focusRef.current)
+      if (!focusRef.current) return
+      const next = focusSpot(map, focusRef.current)
       setSpot((old) => (old && next && Math.abs(old.x - next.x) + Math.abs(old.y - next.y) + Math.abs(old.rx - next.rx) + Math.abs(old.ry - next.ry) < 6 ? old : next))
     }
     map.on('moveend', place)
@@ -723,8 +728,9 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     }
   }, [map, parcels])
   const selected = selectedId ? complexes.find((c) => c.id === selectedId) : undefined
-  const carsLng = miniature ? selected?.lng : null
-  const carsLat = miniature ? selected?.lat : null
+  const arrived = miniature && spot != null
+  const carsLng = arrived ? selected?.lng : null
+  const carsLat = arrived ? selected?.lat : null
   useEffect(() => {
     if (!map || carsLng == null || carsLat == null || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     trafficRef.current?.show(carsLng, carsLat)

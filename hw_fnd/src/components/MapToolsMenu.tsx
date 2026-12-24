@@ -11,17 +11,24 @@ import { fieldClass } from './RegionMultiPicker'
 export function MapToolsMenu({
   controls,
   zoom = true,
+  rail,
+  onRail,
+  railHint,
   onOpenChange,
 }: {
   controls: RefObject<ComplexMapControls | null>
   /** 확대·축소 버튼 — 손으로 확대하지 못하게 한 지도(아파트 시세)는 뺀다 */
   zoom?: boolean
+  /** 철도 노선도를 켜 두었는지 */
+  rail: boolean
+  onRail: (on: boolean) => void
+  /** 켜 두었지만 지금은 안 보일 때 그 까닭 — 버튼 설명에 덧붙인다 */
+  railHint?: string
   /** 버튼들이 내려오거나 들어가면 — 바로 아래에 둔 것(회전 멈춤·나침반)이 비켜 서게 */
   onOpenChange?: (open: boolean) => void
 }) {
   const [open, setOpen] = useState(false)
   useEffect(() => onOpenChange?.(open), [open, onOpenChange])
-  const [rail, setRail] = useState(false)
   const view = useMapViewStore((s) => s.view)
   const toggleView = useMapViewStore((s) => s.toggle)
   const boxRef = useRef<HTMLDivElement>(null)
@@ -42,7 +49,7 @@ export function MapToolsMenu({
     }
   }, [open])
 
-  const all: { key: string; label: string; active?: boolean; onClick: () => void; children: ReactNode }[] = [
+  const all: { key: string; label: string; hint?: string; active?: boolean; onClick: () => void; children: ReactNode }[] = [
     {
       key: 'in',
       label: '확대',
@@ -72,11 +79,9 @@ export function MapToolsMenu({
     {
       key: 'rail',
       label: rail ? '철도 노선도 끄기' : '철도 노선도 켜기',
+      hint: rail ? railHint : undefined,
       active: rail,
-      onClick: () => {
-        controls.current?.setRail(!rail)
-        setRail(!rail)
-      },
+      onClick: () => onRail(!rail),
       children: (
         <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
           <rect x="5" y="3" width="14" height="14" rx="3" />
@@ -130,7 +135,7 @@ export function MapToolsMenu({
             onClick={it.onClick}
             aria-label={it.label}
             aria-pressed={it.active}
-            title={it.label}
+            title={it.hint ? `${it.label} — ${it.hint}` : it.label}
             style={{ transitionDelay: `${(open ? i : items.length - 1 - i) * 45}ms` }}
             className={[
               'flex h-10 w-10 cursor-pointer items-center justify-center rounded-lg border shadow-md backdrop-blur-md transition-[translate,opacity,background-color] duration-200 ease-out',

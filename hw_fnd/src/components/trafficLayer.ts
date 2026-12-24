@@ -238,12 +238,43 @@ void main() {
   vec3 color = a_color;
   // 지붕 아래 옆면은 유리
   if (a_cabin > 0.5 && a_normal.z < 0.5) color = vec3(0.16, 0.19, 0.23);
-  color *= light * mix(1.0, 0.86, u_night);
+  color *= light * mix(1.0, 0.74, u_night);
   // 앞은 전조등, 뒤는 미등
   if (a_cabin < 0.5 && a_normal.x > 0.5) color = mix(color, vec3(1.0, 0.95, 0.76), mix(0.35, 0.95, u_night));
   if (a_cabin < 0.5 && a_normal.x < -0.5) color = mix(color, vec3(0.92, 0.12, 0.08), mix(0.35, 0.9, u_night));
   v_color = color;
   gl_Position = u_matrix * vec4(xy, u_base + 0.25 + p.z, 1.0);
+}`
+/**
+ * 어두운 테마에서 켜는 불빛 — 차 앞 길에 번지는 전조등(노란 흰빛)과 뒤에 번지는 미등(빨강). 길바닥에 눕힌 네모 둘에
+ * 끝으로 갈수록 옅게 칠하고, 지도 색에 더해서(additive) 비치는 것처럼 보이게 한다
+ */
+const GLOW_VERTEX = `#version 300 es
+uniform mat4 u_matrix;
+uniform float u_base;
+layout(location = 0) in vec3 a_pos;
+layout(location = 3) in vec4 a_place;
+layout(location = 4) in vec4 a_size;
+out vec2 v_at;
+out float v_rear;
+void main() {
+  bool rear = a_pos.z > 0.5;
+  float w = a_size.y;
+  float x = rear ? -0.42 * a_size.x - a_pos.x * w * 1.7 : 0.42 * a_size.x + a_pos.x * w * 4.6;
+  float y = a_pos.y * w * (rear ? 0.8 : mix(0.55, 1.25, a_pos.x));
+  vec2 dir = a_place.zw;
+  v_at = a_pos.xy;
+  v_rear = a_pos.z;
+  gl_Position = u_matrix * vec4(vec2(x * dir.x - y * dir.y, x * dir.y + y * dir.x) + a_place.xy, u_base + 0.35, 1.0);
+}`
+const GLOW_FRAGMENT = `#version 300 es
+precision mediump float;
+in vec2 v_at;
+in float v_rear;
+out vec4 color;
+void main() {
+  float fade = pow(1.0 - v_at.x, 1.6) * (1.0 - v_at.y * v_at.y);
+  color = vec4((v_rear > 0.5 ? vec3(0.75, 0.07, 0.04) : vec3(0.52, 0.45, 0.28)) * fade, 0.0);
 }`
 const FRAGMENT = `#version 300 es
 precision mediump float;
@@ -251,11 +282,11 @@ in vec3 v_color;
 out vec4 color;
 void main() { color = vec4(v_color, 1.0); }`
 
-function createGpu(gl: WebGL2RenderingContext): Gpu | null {
+function link(gl: WebGL2RenderingContext, vertex: string, fragment: string): WebGLProgram | null {
   const program = gl.createProgram()
   for (const [type, source] of [
-    [gl.VERTEX_SHADER, VERTEX],
-    [gl.FRAGMENT_SHADER, FRAGMENT],
+    [gl.VERTEX_SHADER, vertex],
+    [gl.FRAGMENT_SHADER, fragment],
   ] as const) {
     const shader = gl.createShader(type)
     if (!shader) return null
@@ -270,7 +301,15 @@ function createGpu(gl: WebGL2RenderingContext): Gpu | null {
     console.warn('차 그리기 준비 실패', gl.getProgramInfoLog(program))
     return null
   }
+  return program
+}
+
+function createGpu(gl: WebGL2RenderingContext): Gpu | null {
+  const program = link(gl, VERTEX, FRAGMENT)
+  const glow = link(gl, GLOW_VERTEX, GLOW_FRAGMENT)
+  if (!program || !glow) return null
   const uniform = { matrix: gl.getUniformLocation(program, 'u_matrix'), base: gl.getUniformLocation(program, 'u_base'), night: gl.getUniformLocation(program, 'u_night') }
+  const glowUniform = { matrix: gl.getUniformLocation(glow, 'u_matrix'), base: gl.getUniformLocation(glow, 'u_base') }
   const shape = carShape()
   const vao = gl.createVertexArray()
   const shapeBuffer = gl.createBuffer()
@@ -290,6 +329,17 @@ function createGpu(gl: WebGL2RenderingContext): Gpu | null {
   attribute(3, 4, CAR_FLOATS, 0, 1)
   attribute(4, 4, CAR_FLOATS, 4, 1)
   attribute(5, 3, CAR_FLOATS, 8, 1)
+  // 불빛 — 앞뒤 네모 둘: 차에서 멀어지는 쪽(0~1), 양옆(-1~1), 뒤인지. 차 자리·크기는 같은 버퍼를 본다
+  const glowShape = new Float32Array([0, 1].flatMap((rear) => [0, -1, 1, -1, 1, 1, 0, -1, 1, 1, 0, 1].flatMap((v, i) => (i % 2 ? [v, rear] : [v]))))
+  const glowVao = gl.createVertexArray()
+  const glowBuffer = gl.createBuffer()
+  gl.bindVertexArray(glowVao)
+  gl.bindBuffer(gl.ARRAY_BUFFER, glowBuffer)
+  gl.bufferData(gl.ARRAY_BUFFER, glowShape, gl.STATIC_DRAW)
+  attribute(0, 3, 3, 0, 0)
+  gl.bindBuffer(gl.ARRAY_BUFFER, carBuffer)
+  attribute(3, 4, CAR_FLOATS, 0, 1)
+  attribute(4, 4, CAR_FLOATS, 4, 1)
   gl.bindVertexArray(null)
   return {
     draw(ctx, matrix, cars, count, base, night) {
@@ -302,10 +352,26 @@ function createGpu(gl: WebGL2RenderingContext): Gpu | null {
       ctx.bindBuffer(ctx.ARRAY_BUFFER, carBuffer)
       ctx.bufferData(ctx.ARRAY_BUFFER, cars.subarray(0, count * CAR_FLOATS), ctx.DYNAMIC_DRAW)
       ctx.drawArraysInstanced(ctx.TRIANGLES, 0, shape.length / 7, count)
+      if (night) {
+        // 빛은 더하기만 하고 깊이는 남기지 않는다 — 뒤에 그릴 건물을 막지 않게. 바꾼 상태는 MapLibre 가 층마다 다시 맞춘다
+        ctx.useProgram(glow)
+        ctx.uniformMatrix4fv(glowUniform.matrix, false, matrix)
+        ctx.uniform1f(glowUniform.base, base)
+        ctx.enable(ctx.BLEND)
+        ctx.blendFunc(ctx.ONE, ctx.ONE)
+        ctx.depthMask(false)
+        ctx.bindVertexArray(glowVao)
+        ctx.drawArraysInstanced(ctx.TRIANGLES, 0, glowShape.length / 3, count)
+        ctx.depthMask(true)
+        ctx.blendFunc(ctx.ONE, ctx.ONE_MINUS_SRC_ALPHA)
+      }
       ctx.bindVertexArray(null)
     },
     destroy(ctx) {
       ctx.deleteProgram(program)
+      ctx.deleteProgram(glow)
+      ctx.deleteVertexArray(glowVao)
+      ctx.deleteBuffer(glowBuffer)
       ctx.deleteVertexArray(vao)
       ctx.deleteBuffer(shapeBuffer)
       ctx.deleteBuffer(carBuffer)

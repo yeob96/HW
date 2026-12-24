@@ -4,7 +4,7 @@ import { showsRailStations } from './mapScale'
 
 /**
  * 아이소메트릭 지도 위 철도 노선도 — 지하철·경전철·광역철도(GTX·경의중앙·수인분당 …)·KTX 를 노선 색으로 긋고, 역은 작은 점으로.
- * 지도 오른쪽 위 지하철 버튼으로 켜고 끈다 (기본은 꺼짐). 마우스를 올리면 그 노선 이름(역이면 역 이름과 지나는 노선들)을 알려 준다.
+ * 지도 오른쪽 위 지하철 버튼으로 켜고 끈다 (기본은 꺼짐, 아파트 시세는 켜 두고 시도로 들어가면 보인다). 마우스를 올리면 그 노선 이름(역이면 역 이름과 지나는 노선들)을 알려 준다.
  * 노선은 바닥 높이(판 윗면)에 그리므로 켜 두는 동안 판은 띄우지 않는다 (IsoRegions.setFlat).
  *
  * 데이터: public/rail-routes.geojson · public/rail-stations.geojson (scripts/fetch-rail-routes.mjs · fetch-rail-stations.mjs, OpenStreetMap ODbL).
@@ -144,13 +144,16 @@ function stationPoints(fc: GeoJSON.FeatureCollection): GeoJSON.FeatureCollection
 }
 
 /**
- * 노선 굵기 3단계 — 확대할수록 가늘게 (가까이서는 지도 위 길·동네가 보여야 하므로 노선이 덮지 않게).
- * 줌 10 은 축척 2.5km/5km, 11.5 는 축척 1km/2km 즈음
+ * 노선 굵기 — 전국은 굵게, 시도로 들어가면 가늘게, 더 확대할수록 더 가늘게 (가까이서는 지도 위 길·동네가 보여야 하므로 노선이 덮지 않게).
+ * 줌 7.2 는 전국과 시도 화면 사이 (휴대폰의 경기도 화면이 7.4 즈음), 10 은 축척 2.5km/5km, 11.5 는 축척 1km/2km 즈음
  */
-const LINE_STEP_ZOOMS = [10, 11.5] as const
-const LINE_WIDTH: ExpressionSpecification = ['step', ['zoom'], 2.6, LINE_STEP_ZOOMS[0], 2, LINE_STEP_ZOOMS[1], 1.4]
-/** 바깥 테두리 — 노선보다 양쪽 0.8px 씩 */
-const CASING_WIDTH: ExpressionSpecification = ['step', ['zoom'], 4.2, LINE_STEP_ZOOMS[0], 3.6, LINE_STEP_ZOOMS[1], 3]
+const LINE_STEP_ZOOMS = [7.2, 10, 11.5] as const
+const byZoom = ([country, sido, city, near]: [number, number, number, number]): ExpressionSpecification => [
+  'step', ['zoom'], country, LINE_STEP_ZOOMS[0], sido, LINE_STEP_ZOOMS[1], city, LINE_STEP_ZOOMS[2], near,
+]
+const LINE_WIDTH = byZoom([2.6, 1.5, 1.3, 1])
+/** 바깥 테두리 — 노선보다 양쪽 0.8px 씩, 가는 노선은 0.5px 씩 */
+const CASING_WIDTH = byZoom([4.2, 2.5, 2.3, 2])
 const STATION_RADIUS: ExpressionSpecification = ['interpolate', ['linear'], ['zoom'], 10, 1.8, 14, 3.6, 17, 5]
 
 /** 선 바깥 테두리 · 역 점 — 판 윗면 위에서 노선 색이 또렷하게 */
@@ -176,6 +179,8 @@ export function setupIsoRail(map: MapLibreMap, dark: boolean, onHover: (hover: R
     map.addSource('rail-routes', { type: 'geojson', data: routes })
     map.addSource('rail-stations', { type: 'geojson', data: stationPoints(stationFc) })
     const visibility = visible ? 'visible' : 'none'
+    // 건물을 세우는 지도(아파트 시세)는 건물 아래에 — 맨 위에 그으면 가까이서 노선이 건물을 덮는다
+    const before = map.getLayer('iso-building') ? 'iso-building' : undefined
     const lineLayout = { visibility, 'line-cap': 'round', 'line-join': 'round' } as const
     // 노선 — 바닥 좌표에 그리므로 판 두께만큼 올린다. 바깥 테두리(casing)를 깔아 겹친 노선·판 위에서 또렷하게
     map.addLayer({
@@ -189,7 +194,7 @@ export function setupIsoRail(map: MapLibreMap, dark: boolean, onHover: (hover: R
         'line-translate': slabShift(),
         'line-translate-anchor': 'viewport',
       },
-    })
+    }, before)
     map.addLayer({
       id: LINE_LAYER,
       type: 'line',
@@ -201,7 +206,7 @@ export function setupIsoRail(map: MapLibreMap, dark: boolean, onHover: (hover: R
         'line-translate': slabShift(),
         'line-translate-anchor': 'viewport',
       },
-    })
+    }, before)
     // 역 — 작은 흰 점
     map.addLayer({
       id: STATION_LAYER,
@@ -216,7 +221,7 @@ export function setupIsoRail(map: MapLibreMap, dark: boolean, onHover: (hover: R
         'circle-translate': slabShift(),
         'circle-translate-anchor': 'viewport',
       },
-    })
+    }, before)
   }
 
   const ensureLayers = () => {
