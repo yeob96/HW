@@ -132,6 +132,7 @@
 | 메서드 | 경로 | 설명 |
 |---|---|---|
 | GET | `/api/regions` | 지원 시군구 목록 (`sigungu.json`) |
+| GET | `/api/news?lawdCd=` | 시군구(구가 나뉜 시는 시)의 부동산 뉴스 20건, 새것부터 — `{configured, query, searchUrl, items[{title, description, link, originalLink, publishedAt}]}`. `title` 에는 네이버가 준 `<b>`·`&quot;` 가 그대로. 키가 없으면 `configured: false` 에 `items` 는 빈 목록 |
 | GET | `/api/regions/{lawdCd}/complexes?areaMin=&areaMax=` | 시군구의 단지 목록. 처음엔 실거래가를 받아 오느라 수 초~수십 초 |
 | GET | `/api/complexes/{id}` | 단지 상세 (월별 시세·매매·전월세) |
 | GET | `/api/complexes/{id}/building` | 단지 건물 정보 — 건축물대장 총괄표제부·표제부(단지 좌표가 든 필지)의 세대수·동수·최고층·사용승인·용적률·건폐율·주차대수. 못 찾으면 `available=false` 와 까닭 (DB 에 두고 반년마다 다시 받는다, 다시 받다 실패하면 둔 것을 보여 준다) |

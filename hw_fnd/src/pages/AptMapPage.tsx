@@ -22,6 +22,7 @@ import type { OrbitState } from '../components/createIsoMap'
 import { TopTenCell } from '../components/PopularPanel'
 import { PriceRangePicker } from '../components/PriceRangePicker'
 import { RegionMultiPicker } from '../components/RegionMultiPicker'
+import { RegionNews } from '../components/RegionNews'
 import { StepRangePicker } from '../components/StepRangePicker'
 import { ISO_MAP_BG } from '../components/createIsoMap'
 import { GEO_VERSION, type IsoPick } from '../components/isoMap'
@@ -30,6 +31,7 @@ import { boxOf, containsPoint } from '../utils/geoShape'
 import { formatArea } from '../utils/area'
 import { listPanelW, sidePanelW, uiScale } from '../utils/layoutSize'
 import { popularRange, scoreDetail } from '../utils/popular'
+import { newsPlaces } from '../utils/regionNews'
 import { useLoad } from '../utils/useLoad'
 
 /**
@@ -529,6 +531,9 @@ export function AptMapPage() {
   // 목록 창이 닫히는 동안에도 내용이 남아 있게 — 마지막으로 연 시군구
   const [shownRegion, setShownRegion] = useState<Sigungu | null>(null)
   if (focus && focus !== shownRegion) setShownRegion(focus)
+  /** 목록 창 아래 절반의 뉴스 — 고른 시군구와 붙어 있는 지역. 휴대폰은 창이 낮아 접어 두고, 펴면 목록 자리를 다 쓴다 */
+  const places = useMemo(() => (shownRegion ? newsPlaces(shownRegion, regions, areasData.data?.features ?? []) : []), [shownRegion, regions, areasData.data])
+  const [newsOpen, setNewsOpen] = useState(isWide)
   const panelOpen = focus != null
 
   // 검색창 아래 한 줄 안내 — 목록 창이 열려 있으면 창 안에서 알린다
@@ -755,7 +760,7 @@ export function AptMapPage() {
         inert={!listShown}
         style={{ top: panelTop }}
         className={[
-          'absolute bottom-11 left-3 z-40 flex w-[calc(100%-24px)] flex-col rounded-2xl border border-white/50 bg-white/45 shadow-xl backdrop-blur-md transition-[translate,opacity,top] duration-500 ease-out max-sm:top-[50%]! sm:left-4 sm:w-(--list-w) dark:border-neutral-700/50 dark:bg-neutral-900/45',
+          'group/list absolute bottom-11 left-3 z-40 flex w-[calc(100%-24px)] flex-col rounded-2xl border border-white/50 bg-white/45 shadow-xl backdrop-blur-md transition-[translate,opacity,top] duration-500 ease-out max-sm:top-[50%]! sm:left-4 sm:w-(--list-w) dark:border-neutral-700/50 dark:bg-neutral-900/45',
           listShown ? 'translate-x-0 opacity-100' : 'pointer-events-none -translate-x-[110%] opacity-0',
         ].join(' ')}
       >
@@ -844,7 +849,7 @@ export function AptMapPage() {
         </div>
 
         {/* 목록 — 끌어 내리지 않고 쪽으로 넘긴다. 단지마다 구분선 */}
-        <ul ref={listRef} className="min-h-0 flex-1 divide-y divide-neutral-500/20 overflow-hidden px-2">
+        <ul ref={listRef} className="min-h-0 flex-1 basis-0 divide-y divide-neutral-500/20 overflow-hidden px-2 max-sm:group-has-data-[news=full]/list:hidden">
           {loading && (
             <li className="px-2 py-6 text-center text-xs text-neutral-500">
               실거래가를 불러오는 중…
@@ -865,7 +870,13 @@ export function AptMapPage() {
           ))}
         </ul>
 
-        {pageCount > 1 && <Pager page={pageNow} count={pageCount} onPage={setPage} />}
+        {pageCount > 1 && (
+          <div className="max-sm:group-has-data-[news=full]/list:hidden">
+            <Pager page={pageNow} count={pageCount} onPage={setPage} />
+          </div>
+        )}
+
+        {places.length > 0 && <RegionNews places={places} open={newsOpen} onOpen={setNewsOpen} />}
       </aside>
 
     </div>

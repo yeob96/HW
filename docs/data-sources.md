@@ -10,7 +10,8 @@
 | 건물 연식 | 공공데이터포털 — 국토교통부 건축HUB 건축물대장정보 | 연식 표시·연식 검색 | 같은 키, 별도 활용신청 |
 | 실거래가 | 공공데이터포털 — 국토교통부 아파트·오피스텔·연립다세대 매매 실거래가 | 시세 비교 | 같은 키, 서비스마다 활용신청 |
 | 좌표·PNU | 카카오 로컬 API | 지도·위치·건축물대장 조회용 PNU | `KAKAO_REST_API_KEY` |
-| 지도 타일 | OpenFreeMap (MapLibre GL 로 렌더링) | 단지 지도·위치 지도 | 없음 |
+| 지도 타일 | OpenFreeMap (MapLibre GL 로 렌더링) | 단지 지도·위치 지도, 단지를 골랐을 때 길을 오가는 차(실제 교통량이 아닌 꾸밈)의 길 | 없음 |
+| 지역 부동산 뉴스 | 네이버클라우드 NAVER API HUB — 뉴스 검색 (저장하지 않음, 받은 순서 그대로) | 아파트 시세 목록 창 | `NAVER_APIHUB_CLIENT_ID`·`NAVER_APIHUB_CLIENT_SECRET` |
 | 시 단위 경계 | 통계청 SGIS 행정동 경계 — [vuski/admdongkor](https://github.com/vuski/admdongkor) 2026-10 판 (CC BY 4.0, 출처 표시) | 공매 지도 (아이소메트릭) | 없음 |
 
 발급·활용신청 절차는 [setup-keys.md](setup-keys.md).

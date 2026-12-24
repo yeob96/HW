@@ -18,6 +18,7 @@ import {
 } from '../api/client'
 import { useAuthStore } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
+import { timeAgo } from '../utils/format'
 import { shrinkImage } from '../utils/shrinkImage'
 
 type Draft = { key: string; file: File; preview: string }
@@ -738,13 +739,4 @@ function Lightbox({ images, start, onClose }: { images: CommunityImage[]; start:
 /** 화면에 부를 이름 — 단지·물건은 매물, 임대·분양은 공고 */
 function noun(type: FavoriteType) {
   return type === 'RENTAL' || type === 'PRESALE' ? '공고' : '매물'
-}
-
-function timeAgo(iso: string) {
-  const sec = Math.max(0, (Date.now() - Date.parse(iso)) / 1000)
-  if (sec < 60) return '방금'
-  if (sec < 3600) return `${Math.floor(sec / 60)}분 전`
-  if (sec < 86400) return `${Math.floor(sec / 3600)}시간 전`
-  if (sec < 86400 * 7) return `${Math.floor(sec / 86400)}일 전`
-  return new Date(iso).toLocaleDateString('ko-KR')
 }

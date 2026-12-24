@@ -196,6 +196,13 @@ app:
     base-url: https://api.vworld.kr/req/data
     api-key: ${VWORLD_API_KEY:}
     domain: ${VWORLD_DOMAIN:${APP_FRONTEND_URL:http://localhost:5173}}
+  # 지역 부동산 뉴스 — 네이버클라우드 NAVER API HUB 의 뉴스 검색 (docs/setup-keys.md). 비우면 네이버 뉴스 화면으로 가는 링크만
+  news:
+    base-url: https://naverapihub.apigw.ntruss.com
+    client-id: ${NAVER_APIHUB_CLIENT_ID:}
+    client-secret: ${NAVER_APIHUB_CLIENT_SECRET:}
+    # 네이버 하루 한도는 25,000회 — 조금 낮게
+    daily-limit: 20000
   kakao:
     rest-api-key: ${KAKAO_REST_API_KEY:}
     local-base-url: https://dapi.kakao.com/v2/local

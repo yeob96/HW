@@ -107,11 +107,13 @@ registry 분기의 0.4%p 차이는 분석 작업자 스레드의 실행 순서�
 | `listing/ListingFlowTest` | 동·호수를 볼 수 있는 사람, 확인 안 된 사무소의 매물 막기, 의뢰 → 수락 → 문의 → 그만두기, **두 사무소가 동시에 받아들이기**, 가격 기록, 30일 확인 |
 | `invest/BidCostTest`, `InvestApiTest` | 총비용과 상한 입찰가, 추천 순서와 경고 물건 거르기, 노트는 본인만, 분석 결과의 이름 가리기와 열람 기록 |
 | `config/RelaxedColumnPatcherTest` | NOT NULL 을 한 번만 풀기 |
+| `hw_fnd/tests/regionNews.test.ts` | 붙어 있는 지역 찾기(실제 동 경계로 하남시 확인), 기사 제목의 HTML 을 글자로 풀기 |
+| `hw_fnd/tests/trafficSim.test.ts` | 단지 둘레 길의 차 — 우측통행·일방통행, 길이 이어질 때 튀지 않는지, 차 수 상한 |
 | `hw_fnd/tests/purpose.test.ts` | 어느 목적이든 모든 화면에 갈 수 있는지, 매물 금액·면적 표기 |
 
 API 테스트는 `PlatformTestSupport` 를 물려받는다 — 자기만의 H2 DB 를 쓰고 단지·좌표 조회는 가짜로 바꿔 바깥을 부르지 않는다.
 
-전체 458개 (2026-12-24). `.env` 에 소셜 로그인 키가 있는 PC 에서는 `MemberApiTest` 의 "소셜 로그인 목록" 하나가 실패한다 — 키가 없는 환경(CI)을 전제로 한 테스트라서다.
+전체 463개 (2026-12-24). `.env` 에 소셜 로그인 키가 있는 PC 에서는 `MemberApiTest` 의 "소셜 로그인 목록" 하나가 실패한다 — 키가 없는 환경(CI)을 전제로 한 테스트라서다.
 
 ## 테스트로 찾아 고친 버그
 

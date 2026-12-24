@@ -621,6 +621,28 @@ export function fetchComplexes(lawdCd: string, signal?: AbortSignal): Promise<Co
   return apiGet<ComplexSummary[]>(`/api/regions/${lawdCd}/complexes`, { signal })
 }
 
+/** 네이버 뉴스 검색에서 받은 기사 하나 — title 에는 <b> 와 &quot; 같은 HTML 이 들어 있다 (utils/regionNews 의 newsText 로 푼다) */
+export interface NewsArticle {
+  title: string
+  description: string
+  link: string
+  originalLink: string
+  publishedAt: string | null
+}
+
+export interface RegionNewsResponse {
+  /** 서버에 뉴스 검색 키가 있는지 — 없으면 items 는 비고 searchUrl 로 보낸다 */
+  configured: boolean
+  query: string
+  searchUrl: string
+  items: NewsArticle[]
+}
+
+/** 시군구(구가 나뉜 시는 시)의 부동산 뉴스 — 새것부터 */
+export function fetchRegionNews(lawdCd: string, signal?: AbortSignal): Promise<RegionNewsResponse> {
+  return apiGet<RegionNewsResponse>(`/api/news?lawdCd=${lawdCd}`, { signal })
+}
+
 /** 전국 단지 좌표 — 시군구코드별 [경도, 위도]. 실거래를 받아 둔 시군구만 있다 (전국 히트맵용) */
 export function fetchComplexPoints(signal?: AbortSignal): Promise<{ byRegion: Record<string, [number, number][]> }> {
   return apiGet<{ byRegion: Record<string, [number, number][]> }>('/api/complexes/points', { signal })

@@ -21,6 +21,7 @@
 | JEV 설명 (LLM) | Gemini API 무료 티어 | ❌ 키 없음 (점수는 동작, 설명은 규칙 기반) | 아래 3 |
 | 소셜 로그인 | 네이버·구글·카카오 | ❌ 키 없음 (아이디 로그인은 동작) | 아래 4 |
 | 로그인 토큰 | `APP_JWT_SECRET` | ✅ 설정됨 (2026-12-21 확인) | - |
+| 지역 부동산 뉴스 | 네이버클라우드 NAVER API HUB (뉴스 검색) | ❌ 키 없음 (네이버 뉴스로 가는 링크만) | 아래 7 |
 | 단지 대지 모양 (필지 경계) | 브이월드 데이터 API (연속지적도) | ✅ 키 설정됨, 받아 둔 대지를 칠함 (2026-12-21 확인) | - |
 
 ---
@@ -150,6 +151,24 @@ VWORLD_DOMAIN=http://localhost:5173
 cd hw_bnd
 ./gradlew bootRun --args="--app.vworld.prefetch=true --server.port=0"
 ```
+
+## 7. 네이버 뉴스 검색 — 지역 부동산 뉴스
+
+아파트 시세에서 시군구를 고르면 왼쪽 목록 창 아래 절반에 그 지역(과 붙어 있는 지역)의 부동산 뉴스가 나옵니다.
+개발자센터의 검색 API 는 2026-07-31 부터 새로 신청할 수 없어, 소셜 로그인용 `NAVER_CLIENT_ID` 로는 안 되고 네이버클라우드에서 따로 받아야 합니다.
+
+1. https://console.ncloud.com 로그인 → Services → Application Services → **NAVER API HUB**
+2. **Application 등록** → API 에서 **검색** 선택 (요금은 신청 화면에서 확인)
+3. 만든 Application 의 **인증 정보** 에서 Client ID·Client Secret 을 `.env` 에
+
+```properties
+NAVER_APIHUB_CLIENT_ID=
+NAVER_APIHUB_CLIENT_SECRET=
+```
+
+4. 백엔드를 다시 켭니다. 확인: `GET /api/news?lawdCd=41450` 의 `configured` 가 true, `items` 가 채워짐
+
+이용 조건 때문에 결과를 받은 순서 그대로 보여 주고, 저장하거나 AI 에 넣지 않습니다. 하루 한도는 25,000회이고 서버가 20,000회에서 멈춥니다.
 
 ## 배포할 때
 

@@ -84,3 +84,13 @@ export function formatDayRange(from: string | null, to: string | null): string |
   }
   return from === to ? md(to) : `${md(from)} ~ ${md(to)}`
 }
+
+/** 글·기사가 나온 지 얼마나 됐는지 — "3분 전" · "2일 전", 일주일이 넘으면 날짜 */
+export function timeAgo(iso: string) {
+  const sec = Math.max(0, (Date.now() - Date.parse(iso)) / 1000)
+  if (sec < 60) return '방금'
+  if (sec < 3600) return `${Math.floor(sec / 60)}분 전`
+  if (sec < 86400) return `${Math.floor(sec / 3600)}시간 전`
+  if (sec < 86400 * 7) return `${Math.floor(sec / 86400)}일 전`
+  return new Date(iso).toLocaleDateString('ko-KR')
+}
