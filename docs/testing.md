@@ -98,7 +98,24 @@ registry 분기의 0.4%p 차이는 분석 작업자 스레드의 실행 순서�
 | `realestate/ComplexServiceTest` | 단지 목록·상세 | 월별 중앙값(해제 제외), 면적 목록, 전월세 미신청 안내, 좌표 없을 때 법정동 좌표 |
 | `auction/BuildingRegisterClientTest`, `OnbidDetailClientTest` | 건축물대장·온비드 상세 | PNU → 쿼리, 4xx 에 실린 미등록 봉투, 상세 전용 호출 한도 |
 
+### 목적별 서비스 (2026-12-24)
+
+| 테스트 | 확인하는 것 |
+|---|---|
+| `property/PropertyCostsTest`, `RegionResolverTest` | 취득세·중개보수 구간 경계, 주소 → 시군구 |
+| `asset/BetterHomeFinderTest`, `AssetApiTest` | 예산을 넘는 집은 빼기, 나빠지는 점도 알리기, 비슷한 항목이 점수를 누르는지, 동의 전 409·거두면 삭제 |
+| `listing/ListingFlowTest` | 동·호수를 볼 수 있는 사람, 확인 안 된 사무소의 매물 막기, 의뢰 → 수락 → 문의 → 그만두기, **두 사무소가 동시에 받아들이기**, 가격 기록, 30일 확인 |
+| `invest/BidCostTest`, `InvestApiTest` | 총비용과 상한 입찰가, 추천 순서와 경고 물건 거르기, 노트는 본인만, 분석 결과의 이름 가리기와 열람 기록 |
+| `config/RelaxedColumnPatcherTest` | NOT NULL 을 한 번만 풀기 |
+| `hw_fnd/tests/purpose.test.ts` | 어느 목적이든 모든 화면에 갈 수 있는지, 매물 금액·면적 표기 |
+
+API 테스트는 `PlatformTestSupport` 를 물려받는다 — 자기만의 H2 DB 를 쓰고 단지·좌표 조회는 가짜로 바꿔 바깥을 부르지 않는다.
+
+전체 458개 (2026-12-24). `.env` 에 소셜 로그인 키가 있는 PC 에서는 `MemberApiTest` 의 "소셜 로그인 목록" 하나가 실패한다 — 키가 없는 환경(CI)을 전제로 한 테스트라서다.
+
 ## 테스트로 찾아 고친 버그
+
+- **중개 의뢰를 두 곳이 동시에 받아들이면 둘 다 맡았다.** 매물 행을 잠그고 확인하도록 고쳤다 (`ListingFlowTest#onlyOneBrokerWins` 가 고치기 전에는 200·200 으로 실패했다).
 
 - **분석 조회 404 가 빈 본문이었다.** `GET /api/analyses/{id}`, `GET /api/analyses/by-target/{key}`,
   `POST /api/analyses/{id}/explain` 이 `ResponseEntity.notFound().build()` 로 본문 없는 404 를 돌려줘,

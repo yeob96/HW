@@ -1,4 +1,19 @@
-# HW — 온비드 공매 정보 사이트
+# HW — 목적에 맞춰 바뀌는 부동산 서비스
+
+같은 웹에서 **쓰는 목적을 고르면 첫 화면과 메뉴가 바뀝니다.** 내 집·자산 관리, 집 구하기, 집 내놓기, 중개 업무, 공매 투자, 둘러보기 여섯 가지입니다.
+
+| 목적 | 할 수 있는 일 |
+|---|---|
+| 내 집·자산 관리 (`/asset`) | 지금 집의 시세와 순자산, 예산 안에서 지금보다 나은 집 제안 |
+| 집 구하기 (`/buy`, `/listings`) | 찾는 조건 저장과 알림, 매물 문의, 방문 신청, 가격 제안 |
+| 집 내놓기 (`/sell`) | 매물 올리기, 받은 문의, 중개사무소에 맡기기 |
+| 중개 업무 (`/broker`) | 확인된 사무소의 의뢰·매물·손님 문의 관리 |
+| 공매 투자 (`/invest`) | 추천 물건, 입찰 총비용과 상한가, 권리조사 점검표 |
+| 둘러보기 (`/apt`) | 아파트 시세 지도, 매물, 분양·임대 공고, 공매 |
+
+무엇이 부족했고 무엇을 더했는지, 남은 일은 [docs/platform-review.md](docs/platform-review.md) 에 정리했습니다. 아래는 이 저장소의 바탕인 공매 정보 부분입니다.
+
+## 공매 정보
 
 한국자산관리공사 **온비드 공매 물건**을 공공데이터포털 API 로 주기적으로 모아, 입찰 전에 따로 찾아봐야 했던 정보를
 한 화면에 붙여 보여주는 개인 포트폴리오 프로젝트입니다. 물건마다 **좌표(카카오 로컬)**, **건물 연식(건축물대장 사용승인일)**,
@@ -50,7 +65,7 @@
 
 | 기능 | 화면 | 데이터 |
 |---|---|---|
-| 실거래가 단지 시세 지도 | `/`, `/apt/:id` | 국토교통부 아파트 매매·전월세 실거래가 |
+| 실거래가 단지 시세 지도 | `/apt`, `/apt/:id` | 국토교통부 아파트 매매·전월세 실거래가 |
 | 분양 정보 | `/presale` | 청약홈 분양정보 (APT·무순위·임의공급·오피스텔) + LH 분양주택 |
 | JEV 매물 점수 검색 | `/jev` | 실거래 단지 + 카카오모빌리티·MOTIS 출퇴근 시간 + JEV 에이전트(`hw_ai`) |
 | 등기부등본 권리분석 | `/analysis` | 업로드한 등기부 PDF → 규칙 엔진 + JEV 쉬운 설명 |
@@ -207,6 +222,10 @@ cd hw_fnd && npx tsc -b && npm run lint
 │       ├── market/         시세 비교 · 낙찰가율 통계
 │       ├── realestate/     실거래가(MolitClient·MolitQuota) · 카카오 로컬 · 단지 시세
 │       ├── alert/          관심 조건 · 알림 · SSE
+│       ├── property/       시세 어림 · 취득세와 중개보수 · 주소의 시군구
+│       ├── asset/          내 자산 · 지금 집보다 나은 선택지
+│       ├── listing/        매물 · 중개사무소 · 의뢰 · 문의 · 찾는 조건
+│       ├── invest/         공매 추천 · 입찰 비용 · 권리조사 노트
 │       ├── member/         회원 · JWT · 소셜 로그인 · 관심 목록
 │       ├── retention/      보존 기간 정리 배치
 │       ├── analysis/ registry/   등기부 권리분석
@@ -224,11 +243,12 @@ cd hw_fnd && npx tsc -b && npm run lint
 
 | 문서 | 내용 |
 |---|---|
+| [docs/platform-review.md](docs/platform-review.md) | 전체 점검, 목적별 서비스에서 더한 것, 남은 작업과 한계 |
 | [docs/architecture.md](docs/architecture.md) | 구성도, 수집 파이프라인 순서도, ERD 개요, 호출 한도 처리, 경고/주의 규칙 |
 | [docs/data-sources.md](docs/data-sources.md) | 데이터 소스를 고른 이유, 각 소스의 한계와 코드의 대응 |
 | [docs/eligibility-filter.md](docs/eligibility-filter.md) | 임대·분양 "신청 가능한 공고만" — 구간 조건·판정 규칙(저장 안 함)·마이데이터 검토 |
 | [docs/troubleshooting.md](docs/troubleshooting.md) | 실제로 겪은 문제와 해결 (증상 / 원인 / 해결 / 커밋) |
-| [docs/erd.md](docs/erd.md) | ERD 전체 (공매 도메인은 6·7장) |
+| [docs/erd.md](docs/erd.md) | ERD 전체 (공매 도메인은 6·7장, 목적별 서비스는 8장) |
 | [docs/api-spec.md](docs/api-spec.md) | REST API 명세 |
 | [docs/setup-keys.md](docs/setup-keys.md) | API 키·활용신청·소셜 로그인 앱 등록 |
 | [docs/oracle-cloud-setup.md](docs/oracle-cloud-setup.md) | Oracle Autonomous DB 연결 가이드 |

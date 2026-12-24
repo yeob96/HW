@@ -9,6 +9,7 @@
 - [4. 호출 한도 처리 — OnbidQuota · MolitQuota](#4-호출-한도-처리--onbidquota--molitquota)
 - [5. 경고/주의 규칙 — CautionRules](#5-경고주의-규칙--cautionrules)
 - [6. 화면이 데이터를 읽는 길](#6-화면이-데이터를-읽는-길)
+- [7. 목적별 화면과 거래 흐름](#7-목적별-화면과-거래-흐름)
 
 ---
 
@@ -318,3 +319,64 @@ flowchart LR
 | 관심 물건 | `GET/PUT/DELETE /api/favorites/{type}/{targetId}` | 로그인 전 브라우저에 담은 목록은 `/import` 로 옮긴다 |
 
 API 전체는 [api-spec.md](api-spec.md) 와 Swagger(`/swagger-ui.html`).
+
+---
+
+## 7. 목적별 화면과 거래 흐름
+
+2026-12-24 에 더했다. 까닭과 남은 일은 [platform-review.md](platform-review.md), 테이블은 [erd.md](erd.md) 8장.
+
+### 7.1 목적이 화면을 고르는 방법
+
+```mermaid
+flowchart LR
+    open["/ 를 연다"] --> has{"고른 목적이<br/>있나?"}
+    has -- "없음" --> pick["PurposePage<br/>여섯 가지 중 고르기"]
+    has -- "있음" --> home["그 목적의 첫 화면으로"]
+    pick --> save["브라우저에 저장<br/>로그인했으면 회원에도"] --> home
+    home --> nav["메뉴도 목적에 맞게<br/>나머지는 '다른 메뉴'"]
+```
+
+| 목적 | 첫 화면 | 메뉴 |
+|---|---|---|
+| 내 집·자산 관리 | `/asset` | 내 집·자산, 아파트 시세, 중개 매물, 관심, 알림 |
+| 집 구하기 | `/buy` | 집 구하기, 중개 매물, 아파트 시세, 임대주택 공고, 분양, 매물 문의, 관심, 알림 |
+| 집 내놓기 | `/sell` | 집 내놓기, 매물 문의, 중개 매물, 아파트 시세, 알림 |
+| 중개 업무 | `/broker` | 중개 업무, 매물 문의, 중개 매물, 아파트 시세, 알림 |
+| 공매 투자 | `/invest` | 공매 추천·내 물건, 공매·경매, 등기 분석, 아파트 시세, 관심, 알림 |
+| 둘러보기 | `/apt` | 아파트 시세, 중개 매물, 임대주택 공고, 분양, 공매·경매, 관심, 알림 |
+
+목적과 메뉴는 `hw_fnd/src/utils/purpose.ts` 한 곳에서 정한다. 권한이 아니므로 백엔드는 목적을 보고 막지 않는다.
+권한은 데이터마다 따로 본다 — 매물은 올린 사람과 맡은 중개사, 노트와 자산은 본인, 사무소 확인은 관리자.
+
+### 7.2 매물 거래
+
+```mermaid
+sequenceDiagram
+    actor S as 판매자
+    actor B as 중개사
+    actor A as 관리자
+    actor U as 구매자
+    B->>A: 사무소 등록 (확인 대기)
+    A->>B: 등록번호 확인 → 알림
+    U->>U: 찾는 조건 저장
+    S->>S: 매물 올리기
+    S-->>U: 조건에 맞으면 알림
+    S->>B: 중개 의뢰
+    B->>S: 받아들임 (한 곳만)
+    Note over B: 이때부터 동·호수와 문의가 보인다
+    U->>B: 문의 · 방문 신청 · 가격 제안
+    B->>U: 답 · 수락 (계약은 아니다)
+    S->>S: 거래 끝으로 바꾸기
+```
+
+### 7.3 백엔드 패키지
+
+| 패키지 | 맡는 것 |
+|---|---|
+| `property/` | 여러 곳이 함께 쓰는 계산 — 시세 어림(`PropertyValuer`), 취득세·중개보수(`PropertyCosts`), 주소 → 시군구(`RegionResolver`) |
+| `asset/` | 내 자산과 나은 집 찾기(`BetterHomeFinder` — 순수 함수) |
+| `listing/` | 매물, 중개사무소, 의뢰, 문의, 찾는 조건 |
+| `invest/` | 추천 점수(`RecommendScore`), 입찰 비용(`BidCost`), 점검표, 노트 |
+
+계산은 DB 나 바깥 API 를 모르는 클래스로 떼어 단위 테스트로 확인하고, 접근 권한은 API 테스트로 확인한다.

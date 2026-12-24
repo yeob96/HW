@@ -68,7 +68,9 @@ class AnalysisFlowTest {
 		Instant deadline = Instant.now().plus(Duration.ofSeconds(20));
 		while (Instant.now().isBefore(deadline)) {
 			AnalysisRequestEntity r = requests.findById(id).orElseThrow();
-			if (r.getStatus().isTerminal()) {
+			// 완료는 결과와 함께 먼저 저장되고, 마지막 단계의 끝 시각은 바로 뒤에 남는다 — 단계까지 끝난 뒤에 본다
+			if (r.getStatus().isTerminal() && steps.findByAnalysisIdOrderByStartedAtAsc(id).stream()
+					.allMatch(s -> s.getEndedAt() != null)) {
 				return r;
 			}
 			Thread.sleep(100);

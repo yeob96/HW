@@ -111,7 +111,7 @@
 | POST | `/api/alerts/subscriptions` | 관심조건 추가 (지역·용도·재산유형·가격·최저가율·유찰횟수) |
 | POST | `/api/alerts/subscriptions/{id}/enabled?enabled=` | 켜기·끄기 |
 | DELETE | `/api/alerts/subscriptions/{id}` | 삭제 (받은 알림은 남는다) |
-| GET | `/api/alerts/notifications?limit=50` | 받은 알림. `kind` = `NEW_ITEM`(관심조건 신규 물건)·`DEADLINE`(관심 물건 마감 임박, `deadlineHours` 24·3) |
+| GET | `/api/alerts/notifications?limit=50` | 받은 알림. `kind` = `NEW_ITEM`(관심조건 신규 물건)·`DEADLINE`(관심 물건 마감 임박, `deadlineHours` 24·3)·`LISTING_MATCH`(찾는 조건에 맞는 매물)·`INQUIRY`(문의)·`BROKERAGE`(중개 의뢰)·`BROKER_REVIEW`(사무소 확인). 열 화면은 `targetType`(`AUCTION`·`LISTING`·`INQUIRY`·`BROKER`)과 `targetId` 로 정한다. 공매 알림이 아니면 `onbidCltrno` 는 null |
 | POST | `/api/alerts/notifications/{id}/read` | 읽음 |
 | POST | `/api/alerts/notifications/read-all` | 모두 읽음 |
 | GET | `/api/alerts/stream` | SSE. 새 알림 여부와 읽지 않은 개수만 보낸다 |
@@ -121,7 +121,7 @@
 | 메서드 | 경로 | 설명 |
 |---|---|---|
 | POST | `/api/analyses` | 분석 요청 (multipart: `targetKey` 물건관리번호·사건번호, `file` 등기부 PDF). 24시간 안의 결과가 있으면 재사용 |
-| GET | `/api/analyses/{analysisId}` | 상태·단계 이력·결과·재현 정보 |
+| GET | `/api/analyses/{analysisId}` | 상태·단계 이력·결과·재현 정보. 요청한 회원이 아니면 권리자 이름을 가리고 파일 이름을 뺀다. 수집한 공매 물건과 이어지면 결과에 `onbid`(공고의 주의·시세)가 붙는다. 열 때마다 `document_access_log` 에 남는다 |
 | GET | `/api/analyses/by-target/{targetKey}` | 대상 기준 최근 결과 |
 | POST | `/api/analyses/{analysisId}/cancel` | 취소 |
 | GET | `/api/analyses/{analysisId}/events` | SSE 상태 변경 (결과 본문은 안 실음) |
@@ -153,6 +153,7 @@
 | POST | `/api/auth/login` | 아이디 로그인 → `{token, …}` |
 | GET | `/api/auth/me` 🔒 | 내 정보 |
 | PATCH | `/api/auth/me` 🔒 | 내 정보 수정 |
+| PUT | `/api/auth/me/purpose` 🔒 | 쓰는 목적 저장 `{purpose}` — `ASSET`·`BUY`·`SELL`·`BROKER`·`AUCTION`·`EXPLORE` |
 | PUT | `/api/auth/me/workplace` 🔒 | 직장 저장 `{name, address, lat, lng}` — 좌표 없이 주소만 주면 주소로 좌표를 찾는다. 국내 좌표만 |
 | DELETE | `/api/auth/me/workplace` 🔒 | 직장 지우기 |
 | GET | `/api/auth/me/info` 🔒 | 추가 정보(임대·분양 자격 판단용) 전체 + 사람별·세대 합계(`summary`). 동의 전이면 `consented:false` — [member-info.md](member-info.md) |
@@ -172,7 +173,7 @@
 > 소셜 로그인 결과(프론트 `/auth/callback`): `#token=`(로그인) · `?joined={provider}#token=`(처음 보는 소셜 계정 = 간편 회원가입, 닉네임·받은 경우 이메일만 저장) · `?linked=`(연동) · `?pending={provider}#code=`(같은 이메일 회원이 있음 — 새로 만들지 않고 기존 계정 로그인 후 연결) · `?error=`.
 > 이메일이 같다고 바로 붙이지 않는다 — 회원 이메일은 확인 없이 적는 값이라 남이 먼저 적어 둘 수 있어서, 기존 계정으로 로그인해 주인임을 확인한 뒤 연결한다.
 | GET | `/api/favorites` 🔒 | 관심 단지·물건 |
-| PUT | `/api/favorites/{type}/{targetId}` 🔒 | 추가 (`COMPLEX`·`AUCTION`, 멱등) |
+| PUT | `/api/favorites/{type}/{targetId}` 🔒 | 추가 (`COMPLEX`·`AUCTION`·`RENTAL`·`PRESALE`·`LISTING`, 멱등) |
 | DELETE | `/api/favorites/{type}/{targetId}` 🔒 | 삭제 |
 | POST | `/api/favorites/import` 🔒 | 브라우저에만 있던 관심 목록을 한 번 서버로 |
 
@@ -241,3 +242,63 @@
                "avgRatePct": 78.4, "medianRatePct": 75.0, "avgFailedCount": 2.1 },
   "groups": [ { "key": "서울특별시", "soldCount": 210, "…": "…" } ] }
 ```
+
+## 9. 목적별 서비스 (2026-12-24)
+
+금액은 모두 **원**. 규칙과 까닭은 [platform-review.md](platform-review.md), 테이블은 [erd.md](erd.md) 8장.
+
+### 9.1 내 자산 🔒
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| GET | `/api/assets` | 내 부동산과 합계(시세·순자산·대출·한 달 주거비). 동의 전이면 `consented:false` 와 빈 목록 |
+| POST·DELETE | `/api/assets/consent` | 자산 정보 동의 · 거두기(적어 둔 자산이 모두 지워진다) |
+| POST | `/api/assets` | 적기. 동의 전이면 409. `residence:true` 는 회원마다 하나. 30건까지 |
+| PUT·DELETE | `/api/assets/{id}` | 고치기 · 지우기 |
+| GET | `/api/assets/better?lawdCds=&extraCash=&newLoan=&areaMin=&areaMax=&focus=&regulated=` | 지금 집보다 나은 아파트. 지역은 5곳까지, 비우면 지금 집의 시군구. 나아지는 점이 두 가지 이상인 단지만, 나빠지는 점도 `changes[]` 에 함께 |
+
+### 9.2 매물
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| GET | `/api/listings` | 찾기. 30일 안에 확인된 매물만. 가격은 매매가, 전월세를 고르면 보증금 |
+| GET | `/api/listings/{id}` | 상세. `viewer` = `OWNER`·`BROKER`·`VISITOR`. 동·호수와 찾는 사람 수(`sellerOnly`)는 앞의 둘에게만 |
+| GET | `/api/listings/mine` 🔒 | 내가 올린 매물 |
+| POST | `/api/listings` 🔒 | 올리기. `postedAs:"BROKER"` 는 확인된 중개사무소만 (아니면 403) |
+| PUT·DELETE | `/api/listings/{id}` 🔒 | 고치기(값이 바뀌면 가격 기록) · 지우기(사진·문의도) |
+| PUT | `/api/listings/{id}/status` 🔒 | `ACTIVE`·`RESERVED`·`DONE`·`HIDDEN`. `DONE` 은 되돌릴 수 없다 |
+| POST | `/api/listings/{id}/confirm` 🔒 | 아직 거래할 수 있음 — 30일 더 보인다 |
+| POST | `/api/listings/{id}/images` 🔒 | 사진 (multipart, 매물마다 10장, 한 장 10MB) |
+| DELETE | `/api/listings/{id}/images/{imageId}` 🔒 | 사진 지우기 |
+| GET | `/api/listings/images/{imageId}` | 사진 파일 |
+| GET | `/api/complexes/search?q=&lawdCd=` | 단지 이름으로 찾기 (매물·자산을 적을 때) |
+
+남의 매물을 고치려 하면 403 이 아니라 404 — 있는지조차 알리지 않는다.
+
+### 9.3 중개 · 문의 · 찾는 조건
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| GET | `/api/brokers?lawdCd=` · `/api/brokers/{id}` | 확인된 중개사무소만 |
+| GET·PUT | `/api/brokers/me` 🔒 | 내 사무소. 등록번호·이름·대표자·주소를 바꾸면 다시 확인받는다 |
+| GET | `/api/brokers/reviews` 🔒 관리자 | 확인을 기다리는 사무소 |
+| POST | `/api/brokers/{id}/review` 🔒 관리자 | `{approve, reason}` — 돌려보낼 때는 까닭 필수 |
+| GET·POST | `/api/brokerages` 🔒 | 보낸·받은 의뢰 · 의뢰하기 `{listingId, brokerId, message}` |
+| POST | `/api/brokerages/{id}/decision` 🔒 | 중개사의 답 `{accept}`. 매물마다 한 곳만 — 늦은 쪽은 400 |
+| DELETE | `/api/brokerages/{id}` 🔒 | 거두기·그만두기 (어느 쪽이든) |
+| POST | `/api/listings/{id}/inquiries` 🔒 | 문의. `kind` = `TEXT`·`VISIT`(`visitAt`)·`OFFER`(`offerPrice`). 이미 연 문의방이 있으면 이어 쓴다 |
+| GET | `/api/inquiries` · `/api/inquiries/{id}` 🔒 | 문의방 목록 · 열기(읽음) |
+| POST | `/api/inquiries/{id}/messages` 🔒 | 글 쓰기 |
+| POST | `/api/inquiries/messages/{messageId}/decision` 🔒 | 방문·가격 제안에 답하기. 의사 표시일 뿐 계약이 아니다 |
+| GET·POST | `/api/buyer-needs` 🔒 | 찾는 조건 (5개, 조건마다 지역 5곳까지) |
+| PUT·DELETE | `/api/buyer-needs/{id}` 🔒 | 고치기 · 지우기 |
+| GET | `/api/buyer-needs/demand?lawdCds=` 🔒 | 시군구별로 몇 명이 무엇을 찾는지. 누구인지는 주지 않고, 예산 중앙값은 3명 이상일 때만 |
+
+### 9.4 공매 투자
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| GET | `/api/invest/recommendations?budget=&areas=&usgSclsNm=&includeWarning=&limit=` | 추천 물건 — 점수, 까닭(`reasons`), 위험(`risks`), 시세, 예상 낙찰가. 경고 물건은 `includeWarning=true` 일 때만 |
+| GET | `/api/invest/items/{onbidCltrno}/plan?bid=&assumed=&repair=&eviction=&legal=&loan=&loanRate=&months=&houseCount=&regulated=&marginPct=` | 총비용, 예상 이익, 상한 입찰가, 점검 항목. `bid` 를 비우면 최저입찰가 |
+| GET | `/api/auction-notes` 🔒 | 조사 중인 물건 |
+| GET·PUT·DELETE | `/api/auction-notes/{onbidCltrno}` 🔒 | 내 노트(없으면 204) · 저장 · 지우기 |

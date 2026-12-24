@@ -160,3 +160,24 @@
 | 주택형별 평면도 (예외) | **공개 API 에 없어** LH 청약플러스 공고 화면 HTML 의 `wrtancFloorplan` 을 읽는다 — 상세를 열 때 공고 하나당 1회, 6시간 기억. 화면 구조가 바뀌면 평면도만 빠진다 |
 | 출퇴근 시간 | 카카오모빌리티 길찾기(자차), MOTIS 엔진 직접 실행 + 국가교통DB 전국 GTFS + OpenStreetMap(대중교통, `hw_transit/`) |
 | JEV 설명·등기 쉬운 설명 | Gemini API 무료 티어 (`hw_ai`, 하루 상한 `LLM_DAILY_REQUEST_LIMIT`) |
+
+## 7. 세금과 중개보수 — 직접 넣은 요율
+
+바깥 API 가 아니라 코드(`PropertyCosts`)에 적은 값이다. 법이 바뀌면 손으로 고쳐야 한다. 마지막 확인 2026-12-24.
+
+| 값 | 내용 | 근거 |
+|---|---|---|
+| 취득세 (1주택) | 6억 이하 1%, 6억~9억 (가액 × 2/3억 − 3)%, 9억 초과 3%. 지방교육세와 85㎡ 초과 농어촌특별세를 더한다 | [취득세 가이드](https://oursupporter.com/guide/acquisition-tax-guide) |
+| 취득세 중과 | 조정대상지역 2주택 8%·3주택 12%, 그 밖 3주택 8%·4주택 이상 12% | [Glasswallet](https://glasswallet.com/calculate/real-estate-acquisition-tax/multi-home) — **한 곳뿐이고 법령과 대조하지 않았다** |
+| 취득세 (주택 아님) | 4.6% (부가세 포함) | 같은 가이드 |
+| 중개보수 상한 | 매매·임대차 구간별 상한요율 (부가가치세 별도) | [구리시](https://www.guri.go.kr/www/contents.do?key=677) · [수원시](https://www.suwon.go.kr/sw-www/deptHome/dep_city/city03/city03_04.jsp) 요율표 |
+| 등기·법무 비용 | 0.3% | **근거 자료 없음.** 화면에서 고칠 수 있는 기본값 |
+
+조정대상지역은 자주 바뀌어 넣지 않았다. 사용자가 직접 고른다.
+
+## 8. 매물과 중개사무소 — 회원이 적은 자료
+
+바깥에서 가져오지 않는다. 다른 플랫폼의 매물을 긁어 오지도 않는다.
+
+- 중개사무소는 관리자가 [브이월드 부동산중개업 조회](https://www.vworld.kr/dtld/broker/dtld_list_s001.do)에서 등록번호를 직접 대조한 뒤 확인한다.
+- 집주인이 직접 올린 매물은 소유자인지 확인하지 않는다. 상세 화면에서 계약 전에 등기부등본과 신분증을 대조하라고 안내한다.

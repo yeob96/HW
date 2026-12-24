@@ -4,11 +4,14 @@
 2026-12-01 공매 물건에 처분기관·사진·건물 연식 컬럼 추가, 4장 2·3순위 테이블 10개 생성 (4.6). 테이블은 `ddl-auto: update` 로 엔티티에서 만들어진다.
 2026-12-02 `alert_notification` 에 알림 종류·마감 기준·중복 방지 키 컬럼 추가 — 관심 물건 입찰 마감 알림 (4.7).
 
-- **현재**: **테이블 32개, 외래키 30개** (Oracle ADB 에서 확인, 2026-12-01). 2026-11-23 관계 정리(3장)로 15개, 2026-11-27 공고·회차로 1개,
+2026-12-24 목적별 서비스(내 자산·매물 거래·공매 조사) 테이블 13개 추가 (8장), 12월에 더해졌지만 빠져 있던 테이블 정리 (9장).
+
+- **현재**: **테이블 66개, 외래키 67개** (2026-12-24, 엔티티가 H2 에 만든 것을 셈). Oracle ADB 에서 마지막으로 센 것은 32개·30개(2026-12-01). 2026-11-23 관계 정리(3장)로 15개, 2026-11-27 공고·회차로 1개,
   2026-12-01 분석 상세·근거 문서·열람 이력으로 14개. 아래 그림의 실선이 외래키다.
 - **정리안 (to-be)**: Oracle 에 데이터가 쌓이기 전에 고칠 것. 3장.
 - **등기분석 파이프라인 추가안**: 처리 상태·단계 이력·수집 출처·근거 추적·재현성. 4장.
 - **공매 도메인 (물건·공고·회차·입찰결과·공통코드)**: 온비드 5종 API 와 테이블 대응. 6장.
+- **목적별 서비스 (내 자산·매물·중개·공매 조사)**: 8장. **1장 그림에는 넣지 않았다** — 한 그림에 66개를 넣으면 읽을 수 없어 도메인별로 나눴다.
 
 ## 1. 현재 ERD
 
@@ -23,6 +26,8 @@ erDiagram
         varchar email "120"
         varchar phone "30"
         varchar address "200"
+        varchar purpose "쓰는 목적 (8장)"
+        timestamp asset_consented_at "자산 정보 동의 (8장)"
         timestamp created_at
     }
     social_account {
@@ -147,13 +152,15 @@ erDiagram
         uuid member_id FK "회원, 탈퇴 시 CASCADE"
         uuid subscription_id FK "구독 삭제 시 SET NULL"
         varchar subscription_name "구독 삭제 후에도 남기는 사본"
-        bigint onbid_cltrno FK "auction_item"
+        bigint onbid_cltrno FK "auction_item, 공매 알림이 아니면 null"
         varchar cltr_mng_no
+        varchar target_type "LISTING INQUIRY BROKER … (8장), null = 공매 물건"
+        varchar target_id "40, 열 화면의 대상"
         varchar title
         varchar body
         timestamp created_at
         timestamp read_at
-        varchar kind "NEW_ITEM DEADLINE, null = 예전 알림(신규 물건)"
+        varchar kind "NEW_ITEM DEADLINE LISTING_MATCH INQUIRY BROKERAGE BROKER_REVIEW"
         int deadline_hours "마감 임박 기준 24·3, 신규 물건은 null"
         varchar dedup_key UK "120, 중복 방지 키"
     }
@@ -307,8 +314,10 @@ erDiagram
     favorite {
         uuid id PK
         uuid member_id FK "탈퇴 시 CASCADE"
-        varchar target_type "COMPLEX AUCTION"
-        varchar target_id "단지 id 또는 온비드 물건번호"
+        varchar target_type "COMPLEX AUCTION RENTAL PRESALE LISTING"
+        varchar target_id "단지 id · 온비드 물건번호 · 공고 · 매물 id"
+        varchar title "담을 때의 사본 (DB 에 없는 공고용)"
+        varchar due_date "마감일"
         timestamp created_at
     }
 
@@ -337,7 +346,7 @@ erDiagram
     app_member |o--o{ analysis_request : "member_id SET NULL"
     app_member |o--o{ registry_document : "uploader_id SET NULL"
     alert_subscription |o--o{ alert_notification : "SET NULL"
-    auction_item ||--o{ alert_notification : "onbid_cltrno"
+    auction_item |o--o{ alert_notification : "onbid_cltrno"
     auction_item |o--o{ analysis_request : "auction_id SET NULL"
     auction_notice ||--o{ auction_round : "onbid_pbanc_no CASCADE"
     registry_document ||--o{ registry_right : "CASCADE"
@@ -370,13 +379,19 @@ erDiagram
 
 | 도메인 | 테이블 | 쓰는 화면 |
 |---|---|---|
+| 내 자산 (8장) | `member_property` | `/asset` |
+| 매물 거래 (8장) | `listing`, `listing_image`, `listing_history`, `listing_inquiry`, `inquiry_message`, `buyer_need`, `buyer_need_region` | `/listings`, `/buy`, `/sell`, `/inquiries` |
+| 중개 (8장) | `broker_profile`, `broker_region`, `listing_brokerage` | `/broker` |
+| 공매 조사 (8장) | `auction_note`, `auction_note_check` | `/invest`, `/auction/:id` |
 | 회원 | `app_member`, `social_account`, `favorite` | 로그인, 회원정보·계정 연동, 관심 단지·물건 |
 | 공매·알림 | `auction_item`, `auction_notice`, `auction_round`, `onbid_code`, `alert_subscription`, `alert_notification` | `/auction`, `/alerts` |
 | 등기 분석 | `registry_document`, `registry_right`, `analysis_request`, `analysis_step`, `analysis_result` | `/analysis` |
-| 등기 분석 상세 (테이블만) | `analysis_source`, `analysis_tenant`, `analysis_finding`, `finding_evidence`, `analysis_comparable` | 아직 쓰는 곳 없음 — 4.6 |
+| 등기 분석 상세 | `analysis_source`, `analysis_finding`, `analysis_comparable` | `/analysis` 결과를 저장할 때 함께 기록 (2026-12-24 부터) — 무엇을 보고 어떻게 판정했는지 |
+| 등기 분석 상세 (테이블만) | `analysis_tenant`, `finding_evidence` | 아직 쓰는 곳 없음 |
 | 근거 문서 (테이블만) | `knowledge_document`, `knowledge_chunk` | 아직 쓰는 곳 없음 (법령 RAG) |
-| 메시지·감사 (테이블만) | `outbox_event`, `processed_message`, `document_access_log` | 아직 쓰는 곳 없음 (MQ 도입, 열람 기록) |
-| 실거래가 | `apt_complex`, `apt_trade`, `apt_rent` | `/`, `/apt/:id`, `/jev` |
+| 감사 | `document_access_log` | `/analysis` 결과를 열 때 기록 (2026-12-24 부터) |
+| 메시지 (테이블만) | `outbox_event`, `processed_message` | 아직 쓰는 곳 없음 (MQ 도입) |
+| 실거래가 | `apt_complex`, `apt_trade`, `apt_rent` | `/apt`, `/apt/:id`, `/jev` |
 | 공매 시세 비교 | `apt_trade`(아파트), `house_trade`(오피스텔·연립다세대) | 공매 물건 상세 시세 비교 (§7) |
 | 공매 수집 결과 | `auction_bid_result`, `collect_run` | 물건 상세(입찰 결과), `/api/collector/*` |
 | 캐시 | `rtms_sync_log`, `geo_cache`, `commute_cache` | (내부) 외부 API 호출 절약. `geo_cache` 는 공매 물건 좌표도 같이 쓴다 |
@@ -393,6 +408,12 @@ erDiagram
 | 4 | 관심 단지·관심 물건이 브라우저(localStorage)에만 있다 | 다른 기기에서 안 보이고, 알림과 엮을 수 없다 | 중간 | ✅ 해결 |
 | 5 | `analysis_request.requested_by`, `registry_document.uploaded_by` 가 자유 문자열 | 내가 올린 등기부 목록 같은 기능을 만들 수 없다. 개인정보(권리자 이름)가 든 문서의 주인이 불분명 | 중간 | ✅ 해결 |
 | 6 | `alert_subscription.usg_mcls_ids`, `prpt_div_cds` 가 쉼표 구분 문자열 | 조건으로 검색하기 어렵다. 지금은 구독 수가 적어 앱에서 거르니 괜찮다 | 낮음 | 대기 |
+| 7 | `alert_notification.onbid_cltrno` 가 **NOT NULL** — 알림이 공매 물건에만 묶여 있다 | 매물·문의·중개 알림을 만들 수 없다 | 높음 | ✅ 해결 (8.4) |
+| 8 | 사용자가 **가진 것·찾는 것·파는 것**을 담을 곳이 없다 | 자산 관리·매물 거래·맞춤 추천을 만들 수 없다 | 높음 | ✅ 해결 (8장) |
+| 9 | `document_access_log` 가 있는데 아무도 쓰지 않고, 분석 API 는 **권리자 실명**을 누구에게나 준다 | 개인정보 노출, 누가 봤는지 알 수 없음 | 높음 | ✅ 해결 — 요청한 회원이 아니면 이름을 가리고, 열 때마다 기록 |
+| 10 | 분석 결과가 온비드 자료·시세와 이어지지 않는다 | 등기만 보고 판단해야 한다 | 중간 | ✅ 해결 — 결과 JSON 의 `onbid` |
+| 11 | 이 문서가 12월 초에 멈춰 테이블 20개가 빠져 있었다 | 구조를 잘못 이해한다 | 중간 | ✅ 해결 (9장) |
+| 12 | 쓰지 않는 테이블 6개 | 구조가 실제보다 복잡해 보인다 | 낮음 | 남김 (9장 끝) |
 
 의도적으로 그대로 둘 것:
 - `apt_trade.lawd_cd` / `deal_ym` 중복 — (시군구, 월) 단위로 통째로 지우고 다시 넣기 위한 열
@@ -433,7 +454,7 @@ erDiagram
     app_member |o--o{ registry_document : "uploaded_by → member_id, SET NULL"
     app_member |o--o{ analysis_request : "requested_by → member_id, SET NULL"
     alert_subscription |o--o{ alert_notification : "subscription_id, SET NULL"
-    auction_item ||--o{ alert_notification : "onbid_cltrno"
+    auction_item |o--o{ alert_notification : "onbid_cltrno"
     registry_document ||--o{ registry_right : "document_id ON DELETE CASCADE"
     registry_document |o--o{ analysis_request : "document_id"
     analysis_request ||--o| analysis_result : "id = id ON DELETE CASCADE"
@@ -939,3 +960,232 @@ erDiagram
     처음 보는 시군구는 가장 최근 달을 먼저 혼자 불러 보고(미신청·한도 초과면 한 번에 멈춤), 미신청이면 한 시간 동안 다시 부르지 않는다.
 - **낙찰가율 통계** (`GET /api/auction-items/stats/bid-rate`): 새 테이블 없음. `auction_bid_result` 를 `auction_item` 에
   붙여 시도·시군구 또는 용도 소분류로 묶는다. 임대(처분방식 0002) 물건은 뺀다. 10분 메모리 캐시.
+
+## 8. 목적별 서비스 — 내 자산 · 매물 거래 · 공매 조사 (2026-12-24)
+
+사용자의 목적에 따라 다른 화면을 주려면 "누가 무엇을 가졌고, 무엇을 찾고, 무엇을 거래하는가"가 DB 에 있어야 했다.
+그동안의 테이블은 모두 **바깥에서 모은 자료**(시세·공매·공고)와 **그것을 본 기록**(관심·알림)뿐이었다. 아래 13개를 더했다.
+
+금액은 모두 **원**(실거래 테이블 `apt_trade`·`apt_rent`·`house_trade` 만 만원). 실선은 외래키다.
+
+### 8.1 내 자산 · 공매 조사
+
+```mermaid
+erDiagram
+    app_member {
+        uuid id PK
+        varchar purpose "ASSET BUY SELL BROKER AUCTION EXPLORE, null = 아직"
+        timestamp asset_consented_at "자산 정보 동의, null = 저장 불가"
+    }
+    member_property {
+        uuid id PK
+        uuid member_id FK "CASCADE"
+        varchar name "60, 부르는 이름"
+        boolean residence "지금 사는 집"
+        varchar tenure "OWN JEONSE MONTHLY FREE"
+        varchar property_type "APT OFFI VILLA HOUSE STORE LAND ETC"
+        varchar complex_id FK "아파트면 단지 — 시세를 잇는다"
+        varchar lawd_cd "시군구"
+        varchar address "200"
+        double area_m2 "전용면적"
+        bigint acquired_price "산 가격"
+        bigint manual_value "직접 적은 시세 (실거래가 없을 때)"
+        bigint deposit "보증금"
+        bigint loan_balance
+        double loan_rate "연 %"
+        bigint maintenance_fee "한 달"
+    }
+    auction_note {
+        uuid id PK
+        uuid member_id FK "CASCADE, (회원, 물건) UK"
+        bigint onbid_cltrno FK "auction_item"
+        varchar stage "조사 중 … 낙찰 패찰 포기"
+        bigint my_bid "입찰할 금액"
+        bigint assumed_cost "떠안을 돈"
+        bigint repair_cost
+        bigint eviction_cost "내보내는 비용"
+        bigint loan_amount
+        varchar memo "1000"
+    }
+    auction_note_check {
+        uuid id PK
+        uuid note_id FK "CASCADE, (노트, 항목) UK"
+        varchar item "등기 권리·임차인·점유 등 10개"
+        varchar result "괜찮음 문제, null = 아직"
+        varchar memo "300"
+    }
+    app_member ||--o{ member_property : "CASCADE"
+    apt_complex |o--o{ member_property : "complex_id"
+    app_member ||--o{ auction_note : "CASCADE"
+    auction_item ||--o{ auction_note : "onbid_cltrno"
+    auction_note ||--o{ auction_note_check : "CASCADE"
+```
+
+### 8.2 매물 거래 — 집주인 · 중개사 · 구매자
+
+```mermaid
+erDiagram
+    broker_profile {
+        uuid member_id PK "= app_member.id"
+        varchar office_name "80"
+        varchar registration_no UK "30, 중개업 등록번호"
+        varchar representative
+        varchar office_address
+        varchar phone
+        varchar status "PENDING VERIFIED REJECTED"
+        varchar reject_reason
+        uuid reviewed_by "확인한 관리자 (FK 없음)"
+    }
+    broker_region {
+        uuid id PK
+        uuid broker_id FK "CASCADE"
+        varchar lawd_cd "맡는 시군구"
+    }
+    listing {
+        uuid id PK
+        uuid owner_id FK "올린 회원, CASCADE"
+        varchar posted_as "OWNER BROKER"
+        varchar trade_type "SALE JEONSE MONTHLY"
+        varchar property_type
+        varchar status "ACTIVE RESERVED DONE HIDDEN"
+        varchar title "100"
+        varchar complex_id FK "아파트 단지, 실거래와 견줌"
+        varchar lawd_cd
+        varchar address "지번까지 — 누구나"
+        varchar address_detail "동·호수 — 집주인·맡은 중개사만"
+        double area_m2
+        bigint price "매매가"
+        bigint deposit
+        bigint monthly_rent
+        timestamp confirmed_at "마지막 확인, 30일 지나면 목록에서 빠짐"
+        bigint closed_price "실제 거래 금액 (본인만)"
+    }
+    listing_image {
+        uuid id PK
+        uuid listing_id FK "CASCADE"
+        int order_no
+        varchar storage_key "디스크 파일"
+    }
+    listing_history {
+        uuid id PK
+        uuid listing_id FK "CASCADE"
+        varchar status
+        varchar trade_type "그때의 거래 방식"
+        bigint price
+        bigint deposit
+        bigint monthly_rent
+        timestamp changed_at
+    }
+    listing_brokerage {
+        uuid id PK
+        uuid listing_id FK "CASCADE"
+        uuid broker_id FK "broker_profile, CASCADE"
+        varchar status "REQUESTED ACCEPTED DECLINED CANCELLED"
+        varchar message
+    }
+    listing_inquiry {
+        uuid id PK
+        uuid listing_id FK "CASCADE, (매물, 구매자) UK"
+        uuid buyer_id FK "CASCADE"
+        timestamp last_message_at
+        timestamp buyer_read_at
+        timestamp seller_read_at
+    }
+    inquiry_message {
+        uuid id PK
+        uuid inquiry_id FK "CASCADE"
+        uuid sender_id FK "SET NULL"
+        varchar sender_name "보낼 때의 이름 사본"
+        varchar side "BUYER SELLER"
+        varchar kind "TEXT VISIT OFFER"
+        varchar content "1000"
+        timestamp visit_at
+        bigint offer_price
+        varchar decision "PENDING ACCEPTED DECLINED, 방문·가격 제안에만"
+    }
+    buyer_need {
+        uuid id PK
+        uuid member_id FK "CASCADE"
+        varchar name
+        varchar trade_type
+        varchar property_type "null = 상관없음"
+        bigint max_price "매매가·보증금"
+        bigint max_monthly_rent
+        double min_area
+        boolean active "알림 켜짐"
+    }
+    buyer_need_region {
+        uuid id PK
+        uuid need_id FK "CASCADE"
+        varchar lawd_cd
+    }
+    app_member ||--o| broker_profile : "CASCADE"
+    broker_profile ||--o{ broker_region : "CASCADE"
+    app_member ||--o{ listing : "owner_id CASCADE"
+    apt_complex |o--o{ listing : "complex_id"
+    listing ||--o{ listing_image : "CASCADE"
+    listing ||--o{ listing_history : "CASCADE"
+    listing ||--o{ listing_brokerage : "CASCADE"
+    broker_profile ||--o{ listing_brokerage : "CASCADE"
+    listing ||--o{ listing_inquiry : "CASCADE"
+    app_member ||--o{ listing_inquiry : "buyer_id CASCADE"
+    listing_inquiry ||--o{ inquiry_message : "CASCADE"
+    app_member |o--o{ inquiry_message : "sender_id SET NULL"
+    app_member ||--o{ buyer_need : "CASCADE"
+    buyer_need ||--o{ buyer_need_region : "CASCADE"
+```
+
+### 8.3 정한 것
+
+- **지역은 행으로 나눴다.** `alert_subscription` 의 쉼표 문자열(2장 6번)을 되풀이하지 않으려고 `broker_region`·`buyer_need_region` 을 따로 두었다.
+  "강남구를 찾는 사람 수"처럼 지역으로 묶는 조회를 DB 가 바로 한다.
+- **중개사는 회원의 한 역할이다.** 별도 계정이 아니라 `broker_profile.member_id` 가 곧 PK. 등록번호는 유일하다.
+- **수락은 한 곳만.** `listing_brokerage` 는 여러 곳에 의뢰할 수 있지만 `ACCEPTED` 는 매물마다 하나. 받아들이는 순간 나머지 요청은 취소된다.
+  두 곳이 동시에 눌러도 한 곳만 되도록 매물 행을 잠그고 확인한다 (DB 제약은 아니다).
+- **올린 매물을 지우면 문의도 지워진다.** 거래가 끝난 매물은 지우지 말고 `DONE` 으로 바꾸게 안내한다.
+- **보낸 사람 이름은 사본.** 구매자나 중개사가 탈퇴해도 상대방 대화가 읽히도록 `sender_name` 을 남긴다. 집주인이 탈퇴하면 매물째 지워진다.
+- **가격 기록에 거래 방식을 함께 둔다.** 전세로 내놓았다가 매매로 바꾸면 같은 매물 안에서 금액의 뜻이 달라진다.
+
+### 8.4 기존 테이블에서 바뀐 것
+
+| 테이블 | 바뀐 것 | 까닭 |
+|---|---|---|
+| `app_member` | `purpose`, `asset_consented_at` 추가 | 목적을 기기 사이에서 이어 쓰고, 자산 정보는 따로 동의받는다 |
+| `alert_notification` | `target_type`·`target_id` 추가, **`onbid_cltrno` 를 비울 수 있게** | 알림이 공매 물건에만 묶여 있어 매물·문의·중개 알림을 담을 수 없었다 |
+| `favorite` | `target_type` 에 `LISTING` | 매물도 관심에 담는다 |
+| `document_access_log` | 구조는 그대로, **처음으로 쓰기 시작** | 등기 분석 결과를 연 기록. 테이블만 있고 아무도 쓰지 않았다 |
+| `analysis_source`, `analysis_finding`, `analysis_comparable` | 구조는 그대로, **처음으로 쓰기 시작** | 분석에 쓴 자료, 판정 하나하나, 견준 실거래를 행으로 남긴다. 그전에는 결과 JSON 한 칸뿐이었다 |
+
+### 8.5 DB 에 적용되는 순서
+
+`ddl-auto: update` 가 새 테이블과 열을 만든다. 이미 있는 열의 조건은 바꾸지 못하므로 두 가지를 기동할 때 따로 고친다.
+
+1. `RelaxedColumnPatcher` — `alert_notification.onbid_cltrno` 의 NOT NULL 을 푼다. 이미 풀려 있으면 아무 일도 하지 않는다.
+2. `OracleEnumCheckPatcher` — `favorite.target_type` 의 CHECK 목록에 `LISTING` 을 넣는다.
+
+모두 더하거나 푸는 변경이라 옛 버전 서버가 같은 DB 를 보고 있어도 동작한다. 지우거나 이름을 바꾸는 열은 없다.
+**Oracle 에는 아직 적용하지 않았다** — 이 버전의 백엔드를 처음 띄우는 때 적용된다. 확인은 H2 에서만 했다.
+
+## 9. 그동안 이 문서에 빠져 있던 테이블
+
+12월에 더해졌지만 그림에 없던 것들이다. 컬럼은 각 엔티티를 본다.
+
+| 도메인 | 테이블 | 외래키 |
+|---|---|---|
+| 회원 추가 정보 ([member-info.md](member-info.md)) | `member_household`, `member_child`, `member_education`, `member_work`, `member_income`, `member_asset`, `member_debt`, `member_vehicle`, `member_housing` | `member_id` → `app_member` CASCADE |
+| 〃 기록 | `member_info_log`, `member_apply_snapshot` | 〃 |
+| 커뮤니티 | `community_post`(답글은 `parent_id`), `community_image`, `community_report`, `community_block` | 글·회원에 CASCADE |
+| 조회 수 | `item_view_daily` (대상·날짜마다 한 행) | 없음 |
+| 단지 정보 | `apt_complex_building`(건축물대장), `apt_complex_dong`(동 자리), `apt_complex_parcel`(대지 경계) | 없음 — 단지 id 를 PK 로 쓰는 캐시 |
+| 운영 | `retention_run` (보존 기간 정리 이력) | 없음 |
+
+`member_asset`(8.1 의 `member_property` 와 이름이 비슷하다)은 **임대·분양 자격**을 따지는 금액 한 줄이고,
+`member_property` 는 **집 한 채**다. 동의도 따로 받는다. 합치지 않은 까닭은 자격 심사 기준 금액과 시세가 다른 값이기 때문이다.
+
+### 남은 정리거리
+
+| 문제 | 지금 | 하려면 |
+|---|---|---|
+| 테이블만 있고 쓰지 않는 것 6개 — `analysis_tenant`·`finding_evidence`, `knowledge_document`·`knowledge_chunk`, `outbox_event`·`processed_message` | 그대로 둠 | 근거 문서(RAG)와 메시지 큐를 도입할지 정한 뒤 쓰거나 지운다 |
+| `alert_subscription` 의 쉼표 문자열 | 그대로 둠 | 구독이 늘면 `buyer_need_region` 처럼 나눈다 |
+| "수락은 한 곳만"이 코드에만 있음 | 매물 행을 잠그고 확인 | Oracle 함수 기반 유일 인덱스를 손으로 건다 (`ddl-auto` 로는 못 만든다) |
