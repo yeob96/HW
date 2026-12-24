@@ -5,11 +5,14 @@ import { ISO_MAP_BG, type IsoMapHandle, createIsoMap, type OrbitState } from './
 import { countByRegion } from './isoCounts'
 import { IsoHoverTag } from './IsoHoverTag'
 import { IsoSea } from './IsoSea'
-import { isEmdMap, isLabelHiddenMap, isNearMap } from './mapScale'
+import { isEmdMap, isLabelHiddenMap, isNearMap, metersPerPx } from './mapScale'
 import { type DongLabels, addDongLabels } from './dongLabels'
+import { type FocusSpot, TiltShift } from './TiltShift'
+import { type Traffic, addTraffic } from './trafficLayer'
 import { MapScaleBar } from './MapScaleBar'
+import { useMapViewStore } from '../store/mapViewStore'
 import { useEffectiveTheme } from '../store/themeStore'
-import { type IsoPick, type IsoRegions, fitKorea, slabShift } from './isoMap'
+import { ISO_PITCH, type IsoPick, type IsoRegions, fitKorea, slabShift, slabTopPx } from './isoMap'
 
 /** 지금 보이는 범위 — 움직임이 멈출 때마다 (아파트 시세는 확대했을 때 보이는 시군구만 받는다) */
 export interface MapViewport {
@@ -172,6 +175,19 @@ function complexView(lng: number, lat: number, geometry: GeoJSON.Geometry | null
   ]
   return { box, center: [cx, cy] }
 }
+/** 또렷하게 둘 건물 높이 (m) — 아파트 30층쯤 */
+const FOCUS_TALL_M = 90
+
+/** 크게 보여 주는 단지가 화면에서 차지하는 타원 — 대지를 둘러싼 원이 기울어 보이는 모양에 건물 높이만큼 위로 늘린다 */
+function focusSpot(map: MapLibreMap, view: { box: [number, number, number, number]; center: [number, number] }): FocusSpot | null {
+  const perPx = metersPerPx(map)
+  if (!perPx) return null
+  const at = map.project(view.center)
+  const r = ((view.box[3] - view.center[1]) * 110_990) / perPx
+  const tilt = (ISO_PITCH * Math.PI) / 180
+  const tall = (FOCUS_TALL_M / perPx) * Math.sin(tilt)
+  return { x: Math.round(at.x), y: Math.round(at.y - slabTopPx() - tall / 2), rx: Math.round(r), ry: Math.round(r * Math.cos(tilt) + tall / 2) }
+}
 /** 서버에 브이월드 키가 없다는 답을 받았으면 이 접속 동안은 더 묻지 않는다 (받아 둔 것만 칠한다) */
 let parcelsOff = false
 
@@ -234,9 +250,15 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   const showSeqRef = useRef(0)
   /** 지금 크게 보여 주는 단지를 다시 맞추는 일 — 2D/3D 를 바꾸면 기울기가 달라져 단지가 창 뒤로 밀리므로. 다른 곳으로 옮기면 비운다 */
   const refitRef = useRef<(() => void) | null>(null)
+  const trafficRef = useRef<Traffic | null>(null)
+  /** 크게 보여 주는 단지의 자리 — 미니어처 효과가 이 둘레만 또렷하게 둔다 */
+  const focusRef = useRef<ReturnType<typeof complexView> | null>(null)
+  const [spot, setSpot] = useState<FocusSpot | null>(null)
   const leaveComplex = () => {
     showSeqRef.current++
     refitRef.current = null
+    focusRef.current = null
+    setSpot(null)
   }
   useImperativeHandle(
     ref,
@@ -271,6 +293,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
         touchedRef.current = true
         const go = (geometry: GeoJSON.Geometry | null | undefined, again = false) => {
           const view = complexView(lng, lat, geometry)
+          focusRef.current = view
           handleRef.current?.fitBox(view.box, again ? 450 : 900, padding)
           if (orbit) handleRef.current?.orbit(view.center[0], view.center[1], again)
         }
@@ -294,7 +317,10 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       },
       pauseOrbit: (paused) => handleRef.current?.pauseOrbit(paused),
       faceNorth: () => handleRef.current?.faceNorth(),
-      coverOrbit: (covered) => handleRef.current?.coverOrbit(covered),
+      coverOrbit: (covered) => {
+        handleRef.current?.coverOrbit(covered)
+        trafficRef.current?.cover(covered)
+      },
       onRotate: (listener) => {
         const m = handleRef.current?.map
         if (!m) return () => {}
@@ -657,6 +683,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   useEffect(() => {
     themeRef.current = theme
     dongRef.current?.setDark(theme === 'dark')
+    trafficRef.current?.setDark(theme === 'dark')
   }, [theme])
   useEffect(() => {
     if (!map || !parcels || !selectedId) return
@@ -671,6 +698,38 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       dongRef.current?.show([])
     }
   }, [map, parcels, selectedId])
+
+  // 미니어처 — 단지를 고르면 둘레를 흐리게 하고 길에 차를 띄운다. 2D 는 건물이 서 있지 않아 하지 않고, 움직임 줄이기를 켠 사람에게는 차를 띄우지 않는다
+  const miniature = useMapViewStore((s) => s.miniature && s.view === '3d')
+  useEffect(() => {
+    if (!map || !parcels) return
+    // 도는 동안(오빗)에도 단지는 제자리라 멈출 때마다 재면 된다
+    const place = () => {
+      const next = focusRef.current && focusSpot(map, focusRef.current)
+      setSpot((old) => (old && next && Math.abs(old.x - next.x) + Math.abs(old.y - next.y) + Math.abs(old.rx - next.rx) + Math.abs(old.ry - next.ry) < 6 ? old : next))
+    }
+    map.on('moveend', place)
+    return () => {
+      map.off('moveend', place)
+    }
+  }, [map, parcels])
+  useEffect(() => {
+    if (!map || !parcels) return
+    const traffic = addTraffic(map, themeRef.current === 'dark')
+    trafficRef.current = traffic
+    return () => {
+      trafficRef.current = null
+      traffic.destroy()
+    }
+  }, [map, parcels])
+  const selected = selectedId ? complexes.find((c) => c.id === selectedId) : undefined
+  const carsLng = miniature ? selected?.lng : null
+  const carsLat = miniature ? selected?.lat : null
+  useEffect(() => {
+    if (!map || carsLng == null || carsLat == null || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    trafficRef.current?.show(carsLng, carsLat)
+    return () => trafficRef.current?.hide()
+  }, [map, carsLng, carsLat])
 
   // 대지에 마우스를 올리면 그 대지를 진하게 하고 화면에 알린다(목록에서 그 단지를 밝힌다). 누르면 onParcelClick
   useEffect(() => {
@@ -717,6 +776,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       >
         <div ref={containerRef} className="h-full w-full" />
       </div>
+      <TiltShift spot={miniature && selectedId ? spot : null} />
       <IsoHoverTag pick={hoverTag ? hover : null} count={iso ? (counts.get(hover?.code ?? '') ?? 0) : null} unit="단지" className={hoverTagClassName} />
       {map && <MapScaleBar map={map} className="map-scale absolute bottom-3 left-3 z-40" />}
     </div>

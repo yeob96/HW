@@ -138,7 +138,7 @@ const SEA_MASK_URL = `/geo/korea-sea-mask.geojson?v=${GEO_VERSION}`
 export const ISO_SEA = { light: LIGHT_SEA, dark: DARK_SEA }
 
 /** 위도 36.5° (남한 가운데)에서 줌 0 의 화면 1px 가 몇 m 인지 — 지구 둘레 × cos(위도) ÷ 512 */
-const METERS_PER_PX_Z0 = (40_075_016.686 * Math.cos((36.5 * Math.PI) / 180)) / 512
+export const METERS_PER_PX_Z0 = (40_075_016.686 * Math.cos((36.5 * Math.PI) / 180)) / 512
 const SIN = Math.sin((ISO_PITCH * Math.PI) / 180)
 const COS = Math.cos((ISO_PITCH * Math.PI) / 180)
 const MAX_Z = 24
@@ -173,6 +173,11 @@ export function slabTopPx(): number {
 function lineShift(px: number): [number, number] {
   if (isFlatView()) return [0, 0]
   return [0, -px / COS]
+}
+
+/** 3D 보기에서 판 윗면의 높이 (m) — 화면에서 늘 같은 두께라 확대할수록 낮아진다. 판 위에 입체를 직접 그릴 때 */
+export function slabTopMeters(zoom: number): number {
+  return ((METERS_PER_PX_Z0 / SIN) * SLAB_PX) / 2 ** zoom
 }
 
 /** 바닥 좌표에 그리는 선·점을 판 윗면에 맞추는 옮김 (line-translate·circle-translate, viewport 기준) — 판이 떠 있지 않을 때 */
