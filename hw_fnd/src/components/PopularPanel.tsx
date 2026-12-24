@@ -192,7 +192,7 @@ const TICK_MS = 3000
 
 /**
  * 요약 칸 하나를 차지하는 TOP 10 — 닫혀 있을 때는 1위부터 한 줄씩 돌려 보이고(마우스를 올리면 멈춤),
- * 누르면 아래로 1–10위 목록이 열린다. 바깥을 누르거나 Esc 면 닫힌다.
+ * 누르면 아래로 1–10위 목록이 열린다. 목록의 닫기(×)·바깥을 누르거나 Esc 면 닫힌다.
  * 목록이 칸 밖으로 나와야 하므로 이 칸을 감싼 쪽은 overflow-hidden 이 아니어야 한다.
  */
 export function TopTenCell<T>({
@@ -253,6 +253,14 @@ export function TopTenCell<T>({
   const shown = count ? tick % count : 0
 
   const boxRef = useRef<HTMLDivElement>(null)
+  const toggleRef = useRef<HTMLButtonElement>(null)
+  /** 펼친 목록의 가장 큰 높이 — 칸 아래에서 화면 끝까지 (휴대폰의 아래 반 목록 창에서도 10위까지 끌어 볼 수 있게) */
+  const [room, setRoom] = useState(520)
+  /** 닫기(×) — 키보드로 쓰던 자리를 잃지 않게 여는 줄로 돌려놓는다 */
+  const close = () => {
+    setOpen(false)
+    toggleRef.current?.focus({ preventScroll: true })
+  }
   useEffect(() => {
     if (!open) return
     const down = (e: MouseEvent) => {
@@ -275,8 +283,12 @@ export function TopTenCell<T>({
     // min-w-0 — 좁은 화면의 한 줄 그리드에서 긴 제목이 칸을 넓혀 상자 밖으로 나가지 않고 … 로 잘리게
     <div ref={boxRef} className={`relative min-w-0 ${className}`} onMouseEnter={() => setHold(true)} onMouseLeave={() => setHold(false)}>
       <button
+        ref={toggleRef}
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setRoom(Math.max(240, window.innerHeight - (boxRef.current?.getBoundingClientRect().bottom ?? 0) - 18))
+          setOpen((v) => !v)
+        }}
         aria-expanded={open}
         aria-label={`TOP 10 ${periodLabel} 목록 ${open ? '닫기' : '열기'}`}
         className={`flex w-full cursor-pointer items-center text-left ${sm ? 'gap-2 px-2.5 py-1 text-xs' : 'gap-3 px-4 py-3'}`}
@@ -314,10 +326,21 @@ export function TopTenCell<T>({
       </button>
 
       {open && (
-        <div className={`absolute top-full ${popupAlign === 'left' ? 'left-0' : 'right-0'} z-50 mt-1.5 w-full min-w-72 rounded-xl border border-neutral-200 bg-white/90 p-3 text-sm shadow-xl backdrop-blur-sm dark:border-neutral-700 dark:bg-neutral-900/90`}>
-          <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
-            <h3 className="font-semibold text-neutral-900 dark:text-neutral-50">TOP 10</h3>
+        <div style={{ maxHeight: room }} className={`absolute top-full ${popupAlign === 'left' ? 'left-0' : 'right-0'} z-50 mt-1.5 flex w-full flex-col min-w-72 rounded-xl border border-neutral-200 bg-white/90 p-3 text-sm shadow-xl backdrop-blur-sm dark:border-neutral-700 dark:bg-neutral-900/90`}>
+          <div className="flex items-center gap-2">
+            <h3 className="font-semibold whitespace-nowrap text-neutral-900 dark:text-neutral-50">TOP 10</h3>
             <PeriodTabs value={period} onChange={setPeriod} />
+            <button
+              type="button"
+              onClick={close}
+              aria-label="TOP 10 닫기"
+              title="닫기"
+              className="-mr-1 flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-neutral-500 transition-colors hover:bg-neutral-500/15 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-50"
+            >
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden>
+                <path d="M6 6l12 12M18 6 6 18" />
+              </svg>
+            </button>
           </div>
           {view?.range && <p className="mt-1 text-xs text-neutral-400">{view.range}</p>}
           {error != null ? (
@@ -329,7 +352,7 @@ export function TopTenCell<T>({
           ) : count === 0 ? (
             <p className="py-6 text-center text-xs text-neutral-400">{empty}</p>
           ) : (
-            <ol className={`mt-2 ${loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}`}>
+            <ol className={`mt-2 min-h-0 overflow-y-auto overscroll-contain [scrollbar-width:thin] ${loading ? 'opacity-60 transition-opacity' : 'transition-opacity'}`}>
               {rows.map((r) => (
                 <li key={r.key}>
                   <TopTenRow row={r} onPick={() => setOpen(false)} />
