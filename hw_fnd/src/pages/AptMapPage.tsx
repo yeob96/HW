@@ -233,9 +233,13 @@ export function AptMapPage() {
     return out
   }, [regions])
 
-  /** 철도 노선도 — 처음부터 켜 두되, 전국에서는 노선이 지도를 덮으므로 시도로 들어간 뒤부터 보인다 */
-  const [rail, setRail] = useState(true)
-  const railShown = rail && (sido != null || focus != null)
+  /**
+   * 철도 노선도 — 읍면동(이나 단지)까지 들어가면 저절로 보이고, 그보다 넓은 전국·시도·시군구에서는 지도 설정 단추로 켠다.
+   * 단추로 고른 뜻(railPref)은 단계를 옮겨도 이어지고, 저절로와 같아지게 누르면 다시 저절로(null)에 맡긴다
+   */
+  const [railPref, setRailPref] = useState<boolean | null>(null)
+  const railAuto = area != null || picked?.open === true
+  const railShown = railPref ?? railAuto
   useEffect(() => mapControls.current?.setRail(railShown), [railShown])
 
   /** 시군구를 고른다 — fly 면 지도도 그 시군구로 (지역 창에서 고를 때. 지도에서 누르면 지도가 이미 옮겼다) */
@@ -746,7 +750,7 @@ export function AptMapPage() {
         inert={searchFolded && picked?.open === true}
         className={`absolute top-[22px] right-3 z-50 rounded-lg shadow-lg transition-[opacity,translate] duration-500 ease-out sm:top-[26px] sm:right-4 ${searchFolded && picked?.open ? 'pointer-events-none -translate-y-14 opacity-0' : ''}`}
       >
-        <MapToolsMenu controls={mapControls} zoom={false} rail={rail} onRail={setRail} railHint={railShown ? undefined : '시도를 누르면 보여요'} onOpenChange={setToolsOpen} />
+        <MapToolsMenu controls={mapControls} zoom={false} rail={railShown} onRail={(on) => setRailPref(on === railAuto ? null : on)} onOpenChange={setToolsOpen} />
       </div>
 
       {/* 도는 지도 멈춤·다시 시작과 나침반 — 단지를 골랐을 때만. 단지 창을 위까지 펼치면 설정 단추처럼 위로 올라가 사라진다 */}
