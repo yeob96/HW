@@ -35,7 +35,7 @@ const areaKey = (a: number) => Math.round(a * 10) / 10
 
 /**
  * 아파트 시세 지도에서 단지를 누르면 오른쪽에 뜨는 창 — 상세 화면으로 넘어가지 않고 지도 옆에서 본다.
- * 위에서부터: 단지명·알림·관심·닫기 / 주소·복사 / 최근 평균가와 평형 단추 · 작은 지도(누르면 크게·직장 거리) /
+ * 위에서부터: 단지명·알림·관심·닫기 / 주소·복사 / 최근 평균가와 매매·전세 바꾸기, 평형 단추 /
  * 시세 그래프(최근 3년·전체 기간·매매/전세·비교, 끌어 기간 보기)와 그 아래 그 기간의 거래 목록 / 분양 당시 정보 / 이야기(3개씩, 더보기).
  * 그래프에서 한 달을 누르거나 끌어 고르면 아래 목록이 그 기간만 보인다.
  * 비교를 켜면 있는 평형이 모두(10개까지) 골라지고 평형 단추가 여러 개 고르기로 바뀌어, 고른 평형마다 다른 색 선으로 전체 기간을 그린다.
@@ -148,7 +148,7 @@ export function ComplexSidePanel({
     const xs = pickArea.filter((a) => areas.includes(a))
     return xs.length === areas.length ? [] : xs
   }, [pickArea, areas])
-  /** 구조도·관리비·분양 칸의 평형 — 비교가 아니고 하나만 골랐으면 그 평형, 아니면 거래가 가장 많은 평형 */
+  /** 관리비·분양 칸의 평형 — 비교가 아니고 하나만 골랐으면 그 평형, 아니면 거래가 가장 많은 평형 */
   const planArea = useMemo(() => {
     if (!compare && chosen.length === 1) return chosen[0]
     const counts = new Map<number, number>()
@@ -330,9 +330,10 @@ export function ComplexSidePanel({
         })}
       >
         <div className="flex items-start gap-2">
-          <div className="flex min-w-0 flex-1 items-center gap-2.5 pt-0.5">
-            <h2 className="min-w-0 truncate text-lg font-bold">{c.aptNm}</h2>
-            <DealSwitch deal={deal} onChange={setDeal} />
+          <div className="@container flex h-8 min-w-0 flex-1 items-center">
+            <h2 title={c.aptNm} className={`min-w-0 font-bold ${nameSize(c.aptNm)}`}>
+              {c.aptNm}
+            </h2>
           </div>
           <button type="button" onClick={() => setToast('이 단지의 신규 실거래가·댓글 알림은 준비 중이에요')} aria-label="신규 실거래가·댓글 알림 받기" title="신규 실거래가·댓글 알림 받기" className={iconBtn}>
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
@@ -364,74 +365,61 @@ export function ComplexSidePanel({
       </header>
 
       <div inert={down} className="min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-4">
-        {/* 3. 최근 평균가 · 평형 단추 | 작은 지도 */}
-        <div className="flex gap-3">
-          <div className="min-w-0 flex-1">
-            <p className="text-xs text-neutral-500 dark:text-neutral-400">
-              최근 {valueName} 평균가 <span className="text-neutral-400">(6개월{recent.count ? ` · ${recent.count}건` : ''})</span>
-            </p>
-            <p className="mt-0.5 flex flex-wrap items-baseline gap-x-2">
-              {/* 휴대폰은 한 줄에 들어가게 조금 작게 (예전에는 '28억 / 8,861만 / 원' 세 줄로 꺾였다) */}
-              <span className="text-xl font-bold whitespace-nowrap text-orange-600 sm:text-2xl dark:text-orange-400">
-                {!detail ? '…' : recent.avg != null ? formatManwon(recent.avg) : '거래 없음'}
+        {/* 3. 최근 평균가 | 매매·전세 바꾸기 / 평형 단추 — 매매·전세는 아래 평균가·그래프·거래 목록을 바꾼다. 단지명 옆에 두면 휴대폰에서 이름이 잘린다 */}
+        <div className="flex items-center justify-between gap-2">
+          <p className="min-w-0 truncate text-xs text-neutral-500 dark:text-neutral-400">
+            최근 {valueName} 평균가 <span className="text-neutral-400">(6개월{recent.count ? ` · ${recent.count}건` : ''})</span>
+          </p>
+          <DealSwitch deal={deal} onChange={setDeal} />
+        </div>
+        <p className="flex flex-wrap items-baseline gap-x-2">
+          {/* 휴대폰은 한 줄에 들어가게 조금 작게 (예전에는 '28억 / 8,861만 / 원' 세 줄로 꺾였다) */}
+          <span className="text-xl font-bold whitespace-nowrap text-orange-600 sm:text-2xl dark:text-orange-400">
+            {!detail ? '…' : recent.avg != null ? formatManwon(recent.avg) : '거래 없음'}
+          </span>
+          {recent.pct != null && (
+            // 등락률과 ? 를 한 덩어리로 — ? 는 등락률 글자 높이 가운데에 (큰 가격 글자 가운데가 아니라)
+            <span className="inline-flex items-center gap-1">
+              <span className={`text-sm font-semibold ${recent.pct > 0 ? 'text-rose-500' : recent.pct < 0 ? 'text-blue-500' : 'text-neutral-400'}`}>
+                {recent.pct > 0 ? '+' : ''}
+                {recent.pct}%
               </span>
-              {recent.pct != null && (
-                // 등락률과 ? 를 한 덩어리로 — ? 는 등락률 글자 높이 가운데에 (큰 가격 글자 가운데가 아니라)
-                <span className="inline-flex items-center gap-1">
-                  <span className={`text-sm font-semibold ${recent.pct > 0 ? 'text-rose-500' : recent.pct < 0 ? 'text-blue-500' : 'text-neutral-400'}`}>
-                    {recent.pct > 0 ? '+' : ''}
-                    {recent.pct}%
-                  </span>
-                  {/* 휴대폰은 ? 가 창 왼쪽 끝으로 꺾여 와 가운데 맞춤이면 설명이 창 밖으로 잘리므로 ? 왼쪽 끝에 맞춘다 */}
-                  <InfoTip label={`최근 6개월간 ${valueName}가 등락률 — 직전 6개월 평균 대비`} place="top-full left-0 mt-1.5 sm:left-1/2 sm:-translate-x-1/2">
-                    최근 6개월간 {valueName}가 등락률
-                    <br />
-                    <span className="opacity-75">최근 6개월 평균 {valueName}가를 그 앞 6개월(7~12개월 전) 평균과 견준 비율</span>
-                  </InfoTip>
-                </span>
-              )}
-            </p>
-            {detail && recent.avg == null && recent.last && (
-              <p className="text-xs text-neutral-500">
-                마지막 거래 {dotDate(recent.last.date)} {eok(recent.last.value)}
-              </p>
-            )}
-            {/* 평형 — 체크해 여러 개를 고르는 드롭다운. 비교면 고른 평형마다 선 하나(선 색 점), 아니면 고른 평형들을 합쳐 본다 */}
-            <div className="mt-2">
-              {compare ? (
-                <AreaSelect
-                  areas={areas}
-                  picked={compareAreas}
-                  colorOf={(a) => SERIES_COLORS[compareAreas.indexOf(a) % SERIES_COLORS.length]}
-                  onToggle={toggleCompareArea}
-                  summary={compareAreas.length ? `${compareAreas.length}개 평형 비교` : '비교할 평형을 고르세요'}
-                  note={areas.length > SERIES_COLORS.length ? `한 번에 ${SERIES_COLORS.length}개까지 견줘요` : undefined}
-                />
-              ) : (
-                <AreaSelect
-                  areas={areas}
-                  picked={singleArea ? areas : chosen}
-                  disabled={singleArea}
-                  onAll={() => setPickArea([])}
-                  onToggle={(a) => setPickArea(chosen.includes(a) ? chosen.filter((x) => x !== a) : [...chosen, a].sort((p, q) => p - q))}
-                  summary={
-                    singleArea ? formatArea(areas[0], 1) : chosen.length === 0 ? '전체 평형' : chosen.length === 1 ? formatArea(chosen[0], 1) : `${formatArea(chosen[0], 1)} 외 ${chosen.length - 1}개`
-                  }
-                />
-              )}
-            </div>
-          </div>
-          {/* 작은 지도 — 누르면 크게 보기 (직장까지 거리 계산하기) */}
-          {c.lat != null && c.lng != null && (
-            <button type="button" onClick={() => setMapOpen(true)} aria-label="지도 크게 보기 · 직장까지 거리" title="지도 크게 보기 · 직장까지 거리 계산" className="relative h-24 w-24 shrink-0 cursor-pointer overflow-hidden rounded-xl border sm:h-28 sm:w-32 border-neutral-300 dark:border-neutral-700">
-              <span className="pointer-events-none absolute inset-0">
-                {/* 작은 지도에는 정보(i) 단추를 숨긴다 — 출처는 크게 보기 창과 뒤의 큰 지도에 있다 */}
-                <span className="absolute inset-0 [&_.maplibregl-ctrl-attrib]:hidden!">
-                  <OnbidLocationMap lat={c.lat} lng={c.lng} approx={c.approximateLocation} bare />
-                </span>
-              </span>
-              <span className="absolute inset-x-0 bottom-0 bg-black/55 px-1 py-0.5 text-center text-[10px] font-medium text-white">지도 · 직장 거리</span>
-            </button>
+              {/* 휴대폰은 ? 가 창 오른쪽에 치우쳐 있어 설명을 가운데보다 조금 왼쪽으로 — 창 밖으로 잘리지 않게 */}
+              <InfoTip label={`최근 6개월간 ${valueName}가 등락률 — 직전 6개월 평균 대비`} place="top-full left-1/2 mt-1.5 -translate-x-[60%]">
+                최근 6개월간 {valueName}가 등락률
+                <br />
+                <span className="opacity-75">최근 6개월 평균 {valueName}가를 그 앞 6개월(7~12개월 전) 평균과 견준 비율</span>
+              </InfoTip>
+            </span>
+          )}
+        </p>
+        {detail && recent.avg == null && recent.last && (
+          <p className="text-xs text-neutral-500">
+            마지막 거래 {dotDate(recent.last.date)} {eok(recent.last.value)}
+          </p>
+        )}
+        {/* 평형 — 체크해 여러 개를 고르는 드롭다운. 비교면 고른 평형마다 선 하나(선 색 점), 아니면 고른 평형들을 합쳐 본다 */}
+        <div className="mt-2">
+          {compare ? (
+            <AreaSelect
+              areas={areas}
+              picked={compareAreas}
+              colorOf={(a) => SERIES_COLORS[compareAreas.indexOf(a) % SERIES_COLORS.length]}
+              onToggle={toggleCompareArea}
+              summary={compareAreas.length ? `${compareAreas.length}개 평형 비교` : '비교할 평형을 고르세요'}
+              note={areas.length > SERIES_COLORS.length ? `한 번에 ${SERIES_COLORS.length}개까지 견줘요` : undefined}
+            />
+          ) : (
+            <AreaSelect
+              areas={areas}
+              picked={singleArea ? areas : chosen}
+              disabled={singleArea}
+              onAll={() => setPickArea([])}
+              onToggle={(a) => setPickArea(chosen.includes(a) ? chosen.filter((x) => x !== a) : [...chosen, a].sort((p, q) => p - q))}
+              summary={
+                singleArea ? formatArea(areas[0], 1) : chosen.length === 0 ? '전체 평형' : chosen.length === 1 ? formatArea(chosen[0], 1) : `${formatArea(chosen[0], 1)} 외 ${chosen.length - 1}개`
+              }
+            />
           )}
         </div>
 
@@ -541,8 +529,30 @@ export function ComplexSidePanel({
         </section>
         {detail && <p className="mt-1 text-[10px] text-neutral-400">{detail.sourceNote}</p>}
 
-        {/* 4-1. 단지 정보 — 구조도 자리 | 세대수·사용승인·동수·최고층·용적률·건폐율 · 관리비 · 주차공간 */}
-        <ComplexInfoBox complexId={c.id} area={planArea} className={`mt-3 ${BOX_BG}`} />
+        {/* 4-1. 단지 정보 — 작은 지도(누르면 크게·직장까지 거리) | 세대수·사용승인·동수·최고층·용적률·건폐율 · 관리비 · 주차공간 */}
+        <ComplexInfoBox
+          complexId={c.id}
+          area={planArea}
+          className={`mt-3 ${BOX_BG}`}
+          map={
+            c.lat != null &&
+            c.lng != null && (
+              <button
+                type="button"
+                onClick={() => setMapOpen(true)}
+                aria-label="지도 크게 보기 · 직장까지 거리"
+                title="지도 크게 보기 · 직장까지 거리 계산"
+                className="relative aspect-[2/1] w-full cursor-pointer overflow-hidden rounded-lg border border-neutral-300 @lg:aspect-[4/3] dark:border-neutral-700"
+              >
+                {/* 작은 지도에는 정보(i) 단추를 숨긴다 — 출처는 크게 보기 창과 뒤의 큰 지도에 있다 */}
+                <span className="pointer-events-none absolute inset-0 [&_.maplibregl-ctrl-attrib]:hidden!">
+                  <OnbidLocationMap lat={c.lat} lng={c.lng} approx={c.approximateLocation} bare />
+                </span>
+                <span className="absolute inset-x-0 bottom-0 bg-black/55 px-1 py-1 text-center text-xs font-medium text-white">지도 · 직장 거리</span>
+              </button>
+            )
+          }
+        />
 
         {/* 5. 분양 당시 정보 · 경쟁률 | 이야기 */}
         <div className="mt-3 space-y-3">
@@ -716,6 +726,19 @@ function DealSwitch({ deal, onChange }: { deal: Deal; onChange: (deal: Deal) => 
       ))}
     </div>
   )
+}
+
+/**
+ * 단지명 글자 크기 — 휴대폰 폭에서 한 줄에 안 들어가면 조금 작게, 더 길면 작은 글자 두 줄로 (줄 높이가 같아 머리 부분은 커지지 않는다).
+ * 그 이름이 큰 글자(한 글자 18px)로 한 줄에 다 들어갈 만큼 넓으면(@xs 320px · @md 448px) 큰 글자로
+ */
+function nameSize(name: string): string {
+  // 한글 한 글자를 1 로 — 영문·숫자는 그보다 좁다
+  const width = [...name].reduce((w, ch) => w + (ch >= 'ㄱ' ? 1 : 0.6), 0)
+  if (width <= 10) return 'truncate text-lg'
+  if (width <= 11.5) return 'truncate text-base @xs:text-lg'
+  if (width <= 17) return 'line-clamp-2 text-sm leading-4 @xs:line-clamp-1 @xs:text-lg @xs:leading-7'
+  return `line-clamp-2 text-sm leading-4 ${width <= 24 ? '@md:line-clamp-1 @md:text-lg @md:leading-7' : ''}`
 }
 
 /** 그래프 탭 — 칸을 나눠 가득, 고른 탭은 아래 굵은 줄 */

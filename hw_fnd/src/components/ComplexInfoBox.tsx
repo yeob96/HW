@@ -5,13 +5,12 @@ import { InfoTip } from './InfoTip'
 
 /**
  * 아파트 시세 단지 창의 '단지 정보' 칸 — 시세 그래프 아래, 분양 당시 정보 위.
- * 왼쪽은 평형 구조도 자리, 오른쪽은 건축물대장에서 읽은 세대수·사용승인·동수·최고층·용적률·건폐율, K-apt 의 관리비, 주차공간.
- * 출처와 관리비의 여름·겨울 금액은 오른쪽 물음표 안에 둔다. 구조도는 아직 받을 곳이 없어 자리만 둔다. area 는 지금 보는 전용면적(㎡) — 구조도 칸의 이름표와 관리비 추정에 쓴다
+ * 왼쪽은 작은 지도(부르는 쪽이 준다 — 없으면 한 칸으로), 오른쪽은 건축물대장에서 읽은 세대수·사용승인·동수·최고층·용적률·건폐율, K-apt 의 관리비, 주차공간.
+ * 출처와 관리비의 여름·겨울 금액은 오른쪽 물음표 안에 둔다. area 는 지금 보는 전용면적(㎡) — 관리비 추정에 쓴다
  */
-export function ComplexInfoBox({ complexId, area, className = '' }: { complexId: string; area: number | null; className?: string }) {
+export function ComplexInfoBox({ complexId, area, map, className = '' }: { complexId: string; area: number | null; map?: ReactNode; className?: string }) {
   const loaded = useLoad(`building:${complexId}`, (signal) => fetchComplexBuilding(complexId, signal))
   const b: ComplexBuilding | null = loaded.loading ? null : (loaded.data ?? null)
-  const areaLabel = area != null ? `${Math.round(area)}㎡` : null
   const source = b?.available && b.source && (
     <InfoTip label="단지 정보·주차공간 출처" place={TIP_PLACE}>
       단지 정보·주차공간 — {b.source} 기준
@@ -20,18 +19,8 @@ export function ComplexInfoBox({ complexId, area, className = '' }: { complexId:
 
   return (
     <section aria-label="단지 정보" className={`@container rounded-xl border border-neutral-300/70 p-3 dark:border-neutral-700/70 ${className}`}>
-      <div className="grid gap-4 @lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
-        {/* 구조도 — 받을 곳이 생기면 그림을, 누르면 화면 가운데 크게 */}
-        <div className="relative flex aspect-[2/1] items-center @lg:aspect-[4/3] justify-center overflow-hidden rounded-lg border border-dashed border-neutral-300 bg-neutral-500/5 dark:border-neutral-700">
-          {areaLabel && <span className="absolute top-2 left-2 rounded bg-neutral-700 px-1.5 py-0.5 text-[11px] font-semibold text-white dark:bg-neutral-600">{areaLabel}</span>}
-          <div className="text-center text-xs text-neutral-400">
-            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinejoin="round" aria-hidden className="mx-auto mb-1.5 opacity-70">
-              <rect x="3" y="3" width="18" height="18" rx="1.5" />
-              <path d="M3 11h8V3M11 15v6M15 11h6M15 11v4" />
-            </svg>
-            평형 구조도는 준비 중이에요
-          </div>
-        </div>
+      <div className={`grid gap-4 ${map ? '@lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]' : ''}`}>
+        {map}
 
         {/* 단지 정보 · 관리비 · 주차공간 */}
         <div className="min-w-0 text-sm">
