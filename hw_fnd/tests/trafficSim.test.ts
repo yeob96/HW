@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { CAR_FLOATS, type RoadLine, TrafficSim } from '../src/utils/trafficSim.ts'
+import { CAR_FLOATS, type RoadLine, TrafficSim, viewScale } from '../src/utils/trafficSim.ts'
 
 /** 늘 같은 순서로 나오는 난수 */
 function seeded(seed = 7) {
@@ -126,4 +126,24 @@ test('소통 상태 — 멀거나 가로지르는 도로는 상관없고, 상한
   full.setFlow([flow('JAM'), flow('JAM', [[300, 5], [-300, 5]])])
   full.setRoads([twoWay], 400)
   assert.equal(full.count, 20)
+})
+
+test('멀리서 보면 차를 키우고, 마주 오는 차와 겹치지 않게 길도 넓힌다', () => {
+  // 가까이서는 실제 크기, 휴대폰에서 큰 단지(1m 가 0.28px)를 볼 때도 승용차가 4.5px 은 되게
+  assert.deepEqual(viewScale(1), { car: 1, road: 1 })
+  assert.ok(5.6 * viewScale(0.28).car * 0.28 >= 4.5)
+  const far = viewScale(0.28)
+  assert.ok(far.road > 1 && far.road < far.car)
+  assert.deepEqual(viewScale(0.01), viewScale(0.1), '아주 멀어도 끝없이 키우지 않는다')
+
+  const side = (scale: { car: number; road: number }) => {
+    const sim = new TrafficSim(100, seeded())
+    sim.scale = scale
+    sim.setRoads([twoWay], 400)
+    const list = cars(sim).filter((c) => c.cos > 0.99)
+    return { y: Math.min(...list.map((c) => -c.y)), size: Math.max(...list.map((c) => c.size)) }
+  }
+  const [near, wide] = [side({ car: 1, road: 1 }), side(far)]
+  assert.ok(Math.abs(wide.y - near.y * far.road) < 0.01)
+  assert.ok(wide.size > near.size * 3)
 })

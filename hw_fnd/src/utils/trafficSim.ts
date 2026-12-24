@@ -59,6 +59,20 @@ const FLOW_SHARE = 0.4
 /** 길을 실제 폭으로 그릴 때 — 연결로는 반 */
 export const roadWidth = (cls: RoadClass, ramp = false) => ROAD[cls].width * (ramp ? 0.5 : 1)
 
+/** 화면에서 승용차가 이보다(px) 짧아지면 키워서 그린다 — 큰 단지나 휴대폰은 지도가 덜 확대돼 차가 점처럼 보인다 */
+const MIN_CAR_PX = 5
+const CAR_MAX = 4.5
+/**
+ * 1m 가 몇 px 인지에 따라 차와 길을 실제보다 몇 배로 그릴지. 차를 키우면 마주 오는 차와 겹치므로 길 폭(과 차로 사이)도 넓히되,
+ * 똑같이 넓히면 멀리서 길이 동네를 덮어 늘어난 몫의 반만
+ */
+export function viewScale(pxPerM: number): { car: number; road: number } {
+  const car = Math.min(CAR_MAX, Math.max(1, MIN_CAR_PX / (SEDAN.length * pxPerM)))
+  return { car, road: 1 + (car - 1) / 2 }
+}
+/** viewScale 이 꺾이는 1m 당 px — 이 사이사이는 길 폭이 1m 당 px 에 곧게 비례한다 */
+export const scaleBends = () => [MIN_CAR_PX / SEDAN.length / CAR_MAX, MIN_CAR_PX / SEDAN.length]
+
 /** 이만큼(m) 떨어진 끝점까지 같은 교차로로 본다 */
 const JOIN_M = 1.5
 /** 새로 나타나거나 막다른 길에서 사라질 때 커지고 작아지는 시간(초)·거리(m) */
@@ -146,6 +160,8 @@ export class TrafficSim {
   private grid = new Map<string, { edge: Edge; i: number }[]>()
   private readonly maxCars: number
   private readonly random: () => number
+  /** 차와 길을 실제보다 몇 배로 그리는지 (viewScale) — 앞차와의 간격·길에서 비켜 달리는 거리도 그만큼 */
+  scale = { car: 1, road: 1 }
   private radius = 0
   private flowGrid = new Map<string, FlowPiece[]>()
   /** 길마다 한 번만 견준다 */
@@ -273,12 +289,12 @@ export class TrafficSim {
     }
   }
 
-  /** 그릴 수를 채우고 차 수를 돌려준다. grow 는 전체를 키우고 줄이는 배율 (0~1) */
+  /** 그릴 수를 채우고 차 수를 돌려준다. grow 는 나타나고 사라질 때의 크기 (0~1) */
   fill(out: Float32Array, grow = 1): number {
     let o = 0
     for (const c of this.cars) {
       const left = c.next ? 1 : Math.min(1, (c.edge.len - c.s) / SHRINK_M)
-      const k = grow * Math.min(1, c.age / GROW_SEC) * Math.max(0, left)
+      const k = this.scale.car * grow * Math.min(1, c.age / GROW_SEC) * Math.max(0, left)
       out[o++] = c.x
       out[o++] = c.y
       out[o++] = Math.cos(c.heading)
@@ -310,7 +326,7 @@ export class TrafficSim {
         const lead = list[i + 1]
         let target = want
         if (lead && lead.dir === c.dir && lead.lane === c.lane) {
-          const gap = lead.s - c.s - (lead.kind.length + c.kind.length) / 2
+          const gap = lead.s - c.s - ((lead.kind.length + c.kind.length) / 2) * this.scale.car
           if (gap < 4) target = Math.min(want, lead.v * 0.7)
           else if (gap < 14) target = Math.min(want, lead.v)
         }
@@ -324,7 +340,7 @@ export class TrafficSim {
     const heading = c.dir > 0 ? p.heading : p.heading + Math.PI
     // 꺾인 곳에서 휙 돌지 않고 부드럽게
     c.heading += angleBetween(c.heading, heading) * Math.min(1, dt * 9)
-    const side = sideOf(c.edge, c.lane)
+    const side = sideOf(c.edge, c.lane) * this.scale.road
     // 달리는 방향의 오른쪽으로 비켜서 (우측통행)
     c.x = p.x + Math.sin(c.heading) * side
     c.y = p.y - Math.cos(c.heading) * side

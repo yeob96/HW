@@ -1,5 +1,5 @@
 import type { CustomLayerInterface, ExpressionSpecification, Map as MapLibreMap } from 'maplibre-gl'
-import { BUSY_MAX, CAR_FLOATS, type FlowLevel, type RoadClass, type RoadLine, TrafficSim, roadWidth } from '../utils/trafficSim'
+import { BUSY_MAX, CAR_FLOATS, type FlowLevel, type RoadClass, type RoadLine, scaleBends, TrafficSim, roadWidth, viewScale } from '../utils/trafficSim'
 import { METERS_PER_PX_Z0, slabTopMeters } from './isoMap'
 import { link, localMatrix } from './mapGl'
 import { metersPerPx } from './mapScale'
@@ -12,12 +12,8 @@ const MAX_CARS = 350
 const MAX_CARS_TOUCH = 130
 /** 단지에서 이보다 먼 길은 쓰지 않는다 (m) */
 const MAX_RADIUS = 1000
-/** 이보다 멀리서 보면(확대가 덜 되면) 차가 점만 해서 띄우지 않는다 */
-const MIN_ZOOM = 14.8
-/** 화면에서 차가 이보다(px) 짧아지면 키워서 그린다 — 휴대폰은 지도가 덜 확대돼 점처럼 보인다. 길 밖으로 넘치지 않게 GROW_MAX 배까지 */
-const MIN_CAR_PX = 5
-const CAR_M = 5.6
-const GROW_MAX = 1.7
+/** 이보다 멀리서 보면(확대가 덜 되면) 차가 점만 해서 띄우지 않는다 — 휴대폰에서 헬리오시티처럼 큰 단지가 14.1, 작은 휴대폰은 13.5 즈음이라 그보다 아래로 */
+const MIN_ZOOM = 13
 /** 지도 타일이 이어서 올 때 길을 다시 읽는 간격 (ms) */
 const TILE_GAP_MS = 400
 /** 나타나고 사라지는 시간 (초) */
@@ -127,9 +123,9 @@ export function addTraffic(map: MapLibreMap, dark: boolean): Traffic {
         return
       }
       if (origin && gpu && map.getZoom() >= MIN_ZOOM) {
+        sim.scale = viewScale(2 ** map.getZoom() / METERS_PER_PX_Z0)
         sim.step(dt)
-        const px = (CAR_M * 2 ** map.getZoom()) / METERS_PER_PX_Z0
-        const count = sim.fill(buffer, grow * Math.min(GROW_MAX, Math.max(1, MIN_CAR_PX / px)))
+        const count = sim.fill(buffer, grow)
         const matrix = localMatrix(args.defaultProjectionData.mainMatrix, origin)
         gpu.draw(gl, matrix, buffer, count, slabTopMeters(map.getZoom()), night)
       }
@@ -197,15 +193,18 @@ function toLocal({ lng, lat }: { lng: number; lat: number }) {
   return (p: number[]): [number, number] => [(p[0] - lng) * kx, (p[1] - lat) * M_PER_LAT]
 }
 
-/** 길을 실제 폭(m)으로 — 확대할수록 두 배씩 */
+/** 길을 실제 폭(m)으로 — 확대할수록 두 배씩, 멀리서는 차를 키운 만큼 조금 더 넓게 */
 function realWidth(): ExpressionSpecification {
   const meters: ExpressionSpecification = [
     '*',
     ['match', ['get', 'class'], ...CLASSES.flatMap((c) => [c, roadWidth(c)]), 4] as unknown as ExpressionSpecification,
     ['case', ['==', ['get', 'ramp'], 1], 0.5, 1],
   ]
-  const at = (z: number): ExpressionSpecification => ['*', meters, 2 ** z / METERS_PER_PX_Z0]
-  return ['interpolate', ['exponential', 2], ['zoom'], 13, at(13), 20, at(20)]
+  const stops = [13, ...scaleBends().map((px) => Math.log2(px * METERS_PER_PX_Z0)), 20].flatMap((z): [number, ExpressionSpecification] => {
+    const pxPerM = 2 ** z / METERS_PER_PX_Z0
+    return [z, ['*', meters, pxPerM * viewScale(pxPerM).road]]
+  })
+  return ['interpolate', ['exponential', 2], ['zoom'], ...stops] as unknown as ExpressionSpecification
 }
 
 interface Gpu {
