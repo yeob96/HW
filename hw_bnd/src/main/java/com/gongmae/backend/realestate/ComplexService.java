@@ -104,6 +104,42 @@ public class ComplexService {
 		return result;
 	}
 
+	/** 한 번에 요약하는 단지 수 */
+	static final int MAX_PICKED = 200;
+
+	/**
+	 * 고른 단지들의 요약 — 관심·내 집 목록. 준 차례대로, 모르는 단지와 거래가 없는 단지는 뺀다.
+	 * 여러 시군구에 흩어져 있어도 바로 뜨게 받아 둔 거래로만 셈한다 (실거래를 새로 받지 않는다)
+	 */
+	public List<ComplexSummary> picked(Collection<String> ids) {
+		List<String> wanted = ids.stream().map(String::strip).filter(id -> !id.isEmpty()).distinct().toList();
+		if (wanted.size() > MAX_PICKED) {
+			throw com.gongmae.backend.common.ApiException
+					.badRequest("단지는 한 번에 " + MAX_PICKED + "개까지 볼 수 있어요.");
+		}
+		if (wanted.isEmpty()) {
+			return List.of();
+		}
+		LocalDate today = today();
+		Map<String, List<AptTrade>> byComplex = trades
+				.findActiveByComplexes(wanted, today.minusMonths(sync.months()))
+				.stream()
+				.collect(Collectors.groupingBy(AptTrade::getComplexId));
+		Map<String, AptComplex> byId = complexes.findAllById(wanted).stream()
+				.filter(c -> byComplex.containsKey(c.getId()))
+				.collect(Collectors.toMap(AptComplex::getId, c -> c));
+		geocode.locate(List.copyOf(byId.values()));
+		List<ComplexSummary> result = new ArrayList<>();
+		for (String id : wanted) {
+			AptComplex c = byId.get(id);
+			ComplexStats stats = c == null ? null : ComplexStats.of(byComplex.get(id), today, null, null);
+			if (stats != null) {
+				result.add(summary(c, stats));
+			}
+		}
+		return result;
+	}
+
 	/** 지정한 단지들의 정확한 좌표를 채워 다시 요약한다 */
 	public List<ComplexSummary> relocate(List<ComplexSummary> list) {
 		List<AptComplex> targets = complexes.findAllById(list.stream().map(ComplexSummary::id).toList());

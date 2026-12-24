@@ -135,6 +135,7 @@
 | GET | `/api/news?lawdCd=` | 시군구(구가 나뉜 시는 시)의 부동산 뉴스 20건, 새것부터 — `{configured, query, searchUrl, items[{title, description, link, originalLink, publishedAt}]}`. `title` 에는 네이버가 준 `<b>`·`&quot;` 가 그대로. 키가 없으면 `configured: false` 에 `items` 는 빈 목록 |
 | GET | `/api/regions/{lawdCd}/complexes?areaMin=&areaMax=` | 시군구의 단지 목록. 처음엔 실거래가를 받아 오느라 수 초~수십 초 |
 | GET | `/api/complexes/{id}` | 단지 상세 (월별 시세·매매·전월세) |
+| GET | `/api/complexes/picked?ids=a,b` | 고른 단지들의 요약 — 관심·내 집 목록. 준 차례대로 200개까지, 받아 둔 거래로만 셈한다. 모르거나 거래가 없는 단지는 빠진다 |
 | GET | `/api/complexes/{id}/building` | 단지 건물 정보 — 건축물대장 총괄표제부·표제부(단지 좌표가 든 필지)의 세대수·동수·최고층·사용승인·용적률·건폐율·주차대수. 못 찾으면 `available=false` 와 까닭 (DB 에 두고 반년마다 다시 받는다, 다시 받다 실패하면 둔 것을 보여 준다) |
 | GET | `/api/complexes/{id}/dongs` | 단지의 동 번호와 자리 `[{name:"101동", lat, lng, floors}]` — 브이월드 건물통합정보에서 단지 대지 안의 사는 동만 (상가·경비실 제외). 한 번 받으면 DB 에 두고, 없거나 못 받으면 `[]` |
 | GET | `/api/complexes/{id}/traffic` | 단지 둘레(1km) 도로의 지금 소통 상태 `{observedAt, roads:[{level:"FREE"\|"SLOW"\|"JAM", path:[[경도, 위도], …]}]}` — `path` 는 달리는 방향대로. **기본은 꺼 둔다**(`ROAD_TRAFFIC_ENABLED`): 꺼져 있거나 못 받으면 `observedAt: null` 에 빈 목록. 5분 동안 같은 답 |

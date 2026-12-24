@@ -69,6 +69,14 @@ class RealEstateApiTest {
 	}
 
 	@Test
+	@DisplayName("고른 단지 요약: 로그인 없이, 모르는 단지는 빠진 빈 목록")
+	void pickedComplexes() throws Exception {
+		mvc.perform(get("/api/complexes/picked").param("ids", "no-such,also-no"))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.length()").value(0));
+	}
+
+	@Test
 	@DisplayName("장소 검색: 빈 검색어 → 400")
 	void blankPlaceQuery() throws Exception {
 		expectBadRequest(mvc.perform(get("/api/geo/search").param("q", "   ")), "/api/geo/search", "검색어");

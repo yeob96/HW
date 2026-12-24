@@ -56,6 +56,11 @@ interface AuthState {
   prefs: Record<string, Preferences>
   /** 서버에 저장된 관심 목록 id (저장하지 않고 로그인할 때마다 받는다) */
   favorites: Favorites
+  /**
+   * 관심 목록의 내용(이름·주소·좌표), 최근에 담은 것부터 — 아직 받지 않았으면 null. 하트를 꺼도 여기서는 빼지 않는다
+   * (보고 있는 것이 갑자기 사라지지 않게 — 지금 담긴 것은 favorites 로 거른다)
+   */
+  favoriteViews: FavoriteView[] | null
 
   signup: (input: { id: string; password: string; email: string; phone: string; address: string }) => Promise<Result>
   login: (id: string, password: string) => Promise<Result>
@@ -114,13 +119,34 @@ export const useAuthStore = create<AuthState>()(
       const toggleFavorite = async (type: FavoriteType, id: string, snapshot?: FavoriteSnapshot) => {
         if (!get().me) return
         const before = get().favorites
+        const views = get().favoriteViews
         const on = before[type].includes(id)
         set({ favorites: { ...before, [type]: on ? before[type].filter((v) => v !== id) : [...before[type], id] } })
+        if (!on && views) {
+          const known = views.find((v) => v.targetType === type && v.targetId === id)
+          const s = snapshot
+          const added: FavoriteView = known ?? {
+            targetType: type,
+            targetId: id,
+            createdAt: new Date().toISOString(),
+            title: s?.title ?? null,
+            subtitle: s?.subtitle ?? null,
+            address: s?.address ?? null,
+            lat: s?.lat ?? null,
+            lng: s?.lng ?? null,
+            dueDate: s?.dueDate ?? null,
+          }
+          set({ favoriteViews: [added, ...views.filter((v) => v !== known)] })
+        }
         try {
           if (on) await removeFavorite(type, id)
-          else await addFavorite(type, id, snapshot)
+          else {
+            // 이름·좌표를 모르고 담은 것(공매 등)은 서버가 채워 준 것으로 바꾼다
+            const saved = await addFavorite(type, id, snapshot)
+            set((now) => ({ favoriteViews: now.favoriteViews?.map((v) => (v.targetType === type && v.targetId === id ? saved : v)) ?? null }))
+          }
         } catch {
-          set({ favorites: before })
+          set({ favorites: before, favoriteViews: views })
         }
       }
 
@@ -129,11 +155,12 @@ export const useAuthStore = create<AuthState>()(
         me: null,
         prefs: {},
         favorites: EMPTY_FAVORITES,
+        favoriteViews: null,
 
         loadFavorites: async () => {
           const me = get().me
           if (!me) {
-            set({ favorites: EMPTY_FAVORITES })
+            set({ favorites: EMPTY_FAVORITES, favoriteViews: null })
             return
           }
           try {
@@ -147,16 +174,18 @@ export const useAuthStore = create<AuthState>()(
             if (complexIds.length || auctionIds.length) {
               updatePrefs(() => ({ likedComplexIds: [], likedAuctionIds: [] }))
             }
-            set({ favorites: group(list) })
+            // 받는 사이에 로그아웃했거나 다른 사람으로 바뀌었으면 버린다
+            if (get().me?.id === me.id) set({ favorites: group(list), favoriteViews: list })
           } catch {
-            /* 백엔드가 꺼져 있으면 다음 로그인 때 다시 받는다 */
+            // 백엔드가 꺼져 있으면 다음 로그인 때 다시 받는다 — 기다리는 화면(시세 지도의 첫 자리)은 빈 것으로 보고 넘어가게
+            if (get().me?.id === me.id) set((s) => ({ favoriteViews: s.favoriteViews ?? [] }))
           }
         },
 
         signup: async ({ id, password, email, phone, address }) => {
           try {
             const res = await apiSignup({ loginId: id, password, email, phone, address })
-            set({ token: res.token, me: res.me })
+            set({ token: res.token, me: res.me, favoriteViews: null })
             void get().loadFavorites()
             return { ok: true }
           } catch (err) {
@@ -167,7 +196,7 @@ export const useAuthStore = create<AuthState>()(
         login: async (id, password) => {
           try {
             const res = await apiLogin({ loginId: id, password })
-            set({ token: res.token, me: res.me })
+            set({ token: res.token, me: res.me, favoriteViews: null })
             void get().loadFavorites()
             return { ok: true }
           } catch (err) {
@@ -178,7 +207,7 @@ export const useAuthStore = create<AuthState>()(
         acceptToken: async (token) => {
           set({ token })
           try {
-            set({ me: await fetchMe() })
+            set({ me: await fetchMe(), favoriteViews: null })
             void get().loadFavorites()
             return { ok: true }
           } catch (err) {
@@ -193,11 +222,12 @@ export const useAuthStore = create<AuthState>()(
             set({ me: await fetchMe() })
             await get().loadFavorites()
           } catch (err) {
-            if (err instanceof ApiError && err.status === 401) set({ token: null, me: null })
+            if (err instanceof ApiError && err.status === 401) set({ token: null, me: null, favorites: EMPTY_FAVORITES, favoriteViews: null })
+            else set((s) => ({ favoriteViews: s.favoriteViews ?? [] }))
           }
         },
 
-        logout: () => set({ token: null, me: null, favorites: EMPTY_FAVORITES }),
+        logout: () => set({ token: null, me: null, favorites: EMPTY_FAVORITES, favoriteViews: null }),
 
         updateProfile: async (currentPassword, patch) => {
           try {
@@ -260,7 +290,7 @@ export const useAuthStore = create<AuthState>()(
             await deleteMe(currentPassword)
             const prefs = { ...get().prefs }
             if (me) delete prefs[me.id]
-            set({ token: null, me: null, prefs, favorites: EMPTY_FAVORITES })
+            set({ token: null, me: null, prefs, favorites: EMPTY_FAVORITES, favoriteViews: null })
             return { ok: true }
           } catch (err) {
             return { ok: false, error: errorText(err) }

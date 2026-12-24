@@ -433,7 +433,7 @@ export interface MeView {
   workplace?: Workplace | null
   /** 관리자(APP_ADMIN_LOGIN_IDS) — 수집·정리 실행 API 를 부를 수 있다 */
   admin?: boolean
-  /** 이 서비스를 쓰는 목적 — 첫 화면과 메뉴가 달라진다. 고르기 전이면 null */
+  /** 이 서비스를 쓰는 목적 — 위 메뉴가 달라진다. 고르기 전이면 null */
   purpose?: Purpose | null
 }
 
@@ -619,6 +619,11 @@ export function fetchRegions(): Promise<Sigungu[]> {
 
 export function fetchComplexes(lawdCd: string, signal?: AbortSignal): Promise<ComplexSummary[]> {
   return apiGet<ComplexSummary[]>(`/api/regions/${lawdCd}/complexes`, { signal })
+}
+
+/** 고른 단지들의 시세 요약 — 관심·내 집 목록 (200개까지). 모르거나 거래가 없는 단지는 빠져서 온다 */
+export function fetchPickedComplexes(ids: readonly string[], signal?: AbortSignal): Promise<ComplexSummary[]> {
+  return apiGet<ComplexSummary[]>(`/api/complexes/picked?ids=${encodeURIComponent(ids.join(','))}`, { signal })
 }
 
 /** 네이버 뉴스 검색에서 받은 기사 하나 — title 에는 <b> 와 &quot; 같은 HTML 이 들어 있다 (utils/regionNews 의 newsText 로 푼다) */

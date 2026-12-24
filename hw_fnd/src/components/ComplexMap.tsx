@@ -35,8 +35,8 @@ export interface ComplexMapControls {
   showSido(name: string): void
   /** 그 좌표가 든 시군구를 누른 것처럼 스르륵 (cityPadding 만큼 비우고) */
   showCity(lng: number, lat: number): void
-  /** 그 상자가 꽉 차게 스르륵 (cityPadding 만큼 비우고) — 시군구 안의 동 하나 */
-  showBox(box: [number, number, number, number]): void
+  /** 그 상자가 꽉 차게 스르륵 (padding, 안 주면 cityPadding 만큼 비우고) — 시군구 안의 동 하나, 내 목록 전체 */
+  showBox(box: [number, number, number, number], padding?: PaddingOptions): void
   /**
    * 단지 하나를 크게 — padding 으로 비운 자리(양옆 창 사이) 가운데에 둔다. orbit 이면 다 옮긴 뒤 단지를 가운데 두고 카메라가 빙 돈다.
    * id 를 주면 그 단지 대지(필지) 전체가 — 돌아도 — 다 보이게 맞춘다 (대지를 아직 안 받았으면 받아서 다시 맞춘다)
@@ -56,6 +56,15 @@ export interface ComplexMapControls {
   onOrbit(listener: (state: OrbitState) => void): () => void
   /** 지도가 도는 동안 방향(도)을 계속 알린다 — 나침반. 돌려준 함수로 그만 듣는다 */
   onRotate(listener: (bearing: number) => void): () => void
+}
+
+/** 내 목록(관심·내 집)의 핀 */
+export interface MapPin {
+  key: string
+  lng: number
+  lat: number
+  label: string
+  color: string
 }
 
 interface ComplexMapProps {
@@ -131,6 +140,16 @@ interface ComplexMapProps {
    * 막이 4~5초씩 떠 있었다. 숲·건물·길은 막을 걷은 뒤 채워진다
    */
   onBusy?: (busy: boolean) => void
+  /** 지도와 구역 경계를 다 받아 옮기기(ComplexMapControls)를 부를 수 있을 때 한 번 */
+  onReady?: (iso: IsoRegions) => void
+  /** 늘 보이는 색 점 — 누르면 onPin. activePins 에 든 것은 이름표도 */
+  pins?: MapPin[]
+  activePins?: readonly (string | null)[]
+  onPin?: (key: string) => void
+  /** 단지가 아닌 고른 곳 — 단지를 고른 것처럼 둘레를 흐리게 하고 차·역 기둥을 띄운다 */
+  place?: { lng: number; lat: number } | null
+  /** 지도를 눌러도 구역으로 옮기지 않고, 구역을 띄우지도 않는다 (내 목록의 물건을 보는 동안) */
+  frozen?: boolean
 }
 
 /** 고른 시군구 안의 칸(행정동) 층 */
@@ -211,7 +230,7 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, onSubAreaHover, onSubAreaClick, parcels, onParcelHover, onParcelClick, onBusy }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, onSubAreaHover, onSubAreaClick, parcels, onParcelHover, onParcelClick, onBusy, onReady, pins, activePins, onPin, place, frozen = false }: ComplexMapProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
@@ -225,6 +244,9 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   const cityPaddingRef = useRef(cityPadding)
   const onInsideClickRef = useRef(onInsideClick)
   const onBusyRef = useRef(onBusy)
+  const onReadyRef = useRef(onReady)
+  const onPinRef = useRef(onPin)
+  const frozenRef = useRef(frozen)
   const orbitRef = useRef({ state: 'off' as OrbitState, listeners: new Set<(state: OrbitState) => void>() })
   /** 그 화면 좌표에 고른 시군구의 칸(동)이 있는지 — 있으면 지도 판(시) 클릭은 칸에 맡긴다. 칸을 그린 뒤 채운다 */
   const subAtRef = useRef<((point: { x: number; y: number }) => boolean) | null>(null)
@@ -297,10 +319,10 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
         touchedRef.current = true
         void handleRef.current?.fitCityAt(lng, lat)
       },
-      showBox: (box) => {
+      showBox: (box, padding) => {
         leaveComplex()
         touchedRef.current = true
-        handleRef.current?.fitBox(box)
+        handleRef.current?.fitBox(box, 900, padding)
       },
       showComplex: (lng, lat, padding, orbit, id) => {
         const seq = ++showSeqRef.current
@@ -375,16 +397,19 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     cityPaddingRef.current = cityPadding
     onInsideClickRef.current = onInsideClick
     onBusyRef.current = onBusy
+    onReadyRef.current = onReady
+    onPinRef.current = onPin
+    frozenRef.current = frozen
     selectedRef.current = selectedId
     // 단지를 새로 고르면 날아가야 한다 — 남은 멈춤 표시는 지운다 (이 효과가 아래 center 효과보다 먼저 돈다)
     if (selectedId != null) holdCenterRef.current = false
-  }, [onSelect, onRegionClick, centerZoom, onUserMove, onViewport, onWheelOut, cityPadding, onInsideClick, onBusy, selectedId])
+  }, [onSelect, onRegionClick, centerZoom, onUserMove, onViewport, onWheelOut, cityPadding, onInsideClick, onBusy, onReady, onPin, frozen, selectedId])
 
   useEffect(() => {
     if (!containerRef.current) return
     const handle = createIsoMap(
       containerRef.current,
-      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, externalControls, locked, onWheelOut: () => onWheelOutRef.current?.(), cityPadding: () => cityPaddingRef.current?.() ?? 40, onInsideClick: (at) => onInsideClickRef.current?.(at), ...(nearDetail ? { emdNear: true, placeLabels: 'near' as const, streets: true } : {}), onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, claimsClick: (point) => (subAtRef.current?.(point) ?? false) || (onParcelClickRef.current != null && parcelAtRef.current?.(point) != null), onRegionClick: (pick, at) => {
+      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, externalControls, locked, onWheelOut: () => onWheelOutRef.current?.(), cityPadding: () => cityPaddingRef.current?.() ?? 40, onInsideClick: (at) => onInsideClickRef.current?.(at), ...(nearDetail ? { emdNear: true, placeLabels: 'near' as const, streets: true } : {}), onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, claimsClick: (point) => frozenRef.current || (subAtRef.current?.(point) ?? false) || (onParcelClickRef.current != null && parcelAtRef.current?.(point) != null), onRegionClick: (pick, at) => {
           // 구역을 눌러 옮겼으면 더는 "전국 보기"가 아니다 — 창 크기가 바뀌어도 전국으로 되돌리지 않는다
           touchedRef.current = true
           onRegionRef.current?.(pick, at)
@@ -446,6 +471,10 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   }, [])
 
   useEffect(() => {
+    if (map && iso) onReadyRef.current?.(iso)
+  }, [map, iso])
+
+  useEffect(() => {
     const key = `${center.lat},${center.lng}`
     if (initialCenter.current === key) return
     initialCenter.current = null
@@ -502,6 +531,17 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       add(el, c.lng, c.lat)
     }
 
+    for (const p of pins ?? []) {
+      const active = activePins?.includes(p.key) ?? false
+      const el = createDot(p, active)
+      el.style.zIndex = active ? '46' : '42'
+      el.addEventListener('click', (e) => {
+        e.stopPropagation()
+        onPinRef.current?.(p.key)
+      })
+      add(el, p.lng, p.lat)
+    }
+
     if (workplace) {
       const el = document.createElement('div')
       el.style.zIndex = '20'
@@ -510,7 +550,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       el.textContent = `🏢 ${workplace.name}`
       add(el, workplace.lng, workplace.lat)
     }
-  }, [complexes, selectedId, workplace, label, map, pinsOnly, previewId, parcelsShown, parcelTick])
+  }, [complexes, selectedId, workplace, label, map, pinsOnly, previewId, parcelsShown, parcelTick, pins, activePins])
 
   // 넓게 보면 가격 라벨은 숨기고 히트맵만 (고른 단지·직장은 그대로)
   useEffect(() => {
@@ -528,6 +568,10 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   useEffect(() => {
     handleRef.current?.setHeat(paintHeat ? (heat as [number, number][]) : [])
   }, [heat, paintHeat, map])
+
+  useEffect(() => {
+    if (map && iso) handleRef.current?.setNoLift(!!subAreas || frozen)
+  }, [map, iso, subAreas, frozen])
 
   // 고른 시군구 안의 칸 — 판 윗면 높이에 맞춘 채움(마우스 찾기·밝히기)·테두리·강조 테두리. 칸이 있는 동안은 판을 띄우지 않는다
   const subHoverRef = useRef<string | null>(null)
@@ -550,7 +594,6 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     const m = map
     if (!m || !iso) return
     const data = subAreas ?? { type: 'FeatureCollection', features: [] }
-    handleRef.current?.setNoLift(!!subAreas)
     const source = m.getSource(SUB_SOURCE) as GeoJSONSource | undefined
     if (source) {
       source.setData(data)
@@ -774,9 +817,10 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     }
   }, [map, parcels])
   const selected = selectedId ? complexes.find((c) => c.id === selectedId) : undefined
+  const target = selected ?? place
   const arrived = miniature && spot != null
-  const carsLng = arrived ? selected?.lng : null
-  const carsLat = arrived ? selected?.lat : null
+  const carsLng = arrived ? target?.lng : null
+  const carsLat = arrived ? target?.lat : null
   useEffect(() => {
     if (!map || carsLng == null || carsLat == null || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
     trafficRef.current?.show(carsLng, carsLat)
@@ -799,8 +843,8 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   }, [map, flowId])
 
   // 단지에 다 오면 둘레 지하철역마다 역 안내 기둥을 세운다 (역 이름은 마우스를 올리면) — 미니어처를 꺼도 3D 면 그대로
-  const nearLng = standing && spot ? selected?.lng : null
-  const nearLat = standing && spot ? selected?.lat : null
+  const nearLng = standing && spot ? target?.lng : null
+  const nearLat = standing && spot ? target?.lat : null
   useEffect(() => {
     if (!map || nearLng == null || nearLat == null) return
     pillarsRef.current?.show(nearLng, nearLat)
@@ -848,11 +892,11 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       <IsoSea show={sea} />
       {/* maplibre 가 컨테이너에 position: relative 를 걸므로 한 겹 감싼다. 넓게 볼 때 시도에 마우스를 올리면 마커를 숨긴다 (공매 지도처럼) */}
       <div
-        className={`absolute inset-0 [&_.maplibregl-ctrl-bottom-right]:z-40! [&_.maplibregl-ctrl-top-right]:z-40! ${hover?.kind === 'sido' ? '[&_.maplibregl-marker]:invisible' : ''}`}
+        className={`absolute inset-0 [&_.maplibregl-ctrl-bottom-right]:z-40! [&_.maplibregl-ctrl-top-right]:z-40! ${hover?.kind === 'sido' && !pins?.length ? '[&_.maplibregl-marker]:invisible' : ''}`}
       >
         <div ref={containerRef} className="h-full w-full" />
       </div>
-      <TiltShift spot={miniature && selectedId && !reframing ? spot : null} />
+      <TiltShift spot={miniature && (selectedId || place) && !reframing ? spot : null} />
       <IsoHoverTag pick={hoverTag ? hover : null} count={iso ? (counts.get(hover?.code ?? '') ?? 0) : null} unit="단지" className={hoverTagClassName} />
       {map && <MapScaleBar map={map} className="map-scale absolute bottom-3 left-3 z-40" />}
       {flowAt && flowAt.id === flowId && (
@@ -887,6 +931,21 @@ function createPin(price: string, label: string): HTMLElement {
   const priceEl = wrap.querySelector<HTMLElement>('[data-price]')
   if (priceEl) priceEl.textContent = price
   return wrap
+}
+
+/** 내 목록의 색 점 — 누를 수 있다. 마우스를 올리거나 고르면 위에 이름표 (점이 좌표 한가운데에 오게 이름표는 띄워 둔다) */
+function createDot(pin: MapPin, active: boolean): HTMLButtonElement {
+  const el = document.createElement('button')
+  el.type = 'button'
+  el.setAttribute('aria-label', pin.label)
+  el.className = 'group flex size-7 cursor-pointer items-center justify-center'
+  el.innerHTML = `
+    <span data-dot class="rounded-full ring-2 ring-white shadow-md transition-transform group-hover:scale-125 ${active ? 'size-4.5' : 'size-3.5'}"></span>
+    <span data-name class="pointer-events-none absolute bottom-full left-1/2 -translate-x-1/2 max-w-48 truncate rounded-md px-1.5 py-0.5 text-[11px] leading-4 font-bold text-white shadow-md transition-opacity ${active ? '' : 'opacity-0 group-hover:opacity-100'}"></span>`
+  for (const part of el.querySelectorAll<HTMLElement>('span')) part.style.background = pin.color
+  const name = el.querySelector<HTMLElement>('[data-name]')
+  if (name) name.textContent = pin.label
+  return el
 }
 
 /** 핀 설명용 — 12.3억 */

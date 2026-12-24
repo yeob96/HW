@@ -137,6 +137,34 @@ class ComplexServiceTest {
 	}
 
 	@Test
+	@DisplayName("고른 단지: 준 차례대로 한 번씩, 모르는 단지·거래가 없는 단지는 빼고, 실거래를 새로 받지 않는다")
+	void picked() {
+		AptComplex a = complex("가단지", 37.57, 126.97);
+		AptComplex b = complex("나단지", 37.5, 127.0);
+		AptComplex noTrades = complex("라단지", 37.5, 127.0);
+		when(complexes.findAllById(any())).thenReturn(List.of(a, b, noTrades));
+		when(trades.findActiveByComplexes(anyCollection(), any())).thenReturn(List.of(
+				trade(a, today, 84.0, 100_000, false), trade(b, today, 84.0, 90_000, false)));
+
+		List<ComplexService.ComplexSummary> list = service
+				.picked(List.of(b.getId(), "nope", noTrades.getId(), " " + a.getId(), b.getId(), ""));
+
+		assertThat(list).extracting(ComplexService.ComplexSummary::aptNm).containsExactly("나단지", "가단지");
+		assertThat(list.get(0).stats().price()).isEqualTo(90_000L);
+		verify(sync, never()).ensureTrades(any());
+	}
+
+	@Test
+	@DisplayName("고른 단지: 빈 목록은 DB 를 묻지 않고, 200개가 넘으면 거절한다")
+	void pickedLimits() {
+		assertThat(service.picked(List.of("", " "))).isEmpty();
+		verify(trades, never()).findActiveByComplexes(any(), any());
+		List<String> many = java.util.stream.IntStream.rangeClosed(0, ComplexService.MAX_PICKED)
+				.mapToObj(i -> "c" + i).toList();
+		assertThatThrownBy(() -> service.picked(many)).hasMessageContaining("200개");
+	}
+
+	@Test
 	@DisplayName("시군구 목록 API 용: 모르는 시군구 코드는 실거래를 받기 전에 거절한다")
 	void listBySigunguRejectsUnknownCode() {
 		assertThatThrownBy(() -> service.listBySigungu("99999", null, null))

@@ -6,6 +6,7 @@ import { type FavoritePin, FavoritesMap } from '../components/FavoritesMap'
 import { FAVORITE_COLOR, FAVORITE_LABEL } from '../utils/favoriteStyle'
 import { useAuthStore } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
+import { dueText } from '../utils/myPlaces'
 import { useLoad } from '../utils/useLoad'
 
 type Sort = 'recent' | 'due'
@@ -186,13 +187,4 @@ function chip(active: boolean) {
       ? 'border-orange-500 bg-orange-50 text-orange-700 dark:border-orange-400 dark:bg-orange-500/10 dark:text-orange-300'
       : 'border-neutral-200 text-neutral-600 hover:border-neutral-400 dark:border-neutral-700 dark:text-neutral-300 dark:hover:border-neutral-500',
   ].join(' ')
-}
-
-/** 마감 D-n (지났으면 "마감") */
-function dueText(due: string) {
-  const today = new Date(Date.now() + 9 * 3_600_000).toISOString().slice(0, 10)
-  const left = Math.round((Date.parse(due) - Date.parse(today)) / 86_400_000)
-  if (Number.isNaN(left)) return due
-  if (left < 0) return '마감'
-  return left === 0 ? '오늘 마감' : `D-${left}`
 }

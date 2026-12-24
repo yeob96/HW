@@ -4,12 +4,11 @@ import type { Purpose } from '../api/client'
 import { NavIcon } from '../components/NavIcon'
 import { ErrorLine, Page } from '../components/platform/PageParts'
 import { choosePurpose, usePurpose } from '../store/purposeStore'
-import { PURPOSES, PURPOSE_ORDER } from '../utils/purpose'
+import { MENUS, PURPOSES, PURPOSE_ORDER } from '../utils/purpose'
 
-/** 첫 화면 — 목적을 골랐으면 그 목적의 화면으로, 아니면 고르기 */
+/** 첫 화면 — 누구나 시세 지도로 (목적은 위 메뉴에서 고른다). 지도가 관심·내 집·보던 곳·위치 차례로 시작 자리를 정한다 */
 export function HomePage() {
-  const purpose = usePurpose()
-  return purpose ? <Navigate to={PURPOSES[purpose].home} replace /> : <PurposePage />
+  return <Navigate to={MENUS.apt.to} replace />
 }
 
 /** 무엇을 하러 왔는지 고르기 */
@@ -24,7 +23,7 @@ export function PurposePage() {
     else setError(result.error)
   }
   return (
-    <Page title="무엇을 도와드릴까요?" summary="고른 목적에 맞춰 첫 화면과 메뉴가 바뀌어요. 위 메뉴에서 언제든 바꿀 수 있어요.">
+    <Page title="무엇을 도와드릴까요?" summary="고른 목적의 화면으로 가고, 위 메뉴도 거기에 맞춰 바뀌어요. 언제든 다시 바꿀 수 있어요.">
       <ErrorLine error={error} />
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {PURPOSE_ORDER.map((p) => (

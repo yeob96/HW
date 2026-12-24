@@ -131,6 +131,12 @@ public class RealEstateController {
 		return complexes.search(q, lawdCd);
 	}
 
+	/** 고른 단지들의 요약 — 관심·내 집 목록. ids 는 쉼표로 (200개까지), 준 차례대로. 모르거나 거래가 없는 단지는 빠진다 */
+	@GetMapping("/complexes/picked")
+	public List<ComplexService.ComplexSummary> pickedComplexes(@RequestParam String ids) {
+		return complexes.picked(List.of(ids.split(",")));
+	}
+
 	@GetMapping("/complexes/{id}")
 	public ComplexService.ComplexDetail complex(@PathVariable String id) {
 		return complexes.detail(id);

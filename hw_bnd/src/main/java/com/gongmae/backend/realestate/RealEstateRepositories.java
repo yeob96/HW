@@ -26,6 +26,9 @@ interface AptTradeRepository extends JpaRepository<AptTrade, java.util.UUID> {
 
 	@Query("select t from AptTrade t where t.lawdCd in :lawdCds and t.dealDate >= :from and t.cancelled = false")
 	List<AptTrade> findActive(@Param("lawdCds") Collection<String> lawdCds, @Param("from") LocalDate from);
+
+	@Query("select t from AptTrade t where t.complexId in :ids and t.dealDate >= :from and t.cancelled = false")
+	List<AptTrade> findActiveByComplexes(@Param("ids") Collection<String> ids, @Param("from") LocalDate from);
 }
 
 interface AptRentRepository extends JpaRepository<AptRent, java.util.UUID> {
