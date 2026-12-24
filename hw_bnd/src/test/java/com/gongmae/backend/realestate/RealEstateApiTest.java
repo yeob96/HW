@@ -60,6 +60,13 @@ class RealEstateApiTest {
 	}
 
 	@Test
+	@DisplayName("도로명주소 찾기: 다듬고 나면 빈 주소이거나 200자를 넘으면 400 (카카오를 부르기 전에)")
+	void roadAddress() throws Exception {
+		expectBadRequest(mvc.perform(get("/api/geo/road").param("q", " (A1블록) ")), "/api/geo/road", "1~200자");
+		expectBadRequest(mvc.perform(get("/api/geo/road").param("q", "가".repeat(201))), "/api/geo/road", "1~200자");
+	}
+
+	@Test
 	@DisplayName("없는 단지 상세 → 400, 면적 파라미터 형식 오류 → 400")
 	void unknownComplex() throws Exception {
 		expectBadRequest(mvc.perform(get("/api/complexes/no-such-complex")), "/api/complexes/no-such-complex",

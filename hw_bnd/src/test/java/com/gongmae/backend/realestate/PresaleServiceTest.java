@@ -80,7 +80,7 @@ class PresaleServiceTest {
 			assertThat(opt.winnerDate()).isEqualTo("2026-12-17");
 			assertThat(page.items().get(2).houseType()).isEqualTo("오피스텔");
 
-			assertThat(server.requests).hasSize(4);
+			assertThat(server.requests).as("종류마다 목록 한 번, 주택형 한 번").hasSize(8);
 			assertThat(server.requests).anySatisfy(r -> assertThat(r).startsWith("/getAPTLttotPblancDetail?page=1&perPage=500")
 					.contains("cond[RCRIT_PBLANC_DE::GTE]=2026-06-01"));
 			assertThat(server.requests).as("임의공급은 날짜 조건도 yyyyMMdd")
@@ -90,7 +90,37 @@ class PresaleServiceTest {
 					.containsExactly("서울대벤처타운역 푸르지오", "왕십리역 어반홈스 A동", "옛 단지");
 			assertThat(presale.list(null, "2026-06-01", 2, 2).items()).extracting(PresaleService.Presale::houseName)
 					.containsExactly("왕십리역 어반홈스 A동", "새 단지");
-			assertThat(server.requests).as("같은 날짜 조건은 캐시에서").hasSize(4);
+			assertThat(server.requests).as("같은 날짜 조건은 캐시에서").hasSize(8);
+		}
+	}
+
+	@Test
+	@DisplayName("분양가 범위: 주택형을 종류마다 한 번에 받아 공고마다 최소·최대로. 쉼표·0·빈 값을 견디고, 못 받은 종류는 값 없이")
+	void ranges() throws Exception {
+		String apt = """
+				{"data":[
+				 {"HOUSE_MANAGE_NO":"2026000001","HOUSE_TY":"084.9807B","LTTOT_TOP_AMOUNT":"75,840"},
+				 {"HOUSE_MANAGE_NO":"2026000001","HOUSE_TY":"059.9900A","LTTOT_TOP_AMOUNT":"43390"},
+				 {"HOUSE_MANAGE_NO":"2026000001","HOUSE_TY":"114.0000A","LTTOT_TOP_AMOUNT":"0"},
+				 {"HOUSE_MANAGE_NO":"2026000002","HOUSE_TY":null,"LTTOT_TOP_AMOUNT":"미정"},
+				 {"HOUSE_MANAGE_NO":"2026000999","HOUSE_TY":"084.0000A","LTTOT_TOP_AMOUNT":"1"}]}
+				""";
+		String urbty = """
+				{"data":[{"HOUSE_MANAGE_NO":"2026950102","TP":"38D","EXCLUSE_AR":"38.0400","SUPLY_AMOUNT":"58999"}]}
+				""";
+		try (FakeHttpServer server = new FakeHttpServer(uri -> uri.startsWith("/getAPTLttotPblancMdl") ? Reply.json(apt)
+				: uri.startsWith("/getUrbtyOfctlLttotPblancMdl") ? Reply.json(urbty)
+						: uri.startsWith("/getRemndrLttotPblancMdl") ? Reply.json("{\"code\":-10,\"msg\":\"오류\"}") : route(uri))) {
+			var ranges = new java.util.HashMap<String, PresaleService.ModelRange>();
+			service(server, "k").all("2026-06-01").forEach(p -> ranges.put(p.houseManageNo(), p.range()));
+			assertThat(ranges).hasSize(5);
+			assertThat(ranges.get("2026000001")).isEqualTo(new PresaleService.ModelRange(43_390L, 75_840L, 59.99, 114.0));
+			assertThat(ranges.get("2026000002")).isEqualTo(new PresaleService.ModelRange(null, null, null, null));
+			assertThat(ranges.get("2026950102")).isEqualTo(new PresaleService.ModelRange(58_999L, 58_999L, 38.04, 38.04));
+			assertThat(ranges.get("2026910319")).as("못 받은 종류").isNull();
+			assertThat(ranges.get("2026940273")).as("주택형이 없는 공고").isNull();
+			assertThat(server.requests).anySatisfy(r -> assertThat(r).startsWith("/getAPTLttotPblancMdl")
+					.contains("cond[HOUSE_MANAGE_NO::GTE]=2026000001"));
 		}
 	}
 
@@ -128,7 +158,7 @@ class PresaleServiceTest {
 
 	private static PresaleService.Presale presale(String name, String date) {
 		return new PresaleService.Presale("x", null, name, null, null, null, "국민", null, date, null, null, null, null, null,
-				null, null, PresaleService.Category.APT);
+				null, null, PresaleService.Category.APT, null);
 	}
 
 	@Test

@@ -144,6 +144,16 @@ public class RealEstateController {
 		return complexes.detail(id);
 	}
 
+	/** 공고·매물에 적힌 주소의 도로명주소·우편번호 — 준 주소는 다듬어(괄호 설명·'외 2곳' 뗌) jibun 에 그대로. 못 찾으면 road·zoneNo 는 null */
+	@GetMapping("/geo/road")
+	public AddressService.Address roadAddress(@RequestParam String q) {
+		String address = GeocodeService.geocodable(q);
+		if (address.isEmpty() || address.length() > 200) {
+			throw new IllegalArgumentException("주소를 1~200자로 적어 주세요.");
+		}
+		return addresses.of(address);
+	}
+
 	/** 단지 주소 — 도로명주소(road)·지번(jibun)·우편번호(zoneNo). 도로명주소를 못 찾으면 road·zoneNo 는 null */
 	@GetMapping("/complexes/{id}/address")
 	public AddressService.Address complexAddress(@PathVariable String id) {

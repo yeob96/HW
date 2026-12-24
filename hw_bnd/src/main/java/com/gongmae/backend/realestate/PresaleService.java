@@ -9,11 +9,14 @@ import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -58,6 +61,8 @@ public class PresaleService {
 	/** 한 번에 받는 공고 수와 최대 쪽 수 — 종류마다 반년에 수백 건 안쪽이다 */
 	private static final int PAGE_SIZE = 500;
 	private static final int MAX_PAGES = 4;
+	/** 주택형은 한 번에 — 반년 치가 가장 많은 APT 도 천몇백 줄이다 */
+	private static final int MODEL_ROWS = 10_000;
 	private static final DateTimeFormatter LH_DATE = DateTimeFormatter.ofPattern("yyyy.MM.dd");
 
 	/** 공고 종류 — 청약홈 목록·주택형 API 와 모집공고일 형식 */
@@ -86,11 +91,35 @@ public class PresaleService {
 	 * @param houseType  주택구분 — APT · 신혼희망타운 · 무순위 · 임의공급 · 오피스텔 · 도시형생활주택 · LH 공공분양 … (화면의 주택 구분 칩)
 	 * @param supplyKind 주택상세구분 — 민영(민간 분양) · 국민(공공 분양). APT 와 LH 만 있다. 화면의 민간/공공이 이걸로 가른다
 	 * @param category   어느 API 에서 왔는지 — 주택형(models)을 부를 때 쓴다
+	 * @param range      주택형들의 분양가·면적 범위 — 모르면(LH, 못 받았을 때) null
 	 */
 	public record Presale(String houseManageNo, String pblancNo, String houseName, String address, String area,
 			String houseType, String supplyKind, Integer totalHouseholds, String announceDate, String receiptStart,
 			String receiptEnd, String winnerDate, String moveInMonth, String builder, String homepage, String pblancUrl,
-			Category category) {
+			Category category, ModelRange range) {
+
+		Presale with(ModelRange range) {
+			return new Presale(houseManageNo, pblancNo, houseName, address, area, houseType, supplyKind, totalHouseholds,
+					announceDate, receiptStart, receiptEnd, winnerDate, moveInMonth, builder, homepage, pblancUrl,
+					category, range);
+		}
+	}
+
+	/** 한 공고의 주택형들 — 최고 분양가(만원)와 전용면적(㎡)의 가장 작은 값과 큰 값. 모르는 값은 null */
+	public record ModelRange(Long priceMin, Long priceMax, Double areaMin, Double areaMax) {
+
+		ModelRange plus(ModelRange o) {
+			return new ModelRange(least(priceMin, o.priceMin), most(priceMax, o.priceMax), least(areaMin, o.areaMin),
+					most(areaMax, o.areaMax));
+		}
+
+		private static <T extends Comparable<T>> T least(T a, T b) {
+			return a == null || (b != null && b.compareTo(a) < 0) ? b : a;
+		}
+
+		private static <T extends Comparable<T>> T most(T a, T b) {
+			return a == null || (b != null && b.compareTo(a) > 0) ? b : a;
+		}
 	}
 
 	public record PresaleModel(String houseType, String supplyArea, Integer households, Integer specialHouseholds,
@@ -181,9 +210,69 @@ public class PresaleService {
 			}
 		}
 		all.sort(Comparator.comparing((Presale p) -> p.announceDate() == null ? "" : p.announceDate()).reversed());
-		List<Presale> result = List.copyOf(all);
+		List<Presale> result = withRanges(all);
 		cache.put(from, new Cached(result, Instant.now()));
 		return result;
+	}
+
+	/** 공고마다 주택형의 분양가·면적 범위를 붙인다 — 공고마다 묻지 않고 종류마다 한 번에, 네 종류를 함께 받는다 */
+	private List<Presale> withRanges(List<Presale> all) {
+		Map<String, ModelRange> ranges = new HashMap<>();
+		try (var pool = Executors.newVirtualThreadPerTaskExecutor()) {
+			List<CompletableFuture<Map<String, ModelRange>>> jobs = new ArrayList<>();
+			for (Category c : Category.values()) {
+				all.stream()
+						.filter(p -> p.category() == c && c.models != null && p.houseManageNo() != null)
+						.map(Presale::houseManageNo)
+						.min(Comparator.naturalOrder())
+						.ifPresent(first -> jobs.add(CompletableFuture.supplyAsync(() -> ranges(c, first), pool)));
+			}
+			jobs.forEach(j -> ranges.putAll(j.join()));
+		}
+		return all.stream()
+				.map(p -> ranges.containsKey(p.houseManageNo()) ? p.with(ranges.get(p.houseManageNo())) : p)
+				.toList();
+	}
+
+	/** 주택관리번호가 first 부터인 공고들의 범위. 못 받으면 빈 값 — 목록은 분양가 없이 보인다 */
+	private Map<String, ModelRange> ranges(Category c, String first) {
+		Map<String, ModelRange> out = new HashMap<>();
+		try {
+			JsonNode root = call("/" + c.models + "?page=1&perPage=" + MODEL_ROWS + "&"
+					+ enc("cond[HOUSE_MANAGE_NO::GTE]") + "=" + enc(first));
+			for (JsonNode d : root.path("data")) {
+				String no = s(d, "HOUSE_MANAGE_NO");
+				if (no != null) {
+					Long price = amount(d);
+					Double area = exclusiveArea(d);
+					out.merge(no, new ModelRange(price, price, area, area), ModelRange::plus);
+				}
+			}
+		} catch (PublicApiException e) {
+			log.warn("청약홈 {} 분양가를 받지 못해 빼고 보여 줍니다: {}", c, e.getMessage());
+		}
+		return out;
+	}
+
+	private static final Pattern HOUSE_TYPE = Pattern.compile("^0*(\\d+(?:\\.\\d+)?)");
+
+	/** 전용면적(㎡) — 주택형 "084.9807B" 의 숫자. 오피스텔·도시형은 EXCLUSE_AR */
+	private static Double exclusiveArea(JsonNode d) {
+		String text = first(s(d, "EXCLUSE_AR"), s(d, "HOUSE_TY"));
+		Matcher m = text == null ? null : HOUSE_TYPE.matcher(text);
+		double area = m != null && m.find() ? Double.parseDouble(m.group(1)) : 0;
+		return area > 0 ? area : null;
+	}
+
+	/** 최고 분양가(만원) — 비었거나 숫자가 아니면 null */
+	private static Long amount(JsonNode d) {
+		String top = first(s(d, "LTTOT_TOP_AMOUNT"), s(d, "SUPLY_AMOUNT"));
+		try {
+			long won = top == null ? 0 : Long.parseLong(top.replace(",", "").trim());
+			return won > 0 ? won : null;
+		} catch (NumberFormatException e) {
+			return null;
+		}
 	}
 
 	/** 공고 하나 — 전국 최근 6개월(1시간 캐시)에서 주택관리번호로 찾는다 */
@@ -226,15 +315,8 @@ public class PresaleService {
 				+ enc(houseManageNo));
 		List<PresaleModel> models = new ArrayList<>();
 		for (JsonNode d : root.path("data")) {
-			String top = first(s(d, "LTTOT_TOP_AMOUNT"), s(d, "SUPLY_AMOUNT"));
-			Long amount = null;
-			try {
-				amount = top == null ? null : Long.parseLong(top.replace(",", "").trim());
-			} catch (NumberFormatException ignored) {
-				// 금액 칸이 비어 있는 주택형이 있다
-			}
 			models.add(new PresaleModel(first(s(d, "HOUSE_TY"), s(d, "TP")), first(s(d, "SUPLY_AR"), s(d, "EXCLUSE_AR")),
-					i(d, "SUPLY_HSHLDCO"), i(d, "SPSPLY_HSHLDCO"), amount));
+					i(d, "SUPLY_HSHLDCO"), i(d, "SPSPLY_HSHLDCO"), amount(d)));
 		}
 		return models;
 	}
@@ -271,7 +353,7 @@ public class PresaleService {
 						? s(d, "HOUSE_DTL_SECD_NM") : null,
 				i(d, "TOT_SUPLY_HSHLDCO"), date(s(d, "RCRIT_PBLANC_DE")), date(start), date(end),
 				date(s(d, "PRZWNER_PRESNATN_DE")), s(d, "MVN_PREARNGE_YM"),
-				first(s(d, "CNSTRCT_ENTRPS_NM"), s(d, "BSNS_MBY_NM")), s(d, "HMPG_ADRES"), s(d, "PBLANC_URL"), c);
+				first(s(d, "CNSTRCT_ENTRPS_NM"), s(d, "BSNS_MBY_NM")), s(d, "HMPG_ADRES"), s(d, "PBLANC_URL"), c, null);
 	}
 
 	/** LH 분양주택 공고 — 주소·접수 기간이 목록에 없어 마감일(CLSG_DT)만 접수 끝으로 둔다 */
@@ -295,7 +377,7 @@ public class PresaleService {
 			}
 			out.add(new Presale("LH" + id, id, s(d, "PAN_NM"), null, sidoShort(s(d, "CNP_CD_NM")), "LH 공공분양", "국민",
 					null, date(s(d, "PAN_NT_ST_DT")), null, date(s(d, "CLSG_DT")), null, null, "LH", null,
-					s(d, "DTL_URL"), Category.LH));
+					s(d, "DTL_URL"), Category.LH, null));
 		}
 		return out;
 	}
