@@ -16,6 +16,7 @@ const TABS: { kind: MineKind; label: string; empty: string }[] = [
  * 줄을 누르면 지도가 그곳으로 가고 오른쪽(휴대폰은 아래) 창이 뜬다. '지역 둘러보기'를 누르면 시도·시군구 지도로.
  */
 export function MyPlacesPanel({
+  kinds = ['favorites', 'homes'],
   kind,
   items,
   counts,
@@ -27,10 +28,12 @@ export function MyPlacesPanel({
   onHover,
   onBrowse,
 }: {
+  /** 보여 줄 목록 — 공매·경매에는 내 집이 없다 */
+  kinds?: readonly MineKind[]
   kind: MineKind
   /** 아직 받는 중이면 null */
   items: MyItem[] | null
-  counts: Record<MineKind, number | null>
+  counts: Partial<Record<MineKind, number | null>>
   activeKey: string | null
   shown: boolean
   /** 창 위 끝 (px) — 휴대폰은 아래 반 */
@@ -68,7 +71,7 @@ export function MyPlacesPanel({
     >
       <div className="flex items-center justify-between gap-2 border-b border-neutral-500/15 pt-1.5 pr-3 pl-2">
         <div role="tablist" aria-label="내 목록 고르기" className="flex">
-          {TABS.map((t) => (
+          {TABS.filter((t) => kinds.includes(t.kind)).map((t) => (
             <button
               key={t.kind}
               type="button"

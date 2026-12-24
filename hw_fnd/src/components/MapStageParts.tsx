@@ -75,6 +75,26 @@ export function MapStatus({ children }: { children: ReactNode }) {
   )
 }
 
+/** 검색창 아래 줄 맨 앞의 종류 고르기 — 공매 | 경매 */
+export function MapKindSwitch<K extends string>({ label, kinds, value, onChange }: { label: string; kinds: readonly (readonly [K, string])[]; value: K; onChange: (kind: K) => void }) {
+  return (
+    <div role="radiogroup" aria-label={label} className="flex rounded-full bg-white/70 p-0.5 shadow-sm backdrop-blur-md dark:bg-neutral-900/70">
+      {kinds.map(([k, text]) => (
+        <button
+          key={k}
+          type="button"
+          role="radio"
+          aria-checked={k === value}
+          onClick={() => k !== value && onChange(k)}
+          className={`cursor-pointer rounded-full px-3 py-0.5 text-xs font-semibold transition-colors ${k === value ? 'bg-orange-500 text-white' : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-300 dark:hover:text-neutral-50'}`}
+        >
+          {text}
+        </button>
+      ))}
+    </div>
+  )
+}
+
 /** 내 목록으로 돌아가는 단추 — '내 관심 3 보기' */
 export function MineEntryButton({ children, onClick }: { children: ReactNode; onClick: () => void }) {
   return (

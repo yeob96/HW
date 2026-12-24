@@ -54,3 +54,15 @@ export function nameSize(name: string): string {
   if (width <= 17) return 'line-clamp-2 text-sm leading-4 @xs:line-clamp-1 @xs:text-lg @xs:leading-7'
   return `line-clamp-2 text-sm leading-4 ${width <= 24 ? '@md:line-clamp-1 @md:text-lg @md:leading-7' : ''}`
 }
+
+/** 창에 띄운 것 — 닫아도(null) 옆으로 스르륵 빠질 동안(0.5초 + 여유)은 마지막 것을 남긴다 */
+export function useLinger<T>(value: T | null): T | null {
+  const [shown, setShown] = useState(value)
+  if (value !== null && value !== shown) setShown(value)
+  useEffect(() => {
+    if (value !== null || shown === null) return
+    const t = setTimeout(() => setShown(null), 550)
+    return () => clearTimeout(t)
+  }, [value, shown])
+  return shown
+}

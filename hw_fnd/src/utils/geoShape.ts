@@ -28,6 +28,13 @@ export function containsPoint(geometry: GeoJSON.Geometry | null | undefined, lng
   return polygonsOf(geometry).some(([outer, ...holes]) => outer != null && inRing(lng, lat, outer) && !holes.some((h) => inRing(lng, lat, h)))
 }
 
+/** 상자를 적어도 min 도(度)만큼은 넓게 — 가운데는 그대로 */
+export function atLeast([w, s, e, n]: [number, number, number, number], min: number): [number, number, number, number] {
+  const padX = Math.max((min - (e - w)) / 2, 0)
+  const padY = Math.max((min - (n - s)) / 2, 0)
+  return [w - padX, s - padY, e + padX, n + padY]
+}
+
 /** 면의 경계 상자 [서, 남, 동, 북] — 면이 없으면 null */
 export function boxOf(geometry: GeoJSON.Geometry | null | undefined): [number, number, number, number] | null {
   let w = Infinity

@@ -15,6 +15,7 @@ import { ComplexMap, type ComplexMapControls, type MapPin } from '../components/
 import { ComplexSidePanel } from '../components/ComplexSidePanel'
 import { FavoriteButton } from '../components/FavoriteButton'
 import { Pager } from '../components/ListPager'
+import { AuctionSidePanel } from '../components/AuctionSidePanel'
 import { LabeledRange, LabeledSelect, SearchPanel } from '../components/ListTemplate'
 import { MapLoading } from '../components/MapLoading'
 import { AreaTag, MapCorner, MapListPanel, MapSearchOverlay, MapStagePage, MapStatus, MineEntryButton, TopTenRow } from '../components/MapStageParts'
@@ -25,20 +26,21 @@ import { PriceRangePicker } from '../components/PriceRangePicker'
 import { RegionMultiPicker } from '../components/RegionMultiPicker'
 import { RegionNews } from '../components/RegionNews'
 import { StepRangePicker } from '../components/StepRangePicker'
-import { GEO_VERSION, type IsoPick, type IsoRegions } from '../components/isoMap'
+import type { IsoPick, IsoRegions } from '../components/isoMap'
+import { type AreaInfo, indexAreas, useEmdAreas } from '../utils/emdAreas'
 import { kindColor } from '../utils/favoriteStyle'
 import { formatManwon } from '../utils/format'
-import { boxOf, containsPoint } from '../utils/geoShape'
+import { atLeast, containsPoint } from '../utils/geoShape'
 import { formatArea } from '../utils/area'
 import { type MyItem, boxOfItems, nextIndex } from '../utils/myPlaces'
 import { popularRange, scoreDetail } from '../utils/popular'
 import { newsPlaces } from '../utils/regionNews'
-import type { PanelPager, SheetPos } from '../utils/sidePanel'
+import { type PanelPager, type SheetPos, useLinger } from '../utils/sidePanel'
 import { type LastPlace, type MineKind, decideStart, mineLabel, placeItem, readLastPlace, saveLastPlace, visitOf } from '../utils/startPlace'
 import { useLoad } from '../utils/useLoad'
-import { isCompact, isTouch, isWide, useMapStage } from '../utils/useMapStage'
+import { AREA_MIN_DEG, KOREA_CENTER, isCompact, isTouch, isWide, useMapStage } from '../utils/useMapStage'
 import { useMyPlaces } from '../utils/useMyPlaces'
-import { ROW_H, usePageSize } from '../utils/usePageSize'
+import { ROW_H, useListPages } from '../utils/usePageSize'
 
 /**
  * 아파트 시세 — 지도가 화면을 가득 채우고, 그 위 가운데에 반투명 검색창(지역·가격 슬라이더·단지명 + 상세검색·초기화), 오른쪽 위에 지도 설정.
@@ -83,13 +85,6 @@ const SORTS: { value: Sort; label: string }[] = [
   { value: 'name', label: '이름순' },
 ]
 
-/** 칸으로 들어갈 때 화면에 담을 가장 작은 범위(도, 약 800m) — 아주 작은 칸도 동네가 보이게 */
-const AREA_MIN_DEG = 0.008
-/** 시군구 안의 칸(행정동) — scripts/build-emd-areas.mjs (서울·인천·경기). 시군구를 처음 고를 때 한 번 받는다 */
-const EMD_AREAS_URL = `/geo/korea-emd-areas.geojson?v=${GEO_VERSION}`
-/** 지도는 늘 같은 자리에서 연다 (전국) — 옮기기는 지도 조작(ComplexMapControls)이 맡는다 */
-const KOREA_CENTER = { lat: 36.0, lng: 127.8 }
-
 const pathOf = (r: Sigungu) => `${r.sido}>${r.name}`
 /** 이번 접속 동안 보던 쪽 — 다른 탭에 다녀와도 내 목록과 지역 둘러보기 가운데 보던 쪽, 보던 물건으로 돌아온다 */
 const visit = visitOf('apt')
@@ -125,13 +120,7 @@ export function AptMapPage() {
   const [picked, setPicked] = useState<{ id: string; open: boolean; from?: PanelPager['from'] } | null>(null)
   /** 창에 띄운 단지 — 닫아도(picked 가 비어도) 스르륵 빠질 동안(0.5초 + 여유)은 남긴다 */
   const pickedId = picked?.open ? picked.id : null
-  const [shownPick, setShownPick] = useState<string | null>(null)
-  if (pickedId && pickedId !== shownPick) setShownPick(pickedId)
-  useEffect(() => {
-    if (pickedId || !shownPick) return
-    const t = setTimeout(() => setShownPick(null), 550)
-    return () => clearTimeout(t)
-  }, [pickedId, shownPick])
+  const shownPick = useLinger(pickedId)
   /**
    * 내 목록을 보는 중 — 왼쪽에 시군구 단지 대신 관심·내 집만, 지도에는 그 자리마다 점. 이때 picked.id 는 단지 id 가 아니라 MyItem.key.
    * null 이면 시도·시군구를 눌러 둘러보는 중
@@ -284,12 +273,7 @@ export function AptMapPage() {
   // 시군구 안의 칸(행정동) — 시군구를 처음 고를 때 한 번 받는다
   const [wantAreas, setWantAreas] = useState(false)
   if (focus && !wantAreas) setWantAreas(true)
-  const areasData = useLoad(wantAreas ? 'emd-areas' : null, (signal) =>
-    fetch(EMD_AREAS_URL, { signal }).then((r) => {
-      if (!r.ok) throw new Error(`${EMD_AREAS_URL} ${r.status}`)
-      return r.json() as Promise<GeoJSON.FeatureCollection>
-    }),
-  )
+  const areasData = useEmdAreas(wantAreas)
   /**
    * 고른 시군구와 같은 지도 판(시)에 든 시군구들 — 구가 나뉜 시(용인시 처인구·기흥구·수지구)는 판이 시 하나라 같이 묶는다.
    * 서울·광역시 자치구나 구가 없는 시는 자기 하나
@@ -307,26 +291,7 @@ export function AptMapPage() {
     if (!focus || !areasData.data) return null
     return { type: 'FeatureCollection', features: areasData.data.features.filter((f) => boardCodes.has(String(f.properties?.sgg))) }
   }, [focus, areasData.data, boardCodes])
-  /** 칸마다 이름·든 시군구·경계 상자·단지 수, 단지마다 든 칸 — 단지 좌표가 칸 안에 드는지로 (칸 이름과 단지 주소의 동이 달라도) */
-  const areaIndex = useMemo(() => {
-    const info = new Map<string, { name: string; sgg: string; box: [number, number, number, number]; count: number; geometry: GeoJSON.Geometry }>()
-    for (const f of subAreas?.features ?? []) {
-      const box = boxOf(f.geometry)
-      if (box) info.set(String(f.properties?.code), { name: String(f.properties?.name), sgg: String(f.properties?.sgg), box, count: 0, geometry: f.geometry })
-    }
-    const areaOf = new Map<string, string>()
-    for (const c of complexes) {
-      if (c.lat == null || c.lng == null) continue
-      for (const [code, a] of info) {
-        const [w, s, e, n] = a.box
-        if (c.lng < w || c.lng > e || c.lat < s || c.lat > n || !containsPoint(a.geometry, c.lng, c.lat)) continue
-        areaOf.set(c.id, code)
-        a.count++
-        break
-      }
-    }
-    return { info, areaOf }
-  }, [subAreas, complexes])
+  const areaIndex = useMemo(() => indexAreas(subAreas?.features ?? [], complexes), [subAreas, complexes])
 
   /** 칸으로 한 단계 더 — 그 칸이 꽉 차게 스르륵. 같은 시의 다른 구 칸이면 그 구로 바꾸면서 바로 그 칸으로 */
   const enterArea = (code: string) => {
@@ -340,11 +305,7 @@ export function AptMapPage() {
     showAreaBox(a.box)
   }
   /** 칸(동) 하나가 꽉 차게 — 너무 작은 칸은 AREA_MIN_DEG 만큼은 보이게 */
-  const showAreaBox = ([w, s, e, n]: [number, number, number, number]) => {
-    const padX = Math.max((AREA_MIN_DEG - (e - w)) / 2, 0)
-    const padY = Math.max((AREA_MIN_DEG - (n - s)) / 2, 0)
-    mapControls.current?.showBox([w - padX, s - padY, e + padX, n + padY])
-  }
+  const showAreaBox = (box: AreaInfo['box']) => mapControls.current?.showBox(atLeast(box, AREA_MIN_DEG))
 
   /** 단지를 고른다 — 오른쪽 창을 띄우고, 지도는 그 단지를 양옆 창 사이 가운데에 크게 */
   const openComplex = (id: string) => {
@@ -585,28 +546,7 @@ export function AptMapPage() {
   }, [items, sort, popular.data])
 
   // 목록 쪽 나누기 — 창 높이에 들어가는 줄 수만큼 (끌어 내리기 없이 쪽을 넘긴다)
-  const listRef = useRef<HTMLUListElement>(null)
-  const pageSize = usePageSize(listRef)
-  const [page, setPage] = useState(0)
-  const pageCount = Math.max(1, Math.ceil(sorted.length / pageSize))
-  // 시군구·조건·정렬이 바뀌면 첫 쪽으로 (그리는 중에 바로 맞춘다)
-  const listKey = `${focusCode}|${area}|${JSON.stringify(filters)}|${sort}`
-  const [prevListKey, setPrevListKey] = useState(listKey)
-  if (listKey !== prevListKey) {
-    setPrevListKey(listKey)
-    setPage(0)
-  }
-  const pageNow = Math.min(page, pageCount - 1)
-  const pageItems = sorted.slice(pageNow * pageSize, (pageNow + 1) * pageSize)
-  // 지도에서 마우스를 올린 단지가 다른 쪽에 있으면 그 쪽으로 — 지나가며 스친 대지마다 쪽이 넘어가지 않게 잠깐 머물 때만
-  useEffect(() => {
-    if (!mapHoverId) return
-    const index = sorted.findIndex((c) => c.id === mapHoverId)
-    if (index < 0 || Math.floor(index / pageSize) === pageNow) return
-    const t = window.setTimeout(() => setPage(Math.floor(index / pageSize)), 250)
-    return () => window.clearTimeout(t)
-  }, [mapHoverId, sorted, pageSize, pageNow])
-
+  const pages = useListPages(sorted, `${focusCode}|${area}|${JSON.stringify(filters)}|${sort}`, mapHoverId ? sorted.findIndex((c) => c.id === mapHoverId) : -1)
 
   // 구역에 마우스를 올리면 뜨는 단지 수 — 받아 둔 시군구 전부의 단지 좌표 (판을 칠하는 히트맵은 끈다: heat={false})
   const allPoints = useLoad('all', (signal) => fetchComplexPoints(signal))
@@ -773,7 +713,7 @@ export function AptMapPage() {
 
       {/* 고른 단지 — 오른쪽 창 (상세 화면 대신). 단지가 바뀌면 처음부터 */}
       {/* 휴대폰은 목록 창과 같은 아래 반에 오른쪽에서 들어오고(목록 창은 왼쪽으로 빠진다), 닫으면 반대로 */}
-      {/* 내 목록이면 관심·내 집의 그것 — 시세를 아는 아파트는 같은 창, 나머지는 간단한 창. 옆으로 밀어 앞·다음 것으로 */}
+      {/* 내 목록이면 관심·내 집의 그것 — 시세를 아는 아파트는 같은 창, 공매는 공매 탭의 창, 나머지는 간단한 창. 옆으로 밀어 앞·다음 것으로 */}
       {shownPick && (() => {
         const c = mine ? mineItem?.complex : complexes.find((x) => x.id === shownPick)
         const panel = {
@@ -786,6 +726,7 @@ export function AptMapPage() {
           pager,
         }
         if (c) return <ComplexSidePanel key={shownPick} c={c} {...panel} snapshot={() => complexSnapshot(c)} />
+        if (mineItem?.kind === 'AUCTION') return <AuctionSidePanel key={shownPick} id={mineItem.id} title={mineItem.title} {...panel} />
         return mineItem ? <MyItemPanel key={shownPick} item={mineItem} {...panel} /> : null
       })()}
 
@@ -855,7 +796,7 @@ export function AptMapPage() {
         </TopTenRow>
 
         {/* 목록 — 끌어 내리지 않고 쪽으로 넘긴다. 단지마다 구분선 */}
-        <ul ref={listRef} className="min-h-0 flex-1 basis-0 divide-y divide-neutral-500/20 overflow-hidden px-2 max-sm:group-has-data-[news=full]/list:hidden">
+        <ul ref={pages.listRef} className="min-h-0 flex-1 basis-0 divide-y divide-neutral-500/20 overflow-hidden px-2 max-sm:group-has-data-[news=full]/list:hidden">
           {loading && (
             <li className="px-2 py-6 text-center text-xs text-neutral-500">
               실거래가를 불러오는 중…
@@ -871,14 +812,14 @@ export function AptMapPage() {
           {!loading && loadError == null && sorted.length === 0 && (
             <li className="px-2 py-6 text-center text-xs text-neutral-500">{complexes.length > 0 || area ? '조건에 맞는 단지가 없어요' : '이 시군구에는 실거래 단지가 없어요'}</li>
           )}
-          {pageItems.map((c) => (
+          {pages.items.map((c) => (
             <ComplexRow key={c.id} c={c} active={c.id === mapHoverId || c.id === picked?.id} onHover={(on) => setHoverId(on ? c.id : null)} onPick={() => openComplex(c.id)} />
           ))}
         </ul>
 
-        {pageCount > 1 && (
+        {pages.count > 1 && (
           <div className="max-sm:group-has-data-[news=full]/list:hidden">
-            <Pager page={pageNow} count={pageCount} onPage={setPage} />
+            <Pager page={pages.page} count={pages.count} onPage={pages.setPage} />
           </div>
         )}
 

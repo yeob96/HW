@@ -1,6 +1,8 @@
 import type { ComplexSummary, FavoriteType, FavoriteView } from '../api/client'
 import type { AssetItem, Tenure } from '../api/platform'
 import { formatManwon, formatWon } from './format.ts'
+import { atLeast } from './geoShape.ts'
+import { placeName } from './placeList.ts'
 
 /** 내 목록 한 줄 — 관심(아파트·매물·경공매·임대·분양)과 내 집을 같은 모양으로 */
 export interface MyItem {
@@ -36,7 +38,7 @@ export function favoriteItems(views: readonly FavoriteView[], complexes: Readonl
       key: `${f.targetType}:${f.targetId}`,
       kind: f.targetType,
       id: f.targetId,
-      title: c?.aptNm ?? f.title ?? '이름을 불러오지 못했어요',
+      title: c?.aptNm ?? (f.title && f.targetType === 'AUCTION' ? placeName(f.title, null, f.subtitle?.split(' · ').at(-1) ?? null).title : f.title) ?? '이름을 불러오지 못했어요',
       sub: c ? [c.umdNm, c.buildYear && `${c.buildYear}년`].filter(Boolean).join(' · ') : (f.subtitle ?? f.address ?? ''),
       address: c ? [c.sggName, c.umdNm, c.jibun].filter(Boolean).join(' ') : f.address,
       lat: c?.lat ?? f.lat,
@@ -91,10 +93,7 @@ export function boxOfItems(items: readonly Pick<MyItem, 'lat' | 'lng'>[], min = 
   if (at.length === 0) return null
   const xs = at.map((i) => i.lng)
   const ys = at.map((i) => i.lat)
-  const [w, e, s, n] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)]
-  const padX = Math.max((min - (e - w)) / 2, 0)
-  const padY = Math.max((min - (n - s)) / 2, 0)
-  return [w - padX, s - padY, e + padX, n + padY]
+  return atLeast([Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)], min)
 }
 
 /** 목록에서 앞·다음 자리 — 끝을 지나면 반대쪽 끝으로 돈다 */

@@ -1515,6 +1515,47 @@ export interface OnbidBounds {
   neLng: number
 }
 
+/** 지도 화면의 물건 한 줄 (GET /api/auction-items/map/places) */
+export interface OnbidPlace {
+  id: number
+  name: string | null
+  /** 용도 소분류 (아파트) */
+  usage: string | null
+  /** 용도 중분류 (주거용건물 · 토지 …) */
+  kind: string | null
+  sdNm: string | null
+  sggNm: string | null
+  emdNm: string | null
+  /** 위치를 모르면 null */
+  lat: number | null
+  lng: number | null
+  /** 읍면동 가운데로 어림한 위치 */
+  approx: boolean
+  /** 감정가 (원) */
+  appraisal: number | null
+  /** 최저입찰가 (원) — 비공개면 null */
+  price: number | null
+  /** 감정가 대비 % */
+  ratio: number | null
+  /** 유찰 횟수 */
+  failed: number | null
+  /** 입찰 마감 yyyyMMddHHmm */
+  endAt: string | null
+  warning: boolean
+  caution: boolean
+  /** 임대 물건 (사는 것이 아니라 빌리는 것) */
+  rent: boolean
+}
+
+/** 조건에 맞는 물건 전부를 가볍게 — 지도 화면이 한 번 받아 건수·목록·핀을 모두 이것으로 그린다. 마감이 가까운 순 */
+export function fetchOnbidPlaces(search: OnbidSearch, signal?: AbortSignal): Promise<{ items: OnbidPlace[]; truncated: boolean }> {
+  const params = new URLSearchParams()
+  for (const [k, v] of Object.entries({ ...search, page: undefined, size: undefined, sort: undefined })) {
+    if (v !== undefined && v !== null && v !== '') params.set(k, String(v))
+  }
+  return apiGet(`/api/auction-items/map/places?${params}`, { signal })
+}
+
 /** 지도 마커 하나 (GET /api/auction-items/map) */
 export interface OnbidMapMarker {
   onbidCltrno: number

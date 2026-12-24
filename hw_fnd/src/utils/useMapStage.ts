@@ -16,6 +16,11 @@ const HANDLE_HALF = 48
 /** 지도 설정에서 내려오는 단추 하나의 높이와 틈 (px) */
 const TOOL_H = 47
 
+/** 지도는 늘 같은 자리에서 연다 (전국) — 옮기기는 지도 조작(ComplexMapControls)이 맡는다 */
+export const KOREA_CENTER = { lat: 36.0, lng: 127.8 }
+/** 동 칸으로 들어갈 때 화면에 담을 가장 작은 범위(도, 약 800m) — 아주 작은 칸도 동네가 보이게 */
+export const AREA_MIN_DEG = 0.008
+
 export const isWide = () => window.matchMedia('(min-width: 640px)').matches
 /**
  * 이보다 좁으면 물건 창을 오른쪽 옆 창 대신 휴대폰처럼 아래 반에 (목록 창은 왼쪽으로 비켜 준다) —

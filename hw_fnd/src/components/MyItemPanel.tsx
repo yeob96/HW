@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { favoriteHref, fetchOnbidItem } from '../api/client'
+import { favoriteHref } from '../api/client'
 import { fetchListing } from '../api/platform'
 import { formatWon } from '../utils/format'
 import { kindLabel } from '../utils/favoriteStyle'
@@ -17,7 +17,7 @@ import { PanelClose, PanelToast, SidePanelFrame } from './SidePanelFrame'
 type Fact = [name: string, value: ReactNode]
 
 /**
- * 내 목록에서 시세를 아는 아파트가 아닌 것을 골랐을 때의 창 — 매물·경공매·임대·분양, 단지를 모르는 내 집.
+ * 내 목록에서 시세를 아는 아파트가 아닌 것을 골랐을 때의 창 — 매물·임대·분양, 단지를 모르는 내 집 (공매는 AuctionSidePanel).
  * 이름·주소·금액·마감만 보여 주고 나머지는 그 상세 화면으로 잇는다. 각 탭을 시세 지도와 같은 모습으로 바꾸면 그 창으로 갈아 끼운다
  */
 export function MyItemPanel({
@@ -40,22 +40,16 @@ export function MyItemPanel({
   pager?: PanelPager
 }) {
   const [toast, setToast] = useToast()
-  // 금액은 담을 때 적어 두지 않는다 (매물 가격·최저입찰가는 바뀐다) — 열 때 받는다
+  // 금액은 담을 때 적어 두지 않는다 (매물 가격은 바뀐다) — 열 때 받는다
   const listing = useLoad(item.kind === 'LISTING' ? item.id : null, (signal) => fetchListing(item.id, signal))
-  const auction = useLoad(item.kind === 'AUCTION' ? item.id : null, (signal) => fetchOnbidItem(item.id, signal))
   const l = listing.data?.listing
-  const a = auction.data
-  const loading = listing.loading || auction.loading
-  const error = listing.error ?? auction.error
+  const { loading, error } = listing
 
   const home = item.asset
-  const price = l ? priceText(l) : a?.lowstBidPrc != null ? formatWon(a.lowstBidPrc) : item.price
-  const priceName = a ? '최저입찰가' : home ? '평가액' : l ? '올린 금액' : null
+  const price = l ? priceText(l) : item.price
+  const priceName = home ? '평가액' : l ? '올린 금액' : null
   const facts: Fact[] = []
   if (l) facts.push(['매물', listingFacts(l)])
-  if (a?.apslEvlAmt) facts.push(['감정가', `${formatWon(a.apslEvlAmt)}${a.lowstRatio != null ? ` (최저가 ${Math.round(a.lowstRatio)}%)` : ''}`])
-  if (a?.usbdNft != null) facts.push(['유찰', `${a.usbdNft}번`])
-  if (a) facts.push(['면적', [a.bldSqms && `건물 ${areaText(a.bldSqms)}`, a.landSqms && `토지 ${areaText(a.landSqms)}`].filter(Boolean).join(' · ') || null])
   if (home) {
     facts.push(['금액 근거', BASIS_LABEL[home.valueBasis]])
     facts.push(['면적', areaText(home.property.areaM2)])
@@ -88,7 +82,7 @@ export function MyItemPanel({
           {item.address ? (
             <PanelAddress
               address={item.address}
-              place={item.kind === 'AUCTION' || item.kind === 'COMPLEX' ? { kind: item.kind, id: item.id } : undefined}
+              place={item.kind === 'COMPLEX' ? { kind: item.kind, id: item.id } : undefined}
               onToast={setToast}
               folded={narrow && pos === 'down'}
               onUnfold={() => onMove('half')}

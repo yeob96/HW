@@ -18,7 +18,7 @@
 ```mermaid
 flowchart TB
     subgraph FE["hw_fnd · React 19 + Vite"]
-        list["OnbidListPage<br/>목록 · 상세검색 · OnbidMap"]
+        list["OnbidListPage<br/>AuctionMapScreen(지도 · 기본) · 카드 · 목록"]
         detail["OnbidDetailPage<br/>MarketComparePanel · BidRateStatsChart<br/>OnbidLocationMap · CautionBadges"]
         alerts["AlertsPage · 상단 알림 종"]
         profile["ProfilePage<br/>AuctionFavoriteList"]
@@ -311,7 +311,8 @@ flowchart LR
 | 화면 | API | 비고 |
 |---|---|---|
 | 목록 | `GET /api/auction-items` (+ `/summary`, `/regions`, `/regions/emd`, `/orgs`) | JPA Specification(`AuctionItemSearch`). 검색어는 띄어 쓴 낱말마다 물건명·물건관리번호·시도·시군구·읍면동 중 어디든 |
-| 지도 | `GET /api/auction-items/map?swLat&swLng&neLat&neLng` (+ 목록과 같은 필터) | 지도 범위 안 좌표가 있는 물건 |
+| 지도 | `GET /api/auction-items/map/places` (목록과 같은 필터) | 조건에 맞는 전국 물건을 한 번에. 시도·시군구 건수, 목록, 핀을 화면(`PlaceMapScreen`)이 모두 이것으로 셈한다 |
+| 지도 (예전) | `GET /api/auction-items/map?swLat&swLng&neLat&neLng` (+ 목록과 같은 필터), `/map/points`, `/map/sido-counts` | 지도 범위 안 좌표가 있는 물건. 지금 화면은 쓰지 않는다 |
 | 상세 | `GET /api/auction-items/{id}`, `/{id}/rounds`, `/{id}/bid-results` | 회차 이력·입찰 결과 |
 | 시세 비교 | `GET /api/auction-items/{id}/market` | 비교 불가(토지·임대·면적 없음·표본 부족·키 없음)도 오류 대신 `available=false` + 사유 |
 | 낙찰가율 | `GET /api/auction-items/stats/bid-rate?groupBy=region\|usage&sdNm=&months=` | 같은 조건은 10분 메모리 캐시. 임대(대부, 처분방식 0002) 제외, 감정가의 10배 넘는 낙찰가율은 입력 오류로 제외 |
@@ -344,9 +345,24 @@ flowchart LR
 ```
 
 - 보던 곳은 이 브라우저(`hw-last-place`)에만 적고, 위치는 화면에서 시도를 찾는 데만 쓴다. 둘 다 서버로 보내지 않는다.
-- 내 목록은 옆으로 밀거나 ‹ › 단추, ← → 키로 하나씩 넘겨 본다. 맨 끝 다음은 맨 처음으로 돈다. 시세를 아는 아파트는 시세 창, 나머지는 간단한 창(금액·마감·자세히 보기)이다.
+- 내 목록은 옆으로 밀거나 ‹ › 단추, ← → 키로 하나씩 넘겨 본다. 맨 끝 다음은 맨 처음으로 돈다. 시세를 아는 아파트는 시세 창, 공매는 공매 탭의 물건 창, 나머지는 간단한 창(금액·마감·자세히 보기)이다.
 - 옆 창의 주소는 도로명주소가 기본이고, 누르면 지번·우편번호가 펴진다 (`PanelAddress`).
 - '지역 둘러보기'를 누르면 시도·시군구 지도로 나가고, 이번 접속 동안은 다른 탭에 다녀와도 그대로다.
+
+**다른 탭도 같은 모습으로** — 시세 지도의 틀을 떼어 `PlaceMapScreen` 으로 만들고 공매·경매부터 옮겼다 (다음은 임대 → 분양 → 중개 매물).
+
+| 조각 | 맡는 것 |
+|---|---|
+| `useMapStage` · `MapStageParts` | 검색창 접기, 창의 자리, 도는 지도 단추처럼 화면 틀 — 시세 지도와 같이 쓴다 |
+| `PlaceMapScreen` | 전국 → 시도 → 시군구 → 동(수도권) → 물건으로 들어가고 나오기, 건수·목록·핀, 이어 보기, 내 관심 |
+| `AuctionMapScreen` | 공매의 검색 조건, 목록 한 줄에 적을 것, 정렬, TOP 10, 카드·목록 보기로 가는 단추 |
+| `AuctionSidePanel` | 물건 창. 상세 화면(`/auction/:id`)과 같은 조각(`AuctionSections`)을 쓴다 |
+
+- 보던 곳(`hw-last-place`)은 탭끼리 나눠 쓴다 — 시세 지도에서 송파구를 보다 공매로 가면 송파구 공매가 보인다. 물건은 종류까지 적어(`AUCTION:123`) 그 종류의 탭에서만 다시 연다.
+- 회원은 그 탭 종류의 관심이 있으면 그것부터 본다. 공매 탭에는 공매 관심만 나온다.
+- 한 자리에 여러 건이면(한 건물의 여러 호) 핀 하나에 건수를 적고, 물건 창에서 '이 자리 2 / 24' 로 넘겨 본다.
+- 목록 이름은 건물 이름과 호수를 앞에 둔다 (`placeName`). 온비드 이름은 시도부터 시작해 그대로 쓰면 모두 같아 보인다.
+- 고른 보기(지도·카드·목록)는 브라우저(`hw-auction-screen`)에 적는다. 카드·목록으로 갈 때 보던 지역을 검색 조건으로 가져가고, 지도로 돌아올 때도 그 지역부터 연다.
 
 목적은 위 메뉴의 '목적 고르기'(`/purpose`)에서 고른다. 고르면 아래 화면으로 가고 메뉴가 바뀐다 (브라우저에, 로그인했으면 회원에도 저장).
 
