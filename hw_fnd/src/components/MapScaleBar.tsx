@@ -24,7 +24,9 @@ export function MapScaleBar({ map, className = '' }: { map: MapLibreMap | null; 
       const perPx = metersPerPx(map)
       if (perPx == null) return
       const meters = scaleMeters(perPx)
-      setScale({ px: Math.round(meters / perPx), meters })
+      const px = Math.round(meters / perPx)
+      // 같으면 그대로 — 지도가 도는 동안은 축척이 안 바뀌는데 매 프레임 다시 그리게 된다
+      setScale((old) => (old?.px === px && old.meters === meters ? old : { px, meters }))
     }
     const schedule = () => {
       if (!frame) frame = requestAnimationFrame(measure)

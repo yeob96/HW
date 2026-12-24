@@ -253,7 +253,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     spinning = true
     orbitTarget = map.getBearing() + ORBIT_STEP_DEG
     // essential — 움직임 줄이기를 켠 사람도 스스로 다시 시작을 눌렀으면 돈다 (없으면 maplibre 가 순간이동시킨다)
-    map.easeTo({ bearing: orbitTarget, around: orbitAt, duration: (ORBIT_STEP_DEG / ORBIT_DEG_PER_SEC) * 1000, easing: (t) => t, essential: true })
+    map.easeTo({ bearing: orbitTarget, around: orbitAt, duration: (ORBIT_STEP_DEG / ORBIT_DEG_PER_SEC) * 1000, easing: (t) => t, essential: true }, QUIET)
   }
   /** 돌거나 멈춘다 — orbitAt·holds 가 바뀔 때마다 */
   const updateOrbit = () => {
@@ -307,7 +307,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       const zoom = map.cameraForBounds([[w, s], [e, n]], { padding, bearing: camera.bearing })?.zoom
       const { top = 0, bottom = 0, left = 0, right = 0 } = padding
       movingToBearing = map.getBearing()
-      map.easeTo({ center: [(w + e) / 2, (s + n) / 2], zoom, pitch: camera.pitch, bearing: movingToBearing, offset: [(left - right) / 2, (top - bottom) / 2], duration })
+      map.easeTo({ center: [(w + e) / 2, (s + n) / 2], zoom, pitch: camera.pitch, bearing: movingToBearing, offset: [(left - right) / 2, (top - bottom) / 2], duration }, QUIET)
       return
     }
     restoreBearing = null
@@ -445,7 +445,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     pauseOrbit: (paused) => hold('user', paused),
     faceNorth() {
       if (orbitAt) hold('user', true)
-      map.easeTo({ bearing: ISO_BEARING, ...(orbitAt && { around: orbitAt }), duration: 600, essential: true })
+      map.easeTo({ bearing: ISO_BEARING, ...(orbitAt && { around: orbitAt }), duration: 600, essential: true }, QUIET)
     },
     coverOrbit: (covered) => hold('cover', covered),
     stopOrbit(restore) {
@@ -486,6 +486,8 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
 
 /** 오빗 속도 — 한 바퀴 48초 */
 const ORBIT_DEG_PER_SEC = 7.5
+/** 보던 단지를 돌리거나 자리만 옮기는 움직임의 표시 — movestart 에 실려 간다. 새로 불러올 것이 없어 '불러오는 중'을 띄우지 않는다 */
+const QUIET = { quiet: true }
 /** 오빗을 끊어 도는 한 토막 */
 const ORBIT_STEP_DEG = 90
 

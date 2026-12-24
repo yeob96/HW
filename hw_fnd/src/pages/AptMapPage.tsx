@@ -18,7 +18,6 @@ import { LabeledRange, LabeledSelect, SearchPanel } from '../components/ListTemp
 import { MapLoading } from '../components/MapLoading'
 import { MapToolsMenu } from '../components/MapToolsMenu'
 import { ORBIT_CONTROLS_H, OrbitControls } from '../components/OrbitControls'
-import type { OrbitState } from '../components/createIsoMap'
 import { TopTenCell } from '../components/PopularPanel'
 import { PriceRangePicker } from '../components/PriceRangePicker'
 import { RegionMultiPicker } from '../components/RegionMultiPicker'
@@ -151,8 +150,6 @@ export function AptMapPage() {
     return () => clearTimeout(t)
   }, [pickedId, shownPick])
   const mapControls = useRef<ComplexMapControls>(null)
-  /** 단지를 가운데 두고 도는 카메라가 돌고 있는지 */
-  const [orbit, setOrbit] = useState<OrbitState>('off')
   /** 좁은 화면에서 단지 창을 올리거나 내린 자리 — 단지를 새로 열면 다시 반부터 */
   const [sheet, setSheet] = useState<{ id: string; pos: SheetPos } | null>(null)
   /** 지도 설정 버튼들이 아래로 내려와 있는지 */
@@ -644,7 +641,6 @@ export function AptMapPage() {
         onParcelHover={setMapHoverId}
         onBusy={setMapBusy}
         onParcelClick={openComplex}
-        onOrbit={setOrbit}
         selectedId={picked?.open ? picked.id : null}
         onSubAreaHover={setHoverArea}
         onSubAreaClick={enterArea}
@@ -768,7 +764,7 @@ export function AptMapPage() {
       </div>
 
       {/* 도는 지도 멈춤·다시 시작과 나침반 — 단지를 골랐을 때만. 단지 창을 위까지 펼치면 설정 단추처럼 위로 올라가 사라진다 */}
-      {shownPick && <OrbitControls controls={mapControls} state={orbit} top={orbitTop} right={orbitRight} hidden={pickedId == null || orbit === 'off' || raised || !orbitFits} />}
+      {shownPick && <OrbitControls controls={mapControls} top={orbitTop} right={orbitRight} hidden={pickedId == null || raised || !orbitFits} />}
 
       {/* 고른 단지 — 오른쪽 창 (상세 화면 대신). 단지가 바뀌면 처음부터 */}
       {/* 휴대폰은 목록 창과 같은 아래 반에 오른쪽에서 들어오고(목록 창은 왼쪽으로 빠진다), 닫으면 반대로 */}

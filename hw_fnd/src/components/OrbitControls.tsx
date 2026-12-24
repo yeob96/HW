@@ -12,9 +12,12 @@ export const ORBIT_CONTROLS_H = 40 + 8 + 40 + 8 + 40
  * 단지를 고르면 지도 오른쪽 위에 — 도는 카메라 멈춤·다시 시작 단추, 북쪽을 가리키는 나침반, 미니어처 효과(둘레 흐림·차) 켜고 끄기.
  * 나침반을 누르면 돌기를 멈추고 처음 화면처럼 북쪽이 위로 오게 되돌린다.
  * 지도를 가리지 않게 평소에는 많이 비치고, 누르면(마우스는 올리기만 해도) 또렷해졌다가 3초 뒤 다시 비친다. 둘이 같이 바뀐다.
- * hidden 이면 위로 스르륵 올라가 사라진다. 2D 보기는 돌지 않고 미니어처도 없으므로 나침반만
+ * hidden 이거나 돌 단지가 없으면 위로 스르륵 올라가 사라진다. 2D 보기는 돌지 않고 미니어처도 없으므로 나침반만
  */
-export function OrbitControls({ controls, state, top, right, hidden }: { controls: RefObject<ComplexMapControls | null>; state: OrbitState; top: number; right: number; hidden: boolean }) {
+export function OrbitControls({ controls, top, right, hidden: covered }: { controls: RefObject<ComplexMapControls | null>; top: number; right: number; hidden: boolean }) {
+  // 상태는 여기서만 듣는다 — 화면(페이지)이 쥐면 멈추고 켤 때마다 단지 창까지 다시 그려 도는 지도가 끊긴다
+  const [state, setState] = useState<OrbitState>('off')
+  const hidden = covered || state === 'off'
   const flat = useMapViewStore((s) => s.view === '2d')
   const miniature = useMapViewStore((s) => s.miniature)
   const toggleMiniature = useMapViewStore((s) => s.toggleMiniature)
@@ -24,6 +27,7 @@ export function OrbitControls({ controls, state, top, right, hidden }: { control
   const spinning = state === 'spin'
 
   useEffect(() => () => clearTimeout(timer.current), [])
+  useEffect(() => controls.current?.onOrbit(setState), [controls])
   // 바늘은 지도가 돈 만큼 거꾸로 — 프레임마다 바뀌므로 다시 그리지 않고 바로 돌린다
   useEffect(
     () =>

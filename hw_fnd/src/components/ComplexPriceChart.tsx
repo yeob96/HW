@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceDot, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
 import type { MouseHandlerDataParam } from 'recharts'
 import { eok } from '../utils/priceSeries'
@@ -34,8 +34,9 @@ export interface TradeDot {
  * - 한 달을 누르면 그 달, 끌면 그 구간을 고른다 (onSelect) — 오른쪽 거래 목록이 그 기간만 보인다
  * - 끌어 고른 구간 위에는 기간과 오름·내림 말풍선 (상세 화면의 PriceTrendChart 와 같은 모양)
  * - 고른 달을 다시 누르면 풀린다
+ * 점이 수백 개라 그리는 데 오래 걸린다 — 값이 그대로면 다시 그리지 않는다 (memo). 안 그러면 지도를 움직일 때마다 끊긴다
  */
-export function ComplexPriceChart({
+export const ComplexPriceChart = memo(function ComplexPriceChart({
   series,
   selection,
   onSelect,
@@ -184,7 +185,7 @@ export function ComplexPriceChart({
       </ResponsiveContainer>
     </div>
   )
-}
+})
 
 interface HoverProps {
   active?: boolean
@@ -299,7 +300,7 @@ const PAIR_RIGHT = 40
  * 매매/전세 그래프 — 위는 매매(주황)·전세(노랑) 월별 중앙값 굵은 선과 그달 최저~최고 옅은 띠, 선 끝에 이름.
  * 아래는 전세가율(전세 중앙값 ÷ 매매 중앙값) 회색 선과 그 기간 평균 점선. 두 그래프는 같은 달 축을 쓴다
  */
-export function DealPairChart({ rows }: { rows: DealPairRow[] }) {
+export const DealPairChart = memo(function DealPairChart({ rows }: { rows: DealPairRow[] }) {
   const ratios = rows.map((r) => r.ratio).filter((v): v is number => v != null)
   const avg = ratios.length ? Math.round((ratios.reduce((s, v) => s + v, 0) / ratios.length) * 10) / 10 : null
   const lastOf = (key: 'trade' | 'jeonse') => [...rows].reverse().find((r) => r[key] != null)
@@ -353,7 +354,7 @@ export function DealPairChart({ rows }: { rows: DealPairRow[] }) {
       {ratios.length === 0 && <p className="mt-1 text-[10px] text-neutral-400">같은 달에 매매·전세가 함께 있어야 전세가율을 그려요</p>}
     </div>
   )
-}
+})
 
 interface LabelBox {
   viewBox?: { x?: number; y?: number; width?: number; height?: number }

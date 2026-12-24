@@ -81,10 +81,11 @@ export function addStationPillars(map: MapLibreMap, dark: boolean, root: HTMLEle
   }
   /** 이름표를 기둥 위에 — 서로 겹치면 단지에서 먼 역의 것을 숨긴다 */
   const placeLabels = () => {
+    const lift = heightPx() / 2 + LABEL_GAP
     const taken: { x: number; y: number; w: number; h: number }[] = []
     labels.forEach(({ el, w, h }, i) => {
       const spot = spots[i]
-      const box = spot ? { x: spot.x - w / 2, y: spot.y - heightPx() / 2 - LABEL_GAP - h, w, h } : null
+      const box = spot ? { x: spot.x - w / 2, y: spot.y - lift - h, w, h } : null
       const free = box != null && !taken.some((t) => box.x < t.x + t.w && t.x < box.x + box.w && box.y < t.y + t.h && t.y < box.y + box.h)
       if (box && free) {
         taken.push(box)
