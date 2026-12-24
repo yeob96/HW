@@ -4,13 +4,11 @@ import { NARROW_MIN_H, type PanelPager, type SheetPos, narrowPeekRem, panelIconB
 
 /** 옆으로 밀어도 넘기지 않을 곳 — 끌어서 쓰는 그래프·작은 지도·글 쓰는 칸 */
 const OWN_DRAG = '.recharts-wrapper, .maplibregl-map, input, textarea, select'
-/** 넘길 것이 더 없는 쪽으로 끌면 이만큼만 따라온다 */
-const END_DRAG = 0.25
 
 /**
  * 지도 옆 창의 틀 — 시세 지도에서 단지나 내 목록의 물건을 고르면 뜬다. 넓은 화면은 오른쪽 옆 창, 좁은 화면(휴대폰·태블릿 세로)은 아래 반.
  * 좁은 화면은 손잡이나 머리 부분을 위·아래로 밀어 펼침 ↔ 반 ↔ 이름·주소만을 오간다.
- * pager 를 주면 옆으로 밀거나(손가락) ‹ › 단추, ← → 키로 목록의 앞·다음 것을 본다.
+ * pager 를 주면 옆으로 밀거나(손가락) ‹ › 단추, ← → 키로 목록의 앞·다음 것을 본다. 맨 끝 다음은 맨 처음이다 (돌고 돈다).
  */
 export function SidePanelFrame({
   label,
@@ -75,10 +73,7 @@ export function SidePanelFrame({
       if (Math.max(Math.abs(dx), Math.abs(dy)) <= 8) return
       d.axis = pager && Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
     }
-    if (d.axis === 'x' && pager) {
-      const more = dx < 0 ? pager.index < pager.total - 1 : pager.index > 0
-      shift(more ? dx : dx * END_DRAG)
-    }
+    if (d.axis === 'x') shift(dx)
   }
   const cancel = () => {
     drag.current = null
@@ -93,8 +88,7 @@ export function SidePanelFrame({
     const dy = e.clientY - d.y
     if (d.axis === 'x' && pager) {
       const step = swipeStep(dx, dy)
-      const to = pager.index + step
-      if (step && to >= 0 && to < pager.total) pager.go(step)
+      if (step) pager.go(step)
       else shift(0)
       return true
     }
@@ -112,8 +106,7 @@ export function SidePanelFrame({
       if (!pager || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return
       const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
       if (!step || (e.target instanceof Element && e.target.closest(`${OWN_DRAG}, [role=radio], [role=slider], [role=dialog], [contenteditable=true]`))) return
-      const to = pager.index + step
-      if (to >= 0 && to < pager.total) pager.go(step)
+      pager.go(step)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
@@ -213,7 +206,7 @@ export function SidePanelFrame({
 
 /** '관심 2 / 7 ‹ ›' — 좁은 화면은 손잡이 줄 위에 겹쳐, 넓은 화면은 맨 위 한 줄 */
 function PagerBar({ pager, narrow }: { pager: PanelPager; narrow: boolean }) {
-  const btn = 'pointer-events-auto flex h-7 w-9 cursor-pointer items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-neutral-500/15 hover:text-neutral-900 disabled:cursor-default disabled:opacity-30 disabled:hover:bg-transparent dark:text-neutral-400 dark:hover:text-neutral-50'
+  const btn = 'pointer-events-auto flex h-7 w-9 cursor-pointer items-center justify-center rounded-md text-neutral-500 transition-colors hover:bg-neutral-500/15 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-50'
   const arrow = (d: string) => (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
       <path d={d} />
@@ -226,10 +219,10 @@ function PagerBar({ pager, narrow }: { pager: PanelPager; narrow: boolean }) {
         <span className="tabular-nums"> / {pager.total}</span>
       </p>
       <div className="flex items-center">
-        <button type="button" className={btn} disabled={pager.index <= 0} onClick={() => pager.go(-1)} aria-label="앞 물건" title="앞 물건 (←)">
+        <button type="button" className={btn} onClick={() => pager.go(-1)} aria-label="앞 물건" title="앞 물건 (←)">
           {arrow('m15 6-6 6 6 6')}
         </button>
-        <button type="button" className={btn} disabled={pager.index >= pager.total - 1} onClick={() => pager.go(1)} aria-label="다음 물건" title="다음 물건 (→)">
+        <button type="button" className={btn} onClick={() => pager.go(1)} aria-label="다음 물건" title="다음 물건 (→)">
           {arrow('m9 6 6 6-6 6')}
         </button>
       </div>
@@ -245,32 +238,6 @@ export function PanelClose({ onClose, label }: { onClose: () => void; label: str
         <path d="M6 6l12 12M18 6 6 18" />
       </svg>
     </button>
-  )
-}
-
-/** 주소와 복사 단추 한 줄 */
-export function PanelAddress({ address, more, onToast }: { address: string; more?: ReactNode; onToast: (text: string) => void }) {
-  const copy = async () => {
-    try {
-      await navigator.clipboard.writeText(address)
-      onToast('주소를 복사했어요')
-    } catch {
-      onToast('주소를 복사하지 못했어요')
-    }
-  }
-  return (
-    <p className="mt-0.5 flex items-center gap-1.5 text-sm text-neutral-600 dark:text-neutral-300">
-      <span className="truncate">
-        {address}
-        {more}
-      </span>
-      <button type="button" onClick={copy} aria-label="주소 복사" title="주소 복사" className="shrink-0 cursor-pointer rounded-md p-1 text-neutral-400 hover:bg-neutral-500/10 hover:text-neutral-700 dark:hover:text-neutral-100">
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-          <rect x="9" y="9" width="12" height="12" rx="2" />
-          <path d="M5 15H4a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v1" />
-        </svg>
-      </button>
-    </p>
   )
 }
 

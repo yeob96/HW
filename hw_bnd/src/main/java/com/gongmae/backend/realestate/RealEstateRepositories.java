@@ -65,5 +65,8 @@ interface RtmsSyncLogRepository extends JpaRepository<RtmsSyncLog, String> {
 interface GeoCacheRepository extends JpaRepository<GeoCache, String> {
 }
 
+interface AddressCacheRepository extends JpaRepository<AddressCache, String> {
+}
+
 interface CommuteCacheRepository extends JpaRepository<CommuteCache, String> {
 }

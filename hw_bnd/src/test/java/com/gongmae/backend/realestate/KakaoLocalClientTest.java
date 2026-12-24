@@ -63,6 +63,23 @@ class KakaoLocalClientTest {
 	}
 
 	@Test
+	@DisplayName("도로명주소: 이름과 우편번호를 준다. 도로명주소가 없는 땅·결과 없음이면 empty")
+	void road() throws Exception {
+		try (FakeHttpServer server = new FakeHttpServer(uri -> {
+			if (uri.contains("q1")) return Reply.json("""
+					{"documents":[{"address_name":"경기 하남시 망월동 1125","road_address":{"address_name":"경기 하남시 미사강변동로 100","zone_no":"12912"}}]}
+					""");
+			if (uri.contains("q2")) return Reply.json("{\"documents\":[{\"address_name\":\"경기 포천시 산 1\",\"road_address\":null}]}");
+			return Reply.json("{\"documents\":[]}");
+		})) {
+			KakaoLocalClient kakao = client(server, "k");
+			assertThat(kakao.road("q1")).contains(new KakaoLocalClient.RoadAddress("경기 하남시 미사강변동로 100", "12912"));
+			assertThat(kakao.road("q2")).isEmpty();
+			assertThat(kakao.road("q3")).isEmpty();
+		}
+	}
+
+	@Test
 	@DisplayName("장소 검색: 도로명 주소가 있으면 도로명, 없으면 지번 주소. 장소가 없으면 주소 검색으로 대신한다")
 	void searchPlaces() throws Exception {
 		String keyword = """

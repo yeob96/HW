@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { ComplexSummary, FavoriteView } from '../src/api/client.ts'
 import type { AssetItem } from '../src/api/platform.ts'
-import { boxOfItems, favoriteItems, homeItems, swipeStep } from '../src/utils/myPlaces.ts'
+import { boxOfItems, favoriteItems, homeItems, nextIndex, swipeStep } from '../src/utils/myPlaces.ts'
 import { decideStart, parsePlace } from '../src/utils/startPlace.ts'
 
 const last = { sido: '경기도', code: '41450', area: null, complexId: null }
@@ -77,5 +77,12 @@ describe('옆으로 밀기', () => {
     assert.equal(swipeStep(80, -10), -1)
     assert.equal(swipeStep(-30, 0), 0)
     assert.equal(swipeStep(-80, 70), 0)
+  })
+
+  it('맨 끝에서 다음은 맨 처음, 맨 처음에서 앞은 맨 끝', () => {
+    assert.equal(nextIndex(5, 1, 6), 0)
+    assert.equal(nextIndex(0, -1, 6), 5)
+    assert.equal(nextIndex(2, 1, 6), 3)
+    assert.equal(nextIndex(1, 1, 2), 0)
   })
 })

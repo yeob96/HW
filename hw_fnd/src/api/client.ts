@@ -705,6 +705,19 @@ export function fetchComplexDongs(id: string, signal?: AbortSignal): Promise<Com
   return apiGet<ComplexDong[]>(`/api/complexes/${id}/dongs`, { signal })
 }
 
+/** 한 곳의 주소 — 도로명주소·우편번호는 없으면 null (임야·농지, 못 찾은 곳) */
+export interface PlaceAddress {
+  road: string | null
+  jibun: string | null
+  zoneNo: string | null
+}
+export type PlaceKind = 'COMPLEX' | 'AUCTION'
+
+/** 단지·공매 물건의 도로명주소와 우편번호 */
+export function fetchPlaceAddress(kind: PlaceKind, id: string, signal?: AbortSignal): Promise<PlaceAddress> {
+  return apiGet<PlaceAddress>(`/api/${kind === 'COMPLEX' ? 'complexes' : 'auction-items'}/${id}/address`, { signal })
+}
+
 export function fetchComplexBuilding(id: string, signal?: AbortSignal): Promise<ComplexBuilding> {
   return apiGet<ComplexBuilding>(`/api/complexes/${id}/building`, { signal })
 }

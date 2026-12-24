@@ -97,6 +97,11 @@ export function boxOfItems(items: readonly Pick<MyItem, 'lat' | 'lng'>[], min = 
   return [w - padX, s - padY, e + padX, n + padY]
 }
 
+/** 목록에서 앞·다음 자리 — 끝을 지나면 반대쪽 끝으로 돈다 */
+export function nextIndex(index: number, step: -1 | 1, total: number): number {
+  return (index + step + total) % total
+}
+
 /** 옆으로 민 거리 (px) — 이만큼은 밀어야 넘어간다 */
 const SWIPE_PX = 48
 

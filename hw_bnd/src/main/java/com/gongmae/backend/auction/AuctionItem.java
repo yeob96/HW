@@ -303,11 +303,12 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 
 	/**
 	 * 지번 주소 — "경기도 평택시 장당동 483-6". PNU(19자리) = 법정동코드 10 + 산 구분 1(2 = 산) + 본번 4 + 부번 4.
-	 * PNU 가 없거나 형식이 다르면 null.
+	 * PNU 가 없거나 형식이 다르면 null. 읍·면 물건인데 물건명에서 '리' 를 못 찾아도 null — '리' 를 빼고 찾으면 옆 마을의 같은
+	 * 번지가 나온다 (2026-12-24 확인, 40건 중 24건).
 	 */
 	public String jibunAddress() {
 		String dong = dongAddress();
-		if (dong == null || ltnoPnu == null || ltnoPnu.length() != 19 || !ltnoPnu.chars().allMatch(Character::isDigit)) {
+		if (dong == null || inRi() && ri() == null || ltnoPnu == null || ltnoPnu.length() != 19 || !ltnoPnu.chars().allMatch(Character::isDigit)) {
 			return null;
 		}
 		int main = Integer.parseInt(ltnoPnu.substring(11, 15));
@@ -339,12 +340,27 @@ public class AuctionItem extends AssignedIdEntity<Long> {
 		return first.endsWith("도") || first.endsWith("시") ? address : null;
 	}
 
-	/** 읍면동까지 — "경기도 평택시 장당동". 지번으로 못 찾을 때 대략적인 위치용 */
+	/** 읍면동까지 — "경기도 평택시 장당동", 읍·면이면 리까지("경기도 파주시 문산읍 내포리"). 지번으로 못 찾을 때 대략적인 위치용 */
 	public String dongAddress() {
 		if (sdNm == null || sggNm == null || emdNm == null) {
 			return null;
 		}
-		return sdNm + " " + sggNm + " " + emdNm;
+		String ri = ri();
+		return sdNm + " " + sggNm + " " + emdNm + (ri == null ? "" : " " + ri);
+	}
+
+	/** 법정동코드가 '리' 를 가리키는지 — 끝 두 자리가 00 이 아니다 */
+	private boolean inRi() {
+		return bjdCd != null && !bjdCd.endsWith("00");
+	}
+
+	/** 물건명에서 읍·면 바로 뒤의 '리' 이름. 온비드 물건목록의 지역 칸은 읍면동까지만 온다 */
+	private String ri() {
+		if (!inRi() || cltrNm == null || emdNm == null) {
+			return null;
+		}
+		Matcher m = Pattern.compile("(?:^|\\s)" + Pattern.quote(emdNm) + "\\s+([가-힣0-9]+리)(?=[\\s,(]|$)").matcher(cltrNm);
+		return m.find() ? m.group(1) : null;
 	}
 
 	public String getBjdCd() {

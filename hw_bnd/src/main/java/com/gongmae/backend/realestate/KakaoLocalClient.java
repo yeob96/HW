@@ -31,6 +31,10 @@ public class KakaoLocalClient {
 	public record LatLng(double lat, double lng) {
 	}
 
+	/** 도로명주소("경기 하남시 미사강변동로 100")와 우편번호 5자리(모르면 null) */
+	public record RoadAddress(String name, String zoneNo) {
+	}
+
 	private final RestClient restClient = RestClient.create();
 	private final ObjectMapper objectMapper;
 	private final String baseUrl;
@@ -78,6 +82,19 @@ public class KakaoLocalClient {
 		String mountain = "Y".equalsIgnoreCase(jibun.path("mountain_yn").asString("N")) ? "2" : "1";
 		return Optional.of(bCode + mountain + String.format("%04d%04d", Integer.parseInt(main),
 				sub.isEmpty() ? 0 : Integer.parseInt(sub)));
+	}
+
+	/** 주소 → 도로명주소·우편번호. 동까지만 맞았거나 도로명주소가 없는 땅이면 empty */
+	public Optional<RoadAddress> road(String address) {
+		JsonNode docs = get("/search/address.json?size=1&query=" + enc(address)).path("documents");
+		if (!docs.isArray() || docs.isEmpty()) {
+			return Optional.empty();
+		}
+		JsonNode road = docs.get(0).path("road_address");
+		String name = road.path("address_name").asString("");
+		String zoneNo = road.path("zone_no").asString("");
+		return name.isBlank() ? Optional.empty()
+				: Optional.of(new RoadAddress(name, zoneNo.matches("\\d{5}") ? zoneNo : null));
 	}
 
 	/** 키워드(장소명)로 좌표 */

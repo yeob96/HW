@@ -15,7 +15,8 @@ import { FavoriteButton } from './FavoriteButton'
 import { InfoTip } from './InfoTip'
 import { LocationMapModal } from './LocationPanel'
 import { OnbidLocationMap } from './OnbidLocationMap'
-import { PanelAddress, PanelClose, PanelToast, SidePanelFrame } from './SidePanelFrame'
+import { PanelAddress } from './PanelAddress'
+import { PanelClose, PanelToast, SidePanelFrame } from './SidePanelFrame'
 
 /** 거래 목록 한 쪽에 보이는 줄 수 */
 const LIST_PAGE = 6
@@ -271,8 +272,15 @@ export function ComplexSidePanel({
             <FavoriteButton type="COMPLEX" id={c.id} snapshot={snapshot} small />
             <PanelClose onClose={onClose} label={pager ? '닫기 — 목록으로' : '닫기 — 지도를 읍면동으로'} />
           </div>
-          {/* 2. 주소 · 복사 */}
-          <PanelAddress address={address} more={c.buildYear ? <span className="text-neutral-400"> · {c.buildYear}년</span> : null} onToast={setToast} />
+          {/* 2. 도로명주소 (누르면 지번·우편번호) · 준공연도 · 복사 */}
+          <PanelAddress
+            address={address}
+            place={{ kind: 'COMPLEX', id: c.id }}
+            more={c.buildYear ? <span className="text-neutral-400">· {c.buildYear}년</span> : null}
+            onToast={setToast}
+            folded={narrow && pos === 'down'}
+            onUnfold={() => onMove?.('half')}
+          />
         </>
       }
       overlay={

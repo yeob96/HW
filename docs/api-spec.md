@@ -36,8 +36,10 @@
 |---|---|---|
 | GET | `/api/auction-items` | 물건 검색 (아래 파라미터). 응답 `{items, total, page, size, totalPages, hasNext, sort, collectorConfigured}` |
 | GET | `/api/auction-items/{onbidCltrno}` | 물건 상세 — 목록 항목 필드 + `displayAddress`(화면용 주소)·`buildingChecked`(건축물대장 확인 여부)·`cautionCheckedAt`. 없으면 404 |
+| GET | `/api/auction-items/{onbidCltrno}/address` | 물건 주소 `{road, jibun, zoneNo}` — 도로명주소·지번·우편번호. 도로명주소가 없는 땅이면 `road`·`zoneNo` 는 null, 번지를 모르면 `jibun` 이 읍면동(리)까지 |
 | GET | `/api/auction-items/{onbidCltrno}/rounds` | **회차 이력** — 공고상세 수집분. 입찰 시작 순. 수집 전이면 `[]` |
 | GET | `/api/auction-items/{onbidCltrno}/bid-results` | **입찰 결과** — 낙찰가·낙찰가율·유효 입찰자 수, 유찰 사유. 개찰 순 |
+| GET | `/api/auction-items/map/places` | **지도 화면 물건 전부** — 아래 검색 조건 그대로(정렬·쪽 없음), 이름·지역·좌표·가격·마감만 가볍게 최대 10,000건, 마감이 가까운 순. `{items[{id, name, usage, kind, sdNm, sggNm, emdNm, lat, lng, approx, appraisal, price, ratio, failed, endAt, warning, caution, rent}], truncated}`. 좌표를 모르는 물건도 `lat: null` 로 들어 있다 |
 | GET | `/api/auction-items/regions` | 필터용 `{시도: [시군구…]}` (수집된 물건 기준) |
 | GET | `/api/codes` | **온비드 공통코드** 전체 `{PRPT_DIV: [...], USG_MCLS: [...], …}` |
 | GET | `/api/codes/{group}` | 한 그룹. `prpt-div` 또는 `PRPT_DIV`. 없는 그룹 404 |
@@ -136,6 +138,7 @@
 | GET | `/api/regions/{lawdCd}/complexes?areaMin=&areaMax=` | 시군구의 단지 목록. 처음엔 실거래가를 받아 오느라 수 초~수십 초 |
 | GET | `/api/complexes/{id}` | 단지 상세 (월별 시세·매매·전월세) |
 | GET | `/api/complexes/picked?ids=a,b` | 고른 단지들의 요약 — 관심·내 집 목록. 준 차례대로 200개까지, 받아 둔 거래로만 셈한다. 모르거나 거래가 없는 단지는 빠진다 |
+| GET | `/api/complexes/{id}/address` | 단지 주소 `{road, jibun, zoneNo}` — 도로명주소·지번·우편번호 (카카오 로컬, `address_cache` 에 둔다) |
 | GET | `/api/complexes/{id}/building` | 단지 건물 정보 — 건축물대장 총괄표제부·표제부(단지 좌표가 든 필지)의 세대수·동수·최고층·사용승인·용적률·건폐율·주차대수. 못 찾으면 `available=false` 와 까닭 (DB 에 두고 반년마다 다시 받는다, 다시 받다 실패하면 둔 것을 보여 준다) |
 | GET | `/api/complexes/{id}/dongs` | 단지의 동 번호와 자리 `[{name:"101동", lat, lng, floors}]` — 브이월드 건물통합정보에서 단지 대지 안의 사는 동만 (상가·경비실 제외). 한 번 받으면 DB 에 두고, 없거나 못 받으면 `[]` |
 | GET | `/api/complexes/{id}/traffic` | 단지 둘레(1km) 도로의 지금 소통 상태 `{observedAt, roads:[{level:"FREE"\|"SLOW"\|"JAM", path:[[경도, 위도], …]}]}` — `path` 는 달리는 방향대로. **기본은 꺼 둔다**(`ROAD_TRAFFIC_ENABLED`): 꺼져 있거나 못 받으면 `observedAt: null` 에 빈 목록. 5분 동안 같은 답 |

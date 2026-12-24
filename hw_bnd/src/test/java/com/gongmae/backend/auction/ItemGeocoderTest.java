@@ -73,6 +73,20 @@ class ItemGeocoderTest {
 	}
 
 	@Test
+	@DisplayName("읍·면 물건은 물건명에서 '리' 를 찾아 넣는다 — 못 찾으면 지번 주소를 만들지 않는다 (옆 마을 같은 번지로 가지 않게)")
+	void riFromName() {
+		AuctionItem known = new AuctionItem(1L);
+		known.apply(item(1L, "안중읍", "4122025330200120003", "경기도 평택시 안중읍 덕우리 산 12-3 임야"));
+		assertThat(known.jibunAddress()).isEqualTo("경기도 평택시 안중읍 덕우리 산12-3");
+		assertThat(known.dongAddress()).isEqualTo("경기도 평택시 안중읍 덕우리");
+
+		AuctionItem unknown = new AuctionItem(1L);
+		unknown.apply(item(1L, "안중읍", "4122025330200120003", "안중읍 임야 처분"));
+		assertThat(unknown.jibunAddress()).isNull();
+		assertThat(unknown.dongAddress()).isEqualTo("경기도 평택시 안중읍");
+	}
+
+	@Test
 	@DisplayName("PNU 가 없으면 물건명 앞의 주소(지번·도로명)를 쓴다 — 시도로 시작하고 번지가 있어야 한다")
 	void addressFromName() {
 		assertThat(named("경기도 안산시 단원구 원곡동 994-6 제316동 제3층 제318호 판매시설"))

@@ -333,6 +333,12 @@ erDiagram
         double lng
         timestamp cached_at
     }
+    address_cache {
+        varchar query_text PK "200, 지번 주소"
+        varchar road "도로명주소, null = 없음"
+        varchar zone_no "우편번호 5자리"
+        timestamp cached_at
+    }
     commute_cache {
         varchar id PK "CAR|37.402,127.108|단지id"
         int minutes "null = 경로 없음"
@@ -394,7 +400,7 @@ erDiagram
 | 실거래가 | `apt_complex`, `apt_trade`, `apt_rent` | `/apt`, `/apt/:id`, `/jev` |
 | 공매 시세 비교 | `apt_trade`(아파트), `house_trade`(오피스텔·연립다세대) | 공매 물건 상세 시세 비교 (§7) |
 | 공매 수집 결과 | `auction_bid_result`, `collect_run` | 물건 상세(입찰 결과), `/api/collector/*` |
-| 캐시 | `rtms_sync_log`, `geo_cache`, `commute_cache` | (내부) 외부 API 호출 절약. `geo_cache` 는 공매 물건 좌표도 같이 쓴다 |
+| 캐시 | `rtms_sync_log`, `geo_cache`, `address_cache`, `commute_cache` | (내부) 외부 API 호출 절약. `geo_cache` 는 공매 물건 좌표도 같이 쓴다. `address_cache` 는 지도 옆 창의 도로명주소·우편번호 |
 
 테이블이 아닌 것: 시군구 목록은 `hw_bnd/src/main/resources/data/sigungu.json`(82개), 분양 정보는 저장하지 않고 1시간 메모리 캐시.
 

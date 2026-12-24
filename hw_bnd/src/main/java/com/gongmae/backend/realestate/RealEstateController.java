@@ -30,11 +30,12 @@ public class RealEstateController {
 	private final KaptFeeService fees;
 	private final PresaleHistoryService presales;
 	private final RoadTrafficService traffic;
+	private final AddressService addresses;
 
 	public RealEstateController(SigunguCatalog sigungu, ComplexService complexes, KakaoLocalClient kakao,
 			GeocodeService geocode, AptComplexRepository complexRepo, ComplexParcelService parcels,
 			ComplexBuildingService buildings, ComplexDongService dongs, KaptFeeService fees,
-			PresaleHistoryService presales, RoadTrafficService traffic) {
+			PresaleHistoryService presales, RoadTrafficService traffic, AddressService addresses) {
 		this.sigungu = sigungu;
 		this.complexes = complexes;
 		this.kakao = kakao;
@@ -46,6 +47,7 @@ public class RealEstateController {
 		this.fees = fees;
 		this.presales = presales;
 		this.traffic = traffic;
+		this.addresses = addresses;
 	}
 
 	/** 주소로 찾았는지, 이름(장소 검색)으로 어림했는지 */
@@ -140,6 +142,12 @@ public class RealEstateController {
 	@GetMapping("/complexes/{id}")
 	public ComplexService.ComplexDetail complex(@PathVariable String id) {
 		return complexes.detail(id);
+	}
+
+	/** 단지 주소 — 도로명주소(road)·지번(jibun)·우편번호(zoneNo). 도로명주소를 못 찾으면 road·zoneNo 는 null */
+	@GetMapping("/complexes/{id}/address")
+	public AddressService.Address complexAddress(@PathVariable String id) {
+		return addresses.complex(id);
 	}
 
 	/**

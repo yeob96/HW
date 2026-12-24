@@ -11,7 +11,8 @@ import { useLoad } from '../utils/useLoad'
 import { ApiProblem } from './ApiProblem'
 import { FavoriteButton } from './FavoriteButton'
 import { MyItemIcon } from './MyItemIcon'
-import { PanelAddress, PanelClose, PanelToast, SidePanelFrame } from './SidePanelFrame'
+import { PanelAddress } from './PanelAddress'
+import { PanelClose, PanelToast, SidePanelFrame } from './SidePanelFrame'
 
 type Fact = [name: string, value: ReactNode]
 
@@ -84,7 +85,17 @@ export function MyItemPanel({
             {item.kind !== 'HOME' && <FavoriteButton type={item.kind} id={item.id} snapshot={{ title: item.title, subtitle: item.sub, address: item.address, lat: item.lat, lng: item.lng, dueDate: item.dueDate }} small />}
             <PanelClose onClose={onClose} label="닫기 — 목록으로" />
           </div>
-          {item.address ? <PanelAddress address={item.address} onToast={setToast} /> : <p className="mt-0.5 text-sm text-neutral-400">주소를 몰라요</p>}
+          {item.address ? (
+            <PanelAddress
+              address={item.address}
+              place={item.kind === 'AUCTION' || item.kind === 'COMPLEX' ? { kind: item.kind, id: item.id } : undefined}
+              onToast={setToast}
+              folded={narrow && pos === 'down'}
+              onUnfold={() => onMove('half')}
+            />
+          ) : (
+            <p className="mt-0.5 text-sm text-neutral-400">주소를 몰라요</p>
+          )}
         </>
       }
       overlay={<PanelToast text={toast} />}

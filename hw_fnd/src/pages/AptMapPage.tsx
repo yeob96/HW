@@ -33,7 +33,7 @@ import { formatManwon } from '../utils/format'
 import { boxOf, containsPoint } from '../utils/geoShape'
 import { formatArea } from '../utils/area'
 import { listPanelW, sidePanelW, uiScale } from '../utils/layoutSize'
-import { type MyItem, boxOfItems } from '../utils/myPlaces'
+import { type MyItem, boxOfItems, nextIndex } from '../utils/myPlaces'
 import { popularRange, scoreDetail } from '../utils/popular'
 import { newsPlaces } from '../utils/regionNews'
 import { NARROW_MIN_H, type PanelPager, type SheetPos, narrowPeekRem } from '../utils/sidePanel'
@@ -542,7 +542,7 @@ export function AptMapPage() {
           index: mineIndex,
           total: mineItems.length,
           from: picked?.from ?? 0,
-          go: (step) => openMine(mineItems[mineIndex + step], step, narrow && sheet?.id === shownPick ? sheet.pos : 'half'),
+          go: (step) => openMine(mineItems[nextIndex(mineIndex, step, mineItems.length)], step, narrow && sheet?.id === shownPick ? sheet.pos : 'half'),
         }
       : undefined
   /** 지도에 넘기는 것 — 시세를 아는 단지(대지·동 번호·차·역 기둥), 점, 단지가 아닌 고른 곳 */

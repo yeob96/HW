@@ -17,7 +17,7 @@ export function slid(pos: SheetPos, dy: number): SheetPos {
   return SHEET[Math.max(0, Math.min(SHEET.length - 1, i))]
 }
 
-/** 목록(관심·내 집)에서 하나씩 넘겨 보기 */
+/** 목록(관심·내 집)에서 하나씩 넘겨 보기 — 둘 이상일 때만. 맨 끝에서 다음은 맨 처음, 맨 처음에서 앞은 맨 끝 (nextIndex) */
 export interface PanelPager {
   /** 관심 · 내 집 */
   label: string
