@@ -7,15 +7,15 @@ import { createRailTip } from './railTip'
 
 const LAYER = 'apt-station-pillar'
 /** 화면에서 보이는 기둥 높이 (px) — 확대해도 같은 크기. 좁은 화면(휴대폰)은 작게 */
-const HEIGHT_PX = 60
-const HEIGHT_PX_NARROW = 48
+const HEIGHT_PX = 20
+const HEIGHT_PX_NARROW = 16
 const NARROW = 640
-/** 높이 ÷ 폭 — 아래 그림(TEX_W × TEX_H)과 같다 */
-const SLIM = 5
+/** 높이 ÷ 폭 — 아래 그림(TEX_W × TEX_H)과 같다. 기둥이 낮아 더 가늘면 전철 그림을 알아볼 수 없다 */
+const SLIM = 2.4
 const TEX_W = 128
-const TEX_H = TEX_W * SLIM
-/** 마우스가 기둥에서 이만큼(px) 벗어나도 올린 것으로 본다 — 기둥이 가늘어서 */
-const HIT_PX = 5
+const TEX_H = Math.round(TEX_W * SLIM)
+/** 마우스가 기둥에서 이만큼(px) 벗어나도 올린 것으로 본다 — 기둥이 작아서 */
+const HIT_PX = 8
 /** 솟아오르고 내려가는 시간 (초) */
 const RISE_SEC = 0.5
 const M_PER_LAT = 110_990
@@ -67,8 +67,8 @@ export function addStationPillars(map: MapLibreMap, dark: boolean, clearAt: HTML
       clearAt.style.setProperty(`--pillar-x${i}`, spots[i] ? `${spots[i].x.toFixed(1)}px` : null)
       clearAt.style.setProperty(`--pillar-y${i}`, spots[i] ? `${spots[i].y.toFixed(1)}px` : null)
     }
-    clearAt?.style.setProperty('--pillar-rx', `${Math.round(heightPx() * 0.36)}px`)
-    clearAt?.style.setProperty('--pillar-ry', `${Math.round(heightPx() * 0.7)}px`)
+    clearAt?.style.setProperty('--pillar-rx', `${Math.round((heightPx() / SLIM) * 0.9 + 6)}px`)
+    clearAt?.style.setProperty('--pillar-ry', `${Math.round(heightPx() * 0.6 + 8)}px`)
     checkHover(false)
   }
 
