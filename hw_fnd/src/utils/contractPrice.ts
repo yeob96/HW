@@ -1,0 +1,113 @@
+/**
+ * 현거주지 계약 가격과 최근 실거래 견주기 — 단지 창의 등락률 자리, 내 집 목록, 현거주지 설정이 같은 셈을 쓴다.
+ * 금액은 실거래 자료처럼 만원.
+ */
+
+/** 견주는 계약 — 자가는 매매, 전세는 전세, 월세는 월세(보증금으로 환산) */
+export type Contract = 'trade' | 'jeonse' | 'monthly'
+
+export const CONTRACT_LABEL: Record<Contract, string> = { trade: '매매', jeonse: '전세', monthly: '월세' }
+
+/** 견주는 내 쪽 금액의 이름 — '구매가 대비', '내 전세 대비' */
+export const MINE_LABEL: Record<Contract, string> = { trade: '구매가', jeonse: '내 전세', monthly: '내 월세' }
+
+/** 월세를 보증금으로 바꿔 견줄 때 쓰는 해마다의 비율 (전월세 전환율) */
+export const CONVERSION_PCT = 5
+
+/** 최근 거래로 보는 기간 — 단지 창의 '최근 평균가'와 같다 */
+const RECENT_MONTHS = 6
+/** 같은 평형으로 보는 전용면적 차이(㎡) — 같은 84형 A·B·C 타입을 함께 본다 */
+const AREA_TOLERANCE = 1.5
+
+export function contractOf(tenure: 'OWN' | 'JEONSE' | 'MONTHLY' | 'FREE'): Contract | null {
+  if (tenure === 'OWN') return 'trade'
+  if (tenure === 'JEONSE') return 'jeonse'
+  return tenure === 'MONTHLY' ? 'monthly' : null
+}
+
+/** 보증금 + 월세를 보증금 하나로 (만원) */
+export function converted(deposit: number, monthlyRent: number): number {
+  return Math.round(deposit + (monthlyRent * 1200) / CONVERSION_PCT)
+}
+
+/** 내 계약 금액(만원). 원으로 적어 둔 값에서 — 적지 않았으면 null */
+export function myPrice(home: { tenure: 'OWN' | 'JEONSE' | 'MONTHLY' | 'FREE'; acquiredPrice: number | null; deposit: number | null; monthlyRent: number | null }): number | null {
+  const man = (won: number) => Math.round(won / 10_000)
+  if (home.tenure === 'OWN') return home.acquiredPrice ? man(home.acquiredPrice) : null
+  if (home.tenure === 'JEONSE') return home.deposit ? man(home.deposit) : null
+  if (home.tenure === 'MONTHLY') return home.monthlyRent ? converted(man(home.deposit ?? 0), man(home.monthlyRent)) : null
+  return null
+}
+
+export interface DealSource {
+  trades: readonly { dealDate: string; area: number; price: number; cancelled: boolean }[]
+  rents: readonly { dealDate: string; area: number; deposit: number; monthlyRent: number }[]
+}
+
+/** 그 계약의 거래 — value 는 매매가·전세 보증금·월세 환산 보증금 */
+export function dealsOf(source: DealSource, contract: Contract): { date: string; area: number; value: number; deposit: number; monthlyRent: number }[] {
+  if (contract === 'trade') return source.trades.filter((t) => !t.cancelled).map((t) => ({ date: t.dealDate, area: t.area, value: t.price, deposit: 0, monthlyRent: 0 }))
+  return source.rents
+    .filter((r) => (contract === 'jeonse' ? r.monthlyRent === 0 : r.monthlyRent > 0))
+    .map((r) => ({ date: r.dealDate, area: r.area, value: contract === 'jeonse' ? r.deposit : converted(r.deposit, r.monthlyRent), deposit: r.deposit, monthlyRent: r.monthlyRent }))
+}
+
+export function sameArea(a: number, b: number): boolean {
+  return Math.abs(a - b) <= AREA_TOLERANCE
+}
+
+/** n 개월 전 날짜 (yyyy-MM-dd) */
+export function monthsBefore(n: number, today = new Date()): string {
+  const d = new Date(today)
+  d.setMonth(d.getMonth() - n)
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
+}
+
+export interface RecentPrice {
+  /** 최근 6개월 평균(만원) — 거래가 없으면 null */
+  avg: number | null
+  count: number
+  /** 월세 계약이면 최근 거래의 평균 보증금·월세(만원) */
+  deposit: number | null
+  monthlyRent: number | null
+}
+
+/** 내 평형의 최근 6개월 평균 */
+export function recentPrice(source: DealSource, contract: Contract, areaM2: number, today = new Date()): RecentPrice {
+  const since = monthsBefore(RECENT_MONTHS, today)
+  const rows = dealsOf(source, contract).filter((d) => d.date >= since && sameArea(d.area, areaM2))
+  const mean = (pick: (d: (typeof rows)[number]) => number) => (rows.length ? Math.round(rows.reduce((s, d) => s + pick(d), 0) / rows.length) : null)
+  return {
+    avg: mean((d) => d.value),
+    count: rows.length,
+    deposit: contract === 'monthly' ? mean((d) => d.deposit) : null,
+    monthlyRent: contract === 'monthly' ? mean((d) => d.monthlyRent) : null,
+  }
+}
+
+export interface HomeCompare {
+  contract: Contract
+  /** 내 계약 금액(만원, 월세는 환산) */
+  mine: number
+  recent: RecentPrice
+  /** 최근 평균이 내 계약보다 몇 % — 최근 거래가 없으면 null */
+  pct: number | null
+}
+
+/** 현거주지 한 곳의 비교 — 계약 금액이나 평형을 모르면 null */
+export function compareHome(
+  home: { tenure: 'OWN' | 'JEONSE' | 'MONTHLY' | 'FREE'; acquiredPrice: number | null; deposit: number | null; monthlyRent: number | null; areaM2: number | null },
+  source: DealSource,
+  today = new Date(),
+): HomeCompare | null {
+  const contract = contractOf(home.tenure)
+  const mine = myPrice(home)
+  if (!contract || mine == null || home.areaM2 == null) return null
+  const recent = recentPrice(source, contract, home.areaM2, today)
+  return { contract, mine, recent, pct: changePct(mine, recent.avg) }
+}
+
+/** 최근 시세가 내 계약보다 몇 % 높은지(+)·낮은지(−). 소수 한 자리 */
+export function changePct(mine: number | null, recent: number | null): number | null {
+  return mine && recent != null ? Math.round(((recent - mine) / mine) * 1000) / 10 : null
+}

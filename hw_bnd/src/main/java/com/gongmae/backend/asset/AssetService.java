@@ -204,7 +204,7 @@ public class AssetService {
 		requireConsent(memberId);
 		List<MemberProperty> mine = properties.findByMemberIdOrderByResidenceDescCreatedAtAsc(memberId);
 		MemberProperty home = mine.stream().filter(MemberProperty::isResidence).findFirst()
-				.orElseThrow(() -> ApiException.badRequest("지금 사는 집을 먼저 적어 주세요."));
+				.orElseThrow(() -> ApiException.badRequest("현거주지를 먼저 설정해 주세요."));
 		if (home.getAreaM2() == null && (q.areaMin() == null || q.areaMax() == null)) {
 			throw ApiException.badRequest("지금 집의 전용면적을 적거나, 찾는 면적을 골라 주세요.");
 		}

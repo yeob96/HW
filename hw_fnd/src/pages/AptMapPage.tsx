@@ -732,7 +732,9 @@ export function AptMapPage() {
           onClose: closeComplex,
           pager,
         }
-        if (c) return <ComplexSidePanel key={shownPick} c={c} {...panel} snapshot={() => complexSnapshot(c)} />
+        // 현거주지인 단지면 6개월 등락률 자리에 내 계약 대비를 보인다 (지도에서 눌러도 내 목록에서 열어도)
+        const residence = my.homes?.find((h) => h.asset?.property.residence)?.asset?.property
+        if (c) return <ComplexSidePanel key={shownPick} c={c} {...panel} home={residence?.complexId === c.id ? residence : undefined} snapshot={() => complexSnapshot(c)} />
         if (!mineItem) return null
         const Panel = mineItem.kind in TAB_PANELS ? TAB_PANELS[mineItem.kind as keyof typeof TAB_PANELS] : null
         return Panel ? <Panel key={shownPick} id={mineItem.id} title={mineItem.title} savedAddress={mineItem.address} {...panel} /> : <MyItemPanel key={shownPick} item={mineItem} {...panel} />

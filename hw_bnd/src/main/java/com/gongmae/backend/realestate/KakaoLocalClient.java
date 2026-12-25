@@ -4,7 +4,9 @@ import java.net.URI;
 import java.net.URLEncoder;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 
 import org.springframework.beans.factory.annotation.Value;
@@ -123,6 +125,63 @@ public class KakaoLocalClient {
 			}
 		}
 		return places;
+	}
+
+	/**
+	 * 내 집·매물의 자리 하나.
+	 *
+	 * @param name  건물·장소 이름 (없으면 null)
+	 * @param road  도로명주소 (없는 땅이면 null)
+	 * @param jibun 지번주소 (길 이름만 찾은 결과면 null)
+	 */
+	public record Spot(String name, String road, String jibun, double lat, double lng) {
+	}
+
+	private static final int MAX_SPOTS = 8;
+
+	/** 주소·건물 이름으로 자리 찾기 — 주소가 맞는 곳을 먼저, 이어서 장소 이름. 지번이 같은 곳은 한 번만 */
+	public List<Spot> spots(String query) {
+		Map<String, Spot> found = new LinkedHashMap<>();
+		for (JsonNode d : get("/search/address.json?size=5&query=" + enc(query)).path("documents")) {
+			JsonNode road = d.path("road_address");
+			add(found, new Spot(text(road, "building_name"), text(road, "address_name"),
+					text(d.path("address"), "address_name"), d.path("y").asDouble(), d.path("x").asDouble()),
+					text(d, "address_name"));
+		}
+		for (JsonNode d : get("/search/keyword.json?size=10&query=" + enc(query)).path("documents")) {
+			add(found, new Spot(text(d, "place_name"), text(d, "road_address_name"), text(d, "address_name"),
+					d.path("y").asDouble(), d.path("x").asDouble()), text(d, "address_name"));
+		}
+		return found.values().stream().limit(MAX_SPOTS).toList();
+	}
+
+	/** 좌표 → 그 자리의 주소. 바다·나라 밖처럼 주소가 없으면 empty */
+	public Optional<Spot> at(double lat, double lng) {
+		JsonNode docs = get("/geo/coord2address.json?x=" + lng + "&y=" + lat).path("documents");
+		if (!docs.isArray() || docs.isEmpty()) {
+			return Optional.empty();
+		}
+		JsonNode road = docs.get(0).path("road_address");
+		String roadName = text(road, "address_name");
+		String jibun = text(docs.get(0).path("address"), "address_name");
+		return roadName == null && jibun == null ? Optional.empty()
+				: Optional.of(new Spot(text(road, "building_name"), roadName, jibun, lat, lng));
+	}
+
+	/** @param shown 검색 결과에 적힌 주소 — 지번도 도로명도 없는 결과(동·길 이름)는 이것을 지번 자리에 둔다 */
+	private static void add(Map<String, Spot> found, Spot spot, String shown) {
+		Spot s = spot.road() == null && spot.jibun() == null
+				? new Spot(spot.name(), null, shown, spot.lat(), spot.lng())
+				: spot;
+		String key = s.jibun() != null ? s.jibun() : s.road();
+		if (key != null) {
+			found.putIfAbsent(key, s);
+		}
+	}
+
+	private static String text(JsonNode node, String field) {
+		String v = node.path(field).asString("");
+		return v.isBlank() ? null : v;
 	}
 
 	private JsonNode get(String pathAndQuery) {

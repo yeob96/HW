@@ -64,8 +64,14 @@ describe('내 목록', () => {
     const asset = (id: string, residence: boolean) => ({ property: { id, name: `집 ${id}`, residence, tenure: 'OWN', complexId: 'a', address: null, lat: null, lng: null }, value: 1_230_000_000 }) as unknown as AssetItem
     const items = homeItems([asset('1', false), asset('2', true)], byId)
     assert.deepEqual(items.map((i) => i.key), ['HOME:2', 'HOME:1'])
-    assert.equal(items[0].sub, '지금 사는 집 · 자가 · a단지')
+    assert.equal(items[0].sub, '현거주지 · 자가 · a단지')
     assert.deepEqual([items[0].price, items[0].lng], ['12억 3,000만원', 127.2])
+
+    // 현거주지를 최근 실거래와 견주면 최근 평균과 내 계약 대비를 보인다
+    const recent = { avg: 52_000, count: 3, deposit: null, monthlyRent: null }
+    const [home, other] = homeItems([asset('1', false), asset('2', true)], byId, { contract: 'jeonse', mine: 48_000, recent, pct: 8.3 })
+    assert.deepEqual([home.price, home.change, home.changeTitle], ['5억 2,000만원', 8.3, '내 전세 대비 (최근 6개월 평균)'])
+    assert.equal(other.price, '12억 3,000만원')
   })
 
   it('좌표가 있는 것만 담는 상자 — 하나뿐이어도 동네가 보이게', () => {

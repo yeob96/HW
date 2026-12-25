@@ -130,7 +130,7 @@ function MyRow({ item: i, active, onPick, onHover }: { item: MyItem; active: boo
         <span className="shrink-0 text-right">
           {i.price && <span className="block text-sm font-bold">{i.price}</span>}
           {i.price ? (
-            <span className={`block text-xs font-semibold ${m == null || m === 0 ? 'text-neutral-400' : m > 0 ? 'text-rose-500' : 'text-blue-500'}`} title="최근 한 달 오르내림">
+            <span className={`block text-xs font-semibold ${m == null || m === 0 ? 'text-neutral-400' : m > 0 ? 'text-rose-500' : 'text-blue-500'}`} title={i.changeTitle ?? '최근 한 달 오르내림'}>
               {m == null ? '—' : `${m > 0 ? '+' : ''}${m}%`}
             </span>
           ) : (

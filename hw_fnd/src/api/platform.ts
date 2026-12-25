@@ -26,6 +26,37 @@ export function searchComplexes(q: string, lawdCd: string | null, signal?: Abort
   return apiGet(`/api/complexes/search${queryOf({ q, lawdCd })}`, { signal })
 }
 
+// ───────────────────────── 자리 고르기 ─────────────────────────
+
+/** 주소·건물 이름 검색이나 지도에서 고른 자리 — 도로명이 없는 땅은 road 가 null */
+export interface Spot {
+  name: string | null
+  road: string | null
+  jibun: string | null
+  lat: number
+  lng: number
+}
+
+export function searchSpots(q: string, signal?: AbortSignal): Promise<Spot[]> {
+  return apiGet(`/api/places/search${queryOf({ q })}`, { signal })
+}
+
+export function spotAt(lat: number, lng: number, signal?: AbortSignal): Promise<Spot> {
+  return apiGet(`/api/places/point${queryOf({ lat, lng })}`, { signal })
+}
+
+/** 그 자리의 아파트 단지 — sameLot 은 지번이 같은 곳 */
+export interface ComplexAt {
+  id: string
+  aptNm: string
+  buildYear: number | null
+  sameLot: boolean
+}
+
+export function complexesAt(jibun: string, lat: number, lng: number): Promise<ComplexAt[]> {
+  return apiGet(`/api/places/complexes${queryOf({ jibun, lat, lng })}`)
+}
+
 // ───────────────────────── 내 자산 ─────────────────────────
 
 /** OWN 자가 · JEONSE 전세 · MONTHLY 월세 · FREE 무상 거주 */

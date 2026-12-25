@@ -1,5 +1,6 @@
 import type { ComplexSummary, FavoriteType, FavoriteView } from '../api/client'
 import type { AssetItem, Tenure } from '../api/platform'
+import { MINE_LABEL, type HomeCompare } from './contractPrice.ts'
 import { formatManwon, formatWon } from './format.ts'
 import { atLeast } from './geoShape.ts'
 import { noticeTitle } from './noticePlaces.ts'
@@ -19,8 +20,10 @@ export interface MyItem {
   lng: number | null
   /** 오른쪽 큰 글자 — 아파트는 시세, 내 집은 평가액. 모르면 null */
   price: string | null
-  /** 최근 한 달 오름·내림 (%) */
+  /** 최근 한 달 오름·내림 (%). 현거주지는 내 계약 대비 */
   change: number | null
+  /** change 가 무엇인지 — 없으면 '최근 한 달 오르내림' */
+  changeTitle?: string
   /** 마감 yyyy-MM-dd */
   dueDate: string | null
   /** 시세를 아는 아파트 단지 — 있으면 시세 창으로 연다 */
@@ -60,24 +63,27 @@ export function favoriteItems(views: readonly FavoriteView[], complexes: Readonl
   })
 }
 
-/** 내 집 — 지금 사는 집이 맨 앞 */
-export function homeItems(assets: readonly AssetItem[], complexes: ReadonlyMap<string, ComplexSummary>): MyItem[] {
+/** 내 집 — 현거주지가 맨 앞. compared 는 현거주지의 최근 실거래 비교 */
+export function homeItems(assets: readonly AssetItem[], complexes: ReadonlyMap<string, ComplexSummary>, compared: HomeCompare | null = null): MyItem[] {
   return [...assets]
     .sort((a, b) => Number(b.property.residence) - Number(a.property.residence))
     .map((asset) => {
       const p = asset.property
       const c = p.complexId ? (complexes.get(p.complexId) ?? null) : null
+      // 현거주지는 최근 평균과 내 계약 대비를 — 최근 거래가 없으면 평가액 그대로
+      const mine = p.residence && compared?.recent.avg != null ? compared : null
       return {
         key: `HOME:${p.id}`,
         kind: 'HOME',
         id: p.id,
         title: p.name,
-        sub: [p.residence && '지금 사는 집', TENURE[p.tenure], c?.aptNm !== p.name && c?.aptNm].filter(Boolean).join(' · '),
+        sub: [p.residence && '현거주지', TENURE[p.tenure], c?.aptNm !== p.name && c?.aptNm].filter(Boolean).join(' · '),
         address: p.address,
         lat: p.lat ?? c?.lat ?? null,
         lng: p.lng ?? c?.lng ?? null,
-        price: asset.value == null ? null : formatWon(asset.value),
-        change: c?.stats.growth1mPct ?? null,
+        price: mine ? formatManwon(mine.recent.avg!) : asset.value == null ? null : formatWon(asset.value),
+        change: mine ? mine.pct : (c?.stats.growth1mPct ?? null),
+        changeTitle: mine ? `${MINE_LABEL[mine.contract]} 대비 (최근 6개월 평균)` : undefined,
         dueDate: null,
         complex: c,
         asset,

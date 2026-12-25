@@ -8,15 +8,17 @@ import { BetterHomesPanel } from '../components/platform/BetterHomesPanel'
 import { Badge, Empty, ErrorLine, Loading, LoginGate, Page, Stat } from '../components/platform/PageParts'
 import { cardBox, mutedText, plainButton, primaryButton, smallButton } from '../components/platform/styles'
 import { useCurrentUser } from '../store/authStore'
-import { formatWon } from '../utils/format'
+import { CONTRACT_LABEL, CONVERSION_PCT, MINE_LABEL } from '../utils/contractPrice'
+import { formatManwon, formatWon } from '../utils/format'
 import { BASIS_LABEL, PROPERTY_LABEL, TENURE_LABEL, areaText, signedWon } from '../utils/platformText'
 import { useAction } from '../utils/useAction'
+import { useHomeCompare } from '../utils/useHomeCompare'
 import { useLoad } from '../utils/useLoad'
 
 /** 내 집·자산 — 지금 집과 보유 부동산의 시세·순자산, 지금보다 나은 집 */
 export function AssetPage() {
   return (
-    <Page title="내 집·자산" summary="지금 집과 보유 부동산을 적으면 시세와 순자산을 보여 드리고, 지금보다 나은 집을 찾아 드려요.">
+    <Page title="내 집·자산" summary="현거주지와 보유 부동산을 설정하면 최근 시세와 순자산을 보여 드리고, 지금보다 나은 집을 찾아 드려요.">
       <LoginGate text="로그인하면 내 집의 시세와 순자산을 보고, 지금보다 나은 집을 제안받을 수 있어요.">
         <Assets />
       </LoginGate>
@@ -57,7 +59,7 @@ function Assets() {
         <div className="flex flex-wrap gap-2">
           {!home && (
             <button type="button" className={primaryButton} onClick={() => setEditing({ property: null, residence: true })}>
-              지금 사는 집 적기
+              현거주지 설정
             </button>
           )}
           <button type="button" className={plainButton} onClick={() => setEditing({ property: null, residence: false })}>
@@ -66,7 +68,7 @@ function Assets() {
         </div>
       )}
 
-      {data.items.length === 0 && !editing && <Empty>아직 적은 집이 없어요. 지금 사는 집부터 적어 보세요.</Empty>}
+      {data.items.length === 0 && !editing && <Empty>아직 적은 집이 없어요. 현거주지부터 설정해 보세요.</Empty>}
       <ul className="grid gap-3 lg:grid-cols-2">
         {data.items.map((i) => (
           <AssetCard key={i.property.id} item={i} onEdit={() => setEditing({ property: i.property, residence: i.property.residence })} onDeleted={reload} />
@@ -86,7 +88,7 @@ function Consent({ onDone }: { onDone: () => void }) {
       <h2 className="text-sm font-semibold">자산 정보 수집·이용 동의</h2>
       <InfoList
         rows={[
-          ['모으는 정보', '집 이름·주소·면적·산 가격·보증금·월세·대출·관리비·메모'],
+          ['모으는 정보', '주소·면적·구매한 가격·보증금·월세·대출·관리비·메모'],
           ['쓰는 곳', '시세·순자산 계산과 더 나은 집 제안'],
           ['보관 기간', '동의를 거두거나 탈퇴할 때까지. 그때 모두 지워요'],
           ['보는 사람', '나만 볼 수 있어요. 중개사나 다른 회원에게 보이지 않아요'],
@@ -112,11 +114,13 @@ function AssetCard({ item: i, onEdit, onDeleted }: { item: AssetItem; onEdit: ()
   const { busy, error, run } = useAction()
   const p = i.property
   const own = p.tenure === 'OWN'
+  // 자가는 위의 평가액·'산 뒤 오른 금액'이 있으니, 전세·월세만 최근 계약과 견준다
+  const compared = useHomeCompare(p.residence && !own ? p : null)
   return (
     <li className={cardBox}>
       <div className="flex flex-wrap items-center gap-2">
         <h2 className="font-semibold">{p.name}</h2>
-        {p.residence && <Badge tone="accent">사는 집</Badge>}
+        {p.residence && <Badge tone="accent">현거주지</Badge>}
         <Badge>{TENURE_LABEL[p.tenure]}</Badge>
       </div>
       <p className={`mt-1 ${mutedText}`}>{[PROPERTY_LABEL[p.propertyType], p.address, areaText(p.areaM2)].filter(Boolean).join(' · ')}</p>
@@ -126,11 +130,25 @@ function AssetCard({ item: i, onEdit, onDeleted }: { item: AssetItem; onEdit: ()
           <span className={`ml-2 font-normal ${mutedText}`}>{i.value == null ? '시세를 직접 적거나 단지를 골라 주세요' : BASIS_LABEL[i.valueBasis]}</span>
         </p>
       )}
+      {compared && (
+        <p className="mt-3 text-lg font-bold tabular-nums">
+          {compared.recent.avg == null ? '최근 거래 없음' : formatManwon(compared.recent.avg)}
+          {compared.pct != null && (
+            <span className={`ml-2 text-sm ${compared.pct > 0 ? 'text-rose-500' : compared.pct < 0 ? 'text-blue-500' : 'text-neutral-400'}`}>
+              {MINE_LABEL[compared.contract]} 대비 {compared.pct > 0 ? '+' : ''}
+              {compared.pct}%
+            </span>
+          )}
+          <span className={`block font-normal ${mutedText}`}>
+            최근 6개월 같은 평형 {CONTRACT_LABEL[compared.contract]} 평균 · {compared.recent.count}건{compared.contract === 'monthly' ? ` · 월세는 연 ${CONVERSION_PCT}% 로 보증금에 합침` : ''}
+          </span>
+        </p>
+      )}
       <div className="mt-3">
         <InfoList
           rows={[
             [own ? '순자산' : '돌려받을 돈', i.equity == null ? null : signedWon(i.equity)],
-            ['산 뒤 오른 금액', own && i.gain != null ? `${signedWon(i.gain)}${i.gainPct != null ? ` (${i.gainPct}%)` : ''}` : null],
+            ['구매 뒤 오른 금액', own && i.gain != null ? `${signedWon(i.gain)}${i.gainPct != null ? ` (${i.gainPct}%)` : ''}` : null],
             ['보증금', p.deposit ? formatWon(p.deposit) : null],
             ['월세', p.monthlyRent ? formatWon(p.monthlyRent) : null],
             ['대출', i.liability > 0 ? `${formatWon(i.liability)}${i.monthlyInterest > 0 ? ` · 한 달 이자 ${formatWon(i.monthlyInterest)}` : ''}` : null],
@@ -150,7 +168,7 @@ function AssetCard({ item: i, onEdit, onDeleted }: { item: AssetItem; onEdit: ()
           </Link>
         )}
         <button type="button" className={`${smallButton} ml-auto`} onClick={onEdit}>
-          고치기
+          {p.residence ? '현거주지 바꾸기' : '고치기'}
         </button>
         <button
           type="button"

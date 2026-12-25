@@ -3,6 +3,7 @@ import { fetchPickedComplexes } from '../api/client'
 import { fetchAssets } from '../api/platform'
 import { useAuthStore } from '../store/authStore'
 import { type MyItem, favoriteItems, homeItems } from './myPlaces'
+import { useHomeCompare } from './useHomeCompare'
 import { useLoad } from './useLoad'
 
 /** 한 번에 묻는 단지 수 — 서버 상한과 같다 */
@@ -44,6 +45,7 @@ export function useMyPlaces(keep: string | null): MyPlaces {
     // 뺀 것이 없으면 같은 목록 그대로 — 고를 때마다 지도의 핀·대지를 다시 그리지 않게
     return live && live.length === all?.length ? all : (live ?? null)
   }, [all, liked, keep])
-  const homes = useMemo(() => (owned == null || waiting ? null : homeItems(owned, complexes)), [owned, waiting, complexes])
+  const compared = useHomeCompare(owned?.find((a) => a.property.residence)?.property ?? null)
+  const homes = useMemo(() => (owned == null || waiting ? null : homeItems(owned, complexes, compared)), [owned, waiting, complexes, compared])
   return { member, favorites, homes }
 }

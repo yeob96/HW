@@ -16,9 +16,10 @@ import {
 import { ApiProblem } from '../components/ApiProblem'
 import { DetailSection } from '../components/DetailParts'
 import { Chip } from '../components/ListTemplate'
-import { ComplexField, FieldGroup, MoneyField, NumberField, SelectField, TextAreaField, TextField } from '../components/platform/Fields'
+import { FieldGroup, MoneyField, NumberField, SelectField, TextAreaField, TextField } from '../components/platform/Fields'
 import { ListingPhoto } from '../components/platform/ListingCardItem'
 import { ErrorLine, Loading, LoginGate, Page } from '../components/platform/PageParts'
+import { PlaceField } from '../components/platform/PlaceField'
 import { cardBox, mutedText, plainButton, primaryButton } from '../components/platform/styles'
 import { useCurrentUser } from '../store/authStore'
 import { usePurpose } from '../store/purposeStore'
@@ -181,16 +182,16 @@ function Form({ id, start }: { id: string | null; start: Start }) {
         <div className="grid gap-3 sm:grid-cols-2">
           <TextField label="제목" required value={form.title} onChange={(v) => set({ title: v ?? '' })} maxLength={100} wide placeholder="예) 남향 로열층, 올수리한 집" />
           <SelectField label="종류" value={form.propertyType} onChange={(v) => v && set({ propertyType: v, complexId: v === 'APT' ? form.complexId : null })} options={PROPERTY_LABEL} />
-          {form.propertyType === 'APT' && (
-            <ComplexField
-              picked={form.complexId && complexName ? { id: form.complexId, name: complexName } : null}
-              onPick={(hit) => {
-                setComplexName(hit?.aptNm ?? null)
-                set({ complexId: hit?.id ?? null, buildYear: hit?.buildYear ?? form.buildYear })
-              }}
-            />
-          )}
-          {!form.complexId && <TextField label="주소" required value={form.address} onChange={(v) => set({ address: v })} maxLength={200} wide placeholder="예) 서울 강남구 역삼동 1" hint="동·호수는 아래 칸에 따로 적어 주세요." />}
+          <PlaceField
+            apartment={form.propertyType === 'APT'}
+            complex={form.complexId && complexName ? { id: form.complexId, name: complexName } : null}
+            address={form.address}
+            required
+            onChange={({ complexName: name, ...patch }) => {
+              if (name !== undefined) setComplexName(name)
+              set(patch)
+            }}
+          />
           <TextField label="동·호수" value={form.addressDetail} onChange={(v) => set({ addressDetail: v })} maxLength={100} hint="나와 맡은 중개사에게만 보여요." />
           <NumberField label="전용면적" required unit="㎡" value={form.areaM2} onChange={(v) => set({ areaM2: v })} />
           <NumberField label="층" unit="층" integer value={form.floorNo} onChange={(v) => set({ floorNo: v })} />

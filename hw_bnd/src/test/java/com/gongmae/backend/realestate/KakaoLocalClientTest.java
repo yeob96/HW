@@ -112,6 +112,49 @@ class KakaoLocalClientTest {
 	}
 
 	@Test
+	@DisplayName("자리 찾기: 주소 결과를 먼저, 지번이 같은 장소는 한 번만. 동까지만 맞은 결과는 적힌 주소를 지번 자리에")
+	void spots() throws Exception {
+		try (FakeHttpServer server = new FakeHttpServer(uri -> {
+			if (uri.startsWith("/search/address.json")) return Reply.json("""
+					{"documents":[
+					 {"address_name":"서울 강남구 역삼동 737","x":"127.03","y":"37.50",
+					  "address":{"address_name":"서울 강남구 역삼동 737"},
+					  "road_address":{"address_name":"서울 강남구 테헤란로 152","building_name":"강남파이낸스센터"}},
+					 {"address_name":"서울 강남구 역삼동","x":"127.04","y":"37.51","address":null,"road_address":null}]}
+					""");
+			return Reply.json("""
+					{"documents":[
+					 {"place_name":"1층 카페","road_address_name":"서울 강남구 테헤란로 152","address_name":"서울 강남구 역삼동 737","x":"127.03","y":"37.50"},
+					 {"place_name":"역삼빌라","road_address_name":"","address_name":"서울 강남구 역삼동 700","x":"127.05","y":"37.49"}]}
+					""");
+		})) {
+			List<KakaoLocalClient.Spot> spots = client(server, "k").spots("역삼동 737");
+			assertThat(spots).extracting(KakaoLocalClient.Spot::jibun)
+					.containsExactly("서울 강남구 역삼동 737", "서울 강남구 역삼동", "서울 강남구 역삼동 700");
+			assertThat(spots.get(0).name()).isEqualTo("강남파이낸스센터");
+			assertThat(spots.get(0).road()).isEqualTo("서울 강남구 테헤란로 152");
+			assertThat(spots.get(2).road()).isNull();
+		}
+	}
+
+	@Test
+	@DisplayName("좌표의 주소: x 가 경도. 주소가 없는 자리는 empty")
+	void at() throws Exception {
+		try (FakeHttpServer server = new FakeHttpServer(uri -> {
+			if (uri.contains("y=37.5")) return Reply.json("""
+					{"documents":[{"road_address":null,"address":{"address_name":"서울 강남구 역삼동 737"}}]}
+					""");
+			return Reply.json("{\"documents\":[]}");
+		})) {
+			KakaoLocalClient kakao = client(server, "k");
+			assertThat(kakao.at(37.5, 127.03))
+					.contains(new KakaoLocalClient.Spot(null, null, "서울 강남구 역삼동 737", 37.5, 127.03));
+			assertThat(server.requests.get(0)).contains("/geo/coord2address.json?x=127.03&y=37.5");
+			assertThat(kakao.at(33.1, 125.0)).isEmpty();
+		}
+	}
+
+	@Test
 	@DisplayName("키 없음 → NOT_CONFIGURED(부르지 않음), 429 → QUOTA_EXCEEDED, 401 → UPSTREAM_ERROR(본문 포함), 깨진 JSON → UPSTREAM_ERROR")
 	void errors() throws Exception {
 		try (FakeHttpServer server = new FakeHttpServer(uri -> {

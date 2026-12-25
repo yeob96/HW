@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { type ComplexDetail, type ComplexSummary, type FavoriteSnapshot, fetchComplex } from '../api/client'
+import type { AssetProperty } from '../api/platform'
 import { formatArea } from '../utils/area'
+import { CONTRACT_LABEL, CONVERSION_PCT, MINE_LABEL, type Contract, changePct, contractOf, converted, dealsOf, myPrice, sameArea } from '../utils/contractPrice'
 import { formatManwon } from '../utils/format'
 import { type PanelPager, type SheetPos, nameSize, panelIconBtn, useToast } from '../utils/sidePanel'
 import { useLoad } from '../utils/useLoad'
@@ -21,16 +23,18 @@ import { PanelClose, PanelToast, SidePanelFrame } from './SidePanelFrame'
 /** 거래 목록 한 쪽에 보이는 줄 수 */
 const LIST_PAGE = 6
 
-type Deal = 'trade' | 'jeonse'
+type Deal = Contract
 type Period = '3y' | 'all'
 
-/** 거래 하나 — 매매면 거래가, 전세면 보증금 (만원) */
+/** 거래 하나 — 매매면 거래가, 전세면 보증금, 월세면 보증금으로 환산한 값 (만원). 월세는 실제 보증금·월세도 */
 interface Deal1 {
   date: string
   area: number
   floor: number | null
   value: number
   cancelled: boolean
+  deposit?: number
+  monthlyRent?: number
 }
 
 /** 면적은 소수 한 자리로 묶는다 (상세 화면과 같은 기준) */
@@ -38,7 +42,7 @@ const areaKey = (a: number) => Math.round(a * 10) / 10
 
 /**
  * 아파트 시세 지도에서 단지를 누르면 오른쪽에 뜨는 창 — 상세 화면으로 넘어가지 않고 지도 옆에서 본다.
- * 위에서부터: 단지명·알림·관심·닫기 / 주소·복사 / 최근 평균가와 매매·전세 바꾸기, 평형 단추 /
+ * 위에서부터: 단지명·알림·관심·닫기 / 주소·복사 / 최근 평균가와 매매·전세·월세 바꾸기, 평형 단추 /
  * 시세 그래프(최근 3년·전체 기간·매매/전세·비교, 끌어 기간 보기)와 그 아래 그 기간의 거래 목록 / 분양 당시 정보 / 이야기(3개씩, 더보기).
  * 그래프에서 한 달을 누르거나 끌어 고르면 아래 목록이 그 기간만 보인다.
  * 비교를 켜면 있는 평형이 모두(10개까지) 골라지고 평형 단추가 여러 개 고르기로 바뀌어, 고른 평형마다 다른 색 선으로 전체 기간을 그린다.
@@ -53,6 +57,7 @@ export function ComplexSidePanel({
   pos = 'half',
   onMove,
   pager,
+  home,
 }: {
   c: ComplexSummary
   /** 창 위 끝 — 휴대폰에서는 손잡이로 펼쳤을 때의 위 끝 */
@@ -71,6 +76,8 @@ export function ComplexSidePanel({
   onMove?: (pos: SheetPos) => void
   /** 관심·내 집 목록에서 연 것이면 — 앞·다음으로 넘겨 보기 */
   pager?: PanelPager
+  /** 이 단지가 현거주지면 그 계약 — 6개월 등락률 자리에 내 계약 대비를 보인다 */
+  home?: AssetProperty
 }) {
   useRecordView('COMPLEX', c.id)
   const loaded = useLoad(c.id, (signal) => fetchComplex(c.id, signal))
@@ -100,11 +107,28 @@ export function ComplexSidePanel({
     setPage(0)
   }
 
-  /** 매매면 거래가, 전세면 월세 없는 전월세의 보증금 */
+  // 현거주지면 처음에 내 계약(매매·전세·월세)과 내 평형을 보인다. 그 뒤에는 고른 대로
+  const myContract = home ? contractOf(home.tenure) : null
+  const homeKey = home && myContract ? `${home.id}|${myContract}|${home.areaM2}` : null
+  const [appliedHome, setAppliedHome] = useState<string | null>(null)
+  if (detail && home && myContract && homeKey !== appliedHome) {
+    setAppliedHome(homeKey)
+    setDeal(myContract)
+    const mine = home.areaM2
+    if (mine != null) {
+      setCompare(false)
+      setPickArea([...new Set(dealsOf(detail, myContract).filter((d) => sameArea(d.area, mine)).map((d) => areaKey(d.area)))])
+    }
+  }
+
+  /** 매매면 거래가, 전세면 월세 없는 전월세의 보증금, 월세면 환산 보증금 */
   const all: Deal1[] = useMemo(() => {
     if (!detail) return []
     if (deal === 'trade') return detail.trades.map((t) => ({ date: t.dealDate, area: t.area, floor: t.floor, value: t.price, cancelled: t.cancelled }))
-    return detail.rents.filter((r) => r.monthlyRent === 0).map((r) => ({ date: r.dealDate, area: r.area, floor: r.floor, value: r.deposit, cancelled: false }))
+    if (deal === 'jeonse') return detail.rents.filter((r) => r.monthlyRent === 0).map((r) => ({ date: r.dealDate, area: r.area, floor: r.floor, value: r.deposit, cancelled: false }))
+    return detail.rents
+      .filter((r) => r.monthlyRent > 0)
+      .map((r) => ({ date: r.dealDate, area: r.area, floor: r.floor, value: converted(r.deposit, r.monthlyRent), cancelled: false, deposit: r.deposit, monthlyRent: r.monthlyRent }))
   }, [detail, deal])
 
   /** 평형 단추 — 거래가 많은 순이 아니라 작은 평형부터 */
@@ -240,7 +264,18 @@ export function ComplexSidePanel({
       return xs.includes(a) ? xs.filter((x) => x !== a) : xs.length >= SERIES_COLORS.length ? xs : [...xs, a].sort((p, q) => p - q)
     })
 
-  const valueName = deal === 'trade' ? '매매' : '전세'
+  const valueName = CONTRACT_LABEL[deal]
+  const avgName = deal === 'monthly' ? '월세 환산' : valueName
+  /**
+   * 내 계약 대비 — 내 계약의 거래를 내 평형으로 보고 있을 때만 6개월 등락률 자리를 대신한다.
+   * 다른 거래·평형을 고르면 단지의 등락률로 돌아간다
+   */
+  const mineValue = home && myContract === deal ? myPrice(home) : null
+  const viewingMine = mineValue != null && home?.areaM2 != null && chosen.length > 0 && chosen.every((a) => sameArea(a, home.areaM2!))
+  // 평형이 하나뿐인 단지는 고를 것이 없어 chosen 이 빈다
+  const viewingOnly = mineValue != null && home?.areaM2 != null && areas.length > 0 && chosen.length === 0 && !compare && areas.every((a) => sameArea(a, home.areaM2!))
+  const myPct = viewingMine || viewingOnly ? changePct(mineValue, recent.avg) : null
+  const shownPct = myPct ?? recent.pct
 
   return (
     <SidePanelFrame
@@ -295,7 +330,7 @@ export function ComplexSidePanel({
       {/* 3. 최근 평균가 | 매매·전세 바꾸기 / 평형 단추 — 매매·전세는 아래 평균가·그래프·거래 목록을 바꾼다. 단지명 옆에 두면 휴대폰에서 이름이 잘린다 */}
       <div className="flex items-center justify-between gap-2">
         <p className="min-w-0 truncate text-xs text-neutral-500 dark:text-neutral-400">
-          최근 {valueName} 평균가 <span className="text-neutral-400">(6개월{recent.count ? ` · ${recent.count}건` : ''})</span>
+          최근 {avgName} 평균가 <span className="text-neutral-400">(6개월{recent.count ? ` · ${recent.count}건` : ''})</span>
         </p>
         <DealSwitch deal={deal} onChange={setDeal} />
       </div>
@@ -304,22 +339,43 @@ export function ComplexSidePanel({
         <span className="text-xl font-bold whitespace-nowrap text-orange-600 sm:text-2xl dark:text-orange-400">
           {!detail ? '…' : recent.avg != null ? formatManwon(recent.avg) : '거래 없음'}
         </span>
-        {recent.pct != null && (
+        {shownPct != null && (
           // 등락률과 ? 를 한 덩어리로 — ? 는 등락률 글자 높이 가운데에 (큰 가격 글자 가운데가 아니라)
           <span className="inline-flex items-center gap-1">
-            <span className={`text-sm font-semibold ${recent.pct > 0 ? 'text-rose-500' : recent.pct < 0 ? 'text-blue-500' : 'text-neutral-400'}`}>
-              {recent.pct > 0 ? '+' : ''}
-              {recent.pct}%
+            {myPct != null && <span className="text-xs whitespace-nowrap text-neutral-500 dark:text-neutral-400">{MINE_LABEL[deal]} 대비</span>}
+            <span className={`text-sm font-semibold ${shownPct > 0 ? 'text-rose-500' : shownPct < 0 ? 'text-blue-500' : 'text-neutral-400'}`}>
+              {shownPct > 0 ? '+' : ''}
+              {shownPct}%
             </span>
             {/* 휴대폰은 ? 가 창 오른쪽에 치우쳐 있어 설명을 가운데보다 조금 왼쪽으로 — 창 밖으로 잘리지 않게 */}
-            <InfoTip label={`최근 6개월간 ${valueName}가 등락률 — 직전 6개월 평균 대비`} place="top-full left-1/2 mt-1.5 -translate-x-[60%]">
-              최근 6개월간 {valueName}가 등락률
-              <br />
-              <span className="opacity-75">최근 6개월 평균 {valueName}가를 그 앞 6개월(7~12개월 전) 평균과 견준 비율</span>
-            </InfoTip>
+            {myPct != null ? (
+              <InfoTip label={`${MINE_LABEL[deal]} 대비 — 최근 6개월 같은 평형 평균과 견줌`} place="top-full left-1/2 mt-1.5 -translate-x-[60%]">
+                {MINE_LABEL[deal]} {home && formatManwon(mineValue!)} 대비
+                <br />
+                <span className="opacity-75">
+                  최근 6개월 같은 평형 {valueName} 평균이 내 계약보다 얼마나 높고 낮은지
+                  {deal === 'monthly' ? ` (월세는 연 ${CONVERSION_PCT}%로 보증금에 합쳐 견줘요)` : ''}
+                  {recent.pct != null ? ` · 단지 6개월 등락률 ${recent.pct > 0 ? '+' : ''}${recent.pct}%` : ''}
+                </span>
+              </InfoTip>
+            ) : (
+              <InfoTip label={`최근 6개월간 ${avgName}가 등락률 — 직전 6개월 평균 대비`} place="top-full left-1/2 mt-1.5 -translate-x-[60%]">
+                최근 6개월간 {avgName}가 등락률
+                <br />
+                <span className="opacity-75">최근 6개월 평균 {avgName}가를 그 앞 6개월(7~12개월 전) 평균과 견준 비율</span>
+              </InfoTip>
+            )}
           </span>
         )}
       </p>
+      {mineValue != null && (
+        <p className="text-xs text-neutral-500 dark:text-neutral-400">
+          {MINE_LABEL[deal]}{' '}
+          {deal === 'monthly' && home
+            ? `보증금 ${eok(Math.round((home.deposit ?? 0) / 10_000))} · 월 ${Math.round((home.monthlyRent ?? 0) / 10_000).toLocaleString()} (환산 ${eok(mineValue)})`
+            : eok(mineValue)}
+        </p>
+      )}
       {detail && recent.avg == null && recent.last && (
         <p className="text-xs text-neutral-500">
           마지막 거래 {dotDate(recent.last.date)} {eok(recent.last.value)}
@@ -383,12 +439,12 @@ export function ComplexSidePanel({
                   <DealPairChart rows={pairRows} />
                   {!detail.rentStatus.available && <p className="mt-1 text-[10px] text-neutral-500">{detail.rentStatus.message ?? '전월세 자료를 받지 못해 매매만 그렸어요'}</p>}
                 </>
-              ) : deal === 'jeonse' && !detail.rentStatus.available ? (
+              ) : deal !== 'trade' && !detail.rentStatus.available ? (
                 <p className="flex h-56 items-center justify-center px-4 text-center text-xs text-neutral-500">{detail.rentStatus.message ?? '전월세 자료를 받지 못했어요'}</p>
               ) : compare && compareAreas.length === 0 ? (
                 <p className="flex h-56 items-center justify-center text-xs text-neutral-400">위에서 비교할 평형을 골라 주세요</p>
               ) : (
-                <ComplexPriceChart series={series} dots={dots} selection={selection} onSelect={setSelection} valueLabel={valueName === '매매' ? '중앙값' : '전세 중앙값'} />
+                <ComplexPriceChart series={series} dots={dots} selection={selection} onSelect={setSelection} valueLabel={deal === 'trade' ? '중앙값' : `${avgName} 중앙값`} />
               )}
             </div>
             <p className="mt-1 text-[10px] text-neutral-400">
@@ -414,7 +470,7 @@ export function ComplexSidePanel({
                   <th className="py-1 font-normal">계약일</th>
                   <th className="font-normal">전용</th>
                   <th className="font-normal">층</th>
-                  <th className="text-right font-normal">{deal === 'trade' ? '거래가' : '보증금'}</th>
+                  <th className="text-right font-normal">{deal === 'trade' ? '거래가' : deal === 'jeonse' ? '보증금' : '보증금 / 월세'}</th>
                 </tr>
               </thead>
               <tbody>
@@ -424,7 +480,7 @@ export function ComplexSidePanel({
                     <td className="whitespace-nowrap text-neutral-600 dark:text-neutral-300">{formatArea(d.area, 1)}</td>
                     <td className="whitespace-nowrap text-neutral-500 dark:text-neutral-400">{d.floor != null ? `${d.floor}층` : '—'}</td>
                     <td className="text-right whitespace-nowrap">
-                      <span className="font-semibold">{eok(d.value)}</span>
+                      <span className="font-semibold">{d.monthlyRent ? `${eok(d.deposit ?? 0)} / ${d.monthlyRent.toLocaleString()}` : eok(d.value)}</span>
                       {d.cancelled && <span className="ml-1 text-[10px] text-neutral-400">해제</span>}
                     </td>
                   </tr>
@@ -605,21 +661,21 @@ function AreaSelect({
  */
 function DealSwitch({ deal, onChange }: { deal: Deal; onChange: (deal: Deal) => void }) {
   return (
-    <div role="radiogroup" aria-label="매매·전세" className="relative grid h-7 shrink-0 grid-cols-2 rounded-full bg-neutral-500/15 p-0.5 text-xs">
+    <div role="radiogroup" aria-label="매매·전세·월세" className="relative grid h-7 shrink-0 grid-cols-3 rounded-full bg-neutral-500/15 p-0.5 text-xs">
       <span
         aria-hidden
-        className={`absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-2px)] rounded-full bg-orange-500 shadow-sm transition-transform duration-200 ease-out ${deal === 'jeonse' ? 'translate-x-full' : ''}`}
+        className={`absolute top-0.5 bottom-0.5 left-0.5 w-[calc((100%-4px)/3)] rounded-full bg-orange-500 shadow-sm transition-transform duration-200 ease-out ${deal === 'jeonse' ? 'translate-x-full' : deal === 'monthly' ? 'translate-x-[200%]' : ''}`}
       />
-      {(['trade', 'jeonse'] as const).map((d) => (
+      {(['trade', 'jeonse', 'monthly'] as const).map((d) => (
         <button
           key={d}
           type="button"
           role="radio"
           aria-checked={deal === d}
           onClick={() => onChange(d)}
-          className={`relative z-10 cursor-pointer rounded-full px-3 font-semibold transition-colors ${deal === d ? 'text-white' : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100'}`}
+          className={`relative z-10 cursor-pointer rounded-full px-2.5 font-semibold transition-colors ${deal === d ? 'text-white' : 'text-neutral-500 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100'}`}
         >
-          {d === 'trade' ? '매매' : '전세'}
+          {CONTRACT_LABEL[d]}
         </button>
       ))}
     </div>
