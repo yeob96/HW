@@ -13,6 +13,7 @@ import javax.xml.parsers.DocumentBuilderFactory;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
+import org.springframework.web.client.HttpClientErrorException;
 import org.springframework.web.client.RestClient;
 import org.w3c.dom.Document;
 import org.w3c.dom.Element;
@@ -27,8 +28,10 @@ import org.w3c.dom.NodeList;
  *   <li>오피스텔 매매: RTMSDataSvcOffiTrade/getRTMSDataSvcOffiTrade — 별도 활용신청 (공매 시세 비교)</li>
  *   <li>연립다세대 매매: RTMSDataSvcRHTrade2/getRTMSDataSvcRHTrade2 — 별도 활용신청 (공매 시세 비교).
  *       활용신청 이름은 '연립다세대 매매 실거래가 공개 자료'. 예전 주소(RTMSDataSvcRHTrade)는 같은 키로 부르면 30(등록되지 않은 서비스키)을 준다</li>
+ *   <li>오피스텔 전월세: RTMSDataSvcOffiRent/getRTMSDataSvcOffiRent — 별도 활용신청 (현거주지 시세 비교)</li>
+ *   <li>연립다세대 전월세: RTMSDataSvcRHRent/getRTMSDataSvcRHRent — 별도 활용신청 (현거주지 시세 비교)</li>
  * </ul>
- * 응답은 XML 이다. 키가 없거나 미신청이면 HTTP 200 에 {@code OpenAPI_ServiceResponse} 봉투로 오류가 실려 온다.
+ * 응답은 XML 이다. 키가 없거나 미신청이면 HTTP 200 에 {@code OpenAPI_ServiceResponse} 봉투로 오류가 실려 오거나 HTTP 403 이 온다.
  * 서비스마다 하루 호출 수를 {@link MolitQuota} 로 센다.
  */
 @Component
@@ -38,6 +41,8 @@ public class MolitClient {
 	public static final String RENT_API = "국토교통부 아파트 전월세 실거래가";
 	public static final String OFFI_TRADE_API = "국토교통부 오피스텔 매매 실거래가";
 	public static final String RH_TRADE_API = "국토교통부 연립다세대 매매 실거래가";
+	public static final String OFFI_RENT_API = "국토교통부 오피스텔 전월세 실거래가";
+	public static final String RH_RENT_API = "국토교통부 연립다세대 전월세 실거래가";
 
 	private static final int PAGE_SIZE = 1000;
 
@@ -58,6 +63,11 @@ public class MolitClient {
 	 */
 	public record HouseTradeRow(String lawdCd, String name, String umdNm, String jibun, Integer buildYear,
 			double area, Integer floor, long price, LocalDate dealDate, boolean cancelled, String houseType) {
+	}
+
+	/** 오피스텔·연립다세대 전월세 한 건. 금액은 만원, 월세 0 이면 전세 */
+	public record HouseRentRow(String lawdCd, String name, String umdNm, String jibun, Integer buildYear, double area,
+			Integer floor, long deposit, long monthlyRent, LocalDate dealDate) {
 	}
 
 	private final RestClient restClient = RestClient.create();
@@ -113,6 +123,31 @@ public class MolitClient {
 				item -> houseRow(lawdCd, item, "mhouseNm", text(item, "houseType")));
 	}
 
+	/** 오피스텔 전월세 */
+	public List<HouseRentRow> offiRents(String lawdCd, String yearMonth) {
+		return fetchAll("RTMSDataSvcOffiRent/getRTMSDataSvcOffiRent", OFFI_RENT_API, lawdCd, yearMonth,
+				item -> houseRentRow(lawdCd, item, "offiNm"));
+	}
+
+	/** 연립·다세대 전월세 */
+	public List<HouseRentRow> rhRents(String lawdCd, String yearMonth) {
+		return fetchAll("RTMSDataSvcRHRent/getRTMSDataSvcRHRent", RH_RENT_API, lawdCd, yearMonth,
+				item -> houseRentRow(lawdCd, item, "mhouseNm"));
+	}
+
+	private static HouseRentRow houseRentRow(String lawdCd, Element item, String nameTag) {
+		LocalDate date = date(item);
+		Long deposit = amount(text(item, "deposit"));
+		Double area = decimal(text(item, "excluUseAr"));
+		if (date == null || deposit == null || area == null || area <= 0) {
+			return null;
+		}
+		Long monthly = amount(text(item, "monthlyRent"));
+		return new HouseRentRow(lawdCd, text(item, nameTag), text(item, "umdNm"), text(item, "jibun"),
+				integer(text(item, "buildYear")), area, integer(text(item, "floor")), deposit,
+				monthly == null ? 0 : monthly, date);
+	}
+
 	private static HouseTradeRow houseRow(String lawdCd, Element item, String nameTag, String houseType) {
 		LocalDate date = date(item);
 		Long price = amount(text(item, "dealAmount"));
@@ -160,6 +195,9 @@ public class MolitClient {
 		byte[] body;
 		try {
 			body = restClient.get().uri(uri).retrieve().body(byte[].class);
+		} catch (HttpClientErrorException.Forbidden e) {
+			// 활용신청을 하지 않은 서비스는 봉투 대신 403 이 온다
+			throw notRegistered(api);
 		} catch (Exception e) {
 			throw new PublicApiException(PublicApiException.Code.UPSTREAM_ERROR, api, "호출 실패: " + e.getMessage());
 		}
@@ -176,8 +214,7 @@ public class MolitClient {
 		String reason = firstText(doc, "returnReasonCode");
 		if (reason != null) {
 			switch (reason) {
-				case "30", "20" -> throw new PublicApiException(PublicApiException.Code.NOT_REGISTERED, api,
-						"공공데이터포털에서 '" + api + "' 활용신청이 필요합니다. (docs/setup-keys.md 참고)");
+				case "30", "20" -> throw notRegistered(api);
 				case "22" -> {
 					quota.markExhausted(api);
 					throw new PublicApiException(PublicApiException.Code.QUOTA_EXCEEDED, api,
@@ -193,6 +230,11 @@ public class MolitClient {
 					"오류 " + resultCode + ": " + firstText(doc, "resultMsg"));
 		}
 		return doc;
+	}
+
+	private static PublicApiException notRegistered(String api) {
+		return new PublicApiException(PublicApiException.Code.NOT_REGISTERED, api,
+				"공공데이터포털에서 '" + api + "' 활용신청이 필요합니다. (docs/setup-keys.md 참고)");
 	}
 
 	private static LocalDate date(Element item) {

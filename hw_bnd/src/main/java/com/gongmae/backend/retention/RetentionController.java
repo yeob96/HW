@@ -61,7 +61,7 @@ public class RetentionController {
 						new PolicyView.Entry("입찰 결과", "auction_bid_result", policy.bidResult().toDays()),
 						new PolicyView.Entry("수집 실행 기록", "collect_run", policy.collectRun().toDays()),
 						new PolicyView.Entry("실패한 좌표 캐시", "geo_cache", policy.failedGeoCache().toDays()),
-						new PolicyView.Entry("실거래가", "apt_trade·house_trade", policy.realEstateTrade().toDays()),
+						new PolicyView.Entry("실거래가", "apt_trade·house_trade·house_rent", policy.realEstateTrade().toDays()),
 						new PolicyView.Entry("읽은 알림", "alert_notification", policy.readNotification().toDays()),
 						new PolicyView.Entry("안 읽은 알림", "alert_notification", policy.unreadNotification().toDays()),
 						new PolicyView.Entry("문서 열람 기록", "document_access_log", policy.documentAccessLog().toDays()),

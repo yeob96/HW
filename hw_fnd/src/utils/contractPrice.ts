@@ -18,6 +18,8 @@ export const CONVERSION_PCT = 5
 const RECENT_MONTHS = 6
 /** 같은 평형으로 보는 전용면적 차이(㎡) — 같은 84형 A·B·C 타입을 함께 본다 */
 const AREA_TOLERANCE = 1.5
+/** 빌라·오피스텔에서 같은 동의 '비슷한 크기'로 보는 전용면적 차이(%) — 평형이 제각각이라 단지보다 넓게 본다 */
+export const TOWN_AREA_PCT = 10
 
 export function contractOf(tenure: 'OWN' | 'JEONSE' | 'MONTHLY' | 'FREE'): Contract | null {
   if (tenure === 'OWN') return 'trade'
@@ -40,7 +42,7 @@ export function myPrice(home: { tenure: 'OWN' | 'JEONSE' | 'MONTHLY' | 'FREE'; a
 }
 
 export interface DealSource {
-  trades: readonly { dealDate: string; area: number; price: number; cancelled: boolean }[]
+  trades: readonly { dealDate: string; area: number; price: number; cancelled?: boolean }[]
   rents: readonly { dealDate: string; area: number; deposit: number; monthlyRent: number }[]
 }
 
@@ -101,6 +103,45 @@ export function recentPrice(source: DealSource, contract: Contract, areaM2: numb
   }
 }
 
+/** 빌라·오피스텔의 주변 거래 — sameBuilding 은 지번이 같다 */
+export interface HouseSource {
+  trades: readonly { dealDate: string; area: number; price: number; sameBuilding: boolean }[]
+  rents: readonly { dealDate: string; area: number; deposit: number; monthlyRent: number; sameBuilding: boolean }[]
+}
+
+/** 어느 거래로 낸 값인지 — 아파트 단지의 같은 평형 / 같은 건물의 같은 평형 / 같은 동의 비슷한 크기 */
+export type Scope = 'complex' | 'building' | 'town'
+
+/**
+ * 빌라·오피스텔의 최근 6개월 시세. 같은 건물에 같은 평형 거래가 있으면 그 평균,
+ * 없으면 같은 동의 비슷한 크기(±10%) 거래의 중간값 — 동네 안에서도 값이 크게 벌어져 평균은 몇 건에 휘둘린다
+ */
+export function recentHousePrice(source: HouseSource, contract: Contract, areaM2: number, today = new Date()): RecentPrice & { scope: 'building' | 'town' } {
+  const own = recentPrice({ trades: source.trades.filter((t) => t.sameBuilding), rents: source.rents.filter((r) => r.sameBuilding) }, contract, areaM2, today)
+  if (own.count > 0) return { ...own, scope: 'building' }
+  const since = monthsBefore(RECENT_MONTHS, today)
+  const rows = dealsOf(source, contract).filter((d) => d.date >= since && Math.abs(d.area - areaM2) <= (areaM2 * TOWN_AREA_PCT) / 100)
+  const median = (pick: (d: (typeof rows)[number]) => number) => {
+    if (rows.length === 0) return null
+    const sorted = rows.map(pick).sort((a, b) => a - b)
+    const mid = Math.floor(sorted.length / 2)
+    return Math.round(sorted.length % 2 ? sorted[mid] : (sorted[mid - 1] + sorted[mid]) / 2)
+  }
+  return {
+    scope: 'town',
+    avg: median((d) => d.value),
+    count: rows.length,
+    deposit: contract === 'monthly' ? median((d) => d.deposit) : null,
+    monthlyRent: contract === 'monthly' ? median((d) => d.monthlyRent) : null,
+  }
+}
+
+/** 비교의 근거 — '같은 평형 평균', '같은 건물 평균', '역삼동 비슷한 크기 중간값' */
+export function basisText(scope: Scope, town: string | null): string {
+  if (scope === 'complex') return '같은 평형 평균'
+  return scope === 'building' ? '같은 건물 평균' : `${town ?? '같은 동'} 비슷한 크기 중간값`
+}
+
 export interface HomeCompare {
   contract: Contract
   /** 내 계약 금액(만원, 월세는 환산) */
@@ -108,6 +149,9 @@ export interface HomeCompare {
   recent: RecentPrice
   /** 최근 평균이 내 계약보다 몇 % — 최근 거래가 없으면 null */
   pct: number | null
+  scope: Scope
+  /** 빌라·오피스텔의 법정동 */
+  town: string | null
 }
 
 /** 현거주지 한 곳의 비교 — 계약 금액이나 평형을 모르면 null */
@@ -120,7 +164,20 @@ export function compareHome(
   const mine = myPrice(home)
   if (!contract || mine == null || home.areaM2 == null) return null
   const recent = recentPrice(source, contract, home.areaM2, today)
-  return { contract, mine, recent, pct: changePct(mine, recent.avg) }
+  return { contract, mine, recent, pct: changePct(mine, recent.avg), scope: 'complex', town: null }
+}
+
+/** 빌라·오피스텔 현거주지의 비교 — 계약 금액이나 면적을 모르면 null */
+export function compareHouse(
+  home: Parameters<typeof compareHome>[0],
+  source: HouseSource & { umdNm: string | null },
+  today = new Date(),
+): HomeCompare | null {
+  const contract = contractOf(home.tenure)
+  const mine = myPrice(home)
+  if (!contract || mine == null || home.areaM2 == null) return null
+  const { scope, ...recent } = recentHousePrice(source, contract, home.areaM2, today)
+  return { contract, mine, recent, pct: changePct(mine, recent.avg), scope, town: source.umdNm }
 }
 
 /** 최근 시세가 내 계약보다 몇 % 높은지(+)·낮은지(−). 소수 한 자리 */

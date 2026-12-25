@@ -69,8 +69,8 @@ describe('내 목록', () => {
 
     // 현거주지를 최근 실거래와 견주면 최근 평균과 내 계약 대비를 보인다
     const recent = { avg: 52_000, count: 3, deposit: null, monthlyRent: null }
-    const [home, other] = homeItems([asset('1', false), asset('2', true)], byId, { contract: 'jeonse', mine: 48_000, recent, pct: 8.3 })
-    assert.deepEqual([home.price, home.change, home.changeTitle], ['5억 2,000만원', 8.3, '내 전세 대비 (최근 6개월 평균)'])
+    const [home, other] = homeItems([asset('1', false), asset('2', true)], byId, { contract: 'jeonse', mine: 48_000, recent, pct: 8.3, scope: 'complex', town: null })
+    assert.deepEqual([home.price, home.change, home.changeTitle], ['5억 2,000만원', 8.3, '내 전세 대비 (최근 6개월 같은 평형 평균)'])
     assert.equal(other.price, '12억 3,000만원')
   })
 

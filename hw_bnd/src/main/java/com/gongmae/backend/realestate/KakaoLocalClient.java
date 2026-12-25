@@ -86,6 +86,30 @@ public class KakaoLocalClient {
 				sub.isEmpty() ? 0 : Integer.parseInt(sub)));
 	}
 
+	/** 주소의 시군구·법정동·지번 — 실거래 자료(시군구 5자리, 법정동 이름, "737-2" 꼴 지번)와 맞춰 쓴다. 지번은 동까지만 맞으면 null */
+	public record Lot(String lawdCd, String umdNm, String jibun) {
+	}
+
+	/** 주소(도로명·지번) → {@link Lot}. 법정동까지도 못 찾으면 empty */
+	public Optional<Lot> lot(String address) {
+		JsonNode docs = get("/search/address.json?size=1&query=" + enc(address)).path("documents");
+		if (!docs.isArray() || docs.isEmpty()) {
+			return Optional.empty();
+		}
+		JsonNode land = docs.get(0).path("address");
+		String bCode = land.path("b_code").asString("");
+		String town = land.path("region_3depth_name").asString("").strip();
+		if (!bCode.matches("\\d{10}") || town.isEmpty()) {
+			return Optional.empty();
+		}
+		String main = land.path("main_address_no").asString("");
+		String sub = land.path("sub_address_no").asString("");
+		String jibun = main.isEmpty() ? null
+				: ("Y".equalsIgnoreCase(land.path("mountain_yn").asString("N")) ? "산" : "") + main
+						+ (sub.isEmpty() || sub.equals("0") ? "" : "-" + sub);
+		return Optional.of(new Lot(bCode.substring(0, 5), town, jibun));
+	}
+
 	/** 주소 → 도로명주소·우편번호. 동까지만 맞았거나 도로명주소가 없는 땅이면 empty */
 	public Optional<RoadAddress> road(String address) {
 		JsonNode docs = get("/search/address.json?size=1&query=" + enc(address)).path("documents");

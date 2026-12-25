@@ -11,7 +11,9 @@ import org.springframework.web.bind.annotation.RestController;
 import com.gongmae.backend.common.ApiException;
 import com.gongmae.backend.realestate.AptComplex;
 import com.gongmae.backend.realestate.AptComplexRepository;
+import com.gongmae.backend.realestate.HouseDealService;
 import com.gongmae.backend.realestate.KakaoLocalClient;
+import com.gongmae.backend.realestate.MarketTradeService;
 
 /** 내 집·매물을 적을 때 자리 고르기 — 주소·건물 이름 검색, 지도에서 누른 자리의 주소, 그 자리의 아파트 단지 */
 @RestController
@@ -32,11 +34,14 @@ public class PlaceController {
 	private final KakaoLocalClient kakao;
 	private final AptComplexRepository complexes;
 	private final RegionResolver regions;
+	private final HouseDealService houseDeals;
 
-	public PlaceController(KakaoLocalClient kakao, AptComplexRepository complexes, RegionResolver regions) {
+	public PlaceController(KakaoLocalClient kakao, AptComplexRepository complexes, RegionResolver regions,
+			HouseDealService houseDeals) {
 		this.kakao = kakao;
 		this.complexes = complexes;
 		this.regions = regions;
+		this.houseDeals = houseDeals;
 	}
 
 	@GetMapping("/search")
@@ -72,6 +77,22 @@ public class PlaceController {
 						c.sameLot()))
 				.toList())
 				.orElseGet(List::of);
+	}
+
+	/** 빌라·오피스텔 — 그 주소의 동네에서 최근에 거래된 매매(rent=false) 또는 전월세(rent=true) */
+	@GetMapping("/house-deals")
+	public HouseDealService.Deals houseDeals(@RequestParam PropertyType type, @RequestParam String address,
+			@RequestParam(defaultValue = "false") boolean rent) {
+		MarketTradeService.Kind kind = switch (type) {
+			case OFFI -> MarketTradeService.Kind.OFFI;
+			case VILLA -> MarketTradeService.Kind.RH;
+			default -> throw ApiException.badRequest("빌라·오피스텔만 조회할 수 있어요.");
+		};
+		String word = address.strip();
+		if (word.length() < 2 || word.length() > 200) {
+			throw ApiException.badRequest("주소를 2~200자로 적어 주세요.");
+		}
+		return houseDeals.around(kind, word, rent);
 	}
 
 	private static boolean sameLot(AptComplex c, String address) {

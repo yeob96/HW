@@ -158,6 +158,43 @@ class MolitClientTest {
 	}
 
 	@Test
+	@DisplayName("오피스텔·연립다세대 전월세: 월세가 비면 0(전세), 보증금·면적이 없는 행은 버린다")
+	void parsesHouseRents() throws Exception {
+		String offi = page(2,
+				item("offiNm", "오피스텔A", "umdNm", "역삼동", "jibun", "737", "excluUseAr", "30.5", "deposit", "1,000",
+						"monthlyRent", "90", "dealYear", "2026", "dealMonth", "9", "dealDay", "9"),
+				item("offiNm", "보증금없음", "excluUseAr", "30", "monthlyRent", "50", "dealYear", "2026", "dealMonth", "9",
+						"dealDay", "9"));
+		String rh = page(1, item("mhouseNm", "빌라B", "excluUseAr", "45", "deposit", "20,000", "dealYear", "2026",
+				"dealMonth", "8", "dealDay", "8"));
+		try (FakeHttpServer server = new FakeHttpServer(uri -> Reply.xml(uri.contains("Offi") ? offi : rh))) {
+			MolitClient client = new MolitClient(server.baseUrl(), "k", quota(100));
+
+			assertThat(client.offiRents("11110", "202609")).singleElement().satisfies(r -> {
+				assertThat(r.name()).isEqualTo("오피스텔A");
+				assertThat(r.jibun()).isEqualTo("737");
+				assertThat(r.deposit()).isEqualTo(1_000L);
+				assertThat(r.monthlyRent()).isEqualTo(90L);
+			});
+			assertThat(client.rhRents("11110", "202608")).singleElement().satisfies(r -> {
+				assertThat(r.name()).isEqualTo("빌라B");
+				assertThat(r.monthlyRent()).isZero();
+			});
+			assertThat(server.requests.get(0)).startsWith("/RTMSDataSvcOffiRent/getRTMSDataSvcOffiRent?");
+			assertThat(server.requests.get(1)).startsWith("/RTMSDataSvcRHRent/getRTMSDataSvcRHRent?");
+		}
+	}
+
+	@Test
+	@DisplayName("HTTP 403 은 활용신청을 하지 않은 서비스")
+	void forbiddenMeansNotRegistered() throws Exception {
+		try (FakeHttpServer server = new FakeHttpServer(uri -> new Reply(403, "application/xml", "<response/>"))) {
+			MolitClient client = new MolitClient(server.baseUrl(), "k", quota(100));
+			assertThat(codeOf(() -> client.rhRents("11110", "202611"))).isEqualTo(PublicApiException.Code.NOT_REGISTERED);
+		}
+	}
+
+	@Test
 	@DisplayName("키가 없으면 부르지 않고 NOT_CONFIGURED")
 	void notConfigured() throws Exception {
 		try (FakeHttpServer server = new FakeHttpServer(uri -> Reply.xml(page(0)))) {

@@ -1,6 +1,6 @@
 import type { ComplexSummary, FavoriteType, FavoriteView } from '../api/client'
 import type { AssetItem, Tenure } from '../api/platform'
-import { MINE_LABEL, type HomeCompare } from './contractPrice.ts'
+import { MINE_LABEL, basisText, type HomeCompare } from './contractPrice.ts'
 import { formatManwon, formatWon } from './format.ts'
 import { atLeast } from './geoShape.ts'
 import { noticeTitle } from './noticePlaces.ts'
@@ -83,7 +83,7 @@ export function homeItems(assets: readonly AssetItem[], complexes: ReadonlyMap<s
         lng: p.lng ?? c?.lng ?? null,
         price: mine ? formatManwon(mine.recent.avg!) : asset.value == null ? null : formatWon(asset.value),
         change: mine ? mine.pct : (c?.stats.growth1mPct ?? null),
-        changeTitle: mine ? `${MINE_LABEL[mine.contract]} 대비 (최근 6개월 평균)` : undefined,
+        changeTitle: mine ? `${MINE_LABEL[mine.contract]} 대비 (최근 6개월 ${basisText(mine.scope, mine.town)})` : undefined,
         dueDate: null,
         complex: c,
         asset,

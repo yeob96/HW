@@ -2,7 +2,9 @@ import { useState } from 'react'
 import { fetchComplex } from '../../api/client'
 import { type AssetInput, type AssetProperty, type Tenure, saveAsset } from '../../api/platform'
 import { PROPERTY_LABEL, TENURE_LABEL } from '../../utils/platformText'
+import { contractOf } from '../../utils/contractPrice'
 import { useAction } from '../../utils/useAction'
+import { useHouseDeals } from '../../utils/useHouseDeals'
 import { useLoad } from '../../utils/useLoad'
 import { CheckOption } from '../ListTemplate'
 import { AreaChips } from './AreaChips'
@@ -51,6 +53,8 @@ export function AssetForm({ property, residence, onSaved, onCancel }: { property
   const apartment = form.propertyType === 'APT'
   const complex = useLoad(apartment ? form.complexId : null, (signal) => fetchComplex(form.complexId!, signal))
   const detail = form.complexId && !complex.loading && complex.data?.complex.id === form.complexId ? complex.data : null
+  // 빌라·오피스텔은 단지가 없어 주소 주변의 실거래로 견준다
+  const house = useHouseDeals(form.residence ? form.propertyType : undefined, form.address, contractOf(form.tenure), 600)
   // 고쳐 열었을 때는 이름 자리에 주소가 있을 수 있다 — 단지를 받으면 단지 이름으로
   const shownName = detail?.complex.aptNm ?? complexName
 
@@ -105,8 +109,8 @@ export function AssetForm({ property, residence, onSaved, onCancel }: { property
         )}
         {(form.tenure === 'JEONSE' || form.tenure === 'MONTHLY') && <MoneyField label="보증금" value={form.deposit} onChange={(v) => set({ deposit: v })} required={form.tenure === 'JEONSE'} />}
         {form.tenure === 'MONTHLY' && <MoneyField label="월세" value={form.monthlyRent} onChange={(v) => set({ monthlyRent: v })} />}
-        {form.residence && <ContractCompare home={form} detail={detail} loading={!!form.complexId && complex.loading} />}
-        {own && <MoneyField label="지금 시세 (직접 적기)" value={form.manualValue} onChange={(v) => set({ manualValue: v })} hint="비워 두면 단지 실거래로 어림해요." />}
+        {form.residence && <ContractCompare home={form} detail={detail} loading={!!form.complexId && complex.loading} house={house} />}
+        {own && <MoneyField label="지금 시세 (직접 적기)" value={form.manualValue} onChange={(v) => set({ manualValue: v })} hint={apartment ? '비워 두면 단지 실거래로 어림해요.' : '아파트가 아니면 직접 적어야 순자산에 들어가요.'} />}
         <MoneyField label="남은 대출" value={form.loanBalance} onChange={(v) => set({ loanBalance: v })} />
         <NumberField label="대출 금리" value={form.loanRate} onChange={(v) => set({ loanRate: v })} unit="%" />
         <MoneyField label="한 달 관리비" value={form.maintenanceFee} onChange={(v) => set({ maintenanceFee: v })} />

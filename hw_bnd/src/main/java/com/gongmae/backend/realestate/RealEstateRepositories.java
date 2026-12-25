@@ -49,6 +49,23 @@ interface HouseTradeRepository extends JpaRepository<HouseTrade, java.util.UUID>
 	@Query("select t from HouseTrade t where t.kind = :kind and t.lawdCd = :lawdCd and t.dealDate >= :from and t.cancelled = false")
 	List<HouseTrade> findActive(@Param("kind") String kind, @Param("lawdCd") String lawdCd,
 			@Param("from") LocalDate from);
+
+	/** 한 법정동의 (해제 안 된) 거래만 — 시군구 전체를 읽지 않는다 */
+	@Query("select t from HouseTrade t where t.kind = :kind and t.lawdCd = :lawdCd and t.umdNm = :umdNm and t.dealDate >= :from and t.cancelled = false")
+	List<HouseTrade> findInTown(@Param("kind") String kind, @Param("lawdCd") String lawdCd,
+			@Param("umdNm") String umdNm, @Param("from") LocalDate from);
+}
+
+interface HouseRentRepository extends JpaRepository<HouseRent, java.util.UUID> {
+
+	@Modifying
+	@Query("delete from HouseRent r where r.kind = :kind and r.lawdCd = :lawdCd and r.dealYm = :ym")
+	int deleteMonth(@Param("kind") String kind, @Param("lawdCd") String lawdCd, @Param("ym") String ym);
+
+	/** 한 법정동의 거래만 — 시군구 전체를 읽지 않는다 */
+	@Query("select r from HouseRent r where r.kind = :kind and r.lawdCd = :lawdCd and r.umdNm = :umdNm and r.dealDate >= :from")
+	List<HouseRent> findInTown(@Param("kind") String kind, @Param("lawdCd") String lawdCd,
+			@Param("umdNm") String umdNm, @Param("from") LocalDate from);
 }
 
 interface RtmsSyncLogRepository extends JpaRepository<RtmsSyncLog, String> {

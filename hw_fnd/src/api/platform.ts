@@ -57,6 +57,19 @@ export function complexesAt(jibun: string, lat: number, lng: number): Promise<Co
   return apiGet(`/api/places/complexes${queryOf({ jibun, lat, lng })}`)
 }
 
+/** 빌라·오피스텔 — 그 주소의 동네에서 최근에 거래된 것. 금액은 만원, sameBuilding 은 지번이 같다 */
+export interface HouseDeals {
+  umdNm: string | null
+  trades: { dealDate: string; area: number; price: number; sameBuilding: boolean }[]
+  rents: { dealDate: string; area: number; deposit: number; monthlyRent: number; sameBuilding: boolean }[]
+  /** 새로 받지 못한 까닭 (활용신청 전·주소를 못 알아봄) — 저장해 둔 거래가 있으면 같이 온다 */
+  message: string | null
+}
+
+export function fetchHouseDeals(type: 'VILLA' | 'OFFI', address: string, rent: boolean, signal?: AbortSignal): Promise<HouseDeals> {
+  return apiGet(`/api/places/house-deals${queryOf({ type, address, rent: String(rent) })}`, { signal })
+}
+
 // ───────────────────────── 내 자산 ─────────────────────────
 
 /** OWN 자가 · JEONSE 전세 · MONTHLY 월세 · FREE 무상 거주 */

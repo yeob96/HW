@@ -8,7 +8,7 @@ import { BetterHomesPanel } from '../components/platform/BetterHomesPanel'
 import { Badge, Empty, ErrorLine, Loading, LoginGate, Page, Stat } from '../components/platform/PageParts'
 import { cardBox, mutedText, plainButton, primaryButton, smallButton } from '../components/platform/styles'
 import { useCurrentUser } from '../store/authStore'
-import { CONTRACT_LABEL, CONVERSION_PCT, MINE_LABEL } from '../utils/contractPrice'
+import { CONTRACT_LABEL, CONVERSION_PCT, MINE_LABEL, basisText } from '../utils/contractPrice'
 import { formatManwon, formatWon } from '../utils/format'
 import { BASIS_LABEL, PROPERTY_LABEL, TENURE_LABEL, areaText, signedWon } from '../utils/platformText'
 import { useAction } from '../utils/useAction'
@@ -114,8 +114,10 @@ function AssetCard({ item: i, onEdit, onDeleted }: { item: AssetItem; onEdit: ()
   const { busy, error, run } = useAction()
   const p = i.property
   const own = p.tenure === 'OWN'
-  // 자가는 위의 평가액·'산 뒤 오른 금액'이 있으니, 전세·월세만 최근 계약과 견준다
-  const compared = useHomeCompare(p.residence && !own ? p : null)
+  // 아파트 자가는 위의 평가액·'산 뒤 오른 금액'이 있으니, 전세·월세와 평가액이 없는 빌라·오피스텔만 최근 거래와 견준다
+  const compared = useHomeCompare(p.residence && (!own || p.propertyType !== 'APT') ? p : null)
+  // 평가액은 없어도 최근 거래가 있으면 '시세를 몰라요'를 그 위에 적지 않는다
+  const onlyDeals = i.value == null && compared?.recent.avg != null
   return (
     <li className={cardBox}>
       <div className="flex flex-wrap items-center gap-2">
@@ -123,11 +125,11 @@ function AssetCard({ item: i, onEdit, onDeleted }: { item: AssetItem; onEdit: ()
         {p.residence && <Badge tone="accent">현거주지</Badge>}
         <Badge>{TENURE_LABEL[p.tenure]}</Badge>
       </div>
-      <p className={`mt-1 ${mutedText}`}>{[PROPERTY_LABEL[p.propertyType], p.address, areaText(p.areaM2)].filter(Boolean).join(' · ')}</p>
-      {own && (
+      <p className={`mt-1 ${mutedText}`}>{[PROPERTY_LABEL[p.propertyType], p.address === p.name ? null : p.address, areaText(p.areaM2)].filter(Boolean).join(' · ')}</p>
+      {own && !onlyDeals && (
         <p className="mt-3 text-lg font-bold tabular-nums">
           {i.value == null ? '시세를 몰라요' : formatWon(i.value)}
-          <span className={`ml-2 font-normal ${mutedText}`}>{i.value == null ? '시세를 직접 적거나 단지를 골라 주세요' : BASIS_LABEL[i.valueBasis]}</span>
+          <span className={`ml-2 font-normal ${mutedText}`}>{i.value != null ? BASIS_LABEL[i.valueBasis] : p.propertyType === 'APT' ? '시세를 직접 적거나 단지를 골라 주세요' : '시세를 직접 적으면 순자산에 들어가요'}</span>
         </p>
       )}
       {compared && (
@@ -140,7 +142,9 @@ function AssetCard({ item: i, onEdit, onDeleted }: { item: AssetItem; onEdit: ()
             </span>
           )}
           <span className={`block font-normal ${mutedText}`}>
-            최근 6개월 같은 평형 {CONTRACT_LABEL[compared.contract]} 평균 · {compared.recent.count}건{compared.contract === 'monthly' ? ` · 월세는 연 ${CONVERSION_PCT}% 로 보증금에 합침` : ''}
+            최근 6개월 {CONTRACT_LABEL[compared.contract]} · {basisText(compared.scope, compared.town)} · {compared.recent.count}건
+            {compared.contract === 'monthly' ? ` · 월세는 연 ${CONVERSION_PCT}% 로 보증금에 합침` : ''}
+            {own && onlyDeals ? ' · 순자산에 넣으려면 시세를 직접 적어 주세요' : ''}
           </span>
         </p>
       )}

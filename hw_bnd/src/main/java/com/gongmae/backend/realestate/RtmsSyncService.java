@@ -36,7 +36,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * <p>한 달이라도 받아 둔 시군구는 DB 에 있는 것을 바로 쓰고, 오래된 달·새로 넘어간 달은 뒤에서 받는다 —
  * 화면이 기다리는 건 처음 보는 시군구뿐이다. 뒤에서 받다 실패하면 다음 요청 때 또 시도한다.
  *
- * <p>공매 시세 비교용으로 오피스텔·연립다세대 매매({@link HouseTrade})도 같은 방식으로 받는다.
+ * <p>공매 시세 비교용 오피스텔·연립다세대 매매({@link HouseTrade})와 현거주지 비교용 전월세({@link HouseRent})도 같은 방식으로 받는다.
  */
 @Service
 public class RtmsSyncService {
@@ -51,6 +51,7 @@ public class RtmsSyncService {
 	private final AptRentRepository rents;
 	private final RtmsSyncLogRepository syncLog;
 	private final HouseTradeRepository houseTrades;
+	private final HouseRentRepository houseRents;
 	private final MolitQuota quota;
 	private final TransactionTemplate tx;
 	private final Executor executor;
@@ -63,8 +64,9 @@ public class RtmsSyncService {
 	private final Map<String, CompletableFuture<Void>> inFlight = new ConcurrentHashMap<>();
 
 	public RtmsSyncService(MolitClient molit, AptComplexRepository complexes, AptTradeRepository trades,
-			AptRentRepository rents, RtmsSyncLogRepository syncLog, HouseTradeRepository houseTrades, MolitQuota quota,
-			TransactionTemplate tx, @Qualifier("publicApiExecutor") Executor executor,
+			AptRentRepository rents, RtmsSyncLogRepository syncLog, HouseTradeRepository houseTrades,
+			HouseRentRepository houseRents, MolitQuota quota, TransactionTemplate tx,
+			@Qualifier("publicApiExecutor") Executor executor,
 			@Value("${app.molit.months:16}") int months) {
 		this.molit = molit;
 		this.complexes = complexes;
@@ -72,6 +74,7 @@ public class RtmsSyncService {
 		this.rents = rents;
 		this.syncLog = syncLog;
 		this.houseTrades = houseTrades;
+		this.houseRents = houseRents;
 		this.quota = quota;
 		this.tx = tx;
 		this.executor = executor;
@@ -101,7 +104,9 @@ public class RtmsSyncService {
 	public void restoreQuota() {
 		Instant since = java.time.LocalDate.now(KST).atStartOfDay(KST).toInstant();
 		Map<String, String> apis = Map.of("TRADE", MolitClient.TRADE_API, "RENT", MolitClient.RENT_API,
-				HouseTrade.OFFI, MolitClient.OFFI_TRADE_API, HouseTrade.RH, MolitClient.RH_TRADE_API);
+				HouseTrade.OFFI, MolitClient.OFFI_TRADE_API, HouseTrade.RH, MolitClient.RH_TRADE_API,
+				houseRentKind(HouseTrade.OFFI), MolitClient.OFFI_RENT_API, houseRentKind(HouseTrade.RH),
+				MolitClient.RH_RENT_API);
 		apis.forEach((kind, api) -> quota.restore(api, (int) syncLog.countSyncedSince(kind + "|", since)));
 	}
 
@@ -139,6 +144,16 @@ public class RtmsSyncService {
 	 */
 	public void ensureHouseTrades(String kind, String lawdCd, List<String> yearMonths) {
 		ensure(kind, lawdCd, yearMonths, true, ym -> syncHouseTrades(kind, lawdCd, ym));
+	}
+
+	/** 오피스텔·연립다세대 전월세를 맞춘다. 활용신청이 안 돼 있으면 PublicApiException(NOT_REGISTERED) */
+	public void ensureHouseRents(String kind, String lawdCd, List<String> yearMonths) {
+		ensure(houseRentKind(kind), lawdCd, yearMonths, true, ym -> syncHouseRents(kind, lawdCd, ym));
+	}
+
+	/** 받은 기록(rtms_sync_log)에서 전월세를 매매와 가르는 이름 */
+	private static String houseRentKind(String kind) {
+		return kind + "_RENT";
 	}
 
 	/**
@@ -200,6 +215,17 @@ public class RtmsSyncService {
 			syncLog.save(new RtmsSyncLog(key(kind, lawd, ym), rows.size()));
 		});
 		log.debug("{} 매매 실거래 동기화 {} {} {}건", kind, lawd, ym, rows.size());
+	}
+
+	private void syncHouseRents(String kind, String lawd, String ym) {
+		List<MolitClient.HouseRentRow> rows = HouseTrade.OFFI.equals(kind) ? molit.offiRents(lawd, ym)
+				: molit.rhRents(lawd, ym);
+		tx.executeWithoutResult(status -> {
+			houseRents.deleteMonth(kind, lawd, ym);
+			houseRents.saveAll(rows.stream().map(r -> new HouseRent(kind, ym, r)).toList());
+			syncLog.save(new RtmsSyncLog(key(houseRentKind(kind), lawd, ym), rows.size()));
+		});
+		log.debug("{} 전월세 실거래 동기화 {} {} {}건", kind, lawd, ym, rows.size());
 	}
 
 	/**

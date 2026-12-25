@@ -205,6 +205,8 @@ public class DataRetentionJob {
 				params("cutoff", tradeCutoff)));
 		rules.add(simple("오피스텔·연립다세대 실거래", "house_trade", "HouseTrade t", "t.dealDate < :cutoff", "t.id",
 				params("cutoff", tradeCutoff)));
+		rules.add(simple("오피스텔·연립다세대 전월세", "house_rent", "HouseRent r", "r.dealDate < :cutoff", "r.id",
+				params("cutoff", tradeCutoff)));
 		rules.add(simple("실거래 수집 로그", "rtms_sync_log", "RtmsSyncLog s", "s.syncedAt < :cutoff", "s.id",
 				params("cutoff", now.minus(policy.realEstateTrade()))));
 

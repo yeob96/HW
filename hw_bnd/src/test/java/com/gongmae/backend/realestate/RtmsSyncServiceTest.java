@@ -61,7 +61,8 @@ class RtmsSyncServiceTest {
 		when(molit.trades(anyString(), anyString())).thenReturn(List.of());
 		when(molit.rents(anyString(), anyString())).thenReturn(List.of());
 		sync = new RtmsSyncService(molit, mock(AptComplexRepository.class), mock(AptTradeRepository.class),
-				mock(AptRentRepository.class), syncLog, mock(HouseTradeRepository.class), new MolitQuota(900), tx,
+				mock(AptRentRepository.class), syncLog, mock(HouseTradeRepository.class), mock(HouseRentRepository.class),
+				new MolitQuota(900), tx,
 				executor, 6);
 	}
 

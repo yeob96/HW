@@ -63,6 +63,32 @@ class KakaoLocalClientTest {
 	}
 
 	@Test
+	@DisplayName("법정동·지번: 실거래 자료처럼 '737-2'·'산12' 꼴. 동까지만 맞으면 지번 없이")
+	void lot() throws Exception {
+		try (FakeHttpServer server = new FakeHttpServer(uri -> {
+			if (uri.contains("q1")) return Reply.json(land("1168010100", "역삼동", "737", "2", "N"));
+			if (uri.contains("q2")) return Reply.json(land("4136025021", "와부읍 덕소리", "12", "0", "Y"));
+			if (uri.contains("q3")) return Reply.json(land("1168010100", "역삼동", "", "", "N"));
+			if (uri.contains("q4")) return Reply.json(land("1168000000", "", "", "", "N"));
+			return Reply.json("{\"documents\":[]}");
+		})) {
+			KakaoLocalClient kakao = client(server, "k");
+			assertThat(kakao.lot("q1")).contains(new KakaoLocalClient.Lot("11680", "역삼동", "737-2"));
+			assertThat(kakao.lot("q2")).contains(new KakaoLocalClient.Lot("41360", "와부읍 덕소리", "산12"));
+			assertThat(kakao.lot("q3")).contains(new KakaoLocalClient.Lot("11680", "역삼동", null));
+			assertThat(kakao.lot("q4")).as("시군구까지만 맞으면").isEmpty();
+			assertThat(kakao.lot("q5")).isEmpty();
+		}
+	}
+
+	private static String land(String bCode, String town, String main, String sub, String mountain) {
+		return """
+				{"documents":[{"address":{"b_code":"%s","region_3depth_name":"%s","main_address_no":"%s",
+				 "sub_address_no":"%s","mountain_yn":"%s"}}]}
+				""".formatted(bCode, town, main, sub, mountain);
+	}
+
+	@Test
 	@DisplayName("도로명주소: 이름과 우편번호를 준다. 도로명주소가 없는 땅·결과 없음이면 empty")
 	void road() throws Exception {
 		try (FakeHttpServer server = new FakeHttpServer(uri -> {

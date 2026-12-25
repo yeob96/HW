@@ -117,22 +117,39 @@ public class MarketTradeService {
 				.toList();
 	}
 
+	/** 오피스텔·연립다세대 전월세의 최근 {@code months} 개월을 맞춘다. 받지 못하면 사유를 돌려준다 */
+	PublicApiException refreshRents(Kind kind, String lawdCd, int months) {
+		String api = kind == Kind.OFFI ? MolitClient.OFFI_RENT_API : MolitClient.RH_RENT_API;
+		return attempt(api, () -> sync.ensureHouseRents(kind.name(), lawdCd, RtmsSyncService.monthsBack(months + 1)));
+	}
+
+	/** 매매의 최근 {@code months} 개월을 맞춘다. 받지 못하면 사유를 돌려준다 */
+	PublicApiException refreshSales(Kind kind, String lawdCd, int months) {
+		return refresh(kind, lawdCd, RtmsSyncService.monthsBack(months + 1));
+	}
+
 	/** 오래된 달을 다시 받는다. 받지 못하면 사유를 돌려준다 (예외를 던지지 않는다) */
 	private PublicApiException refresh(Kind kind, String lawdCd, List<String> yearMonths) {
-		CachedError cached = recentErrors.get(kind.api());
-		if (cached != null && cached.until().isAfter(Instant.now())) {
-			return cached.error();
-		}
-		try {
+		return attempt(kind.api(), () -> {
 			if (kind == Kind.APT) {
 				sync.ensureTrades(lawdCd, yearMonths);
 			} else {
 				sync.ensureHouseTrades(kind.name(), lawdCd, yearMonths);
 			}
+		});
+	}
+
+	private PublicApiException attempt(String api, Runnable job) {
+		CachedError cached = recentErrors.get(api);
+		if (cached != null && cached.until().isAfter(Instant.now())) {
+			return cached.error();
+		}
+		try {
+			job.run();
 			return null;
 		} catch (PublicApiException e) {
 			if (e.code() == PublicApiException.Code.NOT_REGISTERED || e.code() == PublicApiException.Code.NOT_CONFIGURED) {
-				recentErrors.put(kind.api(), new CachedError(e, Instant.now().plus(NOT_REGISTERED_BACKOFF)));
+				recentErrors.put(api, new CachedError(e, Instant.now().plus(NOT_REGISTERED_BACKOFF)));
 			}
 			return e;
 		}

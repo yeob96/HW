@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { areaGroups, changePct, contractOf, converted, dealsOf, myPrice, recentPrice } from '../src/utils/contractPrice.ts'
+import { areaGroups, basisText, changePct, compareHouse, contractOf, converted, dealsOf, myPrice, recentHousePrice, recentPrice } from '../src/utils/contractPrice.ts'
 
 const today = new Date(2026, 11, 25)
 const source = {
@@ -54,3 +54,25 @@ test('평형 고르기는 1㎡ 안쪽으로 붙은 면적을 거래가 많은 �
   assert.deepEqual(groups.map((g) => g.area), [59.9, 74.9, 84.9, 101.9])
   assert.deepEqual(groups[2].members, [84.9, 85])
 })
+
+const sale = (area: number, price: number, sameBuilding: boolean, dealDate = '2026-11-01') => ({ dealDate, area, price, sameBuilding })
+const around = {
+  umdNm: '역삼동',
+  trades: [sale(40, 30_000, true), sale(40.5, 32_000, true), sale(42, 40_000, false), sale(38, 20_000, false), sale(41, 90_000, false), sale(60, 70_000, false), sale(40, 1_000, false, '2026-01-01')],
+  rents: [],
+}
+
+test('빌라는 같은 건물의 같은 평형이 있으면 그 평균', () => {
+  assert.deepEqual(recentHousePrice(around, 'trade', 40, today), { scope: 'building', avg: 31_000, count: 2, deposit: null, monthlyRent: null })
+})
+
+test('같은 건물에 없으면 같은 동의 비슷한 크기(±10%) 중간값 — 튀는 값에 휘둘리지 않는다', () => {
+  const others = { ...around, trades: around.trades.filter((t) => !t.sameBuilding) }
+  // 36~44㎡: 2억 · 4억 · 9억 → 4억. 60㎡ 와 6개월 전 거래는 빠진다
+  assert.deepEqual(recentHousePrice(others, 'trade', 40, today), { scope: 'town', avg: 40_000, count: 3, deposit: null, monthlyRent: null })
+  assert.equal(recentHousePrice(others, 'trade', 100, today).avg, null)
+  const compared = compareHouse({ tenure: 'OWN', acquiredPrice: 320_000_000, deposit: null, monthlyRent: null, areaM2: 40 }, others, today)
+  assert.equal(compared?.pct, 25)
+  assert.equal(basisText(compared!.scope, compared!.town), '역삼동 비슷한 크기 중간값')
+})
+

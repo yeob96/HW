@@ -35,7 +35,7 @@ class PlaceControllerTest {
 				complex("737", "같은지번", null, null), complex("800", "먼단지", 37.52, 127.03),
 				complex("801", "좌표없음", null, null)));
 		PlaceController places = new PlaceController(null, repo,
-				new RegionResolver(new SigunguCatalog(new ObjectMapper())));
+				new RegionResolver(new SigunguCatalog(new ObjectMapper())), null);
 
 		assertThat(places.complexesAt("서울 강남구 역삼동 737", 37.5, 127.03))
 				.extracting(PlaceController.ComplexAt::aptNm, PlaceController.ComplexAt::sameLot)
