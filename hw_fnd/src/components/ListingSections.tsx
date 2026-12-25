@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { type ListingDetail, openInquiry } from '../api/platform'
+import { type ListingDetail, fetchInquiries, openInquiry } from '../api/platform'
+import { useCurrentUser } from '../store/authStore'
 import { formatDate, formatWon } from '../utils/format'
+import { useLoad } from '../utils/useLoad'
 import { STATUS_LABEL, areaText, diffText, floorText, priceText } from '../utils/platformText'
 import { DetailSection, InfoList } from './DetailParts'
 import { InquiryComposer } from './platform/InquiryComposer'
@@ -99,9 +101,18 @@ export function ListingHistory({ d }: { d: ListingDetail }) {
 /** 구매자 — 묻기·방문 신청·가격 제안 */
 export function ListingAsk({ d }: { d: ListingDetail }) {
   const navigate = useNavigate()
+  const user = useCurrentUser()
+  // 이미 물어본 매물이면 그 대화로 가는 길을 보인다
+  const { data: rooms } = useLoad(user ? `${user.memberId}#${d.listing.id}` : null, fetchInquiries)
+  const room = rooms?.find((r) => r.side === 'BUYER' && r.listing.id === d.listing.id)
   return (
     <DetailSection title="문의하기">
       <LoginGate plain text="로그인하면 문의와 방문 신청, 가격 제안을 할 수 있어요.">
+        {room && (
+          <Link to={`/inquiries/${room.id}`} className={`${smallButton} mb-3`}>
+            주고받은 문의 보기{room.unread > 0 ? ` (새 답 ${room.unread})` : ''}
+          </Link>
+        )}
         <InquiryComposer send={(input) => openInquiry(d.listing.id, input)} onSent={(t) => navigate(`/inquiries/${t.room.id}`)} />
       </LoginGate>
     </DetailSection>

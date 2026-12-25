@@ -11,6 +11,8 @@ import {
   fetchRegions,
 } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
+import type { ComplexHit } from '../api/platform'
+import { ComplexJump } from '../components/ComplexJump'
 import { ComplexMap, type ComplexMapControls, type MapPin } from '../components/ComplexMap'
 import { ComplexSidePanel } from '../components/ComplexSidePanel'
 import { FavoriteButton } from '../components/FavoriteButton'
@@ -510,14 +512,15 @@ export function AptMapPage() {
   }
 
   const items = useMemo(() => {
-    const q = filters.q.trim()
+    // 띄어 쓴 이름도 찾게 — 서버의 이름 찾기와 같이 빈칸을 빼고 견준다
+    const q = filters.q.replace(/\s+/g, '')
     const thisYear = new Date().getFullYear()
     // 시세는 만 원, 슬라이더는 원
     const minWon = filters.minPrice ? Number(filters.minPrice) : null
     const maxWon = filters.maxPrice ? Number(filters.maxPrice) : null
     return complexes.filter((c) => {
       if (area && areaIndex.areaOf.get(c.id) !== area) return false
-      if (q && !c.aptNm.includes(q) && !c.umdNm.includes(q)) return false
+      if (q && !c.aptNm.replace(/\s+/g, '').includes(q) && !c.umdNm.includes(q)) return false
       if (minWon != null && c.stats.price * 10_000 < minWon) return false
       if (maxWon != null && c.stats.price * 10_000 > maxWon) return false
       if (filters.areaMin && c.stats.area < Number(filters.areaMin)) return false
@@ -571,6 +574,14 @@ export function AptMapPage() {
   const [newsOpen, setNewsOpen] = useState(() => isWide() && !isShort())
   const panelOpen = focus != null
 
+  // 보고 있는 시군구에서 걸리는 단지가 없으면(시군구를 안 골랐을 때 포함) 전국에서 이름으로 찾아 준다
+  const jumpWord = filters.q.trim()
+  const canJump = jumpWord.replace(/\s+/g, '').length >= 2 && !picked?.open && (mine != null || !focus || (!loading && items.length === 0))
+  const jumpTo = (hit: ComplexHit) => {
+    update({ q: '' }) // 검색어가 남으면 옮겨 간 곳의 목록까지 걸러진다
+    goPlace({ sido: hit.sggName.split(' ')[0], code: hit.lawdCd, area: null, item: `COMPLEX:${hit.id}` }, true)
+  }
+
   // 검색창 아래 한 줄 안내 — 목록 창이 열려 있으면 창 안에서 알린다
   const status =
     focus || mine
@@ -580,7 +591,8 @@ export function AptMapPage() {
         : outside
           ? `${outside}은(는) 아직 아파트 실거래를 보여 주지 않아요 (서울·경기·인천만)`
           : sido
-            ? '시군구를 누르면 그 지역 단지 목록이 열려요 · 휠을 아래로 굴리면 전국 보기'
+            ? // 손가락으로 쓰는 화면에는 휠이 없고, 좁아서 뒷말이 잘린다
+              `시군구를 누르면 그 지역 단지 목록이 열려요${window.matchMedia('(pointer: coarse)').matches ? '' : ' · 휠을 아래로 굴리면 전국 보기'}`
             : '시도를 누르고, 시군구를 누르면 그 지역 단지가 보여요'
 
   // 불러오는 중 — 시도·시군구를 눌러 지도가 옮겨 가는 동안, 시군구 단지·동 칸·지역 목록을 받는 동안.
@@ -690,7 +702,7 @@ export function AptMapPage() {
           />
         }
         below={
-          (status || mineEntry || regionsError != null) && (
+          (status || mineEntry || regionsError != null || canJump) && (
             <>
               {status && <MapStatus>{status}</MapStatus>}
               {mineEntry && (
@@ -703,6 +715,7 @@ export function AptMapPage() {
                   <ApiProblem error={regionsError} />
                 </div>
               )}
+              {canJump && <ComplexJump word={jumpWord} onPick={jumpTo} />}
             </>
           )
         }

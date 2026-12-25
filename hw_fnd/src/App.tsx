@@ -21,6 +21,7 @@ import { JevSearchPage } from './pages/JevSearchPage'
 import { ListingDetailPage } from './pages/ListingDetailPage'
 import { ListingFormPage } from './pages/ListingFormPage'
 import { ListingsPage } from './pages/ListingsPage'
+import { NotFoundPage } from './pages/NotFoundPage'
 import { OnbidDetailPage } from './pages/OnbidDetailPage'
 import { OnbidListPage } from './pages/OnbidListPage'
 import { PresaleDetailPage } from './pages/PresaleDetailPage'
@@ -205,6 +206,7 @@ function App() {
         <Route path="/analysis" element={<AnalysisPage />} />
         <Route path="/health" element={<HealthPage />} />
         <Route path="/TEST" element={<TestPage />} />
+        <Route path="*" element={<NotFoundPage />} />
       </Routes>
       <AuthModal open={authModalOpen} onClose={closeAuthModal} message={authModalMessage} />
       <PendingSocialLinker />

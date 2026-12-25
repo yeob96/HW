@@ -75,7 +75,7 @@ function Assets() {
         ))}
       </ul>
 
-      {home && <BetterHomesPanel key={home.property.id} home={home} />}
+      {home && <BetterHomesPanel key={`better-${home.property.id}`} home={home} />}
       <Withdraw onDone={reload} />
     </>
   )
@@ -147,7 +147,8 @@ function AssetCard({ item: i, onEdit, onDeleted }: { item: AssetItem; onEdit: ()
       <div className="mt-3">
         <InfoList
           rows={[
-            [own ? '순자산' : '돌려받을 돈', i.equity == null ? null : signedWon(i.equity)],
+            // 전세·월세는 대출이 없으면 돌려받을 돈이 보증금 그대로라 같은 값을 두 번 적지 않는다
+            [own ? '순자산' : '돌려받을 돈', i.equity == null || (!own && i.liability === 0) ? null : signedWon(i.equity)],
             ['구매 뒤 오른 금액', own && i.gain != null ? `${signedWon(i.gain)}${i.gainPct != null ? ` (${i.gainPct}%)` : ''}` : null],
             ['보증금', p.deposit ? formatWon(p.deposit) : null],
             ['월세', p.monthlyRent ? formatWon(p.monthlyRent) : null],
@@ -167,19 +168,22 @@ function AssetCard({ item: i, onEdit, onDeleted }: { item: AssetItem; onEdit: ()
             이 집 내놓기
           </Link>
         )}
-        <button type="button" className={`${smallButton} ml-auto`} onClick={onEdit}>
-          {p.residence ? '현거주지 바꾸기' : '고치기'}
-        </button>
-        <button
-          type="button"
-          className={smallButton}
-          disabled={busy}
-          onClick={async () => {
-            if (window.confirm(`'${p.name}'을(를) 지울까요? 되돌릴 수 없어요.`) && (await run(() => deleteAsset(p.id)))) onDeleted()
-          }}
-        >
-          지우기
-        </button>
+        {/* 고치기·지우기는 좁은 화면에서도 함께 다음 줄로 */}
+        <div className="ml-auto flex gap-2">
+          <button type="button" className={smallButton} onClick={onEdit}>
+            {p.residence ? '현거주지 바꾸기' : '고치기'}
+          </button>
+          <button
+            type="button"
+            className={smallButton}
+            disabled={busy}
+            onClick={async () => {
+              if (window.confirm(`'${p.name}'을(를) 지울까요? 되돌릴 수 없어요.`) && (await run(() => deleteAsset(p.id)))) onDeleted()
+            }}
+          >
+            지우기
+          </button>
+        </div>
       </div>
       <ErrorLine error={error} />
     </li>

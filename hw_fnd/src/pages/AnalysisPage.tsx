@@ -182,7 +182,7 @@ export function AnalysisPage() {
         <button
           onClick={submit}
           disabled={busy || !targetKey.trim() || running}
-          className="mt-4 cursor-pointer rounded-lg btn-accent px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+          className="mt-4 cursor-pointer rounded-lg btn-accent px-4 py-2 text-sm font-medium disabled:cursor-not-allowed"
         >
           {busy ? '요청 중…' : running ? '분석 중…' : '분석 요청'}
         </button>

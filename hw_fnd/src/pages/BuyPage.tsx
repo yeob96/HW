@@ -171,9 +171,12 @@ function NeedForm({ need, onSaved, onCancel }: { need: BuyerNeed | null; onSaved
             ))}
           </div>
         </FieldGroup>
-        <SigunguField label="지역" required value={form.lawdCds} onChange={(v) => set({ lawdCds: v })} max={10} />
-        <MoneyField label={form.tradeType === 'SALE' ? '최대 매매가' : '최대 보증금'} value={form.maxPrice} onChange={(v) => set({ maxPrice: v })} />
-        {form.tradeType === 'MONTHLY' && <MoneyField label="최대 월세" value={form.maxMonthlyRent} onChange={(v) => set({ maxMonthlyRent: v })} />}
+        <SigunguField label="지역" required value={form.lawdCds} onChange={(v) => set({ lawdCds: v })} max={5} />
+        {/* 값 칸은 따로 한 줄 — 아래의 최소·최대 면적이 나란히 놓인다 */}
+        <div className="grid gap-3 sm:col-span-2 sm:grid-cols-2">
+          <MoneyField label={form.tradeType === 'SALE' ? '최대 매매가' : '최대 보증금'} value={form.maxPrice} onChange={(v) => set({ maxPrice: v })} />
+          {form.tradeType === 'MONTHLY' && <MoneyField label="최대 월세" value={form.maxMonthlyRent} onChange={(v) => set({ maxMonthlyRent: v })} />}
+        </div>
         <NumberField label="최소 면적" unit="㎡" value={form.minArea} onChange={(v) => set({ minArea: v })} />
         <NumberField label="최대 면적" unit="㎡" value={form.maxArea} onChange={(v) => set({ maxArea: v })} />
         <NumberField label="최소 방 수" unit="개" integer value={form.minRooms} onChange={(v) => set({ minRooms: v })} />

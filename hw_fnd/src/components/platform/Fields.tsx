@@ -196,7 +196,7 @@ export function MoneyField({ label, value, onChange, required, hint }: { label: 
 }
 
 /** 시군구 여러 곳 고르기 — 값은 시군구코드 */
-export function SigunguField({ label, value, onChange, max, required, hint }: { label: string; value: string[]; onChange: (codes: string[]) => void; max: number; required?: boolean; hint?: string }) {
+export function SigunguField({ label, value, onChange, max, required, hint, noneLabel }: { label: string; value: string[]; onChange: (codes: string[]) => void; max: number; required?: boolean; hint?: string; noneLabel?: string }) {
   const { tree, pathOf, codesOf, error } = useSigungu()
   const [warn, setWarn] = useState<string | null>(null)
   return (
@@ -206,6 +206,7 @@ export function SigunguField({ label, value, onChange, max, required, hint }: { 
         depth={2}
         value={value.map(pathOf).filter((p) => p != null)}
         emptyHint={`시군구를 ${max}곳까지 고를 수 있어요`}
+        noneLabel={noneLabel ?? (required ? '골라 주세요' : undefined)}
         onChange={(paths) => {
           const codes = [...new Set(paths.flatMap(codesOf))]
           if (codes.length > max) {

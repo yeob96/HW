@@ -56,6 +56,22 @@ export function sameArea(a: number, b: number): boolean {
   return Math.abs(a - b) <= AREA_TOLERANCE
 }
 
+/**
+ * 평형 고르기에 보일 전용면적 — 1㎡ 안쪽으로 붙은 것(84.9 와 85)은 한 묶음이다.
+ * area 는 묶음에서 거래가 가장 많은 면적, members 는 묶인 면적 전부
+ */
+export function areaGroups(areas: number[], traded: number[]): { area: number; members: number[] }[] {
+  // 거래 면적은 소수 둘째 자리까지 오기도 해 한 자리로 맞춰 센다
+  const count = (area: number) => traded.filter((t) => Math.round(t * 10) / 10 === area).length
+  const groups: number[][] = []
+  for (const area of [...areas].sort((a, b) => a - b)) {
+    const last = groups.at(-1)
+    if (last && area - last[0] < 1) last.push(area)
+    else groups.push([area])
+  }
+  return groups.map((members) => ({ area: members.reduce((best, area) => (count(area) > count(best) ? area : best)), members }))
+}
+
 /** n 개월 전 날짜 (yyyy-MM-dd) */
 export function monthsBefore(n: number, today = new Date()): string {
   const d = new Date(today)

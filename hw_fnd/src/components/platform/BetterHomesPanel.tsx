@@ -50,8 +50,9 @@ export function BetterHomesPanel({ home }: { home: AssetItem }) {
           setQuery(form)
         }}
       >
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-          <SigunguField label="찾아볼 지역" value={form.lawdCds} onChange={(v) => set({ lawdCds: v })} max={MAX_REGIONS} hint="비워 두면 지금 집이 있는 시군구에서 찾아요." />
+        {/* 두 칸씩 — 돈·대출, 좁은·넓은 면적이 나란히 놓인다 */}
+        <div className="grid gap-3 sm:grid-cols-2">
+          <SigunguField label="찾아볼 지역" value={form.lawdCds} onChange={(v) => set({ lawdCds: v })} max={MAX_REGIONS} noneLabel="현거주지 주변" hint="비워 두면 지금 집이 있는 시군구에서 찾아요." />
           <SelectField label="무엇이 중요한가요" value={form.focus} onChange={(v) => v && set({ focus: v })} options={FOCUS_LABEL} />
           <MoneyField label="더 쓸 수 있는 돈" value={form.extraCash} onChange={(v) => set({ extraCash: v })} />
           <MoneyField label="새로 받을 대출" value={form.newLoan} onChange={(v) => set({ newLoan: v })} hint="받을 수 있는 금액은 은행에 확인하세요." />

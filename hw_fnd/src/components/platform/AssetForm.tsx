@@ -5,11 +5,12 @@ import { PROPERTY_LABEL, TENURE_LABEL } from '../../utils/platformText'
 import { useAction } from '../../utils/useAction'
 import { useLoad } from '../../utils/useLoad'
 import { CheckOption } from '../ListTemplate'
+import { AreaChips } from './AreaChips'
 import { ContractCompare } from './ContractCompare'
 import { FieldGroup, MoneyField, NumberField, SelectField, TextAreaField, TextField } from './Fields'
 import { ErrorLine } from './PageParts'
 import { PlaceField } from './PlaceField'
-import { cardBox, plainButton, primaryButton, smallButton } from './styles'
+import { cardBox, plainButton, primaryButton } from './styles'
 
 const EMPTY: AssetInput = {
   name: '',
@@ -95,17 +96,7 @@ export function AssetForm({ property, residence, onSaved, onCancel }: { property
         />
         <NumberField label="전용면적" value={form.areaM2} onChange={(v) => set({ areaM2: v })} unit="㎡" hint="등기부등본이나 건축물대장의 전용면적" />
         <NumberField label="층" value={form.floorNo} onChange={(v) => set({ floorNo: v })} unit="층" integer />
-        {detail && detail.areas.length > 0 && (
-          <FieldGroup label="평형 고르기 (이 단지에서 거래된 전용면적)">
-            <div className="flex flex-wrap gap-1.5">
-              {detail.areas.map((a) => (
-                <button key={a} type="button" aria-pressed={form.areaM2 === a} className={`${smallButton} ${form.areaM2 === a ? 'border-orange-500! text-orange-600 dark:text-orange-400' : ''}`} onClick={() => set({ areaM2: a })}>
-                  {a}㎡
-                </button>
-              ))}
-            </div>
-          </FieldGroup>
-        )}
+        {detail && <AreaChips detail={detail} value={form.areaM2} onPick={(areaM2) => set({ areaM2 })} />}
         {own && (
           <>
             <MoneyField label="구매한 가격" value={form.acquiredPrice} onChange={(v) => set({ acquiredPrice: v })} />

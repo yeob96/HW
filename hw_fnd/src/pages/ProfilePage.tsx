@@ -141,7 +141,8 @@ export function ProfilePage() {
   }
 
   return (
-    <div className={`mx-auto px-6 py-10 ${activeTab === 'info' ? 'max-w-3xl' : 'max-w-lg'}`}>
+    // 탭마다 폭이 다르면 탭 머리가 옆으로 옮겨 가 누르던 자리를 벗어난다 — 열린 뒤에는 한 폭
+    <div className={`mx-auto px-6 py-10 ${isUnlocked ? 'max-w-2xl' : 'max-w-lg'}`}>
       <h1 className="text-lg font-semibold text-slate-900">회원정보 수정</h1>
       <NoticeBanner notice={notice} missing={missingProfileFields(user)} />
 

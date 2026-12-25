@@ -8,10 +8,16 @@ import { LocationPanel } from '../components/LocationPanel'
 import { PriceTrendChart } from '../components/PriceTrendChart'
 import { formatManwon } from '../utils/format'
 import { formatArea } from '../utils/area'
+import { areaGroups } from '../utils/contractPrice'
 import { useLoad } from '../utils/useLoad'
 import { useRecordView } from '../utils/useRecordView'
 
 type Tab = 'trade' | 'rent'
+
+/** 거래의 면적이 고른 평형 묶음에 드는지 */
+function inGroup(groups: { area: number; members: number[] }[], picked: number | 'all', area: number): boolean {
+  return picked === 'all' || (groups.find((g) => g.area === picked)?.members.includes(Math.round(area * 10) / 10) ?? false)
+}
 
 /** 단지 상세 — 월별 시세 차트, 매매·전월세 실거래 목록 */
 export function ComplexDetailPage() {
@@ -25,13 +31,15 @@ export function ComplexDetailPage() {
   const detail: ComplexDetail | null = loaded.loading ? null : (loaded.data ?? null)
   const error = loaded.error
 
+  // 84.9 와 85 처럼 붙은 면적은 한 칸 — 고르면 묶인 면적의 거래를 모두 본다
+  const groups = useMemo(() => (detail ? areaGroups(detail.areas, [...detail.trades, ...detail.rents].map((t) => t.area)) : []), [detail])
   const trades = useMemo(
-    () => (detail?.trades ?? []).filter((t) => area === 'all' || Math.round(t.area * 10) / 10 === area),
-    [detail, area],
+    () => (detail?.trades ?? []).filter((t) => inGroup(groups, area, t.area)),
+    [detail, groups, area],
   )
   const rents = useMemo(
-    () => (detail?.rents ?? []).filter((t) => area === 'all' || Math.round(t.area * 10) / 10 === area),
-    [detail, area],
+    () => (detail?.rents ?? []).filter((t) => inGroup(groups, area, t.area)),
+    [detail, groups, area],
   )
 
   /** 면적을 고르면 그 면적 거래로 월별 중앙값을 다시 계산한다 */
@@ -55,7 +63,10 @@ export function ComplexDetailPage() {
 
   if (error) {
     return (
-      <div className="mx-auto max-w-3xl px-6 py-10">
+      <div className="mx-auto max-w-3xl space-y-3 px-6 py-10">
+        <Link to="/apt" className="text-xs text-slate-400 hover:text-slate-600">
+          ← 지도로
+        </Link>
         <ApiProblem error={error} />
       </div>
     )
@@ -102,7 +113,7 @@ export function ComplexDetailPage() {
         >
           전체 면적
         </button>
-        {detail.areas.map((a) => (
+        {groups.map(({ area: a }) => (
           <button key={a} onClick={() => setArea(a)} className={chipClass(area === a)}>
             {formatArea(a)}
           </button>

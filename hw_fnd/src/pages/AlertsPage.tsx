@@ -5,6 +5,7 @@ import {
   deleteSubscription,
   fetchCollectorStatus,
   fetchInbox,
+  fetchOnbidRegions,
   fetchSubscriptions,
   markAllNotificationsRead,
   markNotificationRead,
@@ -18,6 +19,7 @@ import {
 } from '../api/client'
 import { useCurrentUser } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
+import { useLoad } from '../utils/useLoad'
 
 /** 온비드 용도 중분류 — 실제 수집 데이터에서 확인한 값 */
 const USAGE_OPTIONS = [
@@ -103,6 +105,31 @@ function Panel({ title, action, children }: { title: string; action?: React.Reac
   )
 }
 
+const REGION_BOX = 'mt-1.5 w-full rounded-lg border border-slate-200 bg-white px-3 py-2 text-sm outline-none focus:border-orange-400'
+
+/** 지역 칸 — 수집한 물건의 지역 목록에서 고른다. 목록이 없으면 손으로 적는다 */
+function RegionInput({ label, value, options, all, placeholder, listed, onChange }: { label: string; value: string; options: string[]; all: string; placeholder: string; listed: boolean; onChange: (v: string) => void }) {
+  // 전에 손으로 적어 둔 값도 잃지 않게 보기에 넣는다
+  const list = value && !options.includes(value) ? [value, ...options] : options
+  return (
+    <label className="block text-xs font-semibold text-slate-700">
+      {label}
+      {listed || list.length > 0 ? (
+        <select value={value} onChange={(e) => onChange(e.target.value)} className={`${REGION_BOX} font-normal`}>
+          <option value="">{all}</option>
+          {list.map((name) => (
+            <option key={name} value={name}>
+              {name}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <input value={value} onChange={(e) => onChange(e.target.value)} placeholder={placeholder} className={`${REGION_BOX} font-normal`} />
+      )}
+    </label>
+  )
+}
+
 /** 마감 알림 배지 — 지금은 하루 한 건 "오늘 마감". 예전 기준 시간 알림(24·3시간)은 "D-1" · "3시간 전" */
 function deadlineLabel(hours: number | null): string {
   if (hours == null) return '오늘 마감'
@@ -151,8 +178,11 @@ export function AlertsPage() {
   const [form, setForm] = useState<Form>(EMPTY_FORM)
   const [editingId, setEditingId] = useState<string | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // 저장이 거절된 까닭은 누른 단추 옆에 보인다 (화면 맨 위면 안 보인다)
+  const [formError, setFormError] = useState<string | null>(null)
   const [busy, setBusy] = useState(false)
   const unsubscribe = useRef<(() => void) | null>(null)
+  const { data: regions = {} } = useLoad(userId ? 'onbid-regions' : null, fetchOnbidRegions)
 
   const reload = useCallback(async () => {
     if (!userId) return
@@ -197,7 +227,7 @@ export function AlertsPage() {
     list.includes(value) ? list.filter((v) => v !== value) : [...list, value]
 
   const submit = async () => {
-    setError(null)
+    setFormError(null)
     setBusy(true)
     try {
       await saveSubscription({
@@ -216,7 +246,7 @@ export function AlertsPage() {
       setEditingId(null)
       await reload()
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : '관심조건을 저장하지 못했습니다.')
+      setFormError(err instanceof ApiError ? err.message : '관심조건을 저장하지 못했습니다.')
     } finally {
       setBusy(false)
     }
@@ -224,6 +254,7 @@ export function AlertsPage() {
 
   const edit = (sub: AlertSubscription) => {
     setEditingId(sub.id)
+    setFormError(null)
     setForm({
       name: sub.name,
       sdNm: sub.sdNm ?? '',
@@ -254,7 +285,7 @@ export function AlertsPage() {
       <h1 className="text-lg font-semibold text-slate-900">알림</h1>
       <p className="mt-1 text-sm text-slate-500">
         매물 문의·중개 의뢰와 찾는 조건에 맞는 새 매물을 알려 드려요. 아래에 공매 조건을 적어 두면 새 공매 물건도 알려 드리고,
-        관심에 담은 공매 물건은 입찰 마감 24시간 전과 3시간 전에 한 번씩 알려 드려요.
+        관심에 담은 공매 물건은 입찰이 마감되는 날 아침(8시 이후)에 한 번 모아 알려 드려요.
       </p>
 
       {error && <p className="mt-4 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-600">{error}</p>}
@@ -367,24 +398,8 @@ export function AlertsPage() {
             </div>
 
             <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className="block text-xs font-semibold text-slate-700">시/도</label>
-                <input
-                  value={form.sdNm}
-                  onChange={(e) => setForm({ ...form, sdNm: e.target.value })}
-                  placeholder="서울특별시"
-                  className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-orange-400"
-                />
-              </div>
-              <div>
-                <label className="block text-xs font-semibold text-slate-700">시/군/구</label>
-                <input
-                  value={form.sggNm}
-                  onChange={(e) => setForm({ ...form, sggNm: e.target.value })}
-                  placeholder="강남구"
-                  className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-orange-400"
-                />
-              </div>
+              <RegionInput label="시/도" value={form.sdNm} options={Object.keys(regions)} all="전국" placeholder="서울특별시" listed={Object.keys(regions).length > 0} onChange={(sdNm) => setForm({ ...form, sdNm, sggNm: '' })} />
+              <RegionInput label="시/군/구" value={form.sggNm} options={regions[form.sdNm] ?? []} all="전체" placeholder="강남구" listed={Object.keys(regions).length > 0} onChange={(sggNm) => setForm({ ...form, sggNm })} />
             </div>
 
             <div>
@@ -437,11 +452,13 @@ export function AlertsPage() {
               ))}
             </div>
 
+            {formError && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm break-keep text-red-600">{formError}</p>}
+
             <div className="flex gap-2">
               <button
                 onClick={submit}
                 disabled={busy || !form.name.trim()}
-                className="cursor-pointer rounded-lg btn-accent px-4 py-2 text-sm font-medium disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400"
+                className="cursor-pointer rounded-lg btn-accent px-4 py-2 text-sm font-medium disabled:cursor-not-allowed"
               >
                 {editingId ? '수정' : '등록'}
               </button>
@@ -449,6 +466,7 @@ export function AlertsPage() {
                 <button
                   onClick={() => {
                     setEditingId(null)
+                    setFormError(null)
                     setForm(EMPTY_FORM)
                   }}
                   className="cursor-pointer rounded-lg border border-slate-200 px-4 py-2 text-sm font-medium text-slate-600 hover:border-slate-300"

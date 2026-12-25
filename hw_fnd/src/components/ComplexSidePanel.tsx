@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { type ComplexDetail, type ComplexSummary, type FavoriteSnapshot, fetchComplex } from '../api/client'
 import type { AssetProperty } from '../api/platform'
 import { formatArea } from '../utils/area'
-import { CONTRACT_LABEL, CONVERSION_PCT, MINE_LABEL, type Contract, changePct, contractOf, converted, dealsOf, myPrice, sameArea } from '../utils/contractPrice'
+import { CONTRACT_LABEL, CONVERSION_PCT, MINE_LABEL, type Contract, areaGroups, changePct, contractOf, converted, dealsOf, myPrice, sameArea } from '../utils/contractPrice'
 import { formatManwon } from '../utils/format'
 import { type PanelPager, type SheetPos, nameSize, panelIconBtn, useToast } from '../utils/sidePanel'
 import { useLoad } from '../utils/useLoad'
@@ -98,6 +98,13 @@ export function ComplexSidePanel({
   const [mapOpen, setMapOpen] = useState(false)
   const [toast, setToast] = useToast()
 
+  /** 거래의 전용면적 → 그 평형의 대표 면적. 84.9 와 85 처럼 1㎡ 안쪽으로 붙은 것은 한 평형이다 */
+  const keyOf = useMemo(() => {
+    const traded = detail ? [...detail.trades, ...detail.rents].map((t) => areaKey(t.area)) : []
+    const of = new Map(areaGroups([...new Set(traded)], traded).flatMap((g) => g.members.map((m) => [m, g.area] as const)))
+    return (a: number) => of.get(areaKey(a)) ?? areaKey(a)
+  }, [detail])
+
   // 조건이 바뀌면 고른 기간·쪽을 처음으로 (그리는 중에 바로 맞춘다)
   const conditionKey = `${c.id}|${deal}|${period}|${compareOn}|${pair}|${pickArea.join(',')}|${compareSel?.join(',') ?? 'auto'}`
   const [prevKey, setPrevKey] = useState(conditionKey)
@@ -117,7 +124,7 @@ export function ComplexSidePanel({
     const mine = home.areaM2
     if (mine != null) {
       setCompare(false)
-      setPickArea([...new Set(dealsOf(detail, myContract).filter((d) => sameArea(d.area, mine)).map((d) => areaKey(d.area)))])
+      setPickArea([...new Set(dealsOf(detail, myContract).filter((d) => sameArea(d.area, mine)).map((d) => keyOf(d.area)))])
     }
   }
 
@@ -132,7 +139,7 @@ export function ComplexSidePanel({
   }, [detail, deal])
 
   /** 평형 단추 — 거래가 많은 순이 아니라 작은 평형부터 */
-  const areas = useMemo(() => [...new Set(all.map((d) => areaKey(d.area)))].sort((a, b) => a - b), [all])
+  const areas = useMemo(() => [...new Set(all.map((d) => keyOf(d.area)))].sort((a, b) => a - b), [all, keyOf])
   /**
    * 평형이 하나뿐이면 '전체' 단추 없이 그 평형이 눌린 채로, 비교 탭도 감춘다 (견줄 평형이 없다).
    * 매매↔전세를 바꿔 평형이 하나가 되면 켜 둔 비교도 꺼진 것으로 본다
@@ -142,9 +149,9 @@ export function ComplexSidePanel({
   const defaultCompare = useMemo(() => {
     if (areas.length <= SERIES_COLORS.length) return areas
     const counts = new Map<number, number>()
-    for (const d of all) if (!d.cancelled) counts.set(areaKey(d.area), (counts.get(areaKey(d.area)) ?? 0) + 1)
+    for (const d of all) if (!d.cancelled) counts.set(keyOf(d.area), (counts.get(keyOf(d.area)) ?? 0) + 1)
     return [...areas].sort((a, b) => (counts.get(b) ?? 0) - (counts.get(a) ?? 0)).slice(0, SERIES_COLORS.length).sort((a, b) => a - b)
-  }, [all, areas])
+  }, [all, areas, keyOf])
   const compareAreas = compareSel ?? defaultCompare
   const compare = compareOn && !singleArea
   /** 고른 평형 중 지금(매매·전세) 있는 것만 — 매매↔전세를 바꾸면 없는 평형이 남을 수 있다. 다 고른 것은 전체와 같다 */
@@ -156,13 +163,13 @@ export function ComplexSidePanel({
   const planArea = useMemo(() => {
     if (!compare && chosen.length === 1) return chosen[0]
     const counts = new Map<number, number>()
-    for (const d of all) if (!d.cancelled) counts.set(areaKey(d.area), (counts.get(areaKey(d.area)) ?? 0) + 1)
+    for (const d of all) if (!d.cancelled) counts.set(keyOf(d.area), (counts.get(keyOf(d.area)) ?? 0) + 1)
     return [...counts.entries()].sort((a, b) => b[1] - a[1])[0]?.[0] ?? null
-  }, [all, compare, chosen])
+  }, [all, compare, chosen, keyOf])
 
   /** 지금 보는 평형들 — 비교면 고른 평형들, 아니면 고른 평형들(비었으면 전체) */
   const pickedAreas = compare ? compareAreas : chosen.length ? chosen : null
-  const inAreas = (d: Deal1) => pickedAreas == null || pickedAreas.includes(areaKey(d.area))
+  const inAreas = (d: Deal1) => pickedAreas == null || pickedAreas.includes(keyOf(d.area))
 
   const since = useMemo(() => (period === '3y' ? monthsAgo(36) : '0000-00-00'), [period])
   const inPeriod = (d: Deal1) => d.date >= since
@@ -174,27 +181,27 @@ export function ComplexSidePanel({
         key: `a${i}`,
         label: `${a}㎡`,
         color: SERIES_COLORS[i % SERIES_COLORS.length],
-        points: monthlyMedian(live.filter((d) => areaKey(d.area) === a)),
+        points: monthlyMedian(live.filter((d) => keyOf(d.area) === a)),
       }))
     }
     // 여러 평형을 고르면 그 평형들을 합친 달마다 중앙값 한 선
-    const rows = chosen.length === 0 ? live : live.filter((d) => chosen.includes(areaKey(d.area)))
+    const rows = chosen.length === 0 ? live : live.filter((d) => chosen.includes(keyOf(d.area)))
     const label = chosen.length === 0 ? '전체' : chosen.length === 1 ? `${chosen[0]}㎡` : `${chosen.length}개 평형`
     return [{ key: 'a0', label, color: SERIES_COLORS[0], points: monthlyMedian(rows) }]
-  }, [all, since, compare, compareAreas, chosen])
+  }, [all, since, compare, compareAreas, chosen, keyOf])
 
   /** 그래프의 회색 점 — 보는 평형·기간의 거래 하나하나 (해제 거래 빼고) */
   const dots: TradeDot[] = useMemo(
     () => all.filter((d) => !d.cancelled && d.date >= since && inAreas(d)).map((d) => ({ month: d.date.slice(0, 7), value: d.value })),
     // inAreas 는 아래 값들로만 바뀐다
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [all, since, compare, compareAreas, chosen],
+    [all, since, compare, compareAreas, chosen, keyOf],
   )
 
   /** 매매/전세 그래프 — 보는 평형·기간의 매매·전세(월세 없는 전월세)를 달마다 */
   const pairRows: DealPairRow[] = useMemo(() => {
     if (!detail) return []
-    const inArea = (a: number) => chosen.length === 0 || singleArea || chosen.includes(areaKey(a))
+    const inArea = (a: number) => chosen.length === 0 || singleArea || chosen.includes(keyOf(a))
     const trades = detail.trades.filter((t) => !t.cancelled && t.dealDate >= since && inArea(t.area)).map((t) => ({ month: t.dealDate.slice(0, 7), value: t.price }))
     const jeonses = detail.rentStatus.available
       ? detail.rents.filter((r) => r.monthlyRent === 0 && r.dealDate >= since && inArea(r.area)).map((r) => ({ month: r.dealDate.slice(0, 7), value: r.deposit }))
@@ -213,7 +220,7 @@ export function ComplexSidePanel({
         ratio: a && b ? Math.round((b.median / a.median) * 1000) / 10 : null,
       }
     })
-  }, [detail, since, chosen, singleArea])
+  }, [detail, since, chosen, singleArea, keyOf])
 
   // 오른쪽 목록 — 보는 평형 · 기간 · (그래프에서 고른 달) 의 거래, 최근 것부터
   const listed = useMemo(() => {
@@ -271,9 +278,11 @@ export function ComplexSidePanel({
    * 다른 거래·평형을 고르면 단지의 등락률로 돌아간다
    */
   const mineValue = home && myContract === deal ? myPrice(home) : null
-  const viewingMine = mineValue != null && home?.areaM2 != null && chosen.length > 0 && chosen.every((a) => sameArea(a, home.areaM2!))
+  // 내 평형과 같은 거래가 든 평형 — 묶음의 대표 면적은 내 면적과 조금 더 벌어질 수 있어 거래로 견준다
+  const myAreas = new Set(all.filter((d) => home?.areaM2 != null && sameArea(d.area, home.areaM2)).map((d) => keyOf(d.area)))
+  const viewingMine = mineValue != null && chosen.length > 0 && chosen.every((a) => myAreas.has(a))
   // 평형이 하나뿐인 단지는 고를 것이 없어 chosen 이 빈다
-  const viewingOnly = mineValue != null && home?.areaM2 != null && areas.length > 0 && chosen.length === 0 && !compare && areas.every((a) => sameArea(a, home.areaM2!))
+  const viewingOnly = mineValue != null && areas.length > 0 && chosen.length === 0 && !compare && areas.every((a) => myAreas.has(a))
   const myPct = viewingMine || viewingOnly ? changePct(mineValue, recent.avg) : null
   const shownPct = myPct ?? recent.pct
 

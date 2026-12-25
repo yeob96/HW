@@ -44,6 +44,7 @@ export function RegionMultiPicker({
   sidoOnly,
   depth = 3,
   emptyHint = '선택한 지역이 없으면 전국을 봅니다',
+  noneLabel = '전국',
   single,
 }: {
   /** 시도 → 시군구 목록 (/api/auction-items/regions) */
@@ -56,6 +57,8 @@ export function RegionMultiPicker({
   depth?: 2 | 3
   /** 아무것도 안 골랐을 때 아래 줄 안내 */
   emptyHint?: string
+  /** 아무것도 안 골랐을 때 칸에 적는 말 — 꼭 골라야 하는 입력칸에서는 '전국'이 아니다 */
+  noneLabel?: string
   /**
    * 맨 아래 칸(시군구) 하나만 고른다 — 체크 칸·시도 통째 고르기·아래 칩 줄 없이, 누르면 그 하나로 바꾸고 창을 닫는다 (아파트 시세).
    * 시도는 눌러서 그 아래 목록을 열기만
@@ -104,7 +107,7 @@ export function RegionMultiPicker({
 
   const label =
     value.length === 0
-      ? '전국'
+      ? noneLabel
       : value.length === 1
         ? value[0].split('>').join(' ')
         : `${value[0].split('>').at(-1)} 외 ${value.length - 1}곳`

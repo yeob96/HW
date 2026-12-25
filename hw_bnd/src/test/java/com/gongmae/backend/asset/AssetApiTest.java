@@ -121,7 +121,7 @@ class AssetApiTest extends PlatformTestSupport {
 		String me = signup();
 		post("/api/assets/consent", me, null);
 		get("/api/assets/better", me).andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.message").value(containsString("사는 집을 먼저")));
+				.andExpect(jsonPath("$.message").value(containsString("현거주지를 먼저")));
 
 		post("/api/assets", me, HOME);
 		// 8억 − 대출 2억 − 팔 때 중개보수 320만 = 5억 9,680만원. 새 대출 3억을 더하면 8억 9,680만원

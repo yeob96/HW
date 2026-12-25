@@ -221,8 +221,9 @@ public class AssetService {
 		int houseCount = 1 + (int) mine.stream()
 				.filter(p -> !p.isResidence() && p.owned() && p.getPropertyType().house()).count();
 
-		double areaMin = q.areaMin() != null ? q.areaMin() : home.getAreaM2() * 0.9;
-		double areaMax = q.areaMax() != null ? q.areaMax() : home.getAreaM2() * 1.5;
+		// 화면에 그대로 적히는 값이라 소수 첫째 자리까지만 (76.41000000000001 처럼 보이지 않게)
+		double areaMin = q.areaMin() != null ? q.areaMin() : Math.round(home.getAreaM2() * 9) / 10.0;
+		double areaMax = q.areaMax() != null ? q.areaMax() : Math.round(home.getAreaM2() * 15) / 10.0;
 		if (areaMin > areaMax) {
 			throw ApiException.badRequest("면적 범위가 거꾸로예요.");
 		}

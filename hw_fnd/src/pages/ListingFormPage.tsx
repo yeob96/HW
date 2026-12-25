@@ -13,9 +13,11 @@ import {
   fetchMyBroker,
   saveListing,
 } from '../api/platform'
+import { fetchComplex } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
 import { DetailSection } from '../components/DetailParts'
 import { Chip } from '../components/ListTemplate'
+import { AreaChips } from '../components/platform/AreaChips'
 import { FieldGroup, MoneyField, NumberField, SelectField, TextAreaField, TextField } from '../components/platform/Fields'
 import { ListingPhoto } from '../components/platform/ListingCardItem'
 import { ErrorLine, Loading, LoginGate, Page } from '../components/platform/PageParts'
@@ -115,6 +117,11 @@ function Form({ id, start }: { id: string | null; start: Start }) {
   const { busy, error, run, setError } = useAction()
   const set = (patch: Partial<ListingInput>) => setForm((f) => ({ ...f, ...patch }))
   const room = LISTING_MAX_IMAGES - images.length - files.length
+  // 고쳐 열었을 때는 단지 이름 자리에 주소가 있다 — 단지를 받아 이름과 평형을 보인다
+  const complexId = form.propertyType === 'APT' ? form.complexId : null
+  const complex = useLoad(complexId, (signal) => fetchComplex(form.complexId!, signal))
+  const detail = complexId && complex.data?.complex.id === complexId ? complex.data : null
+  const shownName = detail?.complex.aptNm ?? complexName
 
   const pickFiles = async (list: FileList | null) => {
     if (!list) return
@@ -184,7 +191,7 @@ function Form({ id, start }: { id: string | null; start: Start }) {
           <SelectField label="종류" value={form.propertyType} onChange={(v) => v && set({ propertyType: v, complexId: v === 'APT' ? form.complexId : null })} options={PROPERTY_LABEL} />
           <PlaceField
             apartment={form.propertyType === 'APT'}
-            complex={form.complexId && complexName ? { id: form.complexId, name: complexName } : null}
+            complex={form.complexId && shownName ? { id: form.complexId, name: shownName } : null}
             address={form.address}
             required
             onChange={({ complexName: name, ...patch }) => {
@@ -194,6 +201,7 @@ function Form({ id, start }: { id: string | null; start: Start }) {
           />
           <TextField label="동·호수" value={form.addressDetail} onChange={(v) => set({ addressDetail: v })} maxLength={100} hint="나와 맡은 중개사에게만 보여요." />
           <NumberField label="전용면적" required unit="㎡" value={form.areaM2} onChange={(v) => set({ areaM2: v })} />
+          {detail && <AreaChips detail={detail} value={form.areaM2} onPick={(areaM2) => set({ areaM2 })} />}
           <NumberField label="층" unit="층" integer value={form.floorNo} onChange={(v) => set({ floorNo: v })} />
           <NumberField label="전체 층" unit="층" integer value={form.totalFloors} onChange={(v) => set({ totalFloors: v })} />
           <NumberField label="방" unit="개" integer value={form.rooms} onChange={(v) => set({ rooms: v })} />

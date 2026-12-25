@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { changePct, contractOf, converted, dealsOf, myPrice, recentPrice } from '../src/utils/contractPrice.ts'
+import { areaGroups, changePct, contractOf, converted, dealsOf, myPrice, recentPrice } from '../src/utils/contractPrice.ts'
 
 const today = new Date(2026, 11, 25)
 const source = {
@@ -47,4 +47,10 @@ test('내 계약 금액(원 → 만원)과 대비 %', () => {
   assert.equal(changePct(40_000, 36_000), -10)
   assert.equal(changePct(null, 30_000), null)
   assert.equal(changePct(25_000, null), null)
+})
+
+test('평형 고르기는 1㎡ 안쪽으로 붙은 면적을 거래가 많은 하나로 묶는다', () => {
+  const groups = areaGroups([101.9, 59.9, 85, 84.9, 102, 74.9], [84.9, 84.9, 85, 102, 101.9, 101.9])
+  assert.deepEqual(groups.map((g) => g.area), [59.9, 74.9, 84.9, 101.9])
+  assert.deepEqual(groups[2].members, [84.9, 85])
 })

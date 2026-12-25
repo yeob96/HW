@@ -84,7 +84,7 @@ export function FavoritesMap({
       el.type = 'button'
       el.title = `[${FAVORITE_LABEL[p.type]}] ${p.title}`
       el.setAttribute('aria-label', el.title)
-      el.style.cssText = pinStyle(p.type, false)
+      stylePin(el, p.type, false)
       el.addEventListener('click', (e) => {
         e.stopPropagation()
         onSelectRef.current(p.key)
@@ -108,7 +108,7 @@ export function FavoritesMap({
   useEffect(() => {
     for (const [key, { el }] of markersRef.current) {
       const pin = pins.find((p) => p.key === key)
-      if (pin) el.style.cssText = pinStyle(pin.type, key === selected)
+      if (pin) stylePin(el, pin.type, key === selected)
       el.style.zIndex = key === selected ? '10' : '1'
     }
     const pin = pins.find((p) => p.key === selected)
@@ -130,16 +130,17 @@ export function FavoritesMap({
   )
 }
 
-function pinStyle(type: FavoriteType, active: boolean): string {
+/** 핀 모양 — 값을 하나씩 바꾼다. style 을 통째로 덮으면 지도가 핀에 적어 둔 위치(transform)가 지워진다 */
+function stylePin(el: HTMLElement, type: FavoriteType, active: boolean) {
   const size = active ? 22 : 16
-  return [
-    `width:${size}px`,
-    `height:${size}px`,
-    'border-radius:9999px',
-    `background:${FAVORITE_COLOR[type]}`,
-    `border:${active ? 3 : 2}px solid #fff`,
-    `box-shadow:0 1px 4px rgba(0,0,0,.35)${active ? `,0 0 0 4px ${FAVORITE_COLOR[type]}55` : ''}`,
-    'cursor:pointer',
-    'padding:0',
-  ].join(';')
+  Object.assign(el.style, {
+    width: `${size}px`,
+    height: `${size}px`,
+    borderRadius: '9999px',
+    background: FAVORITE_COLOR[type],
+    border: `${active ? 3 : 2}px solid #fff`,
+    boxShadow: `0 1px 4px rgba(0,0,0,.35)${active ? `,0 0 0 4px ${FAVORITE_COLOR[type]}55` : ''}`,
+    cursor: 'pointer',
+    padding: '0',
+  })
 }
