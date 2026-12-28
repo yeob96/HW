@@ -111,7 +111,8 @@ function CustomerItem({ c }: { c: Customer }) {
           <p className={`truncate ${mutedText}`}>
             {c.listing.title} · {priceText(c.listing)}
           </p>
-          <p className="truncate text-sm">{c.room?.last ? messageText(c.room.last) : `${momentText(c.at)}에 관심을 눌렀어요`}</p>
+          {/* 휴대폰에서는 한 줄에 다 안 들어간다 — 두 줄까지 */}
+          <p className="line-clamp-2 text-sm break-keep">{c.room?.last ? messageText(c.room.last) : `${momentText(c.at)}에 관심을 눌렀어요`}</p>
         </div>
         {c.room ? (
           <Link to={`/inquiries/${c.room.id}`} className={smallButton}>

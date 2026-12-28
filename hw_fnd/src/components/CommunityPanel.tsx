@@ -405,7 +405,7 @@ function PostBody({ post: p, actions, reply }: { post: CommunityPost; actions: P
           }}
         />
       ) : (
-        p.content && <p className="mt-1.5 text-sm break-words whitespace-pre-wrap text-neutral-800 dark:text-neutral-100">{p.content}</p>
+        p.content && <p className="mt-1.5 text-sm break-keep break-words whitespace-pre-wrap text-neutral-800 dark:text-neutral-100">{p.content}</p>
       )}
       {shown.length > 0 && (
         <ul className={`mt-2 grid gap-1.5 ${shown.length === 1 ? 'max-w-sm grid-cols-1' : 'max-w-md grid-cols-3'}`}>

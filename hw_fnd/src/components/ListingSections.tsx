@@ -76,7 +76,7 @@ export function ListingDescription({ d }: { d: ListingDetail }) {
   if (!d.description) return null
   return (
     <DetailSection title="설명">
-      <p className="text-sm leading-relaxed break-words whitespace-pre-line">{d.description}</p>
+      <p className="text-sm leading-relaxed break-keep break-words whitespace-pre-line">{d.description}</p>
     </DetailSection>
   )
 }

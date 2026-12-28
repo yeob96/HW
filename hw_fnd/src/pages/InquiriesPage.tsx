@@ -258,7 +258,7 @@ function Bubble({ m, mine, first, last, busy, onDecide }: { m: InquiryMessage; m
           <div className="min-w-52 rounded-2xl border border-orange-300 bg-white p-3 text-sm dark:border-orange-500/50 dark:bg-neutral-900">
             <p className={mutedText}>{m.kind === 'VISIT' ? '📅 방문 신청' : '💰 가격 제안'}</p>
             <p className="mt-0.5 text-base font-bold tabular-nums">{messageText(m).replace(/^(방문 신청|가격 제안) /, '')}</p>
-            {m.content && <p className="mt-1 break-words whitespace-pre-line">{m.content}</p>}
+            {m.content && <p className="mt-1 break-keep break-words whitespace-pre-line">{m.content}</p>}
             {m.decision === 'PENDING' && !mine ? (
               <div className="mt-3 flex gap-2">
                 <button type="button" className={`${primaryButton} h-9 flex-1 px-3`} disabled={busy} onClick={() => onDecide(true)}>
@@ -278,7 +278,7 @@ function Bubble({ m, mine, first, last, busy, onDecide }: { m: InquiryMessage; m
             {m.kind === 'OFFER' && m.decision === 'ACCEPTED' && <p className={`mt-2 break-keep ${mutedText}`}>아직 계약된 것은 아니에요. 계약서를 쓰기 전에는 돈을 보내지 마세요.</p>}
           </div>
         ) : (
-          <p className={`rounded-2xl px-3.5 py-2 text-sm leading-relaxed break-words whitespace-pre-line ${mine ? 'bg-[#ea580c] text-white' : 'bg-neutral-100 dark:bg-neutral-800'}`}>{m.content}</p>
+          <p className={`min-w-0 rounded-2xl px-3.5 py-2 text-sm leading-relaxed break-keep break-words whitespace-pre-line ${mine ? 'bg-[#ea580c] text-white' : 'bg-neutral-100 dark:bg-neutral-800'}`}>{m.content}</p>
         )}
         {last && <span className="shrink-0 pb-0.5 text-[11px] whitespace-nowrap text-neutral-400">{chatTime(m.createdAt)}</span>}
       </div>
