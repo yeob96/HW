@@ -64,8 +64,8 @@ export function PlacePanel({
                 {name}
               </h2>
             </div>
-            {favorite && <FavoriteButton type={favorite.type} id={favorite.id} snapshot={favorite.snapshot} small />}
-            <PanelClose onClose={panel.onClose} label={`${noun} 닫기`} />
+            {favorite && !panel.swipe && <FavoriteButton type={favorite.type} id={favorite.id} snapshot={favorite.snapshot} small />}
+            {!panel.swipe && <PanelClose onClose={panel.onClose} label={`${noun} 닫기`} />}
           </div>
           {address ? (
             <PanelAddress address={address} place={{ kind: 'ADDRESS', id: address }} onToast={setToast} folded={panel.narrow && panel.pos === 'down'} onUnfold={() => panel.onMove('half')} />

@@ -1,6 +1,6 @@
-import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useRef, useState } from 'react'
+import { type PointerEvent as ReactPointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { swipeStep } from '../utils/myPlaces'
-import { NARROW_MIN_H, type PanelPager, type SheetPos, narrowPeekRem, panelIconBtn, slid } from '../utils/sidePanel'
+import { type PanelPager, type PanelSwipe, type SheetPos, decided, leaning, narrowPeekRem, panelIconBtn, panelTopStyle, slid } from '../utils/sidePanel'
 
 /** 옆으로 밀어도 넘기지 않을 곳 — 끌어서 쓰는 그래프·작은 지도·글 쓰는 칸 */
 const OWN_DRAG = '.recharts-wrapper, .maplibregl-map, input, textarea, select'
@@ -9,6 +9,7 @@ const OWN_DRAG = '.recharts-wrapper, .maplibregl-map, input, textarea, select'
  * 지도 옆 창의 틀 — 시세 지도에서 단지나 내 목록의 물건을 고르면 뜬다. 넓은 화면은 오른쪽 옆 창, 좁은 화면(휴대폰·태블릿 세로)은 아래 반.
  * 좁은 화면은 손잡이나 머리 부분을 위·아래로 밀어 펼침 ↔ 반 ↔ 이름·주소만을 오간다.
  * pager 를 주면 옆으로 밀거나(손가락) ‹ › 단추, ← → 키로 목록의 앞·다음 것을 본다. 맨 끝 다음은 맨 처음이다 (돌고 돈다).
+ * swipe 를 주면 창이 통째로 카드가 된다 — 옆으로 밀면(마우스로도) 기울며 따라오고, 놓으면 좋아요·넘기기로 날아간다. ← → 키도 같다.
  */
 export function SidePanelFrame({
   label,
@@ -21,6 +22,7 @@ export function SidePanelFrame({
   onClose,
   busy = false,
   pager,
+  swipe,
   header,
   children,
   overlay,
@@ -40,6 +42,7 @@ export function SidePanelFrame({
   /** 창 위에 다른 창(지도 크게 보기)이 떠 있다 — Esc·← → 를 그 창에 맡긴다 */
   busy?: boolean
   pager?: PanelPager
+  swipe?: PanelSwipe
   /** 늘 위에 보이는 머리 부분 (이름·주소) */
   header: ReactNode
   /** 끌어 내려 보는 내용 */
@@ -49,20 +52,31 @@ export function SidePanelFrame({
 }) {
   const down = narrow && pos === 'down'
   /** 누른 자리와 끄는 방향 — 처음 8px 로 옆인지 위아래인지 정한다 */
-  const drag = useRef<{ x: number; y: number; axis: 'x' | 'y' | null } | null>(null)
+  const drag = useRef<{ x: number; y: number; at: number; axis: 'x' | 'y' | null } | null>(null)
   const slide = useRef<HTMLDivElement>(null)
+  const card = useRef<HTMLElement>(null)
+  /** 옆으로 밀 수 있는지 */
+  const sideways = pager != null || swipe != null
   /** 이 창이 처음 뜰 때 어느 쪽에서 왔는지 — 넘겨서 온 것이면 창은 그대로 두고 내용만 미끄러져 들어온다 */
   const [from] = useState(pager?.from ?? 0)
 
-  /** 내용을 손가락 따라 옆으로 — 프레임마다 바뀌므로 다시 그리지 않고 바로 옮긴다 */
+  /** 내용을(카드면 창을 통째로 기울이며) 손가락 따라 옆으로 — 프레임마다 바뀌므로 다시 그리지 않고 바로 옮긴다 */
   const shift = (dx: number) => {
+    if (swipe) {
+      const el = card.current
+      if (!el) return
+      el.style.transition = dx ? 'none' : ''
+      el.style.transform = dx ? `translate(${dx}px, ${Math.abs(dx) * 0.05}px) rotate(${Math.max(-9, Math.min(9, dx * 0.025))}deg)` : ''
+      el.style.setProperty('--lean', String(leaning(dx)))
+      return
+    }
     const el = slide.current
     if (!el) return
     el.style.transition = dx ? 'none' : ''
     el.style.translate = dx ? `${dx}px` : ''
   }
   const start = (e: ReactPointerEvent) => {
-    drag.current = { x: e.clientX, y: e.clientY, axis: null }
+    drag.current = { x: e.clientX, y: e.clientY, at: e.timeStamp, axis: null }
   }
   const move = (e: ReactPointerEvent) => {
     const d = drag.current
@@ -71,7 +85,7 @@ export function SidePanelFrame({
     const dy = e.clientY - d.y
     if (!d.axis) {
       if (Math.max(Math.abs(dx), Math.abs(dy)) <= 8) return
-      d.axis = pager && Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
+      d.axis = sideways && Math.abs(dx) > Math.abs(dy) ? 'x' : 'y'
     }
     if (d.axis === 'x') shift(dx)
   }
@@ -86,6 +100,12 @@ export function SidePanelFrame({
     if (!d) return false
     const dx = e.clientX - d.x
     const dy = e.clientY - d.y
+    if (d.axis === 'x' && swipe) {
+      const side = decided(dx, e.timeStamp - d.at)
+      if (side) swipe.decide(side > 0)
+      else shift(0)
+      return true
+    }
     if (d.axis === 'x' && pager) {
       const step = swipeStep(dx, dy)
       if (step) pager.go(step)
@@ -103,28 +123,56 @@ export function SidePanelFrame({
     if (busy || leaving) return
     const key = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose()
-      if (!pager || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return
+      if ((!pager && !swipe) || e.altKey || e.ctrlKey || e.metaKey || e.defaultPrevented) return
       const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
       if (!step || (e.target instanceof Element && e.target.closest(`${OWN_DRAG}, [role=radio], [role=slider], [role=dialog], [contenteditable=true]`))) return
-      pager.go(step)
+      if (swipe) swipe.decide(step > 0)
+      else pager?.go(step)
     }
     window.addEventListener('keydown', key)
     return () => window.removeEventListener('keydown', key)
-  }, [busy, leaving, onClose, pager])
+  }, [busy, leaving, onClose, pager, swipe])
+
+  // 정해진 카드는 그쪽으로 날아간다 — 밀던 자리에서 이어서
+  const flying = swipe?.flying ?? null
+  useLayoutEffect(() => {
+    const el = card.current
+    if (!el || !flying) return
+    el.style.transition = 'transform 460ms cubic-bezier(0.3, 0.1, 0.5, 1), opacity 460ms ease-in'
+    el.style.transform = `translate(${flying * Math.max(window.innerWidth * (narrow ? 1.2 : 0.55), el.offsetWidth)}px, 6vh) rotate(${flying * 14}deg)`
+    el.style.opacity = '0'
+    el.style.setProperty('--lean', String(flying))
+    // 날아가는 중에 되돌리면 그 자리에서 돌아온다
+    return () => {
+      for (const name of ['transition', 'transform', 'opacity', '--lean']) el.style.removeProperty(name)
+    }
+  }, [flying, narrow])
 
   return (
     <aside
+      ref={card}
       aria-label={label}
       inert={leaving}
       // 좁은 화면은 아래 반(위 50%)에서 시작 — 가로로 눕힌 휴대폰처럼 낮은 화면에서도 240px 은 보이게.
       // 아래 끝은 넓은 화면처럼 12px — 지도 축척·정보(i) 단추까지 덮는다 (그동안 부르는 쪽이 숨긴다)
-      style={{ top: !narrow || pos === 'up' ? top : down ? `calc(100% - 12px - ${narrowPeekRem(pager != null)}rem)` : `max(${top}px, min(50%, calc(100% - ${12 + NARROW_MIN_H}px)))` }}
+      style={{ top: panelTopStyle(top, narrow, pos, narrowPeekRem(pager != null, swipe != null)) }}
       className={[
-        'absolute right-3 bottom-3 left-3 z-[60] flex flex-col overflow-clip rounded-2xl border border-white/50 bg-white/45 shadow-2xl backdrop-blur-md transition-[translate,opacity,top] duration-500 ease-out dark:border-neutral-700/50 dark:bg-neutral-900/45',
+        'absolute right-3 bottom-3 left-3 flex flex-col overflow-clip rounded-2xl border shadow-2xl duration-500 ease-out',
+        swipe
+          ? // 카드는 비치지 않는다 — 뒤에 다음 카드가 겹쳐 있다
+            `border-neutral-200 bg-white transition-[translate,scale,rotate,transform,opacity,top] dark:border-neutral-700 dark:bg-neutral-900 ${flying ? 'pointer-events-none z-[62]' : 'z-[61]'}`
+          : 'z-[60] border-white/50 bg-white/45 backdrop-blur-md transition-[translate,opacity,top] dark:border-neutral-700/50 dark:bg-neutral-900/45',
         // 좁은 화면(휴대폰·태블릿 세로)은 가로를 다 쓰는 아래 반, 넓으면 오른쪽 옆 창
         narrow ? 'sm:left-4' : 'sm:left-auto sm:w-[min(var(--side-w),calc(100vw-var(--list-w)-7rem))]',
-        from !== 0 ? '' : narrow ? 'starting:translate-x-[110%]' : 'starting:translate-x-6 starting:opacity-0',
-        leaving ? (narrow ? 'pointer-events-none translate-x-[110%]' : 'pointer-events-none translate-x-6 opacity-0') : '',
+        swipe
+          ? // 뒤에 겹쳐 있던 자리에서 앞으로, 되돌린 것은 날아갔던 쪽에서
+            swipe.back
+            ? swipe.back > 0
+              ? 'starting:translate-x-[120%] starting:rotate-12'
+              : 'starting:-translate-x-[120%] starting:-rotate-12'
+            : 'origin-top starting:-translate-y-2 starting:scale-[0.96]'
+          : from !== 0 ? '' : narrow ? 'starting:translate-x-[110%]' : 'starting:translate-x-6 starting:opacity-0',
+        leaving && !swipe ? (narrow ? 'pointer-events-none translate-x-[110%]' : 'pointer-events-none translate-x-6 opacity-0') : '',
       ].join(' ')}
     >
       {/* 좁은 화면 손잡이 — 누르면 펼치고 접는다. 위·아래로 밀면(키보드는 ↑·↓) 한 단계씩: 펼침 ↔ 반 ↔ 이름·주소만 */}
@@ -164,8 +212,8 @@ export function SidePanelFrame({
       >
         {/* 이름·주소 — 아래를 끌어 내려도 늘 위에 (스크롤 영역 밖). 좁은 화면은 여기를 밀어도 창이 오르내린다 — 손잡이가 얇아서. 안의 단추를 누르는 것은 그대로 */}
         <header
-          className={`shrink-0 border-b px-4 pb-2 ${narrow ? 'touch-none pt-0 select-none' : pager ? 'pt-1' : 'pt-3'} ${down ? 'border-transparent' : 'border-neutral-500/20'}`}
-          {...(narrow && {
+          className={`shrink-0 border-b px-4 pb-2 ${narrow ? 'touch-none pt-0 select-none' : pager ? 'pt-1' : 'pt-3'} ${swipe ? 'cursor-grab touch-none select-none active:cursor-grabbing' : ''} ${down ? 'border-transparent' : 'border-neutral-500/20'}`}
+          {...((narrow || swipe) && {
             onPointerDown: (e: ReactPointerEvent) => {
               start(e)
               if (!(e.target as Element).closest('button')) e.currentTarget.setPointerCapture(e.pointerId)
@@ -176,7 +224,7 @@ export function SidePanelFrame({
               if (drag.current?.axis) e.currentTarget.setPointerCapture(e.pointerId)
             },
             onPointerUp: (e: ReactPointerEvent) => {
-              if (!finish(e, true) && down && !(e.target as Element).closest('button')) onMove?.('half')
+              if (!finish(e, narrow) && down && !(e.target as Element).closest('button')) onMove?.('half')
             },
             onPointerCancel: cancel,
           })}
@@ -186,21 +234,47 @@ export function SidePanelFrame({
         {/* 내용은 위아래로만 끌린다 — 손가락으로 옆으로 밀면 앞·다음 것으로 (그래프처럼 끌어 쓰는 곳은 빼고) */}
         <div
           inert={down}
-          className={`min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-4 ${pager ? 'touch-pan-y' : ''}`}
-          {...(pager && {
+          className={`min-h-0 flex-1 overflow-y-auto px-4 pt-2 pb-4 ${sideways ? 'touch-pan-y' : ''} ${swipe ? 'select-none' : ''}`}
+          {...(sideways && {
+            // 카드는 마우스로 끌어도 넘어간다
             onPointerDown: (e: ReactPointerEvent) => {
-              if (e.pointerType !== 'mouse' && !(e.target as Element).closest(OWN_DRAG)) start(e)
+              if ((swipe ? e.button === 0 : e.pointerType !== 'mouse') && !(e.target as Element).closest(OWN_DRAG)) start(e)
             },
-            onPointerMove: move,
+            onPointerMove: (e: ReactPointerEvent) => {
+              move(e)
+              // 민 것이 분명해지면 붙잡는다 — 창 밖으로 나가도 따라오고, 뗄 때 그 아래 단추가 눌리지 않게
+              if (swipe && drag.current?.axis === 'x') e.currentTarget.setPointerCapture(e.pointerId)
+            },
             onPointerUp: (e: ReactPointerEvent) => void finish(e, false),
             onPointerCancel: cancel,
           })}
         >
+          {swipe?.lead}
           {children}
         </div>
       </div>
+      {swipe && (
+        <>
+          <div className="shrink-0 border-t border-neutral-500/15 px-3 py-2.5 sm:px-4">{swipe.actions}</div>
+          <Stamp side={1} text="좋아요" />
+          <Stamp side={-1} text="넘기기" />
+        </>
+      )}
       {overlay}
     </aside>
+  )
+}
+
+/** 미는 쪽으로 또렷해지는 도장 */
+function Stamp({ side, text }: { side: 1 | -1; text: string }) {
+  return (
+    <p
+      aria-hidden
+      style={{ opacity: `clamp(0, calc(var(--lean, 0) * ${side}), 1)` }}
+      className={`pointer-events-none absolute top-16 z-20 rounded-xl border-4 bg-white/90 px-4 py-1 text-2xl font-black tracking-tight transition-opacity duration-150 dark:bg-neutral-900/90 ${side > 0 ? 'left-6 -rotate-12 border-orange-500 text-orange-500' : 'right-6 rotate-12 border-neutral-500 text-neutral-500'}`}
+    >
+      {text}
+    </p>
   )
 }
 

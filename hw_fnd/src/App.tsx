@@ -13,6 +13,7 @@ import { BrokerReviewPage } from './pages/BrokerReviewPage'
 import { ComplexDetailPage } from './pages/ComplexDetailPage'
 import { CustomersPage } from './pages/CustomersPage'
 import { FavoritesPage } from './pages/FavoritesPage'
+import { FindHome, FindPage } from './pages/FindPage'
 import { HealthPage } from './pages/HealthPage'
 import { InquiriesPage } from './pages/InquiriesPage'
 import { InvestPage } from './pages/InvestPage'
@@ -71,7 +72,8 @@ function App() {
       <ScrollToTop />
       <Routes>
         <Route path="/" element={<Home />} />
-        <Route path="/find" element={<Navigate to="/apt" replace />} />
+        <Route path="/find" element={<FindHome />} />
+        <Route path="/find/:kind" element={<FindPage />} />
         <Route path="/asset" element={<AssetPage />} />
         <Route path="/sell" element={<SellPage />} />
         <Route path="/customers" element={<CustomersPage />} />

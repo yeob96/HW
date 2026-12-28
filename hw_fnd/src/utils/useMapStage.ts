@@ -35,7 +35,7 @@ export const isCompact = () => window.innerWidth < COMPACT_W
 export const isTouch = () => window.matchMedia('(pointer: coarse)').matches
 
 /** 좁은 화면에서 물건 창의 위 끝 (px, 지도 높이 h 에서) — SidePanelFrame 과 같은 셈 (반이면 낮은 화면에서도 NARROW_MIN_H 는 보이게) */
-const sheetTop = (h: number, pos: 'half' | 'down', paged: boolean) => (pos === 'down' ? h - 12 - narrowPeekRem(paged) * 16 * uiScale() : Math.min(h * 0.5, h - 12 - NARROW_MIN_H))
+const sheetTop = (h: number, pos: 'half' | 'down', paged: boolean, swipe: boolean) => (pos === 'down' ? h - 12 - narrowPeekRem(paged, swipe) * 16 * uiScale() : Math.min(h * 0.5, h - 12 - NARROW_MIN_H))
 
 /**
  * 지도가 화면을 가득 채우는 화면의 자리 셈 — 아파트 시세와 공매·경매가 같이 쓴다.
@@ -50,6 +50,7 @@ export function useMapStage({
   listOpen,
   bare,
   paged,
+  swipe = false,
   tools = 2,
 }: {
   controls: RefObject<ComplexMapControls | null>
@@ -65,6 +66,8 @@ export function useMapStage({
   bare: boolean
   /** 물건 창에 ‹ › 줄이 있는지 — 손잡이 줄이 그만큼 높다 */
   paged: boolean
+  /** 추천을 넘겨 보는 화면 — 왼쪽 목록 창이 없고, 물건 창 아래에 단추 줄이 있다 */
+  swipe?: boolean
   /** 지도 설정에서 내려오는 단추 수 */
   tools?: number
 }) {
@@ -158,13 +161,13 @@ export function useMapStage({
     const top = FOLDED_TOP_UNDER_HANDLE + 16
     const h = pageRef.current?.clientHeight ?? 700
     const side = pos === 'down' ? 4 : 16
-    return { top, left: side, right: side, bottom: Math.min(h - Math.max(top, sheetTop(h, pos, paged)) + 16, h - top - 40) }
+    return { top, left: side, right: side, bottom: Math.min(h - Math.max(top, sheetTop(h, pos, paged, swipe)) + 16, h - top - 40) }
   }
   /** 고른 물건을 둘 자리 — 양옆 창 사이, 좁은 화면은 물건 창 위 */
   const spotPadding = (pos: 'half' | 'down' = 'half'): PaddingOptions => {
     if (isCompact()) return roomAbove(pos)
     // 넓은 터치 화면은 목록 창이 왼쪽으로 비켜 주므로 그 자리까지 써서 둔다
-    return { top: FOLDED_TOP_UNDER_HANDLE + 16, left: isTouch() ? 16 : listPanelW() + 40, right: sidePanelW(window.innerWidth) + 28, bottom: 56 }
+    return { top: FOLDED_TOP_UNDER_HANDLE + 16, left: swipe || isTouch() ? 16 : listPanelW() + 40, right: sidePanelW(window.innerWidth) + 28, bottom: 56 }
   }
   /** 지도를 그 자리로 — 창이 가리지 않는 곳 가운데에 크게 두고 오빗 촬영처럼 빙 돈다. id 는 단지면 (대지가 다 보이게 맞춘다) */
   const showSpot = (lng: number, lat: number, id?: string, pos: 'half' | 'down' = 'half') => controls.current?.showComplex(lng, lat, spotPadding(pos), true, id)
@@ -210,7 +213,7 @@ export function useMapStage({
   const orbitTop = !narrow ? panelTop : searchFolded ? toolsTop : toolsTop + 48 + (toolsOpen ? tools * TOOL_H : 0)
   const orbitRight = !narrow ? 12 + sidePanelW(viewW) + 12 : viewW < 640 ? 12 : 16
   /** 물건 창 위로 단추가 들어갈 자리가 있는지 — 가로로 눕힌 휴대폰은 지도가 거의 안 남는다 */
-  const orbitFits = !narrow || sheetTop(viewH - 57, sheetPos === 'down' ? 'down' : 'half', paged) >= orbitTop + ORBIT_CONTROLS_H + 8
+  const orbitFits = !narrow || sheetTop(viewH - 57, sheetPos === 'down' ? 'down' : 'half', paged, swipe) >= orbitTop + ORBIT_CONTROLS_H + 8
 
   return {
     pageRef,

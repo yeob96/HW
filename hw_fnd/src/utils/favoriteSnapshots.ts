@@ -1,9 +1,22 @@
-import { type FavoriteSnapshot, type Presale, type RentalNotice, presaleFavoriteId } from '../api/client'
+import { type ComplexSummary, type FavoriteSnapshot, type Presale, type RentalNotice, presaleFavoriteId } from '../api/client'
+import { formatArea } from './area'
+import { formatManwon } from './format'
 
 /** 관심(하트)에 쓸 id 와, 관심 탭 지도·목록에 보일 정보 */
 export interface FavoriteTarget {
   id: string
   snapshot: FavoriteSnapshot
+}
+
+/** 관심 탭 지도·목록에 쓸 단지 이름·주소·좌표 */
+export function complexSnapshot(c: ComplexSummary): FavoriteSnapshot {
+  return {
+    title: c.aptNm,
+    subtitle: `전용 ${formatArea(c.stats.area, 0)} · 최근 실거래 중앙값 ${formatManwon(c.stats.price)}`,
+    address: [c.sggName, c.umdNm, c.jibun].filter(Boolean).join(' '),
+    lat: c.lat,
+    lng: c.lng,
+  }
 }
 
 /** 분양 공고 — id 는 "주택관리번호:공고번호" */

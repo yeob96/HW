@@ -2,6 +2,7 @@ import { favoriteHref } from '../api/client'
 import { fetchListing } from '../api/platform'
 import { useCurrentUser } from '../store/authStore'
 import { PROPERTY_LABEL, STATUS_LABEL, TRADE_LABEL, listingFacts, priceText } from '../utils/platformText'
+import { takeAhead } from '../utils/ahead'
 import { useLoad } from '../utils/useLoad'
 import { pointOf } from '../utils/myPlaces'
 import { useRecordView } from '../utils/useRecordView'
@@ -15,7 +16,7 @@ const PRICE_NAME = { SALE: '매매가', JEONSE: '전세 보증금', MONTHLY: '�
 export function ListingSidePanel({ id, title, placed, savedAddress = null, ...panel }: PlacePanelProps & { id: string; title: string | null; placed?: Placed; /** 관심에 담을 때 적어 둔 주소 — 끝나서 다시 못 받는 물건에 */ savedAddress?: string | null }) {
   // 올린 사람인지 구경하는 사람인지에 따라 답이 다르다 — 로그인하면 다시 받는다
   const me = useCurrentUser()?.id
-  const loaded = useLoad(`${id}|${me ?? ''}`, (signal) => fetchListing(id, signal))
+  const loaded = useLoad(`${id}|${me ?? ''}`, (signal) => takeAhead(`LISTING:${id}`, () => fetchListing(id, signal)))
   const d = loaded.loading ? null : (loaded.data ?? null)
   const l = d?.listing
   useRecordView('LISTING', l?.id)

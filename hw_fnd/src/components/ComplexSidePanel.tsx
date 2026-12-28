@@ -4,7 +4,8 @@ import type { AssetProperty } from '../api/platform'
 import { formatArea } from '../utils/area'
 import { CONTRACT_LABEL, CONVERSION_PCT, MINE_LABEL, type Contract, areaGroups, changePct, contractOf, converted, dealsOf, myPrice, sameArea } from '../utils/contractPrice'
 import { formatManwon } from '../utils/format'
-import { type PanelPager, type SheetPos, nameSize, panelIconBtn, useToast } from '../utils/sidePanel'
+import { type PanelPager, type PanelSwipe, type SheetPos, nameSize, panelIconBtn, useToast } from '../utils/sidePanel'
+import { takeAhead } from '../utils/ahead'
 import { useLoad } from '../utils/useLoad'
 import { useRecordView } from '../utils/useRecordView'
 import { ApiProblem } from './ApiProblem'
@@ -58,6 +59,8 @@ export function ComplexSidePanel({
   pos = 'half',
   onMove,
   pager,
+  swipe,
+  dealAt = 'trade',
   home,
 }: {
   c: ComplexSummary
@@ -77,14 +80,18 @@ export function ComplexSidePanel({
   onMove?: (pos: SheetPos) => void
   /** 관심·내 집 목록에서 연 것이면 — 앞·다음으로 넘겨 보기 */
   pager?: PanelPager
+  /** 추천을 넘겨 보는 카드로 — 알림·관심·닫기 단추는 카드의 단추가 대신한다 */
+  swipe?: PanelSwipe
+  /** 처음 보일 거래 — 전세를 찾는 사람에게는 전세부터 */
+  dealAt?: Deal
   /** 이 단지가 현거주지면 그 계약 — 6개월 등락률 자리에 내 계약 대비를 보인다 */
   home?: AssetProperty
 }) {
   useRecordView('COMPLEX', c.id)
-  const loaded = useLoad(c.id, (signal) => fetchComplex(c.id, signal))
+  const loaded = useLoad(c.id, (signal) => takeAhead(`COMPLEX:${c.id}`, () => fetchComplex(c.id, signal)))
   const detail: ComplexDetail | null = loaded.loading ? null : (loaded.data ?? null)
 
-  const [deal, setDeal] = useState<Deal>('trade')
+  const [deal, setDeal] = useState<Deal>(dealAt)
   const [period, setPeriod] = useState<Period>('3y')
   /** 처음 열면 '최근 3년'에 '비교'가 켜진 채로 — 있는 평형을 모두 견준다 */
   const [compareOn, setCompare] = useState(true)
@@ -299,6 +306,7 @@ export function ComplexSidePanel({
       onClose={onClose}
       busy={mapOpen}
       pager={pager}
+      swipe={swipe}
       header={
         <>
           {/* 1. 단지명 · 알림 · 관심 · 닫기 */}
@@ -308,14 +316,18 @@ export function ComplexSidePanel({
                 {c.aptNm}
               </h2>
             </div>
-            <button type="button" onClick={() => setToast('이 단지의 신규 실거래가·댓글 알림은 준비 중이에요')} aria-label="신규 실거래가·댓글 알림 받기" title="신규 실거래가·댓글 알림 받기" className={panelIconBtn}>
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-                <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-              </svg>
-            </button>
-            <FavoriteButton type="COMPLEX" id={c.id} snapshot={snapshot} small />
-            <PanelClose onClose={onClose} label={pager ? '닫기 — 목록으로' : '닫기 — 지도를 읍면동으로'} />
+            {!swipe && (
+              <>
+                <button type="button" onClick={() => setToast('이 단지의 신규 실거래가·댓글 알림은 준비 중이에요')} aria-label="신규 실거래가·댓글 알림 받기" title="신규 실거래가·댓글 알림 받기" className={panelIconBtn}>
+                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                    <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
+                    <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
+                  </svg>
+                </button>
+                <FavoriteButton type="COMPLEX" id={c.id} snapshot={snapshot} small />
+                <PanelClose onClose={onClose} label={pager ? '닫기 — 목록으로' : '닫기 — 지도를 읍면동으로'} />
+              </>
+            )}
           </div>
           {/* 2. 도로명주소 (누르면 지번·우편번호) · 준공연도 · 복사 */}
           <PanelAddress

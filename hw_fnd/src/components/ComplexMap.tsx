@@ -109,6 +109,8 @@ interface ComplexMapProps {
   onViewport?: (v: MapViewport) => void
   /** 손으로 확대·축소·이동하지 못하게 (끌면 튕겨 돌아온다) — createIsoMap locked. 휠을 아래로 굴리면 onWheelOut */
   locked?: boolean
+  /** locked 와 함께 — 크게 보는 물건을 제자리에 붙잡아 둔 채 휠·두 손가락으로 확대·축소만 (추천 넘겨 보기) — createIsoMap held */
+  held?: boolean
   onWheelOut?: () => void
   /** 시군구를 눌러 맞출 때 띄울 여백 (왼쪽 목록 창 자리) */
   cityPadding?: () => number | PaddingOptions
@@ -215,6 +217,13 @@ function stacked(m: MapLibreMap, ids: string[]): boolean {
   const at = order.indexOf(ids[0])
   return at >= 0 && ids.every((id, i) => order[at + i] === id)
 }
+/** 붙잡은 지도에서 단지 둘레가 이보다 작으면(px) 멀리 본 것으로 친다 */
+const HELD_NEAR_PX = 44
+/** 다음 물건으로 옮기는 동안 가리는 시간 (ms) — 조각을 다 받으면 걷되 이만큼은 가리고, 늦어도 이만큼이면 걷는다 */
+const VEIL_MIN_MS = 450
+const VEIL_MAX_MS = 2500
+/** 가린 동안 얼른 옮긴다 */
+const HELD_MOVE_MS = 200
 /** 또렷하게 둘 건물 높이 (m) — 아파트 30층쯤 */
 const FOCUS_TALL_M = 90
 
@@ -242,7 +251,7 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, onSubAreaHover, onSubAreaClick, parcels, onParcelHover, onParcelClick, onBusy, onReady, pins, activePins, onPin, onPinHover, regionCounts, unit = '단지', place, frozen = false }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, held = false, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, onSubAreaHover, onSubAreaClick, parcels, onParcelHover, onParcelClick, onBusy, onReady, pins, activePins, onPin, onPinHover, regionCounts, unit = '단지', place, frozen = false }: ComplexMapProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
@@ -304,6 +313,10 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   const [spot, setSpot] = useState<FocusSpot | null>(null)
   /** 단지를 새 자리로 옮기는 중 — 그동안 흐림만 걷는다 (차·기둥은 그대로) */
   const [reframing, setReframing] = useState(false)
+  /** held — 다음 물건으로 옮기는 동안 지도를 가린다. 지도 조각을 받기 전의 빈 바탕이 번쩍이지 않게 */
+  const [veiled, setVeiled] = useState(false)
+  const veilTimer = useRef<ReturnType<typeof setInterval>>(undefined)
+  useEffect(() => () => clearInterval(veilTimer.current), [])
   const leaveComplex = () => {
     showSeqRef.current++
     refitRef.current = null
@@ -313,8 +326,8 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   useImperativeHandle(
     ref,
     () => ({
-      zoomIn: () => handleRef.current?.map.zoomIn(),
-      zoomOut: () => handleRef.current?.map.zoomOut(),
+      zoomIn: () => handleRef.current?.zoomBy(1),
+      zoomOut: () => handleRef.current?.zoomBy(-1),
       setRail: (on) => handleRef.current?.setRail(on),
       // 전국으로 돌아가면 다시 '전국 보기' — 창 크기가 바뀌면 나라를 다시 꽉 맞춘다
       home: () => {
@@ -347,12 +360,23 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
         const seq = ++showSeqRef.current
         touchedRef.current = true
         let room = padding
+        if (held) {
+          setVeiled(true)
+          clearInterval(veilTimer.current)
+          const from = Date.now()
+          veilTimer.current = setInterval(() => {
+            const waited = Date.now() - from
+            if ((waited < VEIL_MIN_MS || !handleRef.current?.map.areTilesLoaded()) && waited < VEIL_MAX_MS) return
+            clearInterval(veilTimer.current)
+            setVeiled(false)
+          }, 60)
+        }
         const go = (geometry: GeoJSON.Geometry | null | undefined, again = false, slide = false) => {
           const view = complexView(lng, lat, geometry)
           // 미니어처 효과는 이 단지에 다 와서 멈춘 뒤에 켠다 — 옮기기를 시작하며 앞 움직임이 끝났다고 알리는 것(moveend)은 듣지 않게, 자리는 시작한 뒤에 적는다
           focusRef.current = null
           if (!again) setSpot(null)
-          handleRef.current?.fitBox(view.box, slide ? 700 : again ? 450 : 900, room, slide)
+          handleRef.current?.fitBox(view.box, slide ? 700 : again ? 450 : held ? HELD_MOVE_MS : 900, room, slide)
           if (orbit) handleRef.current?.orbit(view.center[0], view.center[1], again)
           focusRef.current = view
         }
@@ -430,7 +454,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     if (!containerRef.current) return
     const handle = createIsoMap(
       containerRef.current,
-      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, externalControls, locked, onWheelOut: () => onWheelOutRef.current?.(), cityPadding: () => cityPaddingRef.current?.() ?? 40, onInsideClick: (at) => onInsideClickRef.current?.(at), ...(nearDetail ? { emdNear: true, placeLabels: 'near' as const, streets: true } : {}), onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, claimsClick: (point) => frozenRef.current || (subAtRef.current?.(point) ?? false) || (onParcelClickRef.current != null && parcelAtRef.current?.(point) != null), onRegionClick: (pick, at) => {
+      { ...(startWide ? { center: [127.8, 36.0] as [number, number], zoom: 6.3 } : { center: [center.lng, center.lat] as [number, number], zoom: 13 }), zoomDetail: true, externalControls, locked, held, onWheelOut: () => onWheelOutRef.current?.(), cityPadding: () => cityPaddingRef.current?.() ?? 40, onInsideClick: (at) => onInsideClickRef.current?.(at), ...(nearDetail ? { emdNear: true, placeLabels: 'near' as const, streets: true } : {}), onSea: setSea, onHover: setHover, onReady: setIso, focusOnClick: true, claimsClick: (point) => frozenRef.current || (subAtRef.current?.(point) ?? false) || (onParcelClickRef.current != null && parcelAtRef.current?.(point) != null), onRegionClick: (pick, at) => {
           // 구역을 눌러 옮겼으면 더는 "전국 보기"가 아니다 — 창 크기가 바뀌어도 전국으로 되돌리지 않는다
           touchedRef.current = true
           onRegionRef.current?.(pick, at)
@@ -845,14 +869,16 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     const place = () => {
       if (!focusRef.current) return
       setReframing(false)
-      const next = focusSpot(map, focusRef.current)
+      const at = focusSpot(map, focusRef.current)
+      // 붙잡은 지도를 멀리 빼면 단지가 점만 해진다 — 동네가 보이게 흐림·차·기둥을 걷는다
+      const next = held && at && at.rx < HELD_NEAR_PX ? null : at
       setSpot((old) => (old && next && Math.abs(old.x - next.x) + Math.abs(old.y - next.y) + Math.abs(old.rx - next.rx) + Math.abs(old.ry - next.ry) < 6 ? old : next))
     }
     map.on('moveend', place)
     return () => {
       map.off('moveend', place)
     }
-  }, [map, parcels])
+  }, [map, parcels, held])
   useEffect(() => {
     if (!map || !parcels) return
     const traffic = addTraffic(map, themeRef.current === 'dark')
@@ -947,6 +973,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
         <div ref={containerRef} className="h-full w-full" />
       </div>
       <TiltShift spot={miniature && (selectedId || place) && !reframing ? spot : null} />
+      <div aria-hidden className={`pointer-events-none absolute inset-0 z-30 bg-[#faf9f7]/85 backdrop-blur-lg transition-opacity dark:bg-[#1c1b1a]/85 ${veiled ? 'opacity-100 duration-150' : 'opacity-0 duration-500'} ${held ? '' : 'hidden'}`} />
       <IsoHoverTag pick={hoverTag ? hover : null} count={iso ? (counts.get(hover?.code ?? '') ?? 0) : null} unit={unit} className={hoverTagClassName} />
       {map && <MapScaleBar map={map} className="map-scale absolute bottom-3 left-3 z-40" />}
       {flowAt && flowAt.id === flowId && (

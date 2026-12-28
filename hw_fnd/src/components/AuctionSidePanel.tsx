@@ -47,8 +47,12 @@ export function AuctionSidePanel({ id, title, savedAddress = null, ...panel }: P
                 {name}
               </h2>
             </div>
-            <FavoriteButton type="AUCTION" id={id} small />
-            <PanelClose onClose={panel.onClose} label="물건 창 닫기" />
+            {!panel.swipe && (
+              <>
+                <FavoriteButton type="AUCTION" id={id} small />
+                <PanelClose onClose={panel.onClose} label="물건 창 닫기" />
+              </>
+            )}
           </div>
           {address ? (
             <PanelAddress address={address} place={{ kind: 'AUCTION', id }} onToast={setToast} folded={panel.narrow && panel.pos === 'down'} onUnfold={() => panel.onMove('half')} />

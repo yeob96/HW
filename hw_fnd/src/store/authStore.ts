@@ -122,13 +122,18 @@ export const useAuthStore = create<AuthState>()(
           FAVORITE_TYPES.map((t) => [t, list.filter((f) => f.targetType === t).map((f) => f.targetId)]),
         ) as Favorites
 
-      /** 낙관적으로 먼저 바꾸고, 서버가 거절하면 되돌린다 */
+      /** 하트마다 마지막 요청 — 켜자마자 끄면(추천에서 되돌리기) 앞 요청이 끝난 뒤에 보낸다. 뒤바뀌면 서버에는 켜진 채로 남는다 */
+      const sending = new Map<string, Promise<void>>()
+
+      /** 낙관적으로 먼저 바꾸고, 서버가 거절하면 그것만 되돌린다 */
       const toggleFavorite = async (type: FavoriteType, id: string, snapshot?: FavoriteSnapshot) => {
-        if (!get().me) return
-        const before = get().favorites
+        const me = get().me
+        if (!me) return
         const views = get().favoriteViews
-        const on = before[type].includes(id)
-        set({ favorites: { ...before, [type]: on ? before[type].filter((v) => v !== id) : [...before[type], id] } })
+        const on = get().favorites[type].includes(id)
+        const show = (liked: boolean) =>
+          set(({ favorites: f }) => ({ favorites: { ...f, [type]: liked ? [...f[type].filter((v) => v !== id), id] : f[type].filter((v) => v !== id) } }))
+        show(!on)
         if (!on && views) {
           const known = views.find((v) => v.targetType === type && v.targetId === id)
           const s = snapshot
@@ -145,17 +150,28 @@ export const useAuthStore = create<AuthState>()(
           }
           set({ favoriteViews: [added, ...views.filter((v) => v !== known)] })
         }
-        try {
-          if (on) await removeFavorite(type, id)
-          else {
+        const key = `${type}:${id}`
+        const send = async () => {
+          try {
+            if (on) {
+              await removeFavorite(type, id)
+              return
+            }
             // 이름·좌표를 모르고 담은 것(공매 등)은 서버가 채워 준 것으로 바꾼다
             const saved = await addFavorite(type, id, snapshot)
             if (type === 'LISTING' && get().me?.sellerChatOk === null) useUiStore.getState().askSellerChat()
             set((now) => ({ favoriteViews: now.favoriteViews?.map((v) => (v.targetType === type && v.targetId === id ? saved : v)) ?? null }))
+          } catch {
+            // 그 사이에 또 눌렀으면 뒤의 요청이 정한다. 끈 것은 목록에서 빼지 않았으므로 넣은 것만 뺀다
+            if (get().me?.id !== me.id || sending.get(key) !== mine) return
+            show(on)
+            if (!on) set((now) => ({ favoriteViews: now.favoriteViews?.filter((v) => v.targetType !== type || v.targetId !== id) ?? null }))
           }
-        } catch {
-          set({ favorites: before, favoriteViews: views })
         }
+        const mine: Promise<void> = (sending.get(key) ?? Promise.resolve()).then(send)
+        sending.set(key, mine)
+        await mine
+        if (sending.get(key) === mine) sending.delete(key)
       }
 
       return {

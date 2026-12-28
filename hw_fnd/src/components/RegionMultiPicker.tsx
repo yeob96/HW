@@ -3,31 +3,8 @@ import { fetchOnbidEmds } from '../api/client'
 import { useAuthStore } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
 import { describeRegions, toPickerDepth } from '../utils/defaultRegions'
+import { sortSido } from '../utils/regionMatch'
 import { useDismiss } from '../utils/useDismiss'
-
-/**
- * 시도를 찾는 사람이 많은 순서로 — 수도권(서울·경기·인천) → 광역시·세종 → 도(북쪽부터) → 제주.
- * 서버는 가나다순으로 주고 이름이 바뀌기도 하므로(강원도 → 강원특별자치도, 전남광주통합특별시) 앞글자로 맞춘다.
- * 광주가 들어간 통합시는 광역시 자리에 둔다. 목록에 없는 이름은 맨 뒤에 가나다순.
- */
-const SIDO_ORDER = ['서울', '경기', '인천', '부산', '대구', '대전', '광주', '전남광주', '울산', '세종', '강원', '충청북', '충북', '충청남', '충남', '전북', '전라북', '전남', '전라남', '경상북', '경북', '경상남', '경남', '제주']
-
-function sidoRank(name: string) {
-  // 더 긴 접두어가 먼저 맞도록 ("전남광주" 가 "전남" 보다 우선)
-  let best = -1
-  let bestLen = 0
-  SIDO_ORDER.forEach((prefix, i) => {
-    if (name.startsWith(prefix) && prefix.length > bestLen) {
-      best = i
-      bestLen = prefix.length
-    }
-  })
-  return best === -1 ? SIDO_ORDER.length : best
-}
-
-function sortSido(names: string[]) {
-  return [...names].sort((a, b) => sidoRank(a) - sidoRank(b) || a.localeCompare(b, 'ko'))
-}
 
 /**
  * 지역 복수 선택 — 시도 · 시군구 · 읍면동 세 칸에서 고른다.

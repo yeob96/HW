@@ -62,3 +62,7 @@ type Who = Pick<MeView, 'purpose'> & { seller?: SellerStatus | null }
 export function modeOf(me: Who | null | undefined): Mode {
   return me?.seller?.canSwitch && (me.purpose === 'SELL' || me.purpose === 'BROKER') ? 'SELLER' : 'BUYER'
 }
+
+/** 추천 넘겨 보기(/find/…)와 지도로 둘러보기가 짝인 탭 */
+export type FindKind = 'home' | 'presale' | 'rental' | 'auction'
+export const FIND_MAP: Record<FindKind, string> = { home: '/apt', presale: '/presale', rental: '/rental', auction: '/auction' }

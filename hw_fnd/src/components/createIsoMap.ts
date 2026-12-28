@@ -47,6 +47,8 @@ export interface IsoMapHandle {
    * keepPaused 면 사람이 멈춰 둔 것을 풀지 않는다 (같은 단지를 다시 맞출 때)
    */
   orbit(lng: number, lat: number, keepPaused?: boolean): void
+  /** 배율을 더하고 뺀다 — 붙잡은 지도(held)는 보던 물건을 제자리에 둔 채 */
+  zoomBy(delta: number): void
   /** 사람이 멈추고(true) 이어서 돌리기(false) */
   pauseOrbit(paused: boolean): void
   /** 돌기를 멈추고 북쪽이 위로 오게 스르륵 되돌린다 — 돌던 단지는 화면의 제자리에. 단추로 다시 돌리면 북쪽부터 돈다 */
@@ -126,6 +128,11 @@ export interface IsoMapOptions {
    */
   locked?: boolean
   onWheelOut?: () => void
+  /**
+   * locked 와 함께 — 크게 보고 있는 물건(orbit 으로 도는 자리)을 화면의 그 자리에 붙잡아 둔 채 휠과 두 손가락으로 확대·축소만 한다
+   * (추천 넘겨 보기). 휠을 아래로 굴려도 onWheelOut 을 부르지 않고, 굴리는 동안만 돌기를 쉰다
+   */
+  held?: boolean
   /** 시군구를 눌러 맞출 때 띄울 여백 — 왼쪽에 목록 창이 열리는 화면(아파트 시세)은 그만큼 비운다. 기본 40px */
   cityPadding?: () => number | PaddingOptions
   /** 이미 고른 시군구 안을 눌렀을 때 (지도는 움직이지 않는다) — 아파트 시세는 그 자리의 동으로 한 단계 더 들어간다 */
@@ -176,7 +183,7 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   })
   collapseAttribution(map)
   map.keyboard.disableRotation()
-  const removeLock = options.locked ? lockMap(map, container, () => options.onWheelOut?.()) : () => {}
+  const removeLock = options.locked ? lockMap(map, container, () => options.onWheelOut?.(), options.held ? (delta, ms) => zoomHeld(delta, ms) : undefined) : () => {}
   const external = options.externalControls ?? false
   let iso: IsoRegions | null = null
   // 철도 노선도 — 지도 설정 메뉴에서 켜고 끈다. 기본은 꺼짐
@@ -242,8 +249,8 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
   // ── 오빗: 한 바퀴를 90°씩 끊어 돈다 (한 번에 360° 를 주면 maplibre 가 가까운 쪽으로 고쳐 제자리다) ──
   /** 돌 때 가운데 둘 좌표 — null 이면 돌 단지가 없다 */
   let orbitAt: LngLat | null = null
-  /** 멈춰 둔 까닭 — 하나라도 있으면 안 돈다. 사람이 멈춤 · 지도가 가려짐 · 2D 보기 */
-  const holds = new Set<'user' | 'cover' | 'flat'>()
+  /** 멈춰 둔 까닭 — 하나라도 있으면 안 돈다. 사람이 멈춤 · 지도가 가려짐 · 2D 보기 · 붙잡은 채 확대·축소하는 중 */
+  const holds = new Set<'user' | 'cover' | 'flat' | 'zoom'>()
   /** orbitTarget 까지 도는 중 */
   let spinning = false
   let orbitTarget = 0
@@ -268,12 +275,14 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       spinning = false
       map.stop()
     }
-    const next: OrbitState = orbitAt == null ? 'off' : go ? 'spin' : 'pause'
+    // 확대·축소하느라 잠깐 쉬는 것은 곧 다시 도므로 멈춘 것으로 알리지 않는다
+    const resting = holds.size === 1 && holds.has('zoom')
+    const next: OrbitState = orbitAt == null ? 'off' : go || resting ? 'spin' : 'pause'
     if (next === orbitState) return
     orbitState = next
     options.onOrbit?.(next)
   }
-  const hold = (why: 'user' | 'cover' | 'flat', on: boolean) => {
+  const hold = (why: 'user' | 'cover' | 'flat' | 'zoom', on: boolean) => {
     if (on) holds.add(why)
     else holds.delete(why)
     updateOrbit()
@@ -295,11 +304,29 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     }
     if (holds.size === 0) spin()
   })
-  // 손으로 지도를 만지면 멈춘다 (마우스를 올리는 것만으로는 안 멈춘다)
+  // 손으로 지도를 만지면 멈춘다 (마우스를 올리는 것만으로는 안 멈춘다). 붙잡은 지도의 휠은 zoomHeld 가 잠깐만 쉬게 한다
   const userTouch = () => {
     if (orbitAt) hold('user', true)
   }
-  for (const type of ['mousedown', 'wheel', 'touchstart', 'keydown'] as const) container.addEventListener(type, userTouch, { passive: true })
+  const touches = (['mousedown', 'wheel', 'touchstart', 'keydown'] as const).filter((type) => !options.held || type !== 'wheel')
+  for (const type of touches) container.addEventListener(type, userTouch, { passive: true })
+
+  // ── 붙잡은 채 확대·축소 (held) ──
+  /** 굴리는 동안의 목표 배율 — 휠이 이어지면 여기에 더한다 */
+  let zoomGoal: number | null = null
+  let zoomRest: ReturnType<typeof setTimeout> | undefined
+  map.on('moveend', () => {
+    zoomGoal = null
+  })
+  const zoomHeld = (delta: number, duration: number) => {
+    if (!orbitAt) return
+    hold('zoom', true)
+    clearTimeout(zoomRest)
+    zoomRest = setTimeout(() => hold('zoom', false), HELD_REST_MS)
+    zoomGoal = Math.min(HELD_ZOOM[1], Math.max(HELD_ZOOM[0], (zoomGoal ?? map.getZoom()) + delta))
+    // 같은 easeId 로 이어 붙이면 휠마다 moveend 가 나지 않는다 (그때마다 이름표·대지를 다시 맞추느라 끊긴다)
+    map.easeTo({ zoom: zoomGoal, around: orbitAt, duration, easing: (t) => 1 - (1 - t) ** 3, essential: true, easeId: 'held' }, QUIET)
+  }
 
   const fit = (box: [number, number, number, number], duration: number, padding: number | PaddingOptions = 40, keepBearing = false) => {
     stopOrbit()
@@ -415,6 +442,10 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
       return box != null
     },
     setRail: (on) => rail.setOn(on),
+    zoomBy(delta) {
+      if (options.held) zoomHeld(delta, 300)
+      else map.zoomTo(map.getZoom() + delta)
+    },
     setNoLift(on) {
       noLift = on
       applyFlat()
@@ -482,7 +513,8 @@ export function createIsoMap(container: HTMLElement, options: IsoMapOptions): Is
     destroy() {
       orbitAt = null
       spinning = false
-      for (const type of ['mousedown', 'wheel', 'touchstart', 'keydown'] as const) container.removeEventListener(type, userTouch)
+      clearTimeout(zoomRest)
+      for (const type of touches) container.removeEventListener(type, userTouch)
       removeLock()
       removeToggle()
       rail.destroy()
@@ -500,6 +532,12 @@ const ORBIT_DEG_PER_SEC = 7.5
 const QUIET = { quiet: true }
 /** 오빗을 끊어 도는 한 토막 */
 const ORBIT_STEP_DEG = 90
+/** 붙잡은 지도의 배율 — 동네 몇 개가 보일 만큼 멀리 ~ 건물 하나 */
+const HELD_ZOOM = [11.5, 18.5] as const
+/** 확대·축소를 멈추고 다시 돌기까지 (ms) */
+const HELD_REST_MS = 900
+/** 휠 100px(마우스 한 칸)에 바뀌는 배율 */
+const HELD_WHEEL = 0.45
 
 /** 끌어도 이만큼(px)까지만 따라온다 — 멀리 끌수록 덜 따라와 저항감 */
 const RUBBER_MAX_PX = 56
@@ -512,9 +550,10 @@ const WHEEL_GAP_MS = 350
 /**
  * 손으로 옮기지 못하는 지도 — 확대·축소(휠·두 번 누르기·두 손가락·키보드·네모 확대)와 끌어 옮기기를 끈다.
  * 대신 끌면 지도 전체가 저항감 있게 조금 따라오다가(멀리 끌수록 덜), 놓으면 살짝 튕기며 제자리로 돌아온다 (CSS transform — 카메라는 그대로).
- * 휠을 아래로 굴리면(축소) onWheelOut 을 한 번 부른다. 돌려준 함수로 떼어 낸다
+ * 휠을 아래로 굴리면(축소) onWheelOut 을 한 번 부른다. onZoom 을 주면 대신 휠과 두 손가락으로 벌린 만큼을 알린다(배율, 옮길 시간 ms).
+ * 돌려준 함수로 떼어 낸다
  */
-function lockMap(map: MapLibreMap, container: HTMLElement, onWheelOut: () => void): () => void {
+function lockMap(map: MapLibreMap, container: HTMLElement, onWheelOut: () => void, onZoom?: (delta: number, duration: number) => void): () => void {
   map.scrollZoom.disable()
   map.dragPan.disable()
   map.doubleClickZoom.disable()
@@ -526,6 +565,12 @@ function lockMap(map: MapLibreMap, container: HTMLElement, onWheelOut: () => voi
   let lastWheel = -Infinity
   const onWheel = (e: WheelEvent) => {
     e.preventDefault()
+    if (onZoom) {
+      // 줄 단위로 알리는 휠(파이어폭스)은 px 로 어림한다
+      const px = e.deltaMode === WheelEvent.DOM_DELTA_LINE ? e.deltaY * 33 : e.deltaY
+      onZoom((-Math.max(-200, Math.min(200, px)) / 100) * HELD_WHEEL, 260)
+      return
+    }
     const now = performance.now()
     const quiet = now - lastWheel
     lastWheel = now
@@ -535,8 +580,22 @@ function lockMap(map: MapLibreMap, container: HTMLElement, onWheelOut: () => voi
 
   const damp = (d: number) => RUBBER_MAX_PX * Math.tanh(d / (RUBBER_MAX_PX * 4))
   let start: { x: number; y: number; id: number } | null = null
+  // 두 손가락 — 벌어진 거리의 비로 배율을 바꾼다. 둘째 손가락이 닿으면 끌던 것은 제자리로
+  let spread = 0
+  const between = (t: TouchList) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY)
+  const onPinch = (e: TouchEvent) => {
+    if (e.touches.length !== 2) {
+      spread = 0
+      return
+    }
+    e.preventDefault()
+    if (start) settle()
+    const next = between(e.touches)
+    if (spread > 0 && next > 0) onZoom?.(Math.log2(next / spread), 60)
+    spread = next
+  }
   const onDown = (e: PointerEvent) => {
-    if (e.button !== 0 || start) return
+    if (e.button !== 0 || start || spread > 0) return
     start = { x: e.clientX, y: e.clientY, id: e.pointerId }
     container.style.transition = 'none'
     window.addEventListener('pointermove', onMove)
@@ -548,7 +607,9 @@ function lockMap(map: MapLibreMap, container: HTMLElement, onWheelOut: () => voi
     container.style.transform = `translate(${damp(e.clientX - start.x)}px, ${damp(e.clientY - start.y)}px)`
   }
   const onUp = (e: PointerEvent) => {
-    if (!start || e.pointerId !== start.id) return
+    if (start && e.pointerId === start.id) settle()
+  }
+  const settle = () => {
     start = null
     window.removeEventListener('pointermove', onMove)
     window.removeEventListener('pointerup', onUp)
@@ -559,7 +620,13 @@ function lockMap(map: MapLibreMap, container: HTMLElement, onWheelOut: () => voi
   }
   container.addEventListener('wheel', onWheel, { passive: false })
   container.addEventListener('pointerdown', onDown)
+  if (onZoom) {
+    // 브라우저가 화면을 확대하지 않게
+    container.style.touchAction = 'none'
+    for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) container.addEventListener(type, onPinch, { passive: false })
+  }
   return () => {
+    for (const type of ['touchstart', 'touchmove', 'touchend', 'touchcancel'] as const) container.removeEventListener(type, onPinch)
     container.removeEventListener('wheel', onWheel)
     container.removeEventListener('pointerdown', onDown)
     window.removeEventListener('pointermove', onMove)

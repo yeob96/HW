@@ -2,7 +2,6 @@ import type { LngLat } from 'maplibre-gl'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
   type ComplexSummary,
-  type FavoriteSnapshot,
   type PopularPeriod,
   type Sigungu,
   fetchComplexPoints,
@@ -19,6 +18,8 @@ import { FavoriteButton } from '../components/FavoriteButton'
 import { Pager } from '../components/ListPager'
 import { AuctionSidePanel } from '../components/AuctionSidePanel'
 import { LabeledRange, LabeledSelect, SearchPanel } from '../components/ListTemplate'
+import { FindSwitch } from '../components/find/FindSwitch'
+import { WishInvite } from '../components/find/WishInvite'
 import { MapLoading } from '../components/MapLoading'
 import { AreaTag, MapCorner, MapListPanel, MapSearchOverlay, MapStagePage, MapStatus, MineEntryButton, TopTenRow } from '../components/MapStageParts'
 import { ListingSidePanel } from '../components/ListingSidePanel'
@@ -33,10 +34,10 @@ import { RegionNews } from '../components/RegionNews'
 import { StepRangePicker } from '../components/StepRangePicker'
 import type { IsoPick, IsoRegions } from '../components/isoMap'
 import { type AreaInfo, indexAreas, useEmdAreas } from '../utils/emdAreas'
+import { complexSnapshot } from '../utils/favoriteSnapshots'
 import { kindColor } from '../utils/favoriteStyle'
 import { formatManwon } from '../utils/format'
 import { atLeast, containsPoint } from '../utils/geoShape'
-import { formatArea } from '../utils/area'
 import { type MyItem, boxOfItems, nextIndex, pointOf } from '../utils/myPlaces'
 import { popularRange, scoreDetail } from '../utils/popular'
 import { newsPlaces } from '../utils/regionNews'
@@ -702,22 +703,21 @@ export function AptMapPage() {
           />
         }
         below={
-          (status || mineEntry || regionsError != null || canJump) && (
-            <>
-              {status && <MapStatus>{status}</MapStatus>}
-              {mineEntry && (
-                <MineEntryButton onClick={() => enterMine(mineEntry)}>
-                  내 {mineEntry === 'homes' ? '집' : '관심'} {my[mineEntry]?.length} 보기
-                </MineEntryButton>
-              )}
-              {regionsError != null && (
-                <div className="w-full">
-                  <ApiProblem error={regionsError} />
-                </div>
-              )}
-              {canJump && <ComplexJump word={jumpWord} onPick={jumpTo} />}
-            </>
-          )
+          <>
+            <FindSwitch kind="home" at="map" />
+            {status && <MapStatus>{status}</MapStatus>}
+            {mineEntry && (
+              <MineEntryButton onClick={() => enterMine(mineEntry)}>
+                내 {mineEntry === 'homes' ? '집' : '관심'} {my[mineEntry]?.length} 보기
+              </MineEntryButton>
+            )}
+            {regionsError != null && (
+              <div className="w-full">
+                <ApiProblem error={regionsError} />
+              </div>
+            )}
+            {canJump && <ComplexJump word={jumpWord} onPick={jumpTo} />}
+          </>
         }
       />
 
@@ -730,6 +730,16 @@ export function AptMapPage() {
       })()}
 
       <MapCorner stage={stage} controls={mapControls} picked={pickedId != null} shown={shownPick != null} rail={railShown} onRail={(on) => setRailPref(on === railAuto ? null : on)} />
+
+      {/* 내 목록을 보는 동안에는 검색창이 없다 — 추천으로 가는 단추만 빈 자리 위쪽에 */}
+      {mine && (
+        <div className={`absolute z-[41] ${narrow ? 'top-3 left-3' : 'top-4 left-[calc(var(--list-w)+2rem)]'}`}>
+          <FindSwitch kind="home" at="map" />
+        </div>
+      )}
+
+      {/* 전국·시도를 보는 동안만 — 지역을 고르면 그 자리는 목록이 쓴다 */}
+      {!focus && !mine && pickedId == null && <WishInvite />}
 
       {/* 고른 단지 — 오른쪽 창 (상세 화면 대신). 단지가 바뀌면 처음부터 */}
       {/* 휴대폰은 목록 창과 같은 아래 반에 오른쪽에서 들어오고(목록 창은 왼쪽으로 빠진다), 닫으면 반대로 */}
@@ -963,13 +973,3 @@ function ComplexRow({ c, active, onHover, onPick }: { c: ComplexSummary; active:
   )
 }
 
-/** 관심 탭 지도·목록에 쓸 단지 이름·주소·좌표 */
-function complexSnapshot(c: ComplexSummary): FavoriteSnapshot {
-  return {
-    title: c.aptNm,
-    subtitle: `전용 ${formatArea(c.stats.area, 0)} · 최근 실거래 중앙값 ${formatManwon(c.stats.price)}`,
-    address: [c.sggName, c.umdNm, c.jibun].filter(Boolean).join(' '),
-    lat: c.lat,
-    lng: c.lng,
-  }
-}

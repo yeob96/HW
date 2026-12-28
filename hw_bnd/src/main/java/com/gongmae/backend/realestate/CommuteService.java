@@ -14,6 +14,7 @@ import java.util.concurrent.Executor;
 
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.client.HttpClientErrorException;
@@ -101,7 +102,11 @@ public class CommuteService {
 				// 출발지는 단지, 도착지는 직장 (출근 방향)
 				Integer min = mode == Mode.CAR ? car(t.lat(), t.lng(), fromLat, fromLng)
 						: transit(t.lat(), t.lng(), fromLat, fromLng);
-				tx.executeWithoutResult(s -> cache.save(new CommuteCache(key, min)));
+				try {
+					tx.executeWithoutResult(s -> cache.save(new CommuteCache(key, min)));
+				} catch (DataIntegrityViolationException e) {
+					// 다른 사람이 같은 곳을 동시에 재서 먼저 넣었다 — 값은 같으니 그대로 쓴다
+				}
 				if (min != null) {
 					synchronized (result) {
 						result.put(t.id(), min);

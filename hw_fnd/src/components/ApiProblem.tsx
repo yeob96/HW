@@ -2,7 +2,7 @@
  * 외부 API 문제 안내. 백엔드가 NOT_REGISTERED / NOT_CONFIGURED 를 주면 무엇을 하면 되는지 보여준다.
  * 목업으로 대신 채우지 않는다.
  */
-export function ApiProblem({ error }: { error: unknown }) {
+export function ApiProblem({ error, onRetry }: { error: unknown; /** 주면 '다시 시도' 단추 */ onRetry?: () => void }) {
   const code = (error as { code?: string | null } | null)?.code ?? null
   const message =
     error instanceof Error ? error.message : '요청을 처리하지 못했습니다. 백엔드가 떠 있는지 확인해 주세요.'
@@ -22,6 +22,11 @@ export function ApiProblem({ error }: { error: unknown }) {
     <div className={`rounded-lg border px-4 py-3 text-sm ${tone}`}>
       <p className="font-semibold">{title}</p>
       <p className="mt-1 whitespace-pre-line">{message}</p>
+      {onRetry && (
+        <button type="button" onClick={onRetry} className="mt-2.5 h-9 cursor-pointer rounded-lg border border-current/30 px-3 text-sm font-medium hover:bg-current/5">
+          다시 시도
+        </button>
+      )}
     </div>
   )
 }

@@ -6,7 +6,7 @@ import { atLeast } from '../utils/geoShape'
 import { type MyItem, boxOfItems, nextIndex, pointOf } from '../utils/myPlaces'
 import { type MapPlace, cityFinder, cityOfPlaces, countCities, groupSpots, spotKey } from '../utils/placeList'
 import { newsPlaces } from '../utils/regionNews'
-import { type PanelPager, type SheetPos, useLinger } from '../utils/sidePanel'
+import { type PanelPager, type PanelSwipe, type SheetPos, useLinger } from '../utils/sidePanel'
 import { type LastPlace, decideStart, mineLabel, placeItem, readLastPlace, saveLastPlace, visitOf } from '../utils/startPlace'
 import { useLoad } from '../utils/useLoad'
 import { AREA_MIN_DEG, KOREA_CENTER, isCompact, isTouch, isShort, isWide, useMapStage } from '../utils/useMapStage'
@@ -47,6 +47,8 @@ export interface PlacePanelProps {
   onMove: (pos: SheetPos) => void
   onClose: () => void
   pager?: PanelPager
+  /** 추천을 넘겨 보는 카드로 — 관심·닫기 단추는 카드의 단추가 대신한다 */
+  swipe?: PanelSwipe
   /** 지도에 찍힌 자리 — 직장까지 걸리는 시간을 잰다. 모르면 null */
   point?: { lat: number; lng: number } | null
 }
