@@ -5,7 +5,7 @@ import { ListingCardItem } from './ListingCardItem'
 import { ErrorLine } from './PageParts'
 import { mutedText, primaryButton, smallButton } from './styles'
 
-/** 내가 올린 매물 — 문의·관심·찾는 사람 수와 다음에 할 일 */
+/** 내가 올린 매물 — 채팅·관심·찾는 사람 수와 다음에 할 일 */
 export function MyListings({ list, reload }: { list: MyListing[]; reload: () => void }) {
   return (
     <ul className="grid gap-3 lg:grid-cols-2">
@@ -21,7 +21,7 @@ function MyListingItem({ m, reload }: { m: MyListing; reload: () => void }) {
   return (
     <ListingCardItem listing={m.listing} favorite={false}>
       <p className="flex flex-wrap gap-x-4 gap-y-1 text-sm tabular-nums">
-        <span>문의 {m.inquiries}건</span>
+        <span>채팅 {m.inquiries}건</span>
         <span>관심 {m.favorites}명</span>
         <span>찾는 사람 {m.buyers}명</span>
       </p>

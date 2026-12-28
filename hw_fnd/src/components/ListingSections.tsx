@@ -6,10 +6,10 @@ import { formatDate, formatWon } from '../utils/format'
 import { useLoad } from '../utils/useLoad'
 import { STATUS_LABEL, areaText, diffText, floorText, priceText } from '../utils/platformText'
 import { DetailSection, InfoList } from './DetailParts'
-import { InquiryComposer } from './platform/InquiryComposer'
+import { ChatComposer } from './platform/ChatComposer'
 import { ListingPhoto } from './platform/ListingCardItem'
 import { LoginGate } from './platform/PageParts'
-import { mutedText, smallButton } from './platform/styles'
+import { mutedText, primaryButton, smallButton } from './platform/styles'
 
 /** 중개 매물의 내용 칸들 — 상세 화면과 지도 옆 창이 함께 쓴다 */
 
@@ -98,7 +98,10 @@ export function ListingHistory({ d }: { d: ListingDetail }) {
   )
 }
 
-/** 구매자 — 묻기·방문 신청·가격 제안 */
+/** 처음 묻는 말 — 누르면 바로 보낸다 */
+const QUICK = ['아직 거래할 수 있나요?', '보러 가도 될까요?', '가격 조정이 되나요?'] as const
+
+/** 구매자 — 채팅·방문 신청·가격 제안 */
 export function ListingAsk({ d }: { d: ListingDetail }) {
   const navigate = useNavigate()
   const user = useCurrentUser()
@@ -106,14 +109,15 @@ export function ListingAsk({ d }: { d: ListingDetail }) {
   const { data: rooms } = useLoad(user ? `${user.memberId}#${d.listing.id}` : null, fetchInquiries)
   const room = rooms?.find((r) => r.side === 'BUYER' && r.listing.id === d.listing.id)
   return (
-    <DetailSection title="문의하기">
-      <LoginGate plain text="로그인하면 문의와 방문 신청, 가격 제안을 할 수 있어요.">
-        {room && (
-          <Link to={`/inquiries/${room.id}`} className={`${smallButton} mb-3`}>
-            주고받은 문의 보기{room.unread > 0 ? ` (새 답 ${room.unread})` : ''}
+    <DetailSection title={d.listing.broker ? '중개사와 채팅' : '집주인과 채팅'}>
+      <LoginGate plain text="로그인하면 채팅하고, 방문 신청과 가격 제안을 할 수 있어요.">
+        {room ? (
+          <Link to={`/inquiries/${room.id}`} className={`${primaryButton} w-full`}>
+            채팅 이어서 하기{room.unread > 0 ? ` (새 글 ${room.unread})` : ''}
           </Link>
+        ) : (
+          <ChatComposer quick={QUICK} send={(input) => openInquiry(d.listing.id, input)} onSent={(t) => navigate(`/inquiries/${t.room.id}`)} />
         )}
-        <InquiryComposer send={(input) => openInquiry(d.listing.id, input)} onSent={(t) => navigate(`/inquiries/${t.room.id}`)} />
       </LoginGate>
     </DetailSection>
   )

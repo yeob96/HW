@@ -87,6 +87,11 @@ export function messageText(m: Pick<InquiryMessage, 'kind' | 'content' | 'offerP
   return m.content ?? ''
 }
 
+/** 사업자등록번호 123-45-67890 */
+export function businessNoText(no: string): string {
+  return no.replace(/^(\d{3})(\d{2})(\d{5})$/, '$1-$2-$3')
+}
+
 /** 서버의 한국 시각(시간대 없는 yyyy-MM-ddTHH:mm:ss) → 2026.12.24 14:00 */
 export function dateTimeText(value: string | null): string {
   if (!value) return '-'

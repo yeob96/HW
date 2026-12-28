@@ -317,10 +317,10 @@ export interface AlertNotification {
 
 /**
  * NEW_ITEM: 관심조건 신규 물건 · DEADLINE: 관심 물건 마감 임박 · LISTING_MATCH: 찾는 조건에 맞는 매물 ·
- * INQUIRY: 매물 문의 · BROKERAGE: 중개 의뢰 · BROKER_REVIEW: 중개사무소 확인
+ * INQUIRY: 매물 채팅 · BROKERAGE: 중개 의뢰 · BROKER_REVIEW: 중개사무소 확인 · CONTRACT: 전월세 계약 만기
  */
-export type AlertKind = 'NEW_ITEM' | 'DEADLINE' | 'LISTING_MATCH' | 'INQUIRY' | 'BROKERAGE' | 'BROKER_REVIEW'
-export type AlertTargetType = 'AUCTION' | 'LISTING' | 'INQUIRY' | 'BROKER'
+export type AlertKind = 'NEW_ITEM' | 'DEADLINE' | 'LISTING_MATCH' | 'INQUIRY' | 'BROKERAGE' | 'BROKER_REVIEW' | 'CONTRACT'
+export type AlertTargetType = 'AUCTION' | 'LISTING' | 'INQUIRY' | 'BROKER' | 'ASSET'
 
 export interface Inbox {
   unreadCount: number
@@ -385,8 +385,8 @@ export function deleteSubscription(id: string): Promise<null> {
   return apiSend<null>(`/api/alerts/subscriptions/${id}`, 'DELETE') as Promise<null>
 }
 
-export function fetchInbox(): Promise<Inbox> {
-  return apiGet<Inbox>('/api/alerts/notifications')
+export function fetchInbox(limit = 50): Promise<Inbox> {
+  return apiGet<Inbox>(`/api/alerts/notifications?limit=${limit}`)
 }
 
 export function markNotificationRead(id: string): Promise<null> {
@@ -433,11 +433,35 @@ export interface MeView {
   workplace?: Workplace | null
   /** 관리자(APP_ADMIN_LOGIN_IDS) — 수집·정리 실행 API 를 부를 수 있다 */
   admin?: boolean
-  /** 이 서비스를 쓰는 목적 — 위 메뉴가 달라진다. 고르기 전이면 null */
+  /** 마지막으로 쓴 화면 — SELL 이면 판매자, 그 밖에는 구매자 */
   purpose?: Purpose | null
+  /** 판매자로 등록했거나 매물을 올린 사람만. 그 밖에는 null (예전 서버면 없음) */
+  seller?: SellerStatus | null
+  /** 관심 누른 매물의 판매자가 먼저 채팅을 보내도 되는지. 아직 묻지 않았으면 null (예전 서버면 없음) */
+  sellerChatOk?: boolean | null
 }
 
-/** 쓰는 목적. 화면만 바꾸고 권한은 주지 않는다 */
+/** OWNER 내 집을 직접 내놓는 사람 · BROKER 중개사무소 */
+export type SellerKind = 'OWNER' | 'BROKER'
+
+export interface SellerStatus {
+  kind: SellerKind
+  /** 올린 매물 수 */
+  listings: number
+  /** 판매자 화면으로 바꿀 수 있는지 — 매물을 올렸거나 맡고 있다 */
+  canSwitch: boolean
+  /** 관리자가 중개사무소를 확인했다 */
+  officeVerified: boolean
+  /** 국세청에서 사업자등록번호를 확인했다 */
+  businessVerified: boolean
+  /** 둘 다 확인된 중개사 — 광고를 보이지 않는다 */
+  adFree: boolean
+}
+
+export const saveSeller = (kind: SellerKind) => apiSend<MeView>('/api/auth/me/seller', 'PUT', { kind }) as Promise<MeView>
+export const saveSellerChat = (ok: boolean) => apiSend<MeView>('/api/auth/me/seller-chat', 'PUT', { ok }) as Promise<MeView>
+
+/** 쓰는 화면. 권한은 주지 않는다 — SELL·BROKER 는 판매자, 나머지(예전에 고르던 목적)는 모두 구매자 화면이다 */
 export type Purpose = 'EXPLORE' | 'ASSET' | 'BUY' | 'SELL' | 'BROKER' | 'AUCTION'
 
 export function savePurpose(purpose: Purpose | null): Promise<MeView> {

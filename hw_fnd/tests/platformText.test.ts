@@ -1,34 +1,8 @@
-// 목적별 메뉴와 매물 글 — npm test
+// 매물 글 — npm test
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { ListingCard } from '../src/api/platform.ts'
 import { areaText, dateTimeText, diffText, floorText, listingFacts, messageText, priceText, signedWon } from '../src/utils/platformText.ts'
-import { MENUS, PURPOSES, PURPOSE_ORDER, isPurpose, menusOf, otherMenusOf } from '../src/utils/purpose.ts'
-
-describe('목적별 메뉴', () => {
-  it('목적마다 첫 화면이 자기 메뉴 안에 있다', () => {
-    for (const p of PURPOSE_ORDER) {
-      const { home, menus } = PURPOSES[p]
-      assert.ok(menus.some((k) => MENUS[k].to === home), p)
-    }
-  })
-
-  it('어느 목적이든 메뉴와 다른 메뉴를 합치면 모든 화면이 한 번씩 있다', () => {
-    for (const p of [...PURPOSE_ORDER, null]) {
-      const all = [...menusOf(p), ...otherMenusOf(p)]
-      assert.deepEqual([...all].sort(), Object.keys(MENUS).sort())
-    }
-  })
-
-  it('고르기 전이면 둘러보기 메뉴', () => {
-    assert.deepEqual(menusOf(null), PURPOSES.EXPLORE.menus)
-  })
-
-  it('저장된 값이 목적인지 확인한다', () => {
-    assert.ok(isPurpose('AUCTION'))
-    for (const v of ['toString', 'auction', '', null, undefined, 3]) assert.ok(!isPurpose(v), String(v))
-  })
-})
 
 const listing = (p: Partial<ListingCard>) => ({ tradeType: 'SALE', propertyType: 'APT', price: null, deposit: null, monthlyRent: null, areaM2: null, floorNo: null, totalFloors: null, rooms: null, buildYear: null, ...p }) as ListingCard
 

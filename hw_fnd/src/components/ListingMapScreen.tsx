@@ -1,7 +1,7 @@
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { type ListingQuery, type TradeType, fetchAllListings } from '../api/platform'
-import { usePurpose } from '../store/purposeStore'
+import { useMode } from '../store/mode'
 import { LISTING_SORTS, type ListingPatch, type ListingPlace, listingNarrowed, listingPlaces, listingPriceShort, tradePatch } from '../utils/listingQuery'
 import { PROPERTY_LABEL, TRADE_LABEL, floorText, priceText } from '../utils/platformText'
 import { useLoad } from '../utils/useLoad'
@@ -27,7 +27,7 @@ export function ListingMapScreen({
   onList: (areas: string[]) => void
 }) {
   const navigate = useNavigate()
-  const purpose = usePurpose()
+  const selling = useMode() === 'SELLER'
   // 지역과 차례는 화면에서
   const conditions = useMemo(() => ({ ...query, lawdCds: [], sort: undefined }), [query])
   const { data, loading, error } = useLoad(JSON.stringify(conditions), (signal) => fetchAllListings(conditions, signal), (last) => (last == null ? 0 : 250))
@@ -76,8 +76,7 @@ export function ListingMapScreen({
               {only} 보는 중 ✕
             </button>
           )}
-          {(purpose === 'SELL' || purpose === 'BROKER') && <MineEntryButton onClick={() => navigate('/listings/new')}>매물 올리기</MineEntryButton>}
-          {none && purpose !== 'SELL' && purpose !== 'BROKER' && <MineEntryButton onClick={() => navigate('/buy')}>올라오면 알림 받기</MineEntryButton>}
+          {none && !selling && <MineEntryButton onClick={() => navigate('/find/home?ask')}>올라오면 알림 받기</MineEntryButton>}
         </>
       )}
       sorts={LISTING_SORTS}
@@ -85,8 +84,9 @@ export function ListingMapScreen({
       panel={(item, props) => <ListingSidePanel key={item.id} {...item} {...props} />}
       tools={(here) => [
         { key: 'list', label: '목록으로 보기', onClick: () => onList(here), children: <ListIcon /> },
-        { key: 'new', label: '매물 올리기', onClick: () => navigate('/listings/new'), children: <PlusIcon /> },
-        { key: 'need', label: '찾는 조건 저장', onClick: () => navigate('/buy'), children: <SearchPlusIcon /> },
+        ...(selling
+          ? [{ key: 'new', label: '매물 올리기', onClick: () => navigate('/listings/new'), children: <PlusIcon /> }]
+          : [{ key: 'need', label: '찾는 조건 저장', onClick: () => navigate('/find/home?ask'), children: <SearchPlusIcon /> }]),
       ]}
     />
   )

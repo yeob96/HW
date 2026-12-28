@@ -19,6 +19,9 @@ import {
   type Purpose,
   saveDefaultRegions,
   savePurpose,
+  type SellerKind,
+  saveSeller,
+  saveSellerChat,
   saveWorkplace,
   clearWorkplace,
   login as apiLogin,
@@ -79,8 +82,12 @@ interface AuthState {
   setDefaultRegions: (regions: string[]) => Promise<Result>
   /** 직장 저장 — null 이면 지운다. 매물 상세의 출퇴근 경로가 여기까지 잰다 */
   setWorkplace: (workplace: { name?: string | null; address?: string | null; lat?: number | null; lng?: number | null } | null) => Promise<Result>
-  /** 쓰는 목적 저장 — null 이면 비운다 */
+  /** 마지막으로 쓴 화면(구매자·판매자) 저장 — 화면은 store/mode 로 바꾼다 */
   setPurpose: (purpose: Purpose | null) => Promise<Result>
+  /** 판매자 등록·유형 바꾸기 */
+  setSeller: (kind: SellerKind) => Promise<Result>
+  /** 관심 누른 매물의 판매자가 먼저 채팅을 보내도 되는지 */
+  setSellerChat: (ok: boolean) => Promise<Result>
   unlinkSocial: (provider: string) => Promise<Result>
   deleteAccount: (currentPassword: string) => Promise<Result>
   toggleLikeAuction: (auctionId: string) => void
@@ -143,6 +150,7 @@ export const useAuthStore = create<AuthState>()(
           else {
             // 이름·좌표를 모르고 담은 것(공매 등)은 서버가 채워 준 것으로 바꾼다
             const saved = await addFavorite(type, id, snapshot)
+            if (type === 'LISTING' && get().me?.sellerChatOk === null) useUiStore.getState().askSellerChat()
             set((now) => ({ favoriteViews: now.favoriteViews?.map((v) => (v.targetType === type && v.targetId === id ? saved : v)) ?? null }))
           }
         } catch {
@@ -269,6 +277,24 @@ export const useAuthStore = create<AuthState>()(
         setPurpose: async (purpose) => {
           try {
             set({ me: await savePurpose(purpose) })
+            return { ok: true }
+          } catch (err) {
+            return { ok: false, error: errorText(err) }
+          }
+        },
+
+        setSeller: async (kind) => {
+          try {
+            set({ me: await saveSeller(kind) })
+            return { ok: true }
+          } catch (err) {
+            return { ok: false, error: errorText(err) }
+          }
+        },
+
+        setSellerChat: async (ok) => {
+          try {
+            set({ me: await saveSellerChat(ok) })
             return { ok: true }
           } catch (err) {
             return { ok: false, error: errorText(err) }

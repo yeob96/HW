@@ -23,8 +23,8 @@ import { ListingPhoto } from '../components/platform/ListingCardItem'
 import { ErrorLine, Loading, LoginGate, Page } from '../components/platform/PageParts'
 import { PlaceField } from '../components/platform/PlaceField'
 import { cardBox, mutedText, plainButton, primaryButton } from '../components/platform/styles'
-import { useCurrentUser } from '../store/authStore'
-import { usePurpose } from '../store/purposeStore'
+import { useAuthStore, useCurrentUser } from '../store/authStore'
+import { switchMode } from '../store/mode'
 import { PROPERTY_LABEL, TRADE_LABEL } from '../utils/platformText'
 import { shrinkImage } from '../utils/shrinkImage'
 import { useAction } from '../utils/useAction'
@@ -77,7 +77,6 @@ export function ListingFormPage() {
   const { id } = useParams()
   const [params] = useSearchParams()
   const user = useCurrentUser()
-  const purpose = usePurpose()
   const assetId = params.get('asset')
 
   const { data, error } = useLoad<Start>(user ? `${user.memberId}:${id ?? 'new'}:${assetId ?? ''}` : null, async (signal) => {
@@ -94,7 +93,7 @@ export function ListingFormPage() {
     return {
       input: p
         ? { ...EMPTY, propertyType: p.propertyType, title: p.name, address: p.address, complexId: p.complexId, areaM2: p.areaM2, floorNo: p.floorNo, buildYear: p.buildYear, maintenanceFee: p.maintenanceFee, price: home.value }
-        : { ...EMPTY, postedAs: canBroker && purpose === 'BROKER' ? 'BROKER' : 'OWNER' },
+        : { ...EMPTY, postedAs: canBroker && user?.seller?.kind === 'BROKER' ? 'BROKER' : 'OWNER' },
       images: [],
       complexName: p?.complexId ? (p.address ?? p.name) : null,
       canBroker,
@@ -102,7 +101,7 @@ export function ListingFormPage() {
   })
 
   return (
-    <Page title={id ? '매물 고치기' : '매물 올리기'} summary="동·호수는 나와 맡은 중개사에게만 보여요. 올린 뒤 30일마다 아직 거래할 수 있는지 확인해 주세요.">
+    <Page title={id ? '매물 고치기' : '매물등록'} summary="동·호수는 나와 맡은 중개사에게만 보여요. 올린 뒤 30일마다 아직 거래할 수 있는지 확인해 주세요.">
       <LoginGate text="로그인하면 매물을 올릴 수 있어요.">{error != null ? <ApiProblem error={error} /> : data ? <Form key={id ?? 'new'} id={id ?? null} start={data} /> : <Loading />}</LoginGate>
     </Page>
   )
@@ -147,6 +146,15 @@ function Form({ id, start }: { id: string | null; start: Start }) {
       if (!uploaded) {
         if (!id) window.alert('매물은 올라갔지만 사진을 올리지 못했어요. 고치기에서 사진을 다시 올려 주세요.')
         if (!id) navigate(`/listings/${savedId}/edit`, { replace: true })
+        return
+      }
+    }
+    // 첫 매물 — 이제 판매자 화면을 쓸 수 있다
+    if (!id && !useAuthStore.getState().me?.seller?.canSwitch) {
+      await useAuthStore.getState().refreshMe()
+      if (useAuthStore.getState().me?.seller?.canSwitch) {
+        void switchMode('SELLER')
+        navigate('/sell?welcome', { replace: true })
         return
       }
     }

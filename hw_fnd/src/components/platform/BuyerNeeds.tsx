@@ -1,41 +1,22 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
-import { type BuyerNeed, type BuyerNeedInput, type ListingQuery, type TradeType, deleteBuyerNeed, fetchBuyerNeeds, fetchListings, queryOf, saveBuyerNeed } from '../api/platform'
-import { ApiProblem } from '../components/ApiProblem'
-import { DetailSection } from '../components/DetailParts'
-import { CheckOption, Chip } from '../components/ListTemplate'
-import { FieldGroup, MoneyField, NumberField, SelectField, SigunguField, TextField } from '../components/platform/Fields'
-import { ListingCardItem } from '../components/platform/ListingCardItem'
-import { Badge, Empty, ErrorLine, Loading, LoginGate, Page } from '../components/platform/PageParts'
-import { cardBox, mutedText, plainButton, primaryButton, smallButton } from '../components/platform/styles'
-import { useCurrentUser } from '../store/authStore'
-import { formatWon } from '../utils/format'
-import { PROPERTY_LABEL, TRADE_LABEL } from '../utils/platformText'
-import { useAction } from '../utils/useAction'
-import { useLoad } from '../utils/useLoad'
-import { useSigungu } from '../utils/useSigungu'
+import { type BuyerNeed, type BuyerNeedInput, type ListingQuery, type TradeType, deleteBuyerNeed, fetchBuyerNeeds, fetchListings, queryOf, saveBuyerNeed } from '../../api/platform'
+import { ApiProblem } from '../ApiProblem'
+import { DetailSection } from '../DetailParts'
+import { CheckOption, Chip } from '../ListTemplate'
+import { FieldGroup, MoneyField, NumberField, SelectField, SigunguField, TextField } from './Fields'
+import { ListingCardItem } from './ListingCardItem'
+import { Badge, Empty, ErrorLine, Loading } from './PageParts'
+import { cardBox, mutedText, plainButton, primaryButton, smallButton } from './styles'
+import { useCurrentUser } from '../../store/authStore'
+import { formatWon } from '../../utils/format'
+import { PROPERTY_LABEL, TRADE_LABEL } from '../../utils/platformText'
+import { useAction } from '../../utils/useAction'
+import { useLoad } from '../../utils/useLoad'
+import { useSigungu } from '../../utils/useSigungu'
 
-/** 집 구하기 — 찾는 조건과 그에 맞는 매물 */
-export function BuyPage() {
-  return (
-    <Page
-      title="집 구하기"
-      summary="찾는 조건을 저장해 두면 맞는 매물이 올라오거나 가격이 내려올 때 알려 드려요."
-      actions={
-        <Link to="/listings" className={plainButton}>
-          매물 모두 보기
-        </Link>
-      }
-    >
-      <LoginGate text="로그인하면 찾는 조건을 저장하고, 맞는 매물이 올라올 때 알림을 받을 수 있어요.">
-        <Needs />
-      </LoginGate>
-      <Latest />
-    </Page>
-  )
-}
-
-function Needs() {
+/** 손으로 적은 찾는 조건 — 맞는 매물이 올라오면 알린다 (인터뷰로 만든 조건도 여기서 고치고 끈다) */
+export function BuyerNeeds() {
   const user = useCurrentUser()
   const [version, setVersion] = useState(0)
   const [editing, setEditing] = useState<BuyerNeed | 'new' | null>(null)
@@ -195,19 +176,5 @@ function NeedForm({ need, onSaved, onCancel }: { need: BuyerNeed | null; onSaved
         </button>
       </div>
     </form>
-  )
-}
-
-function Latest() {
-  const { data } = useLoad('latest', (signal) => fetchListings({ size: 6 }, signal))
-  if (!data || data.items.length === 0) return null
-  return (
-    <DetailSection title="최근 확인된 매물">
-      <ul className="grid gap-3 lg:grid-cols-2">
-        {data.items.map((l) => (
-          <ListingCardItem key={l.id} listing={l} />
-        ))}
-      </ul>
-    </DetailSection>
   )
 }

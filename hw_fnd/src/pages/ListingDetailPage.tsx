@@ -97,7 +97,7 @@ function SellerPanel({ d, reload }: { d: ListingDetail; reload: () => void }) {
       )}
       <div className="mt-4 flex flex-wrap gap-2">
         <Link to="/inquiries" className={smallButton}>
-          들어온 문의
+          들어온 채팅
         </Link>
         {owner && l.status !== 'DONE' && (
           <>
@@ -130,7 +130,7 @@ function SellerPanel({ d, reload }: { d: ListingDetail; reload: () => void }) {
             className={smallButton}
             disabled={busy}
             onClick={async () => {
-              if (window.confirm('매물과 사진, 문의 기록을 지울까요? 되돌릴 수 없어요.') && (await run(() => deleteListing(l.id)))) navigate('/sell', { replace: true })
+              if (window.confirm('매물과 사진, 채팅 기록을 지울까요? 되돌릴 수 없어요.') && (await run(() => deleteListing(l.id)))) navigate('/sell', { replace: true })
             }}
           >
             지우기
@@ -172,7 +172,7 @@ function FindBroker({ d, reload }: { d: ListingDetail; reload: () => void }) {
         </p>
       ) : !open ? (
         <>
-          <p className={`break-keep ${mutedText}`}>확인된 중개사무소에 의뢰하면, 받아들인 곳 한 군데가 동·호수를 보고 문의에 함께 답해요.</p>
+          <p className={`break-keep ${mutedText}`}>확인된 중개사무소에 의뢰하면, 받아들인 곳 한 군데가 동·호수를 보고 채팅에 함께 답해요.</p>
           <button type="button" className={`${plainButton} mt-3 w-full`} onClick={() => setOpen(true)}>
             중개사무소 찾기
           </button>

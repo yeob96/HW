@@ -387,6 +387,24 @@ export interface InquiryRoom {
   last: InquiryMessage | null
   unread: number
   lastMessageAt: string
+  stage: CustomerStage
+  /** 파는 쪽이 먼저 말을 걸고 답을 기다리는 중 — 더 보낼 수 없다 */
+  waiting: boolean
+  /** 파는 쪽만 보는 손님 메모 */
+  memo: string | null
+}
+
+/** LIKED 관심만 · SENT 먼저 말을 걸고 기다림 · TALK 이야기 중 · VISIT 방문을 잡음 · OFFER 가격 제안 · DONE 거래 끝 */
+export type CustomerStage = 'LIKED' | 'SENT' | 'TALK' | 'VISIT' | 'OFFER' | 'DONE'
+
+/** 내 매물에 관심을 보인 손님. room 이 없으면 관심만 누른 사람 — likeId 로 먼저 말을 건다 */
+export interface Customer {
+  likeId: string | null
+  room: InquiryRoom | null
+  listing: ListingCard
+  name: string
+  stage: CustomerStage
+  at: string
 }
 
 export interface InquiryThread {
@@ -404,6 +422,20 @@ export async function fetchInquiries(signal?: AbortSignal): Promise<InquiryRoom[
 export async function fetchInquiry(id: string, signal?: AbortSignal): Promise<InquiryThread> {
   return threadWithBase(await apiGet<InquiryThread>(`/api/inquiries/${encodeURIComponent(id)}`, { signal }))
 }
+
+export const fetchUnreadChats = async () => (await apiGet<{ unread: number }>('/api/inquiries/unread')).unread
+
+export async function fetchCustomers(signal?: AbortSignal): Promise<Customer[]> {
+  const list = await apiGet<Customer[]>('/api/customers', { signal })
+  return list.map((c) => ({ ...c, listing: cardWithBase(c.listing) }))
+}
+
+/** 관심 누른 손님에게 먼저 — 답이 오기 전에는 한 번만 */
+export async function greetCustomer(likeId: string, content: string): Promise<InquiryThread> {
+  return threadWithBase((await apiSend<InquiryThread>(`/api/customers/${likeId}/chat`, 'POST', { content })) as InquiryThread)
+}
+
+export const saveCustomerMemo = (roomId: string, memo: string | null) => apiSend<InquiryRoom>(`/api/inquiries/${roomId}/memo`, 'PUT', { memo })
 
 export async function openInquiry(listingId: string, input: InquiryInput): Promise<InquiryThread> {
   return threadWithBase((await apiSend<InquiryThread>(`/api/listings/${listingId}/inquiries`, 'POST', input)) as InquiryThread)
@@ -426,17 +458,23 @@ export interface Broker extends BrokerCard {
   status: 'PENDING' | 'VERIFIED' | 'REJECTED'
   rejectReason: string | null
   createdAt: string
+  /** 본인·관리자에게만. 사업자등록번호를 적지 않았으면 null */
+  business: { businessNo: string; openedOn: string; check: 'WAITING' | 'VERIFIED' | 'FAILED'; message: string | null } | null
 }
 
-export type BrokerInput = Pick<Broker, 'officeName' | 'registrationNo' | 'representative' | 'officeAddress' | 'phone' | 'intro' | 'lawdCds'>
+export type BrokerInput = Pick<Broker, 'officeName' | 'registrationNo' | 'representative' | 'officeAddress' | 'phone' | 'intro' | 'lawdCds'> & {
+  /** 적으면 개업일도 있어야 국세청에서 확인한다 */
+  businessNo: string | null
+  openedOn: string | null
+}
 
 export const fetchBrokers = (lawdCd: string | null, signal?: AbortSignal) => apiGet<Broker[]>(`/api/brokers${queryOf({ lawdCd })}`, { signal })
 export const saveMyBroker = (input: BrokerInput) => apiSend<Broker>('/api/brokers/me', 'PUT', input) as Promise<Broker>
 /** 등록하지 않았으면 null */
 export const fetchMyBroker = () => apiSend<Broker>('/api/brokers/me', 'GET')
 export const fetchBrokerReviews = (signal?: AbortSignal) => apiGet<Broker[]>('/api/brokers/reviews', { signal })
-export const reviewBroker = (id: string, approve: boolean, reason: string | null) =>
-  apiSend<Broker>(`/api/brokers/${id}/review`, 'POST', { approve, reason })
+export const reviewBroker = (id: string, approve: boolean, reason: string | null, businessConfirmed = false) =>
+  apiSend<Broker>(`/api/brokers/${id}/review`, 'POST', { approve, reason, businessConfirmed })
 
 export interface Brokerage {
   id: string

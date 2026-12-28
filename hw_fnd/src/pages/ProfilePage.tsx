@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react'
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { login as verifyPassword } from '../api/client'
 import { AuctionFavoriteList } from '../components/AuctionFavoriteList'
 import { MemberInfoEditor } from '../components/MemberInfoEditor'
 import type { ProfileNotice } from '../components/PendingSocialLinker'
+import { SellerSection } from '../components/platform/SellerSection'
 import { SocialLinkSection } from '../components/SocialLinkSection'
 import { SOCIAL_NAMES } from '../utils/pendingSocial'
 import { missingProfileFields } from '../utils/profileFields'
@@ -13,13 +14,17 @@ import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
 const inputClass =
   'w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-400'
 
-type Tab = 'profile' | 'info' | 'auctions'
+type Tab = 'profile' | 'info' | 'seller' | 'auctions'
 
 const TABS: { key: Tab; label: string }[] = [
-  { key: 'profile', label: '회원정보 수정' },
-  { key: 'info', label: '추가 정보 (임대·분양)' },
-  { key: 'auctions', label: '관심 공매 물건' },
+  { key: 'profile', label: '기본 정보' },
+  { key: 'info', label: '청약·임대 정보' },
+  { key: 'seller', label: '판매자' },
+  { key: 'auctions', label: '관심 공매' },
 ]
+
+/** 비밀번호를 다시 묻는 탭 — 개인 정보를 고치거나 보는 곳 */
+const LOCKED: readonly Tab[] = ['profile', 'info']
 
 function NoticeBanner({ notice, missing }: { notice?: ProfileNotice; missing: string[] }) {
   const name = (p: string) => SOCIAL_NAMES[p as keyof typeof SOCIAL_NAMES] ?? p
@@ -51,11 +56,11 @@ export function ProfilePage() {
   const toggleLikeAuction = useAuthStore((s) => s.toggleLikeAuction)
   const openAuthModal = useUiStore((s) => s.openAuthModal)
 
-  // ?tab=info 로 열면 그 탭부터 (공고 상세의 "판정 기록 남기기" 가 신청 기록을 보러 보낼 때)
-  const [activeTab, setActiveTab] = useState<Tab>(() => {
-    const t = new URLSearchParams(location.search).get('tab')
-    return TABS.some((x) => x.key === t) ? (t as Tab) : 'profile'
-  })
+  // 탭은 주소(?tab=)에 — 계정 메뉴의 '판매자 등록' 이나 공고 상세의 '판정 기록 남기기' 가 바로 그 탭을 연다
+  const [params, setParams] = useSearchParams()
+  const wanted = params.get('tab')
+  const activeTab: Tab = TABS.find((x) => x.key === wanted)?.key ?? 'profile'
+  const setActiveTab = (tab: Tab) => setParams(tab === 'profile' ? {} : { tab }, { replace: true })
   const [unlocked, setUnlocked] = useState(false)
   const [gatePassword, setGatePassword] = useState('')
   const [gateError, setGateError] = useState('')
@@ -141,12 +146,28 @@ export function ProfilePage() {
   }
 
   return (
-    // 탭마다 폭이 다르면 탭 머리가 옆으로 옮겨 가 누르던 자리를 벗어난다 — 열린 뒤에는 한 폭
-    <div className={`mx-auto px-6 py-10 ${isUnlocked ? 'max-w-2xl' : 'max-w-lg'}`}>
+    <div className="mx-auto max-w-2xl px-4 py-6 sm:px-6 sm:py-10">
       <h1 className="text-lg font-semibold text-slate-900">회원정보 수정</h1>
       <NoticeBanner notice={notice} missing={missingProfileFields(user)} />
 
-      {!isUnlocked ? (
+      <div className="mt-6 flex gap-4 overflow-x-auto border-b border-slate-100 [scrollbar-width:none]">
+        {TABS.map((tab) => (
+          <button
+            key={tab.key}
+            onClick={() => setActiveTab(tab.key)}
+            className={[
+              'cursor-pointer border-b-2 px-1 py-2 text-sm font-medium whitespace-nowrap transition-colors',
+              activeTab === tab.key
+                ? 'border-orange-500 text-orange-700'
+                : 'border-transparent text-slate-400 hover:text-slate-600',
+            ].join(' ')}
+          >
+            {tab.label}
+          </button>
+        ))}
+      </div>
+
+      {LOCKED.includes(activeTab) && !isUnlocked ? (
         <div className="mt-6 space-y-3 rounded-lg border border-slate-200 p-4">
           <p className="text-sm text-slate-500">계속하려면 비밀번호를 다시 입력해주세요.</p>
           <input
@@ -167,23 +188,6 @@ export function ProfilePage() {
         </div>
       ) : (
         <>
-          <div className="mt-6 flex gap-4 border-b border-slate-100">
-            {TABS.map((tab) => (
-              <button
-                key={tab.key}
-                onClick={() => setActiveTab(tab.key)}
-                className={[
-                  '-mb-px cursor-pointer border-b-2 px-1 py-2 text-sm font-medium transition-colors',
-                  activeTab === tab.key
-                    ? 'border-orange-500 text-orange-700'
-                    : 'border-transparent text-slate-400 hover:text-slate-600',
-                ].join(' ')}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-
           {activeTab === 'profile' && (
             <>
               <SocialLinkSection user={user} />
@@ -264,6 +268,8 @@ export function ProfilePage() {
           )}
 
           {activeTab === 'info' && <MemberInfoEditor />}
+
+          {activeTab === 'seller' && <SellerSection />}
 
           {activeTab === 'auctions' && <AuctionFavoriteList ids={user.likedAuctionIds} onRemove={toggleLikeAuction} />}
         </>

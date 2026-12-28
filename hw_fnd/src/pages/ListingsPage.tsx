@@ -9,8 +9,8 @@ import { MapLoading } from '../components/MapLoading'
 import { RegionMultiPicker } from '../components/RegionMultiPicker'
 import { ListingCardItem } from '../components/platform/ListingCardItem'
 import { Empty, Loading } from '../components/platform/PageParts'
-import { plainButton, primaryButton, smallButton } from '../components/platform/styles'
-import { usePurpose } from '../store/purposeStore'
+import { primaryButton, smallButton } from '../components/platform/styles'
+import { useMode } from '../store/mode'
 import { LISTING_SORTS, type ListingPatch, listingNarrowed, listingQueryFrom, patchListingParams, tradePatch } from '../utils/listingQuery'
 import { TRADE_LABEL } from '../utils/platformText'
 import { useLoad } from '../utils/useLoad'
@@ -72,7 +72,7 @@ function ListingList({
   sigungu: ReturnType<typeof useSigungu>
   onMap: () => void
 }) {
-  const purpose = usePurpose()
+  const selling = useMode() === 'SELLER'
   const page = Number(params.get('page') ?? 0)
   const { data, error, loading } = useLoad(params.toString() || 'all', (signal) => fetchListings({ ...query, page, size: PAGE_SIZE }, signal), 200)
   const goPage = (n: number) => {
@@ -93,9 +93,11 @@ function ListingList({
         value={query.tradeType ?? 'all'}
         onChange={(k) => update(tradePatch(k === 'all' ? null : k))}
         aside={
-          <Link to="/listings/new" className={purpose === 'SELL' || purpose === 'BROKER' ? primaryButton : plainButton}>
-            매물 올리기
-          </Link>
+          selling && (
+            <Link to="/listings/new" className={primaryButton}>
+              매물 올리기
+            </Link>
+          )
         }
       />
       <p className="mt-3 text-sm break-keep text-neutral-500 dark:text-neutral-400">집주인과 확인된 중개사무소가 올린 매물이에요. 30일 동안 확인하지 않은 매물은 저절로 내려가요.</p>
@@ -136,7 +138,7 @@ function ListingList({
         {data && error == null && items.length === 0 && (
           <Empty
             action={
-              <Link to="/buy" className={primaryButton}>
+              <Link to="/find/home?ask" className={primaryButton}>
                 찾는 조건 저장하기
               </Link>
             }

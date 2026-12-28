@@ -59,7 +59,7 @@ function Row({ b, reload }: { b: Brokerage; reload: () => void }) {
             className={smallButton}
             disabled={busy}
             onClick={() => {
-              if (window.confirm(b.status === 'ACCEPTED' ? '중개를 그만둘까요? 맡은 중개사는 동·호수와 문의를 더 볼 수 없어요.' : '의뢰를 거둘까요?')) void act(() => cancelBrokerage(b.id))
+              if (window.confirm(b.status === 'ACCEPTED' ? '중개를 그만둘까요? 맡은 중개사는 동·호수와 채팅을 더 볼 수 없어요.' : '의뢰를 거둘까요?')) void act(() => cancelBrokerage(b.id))
             }}
           >
             {b.status === 'ACCEPTED' ? '중개 그만두기' : '의뢰 거두기'}
