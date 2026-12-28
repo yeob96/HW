@@ -276,6 +276,12 @@ class AiAccessTest extends PlatformTestSupport {
 		for (int i = 0; i < 12; i++) {
 			call(access, "get_home_interview", "{}").andExpect(jsonPath("$.result.isError").value(false));
 		}
-		call(access, "get_home_interview", "{}").andExpect(jsonPath("$.result.isError").value(true));
+		// 1분 창이 그 사이에 바뀌면 다시 0 부터 센다 — 두 창을 다 써도 넘치게 13번 더 부른다
+		boolean stopped = false;
+		for (int i = 0; i < 13 && !stopped; i++) {
+			stopped = call(access, "get_home_interview", "{}").andReturn().getResponse()
+					.getContentAsString(StandardCharsets.UTF_8).contains("\"isError\":true");
+		}
+		assertThat(stopped).isTrue();
 	}
 }
