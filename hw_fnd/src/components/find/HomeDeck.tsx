@@ -87,7 +87,7 @@ export function HomeDeck({ wish, member, bar, onAsk }: { wish: Wish; member: str
             what="집"
             seen={seen}
             liked={liked}
-            why={whyEmpty(feed.data?.funnel, workplace != null)}
+            why={whyEmpty(wish, feed.data?.funnel, workplace != null)}
             widen={widenings(wish, feed.data?.funnel ?? null)}
             onWiden={(w) => void saveWish({ ...wish, ...w.patch })}
             onAsk={onAsk}
@@ -101,9 +101,11 @@ export function HomeDeck({ wish, member, bar, onAsk }: { wish: Wish; member: str
   )
 }
 
-function whyEmpty(funnel: { listings: number; complexes: number; matched: number; tooFar: number } | undefined, commuting: boolean): string {
+function whyEmpty(wish: Wish, funnel: { listings: number; complexes: number; matched: number; tooFar: number } | undefined, commuting: boolean): string {
   if (!funnel) return ''
   const all = funnel.listings + funnel.complexes
+  // 실거래로 채우는 것은 아파트뿐이다
+  if (all === 0 && wish.types.length > 0 && !wish.types.includes('APT')) return '아파트가 아닌 집은 올라온 매물만 보여 드리는데, 고른 지역에는 아직 없어요.'
   if (all === 0) return '고른 지역에 올라온 매물도, 최근 실거래도 아직 없어요.'
   if (commuting && funnel.tooFar > 0) return `${all.toLocaleString()}곳을 살폈는데 ${funnel.tooFar.toLocaleString()}곳은 직장에서 멀어 뺐어요.`
   return `${all.toLocaleString()}곳을 살폈는데 예산이나 크기가 맞는 곳이 없었어요.`

@@ -82,7 +82,7 @@ export interface Widen {
 }
 
 /** 추천이 없거나 다 봤을 때 — 걸러진 까닭이 큰 것부터 넓히기를 권한다 */
-export function widenings(w: Wish, funnel: HomeFeed['funnel'] | null): Widen[] {
+export function widenings(w: Wish, funnel: HomeFeed['funnel'] | null, /** 그 탭이 쓰는 조건만 — 없으면 전부 */ keys?: readonly (keyof Wish)[]): Widen[] {
   const out: Widen[] = []
   const commute = w.commuteMax
   if (commute != null) {
@@ -97,11 +97,12 @@ export function widenings(w: Wish, funnel: HomeFeed['funnel'] | null): Widen[] {
     const more = Math.max(Math.round((budget * 0.1) / 10_000_000) * 10_000_000, 10_000_000)
     out.push({ label: `예산 ${shortWon(more)} 올리기`, patch: { loan: (w.loan ?? 0) + more } })
   }
+  if (w.monthlyMax != null && (keys || w.trades.length === 0 || w.trades.includes('MONTHLY'))) out.push({ label: '월세 한도 안 보기', patch: { monthlyMax: null } })
   if (w.areaMin != null || w.areaMax != null || w.roomsMin != null) out.push({ label: '크기 상관없이', patch: { areaMin: null, areaMax: null, roomsMin: null } })
   if (w.buildYearMin != null) out.push({ label: '오래된 집도', patch: { buildYearMin: null } })
   if (w.trades.length > 0 && w.trades.length < 3) out.push({ label: '매매·전세·월세 모두', patch: { trades: [] } })
   if (w.types.length > 0) out.push({ label: '모든 형태', patch: { types: [] } })
-  return out.slice(0, 4)
+  return out.filter((o) => !keys || Object.keys(o.patch).some((k) => keys.includes(k as keyof Wish))).slice(0, 4)
 }
 
 /** 매매 12억원 · 보증금 3억원 / 월세 80만원 */
@@ -115,6 +116,8 @@ export interface Reason {
   text: string
   /** 조건에 맞는 것은 초록 */
   good?: boolean
+  /** 조심할 것은 빨강 */
+  bad?: boolean
 }
 
 /** 왜 골랐는지 — 돈, 출퇴근, 크기, 연식 차례 */

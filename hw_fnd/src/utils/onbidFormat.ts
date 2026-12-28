@@ -24,7 +24,7 @@ export function formatYmdDot(v: string | null): string {
 }
 
 /** ㎡ → "84.9㎡ (26평)" — 다른 화면과 같은 규칙 */
-export { formatArea } from './area'
+export { formatArea } from './area.ts'
 
 /** yyyyMMddHHmm → "12.01 10:00" */
 export function formatShort(v: string | null): string {

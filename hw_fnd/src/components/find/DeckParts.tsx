@@ -15,10 +15,10 @@ export function ReasonChips({ reasons, note }: { reasons: Reason[]; note?: React
     <div className="mb-3 rounded-xl bg-orange-500/8 px-3 py-2.5">
       <ul aria-label="고른 까닭" className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[13px]">
         {reasons.map((r) => (
-          <li key={r.key} className={`flex items-center gap-1 ${r.good ? 'font-medium' : 'text-neutral-600 dark:text-neutral-300'}`}>
+          <li key={r.key} className={`flex items-center gap-1 ${r.bad ? 'font-medium text-red-600 dark:text-red-400' : r.good ? 'font-medium' : 'text-neutral-600 dark:text-neutral-300'}`}>
             {r.good && (
               <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="3" strokeLinecap="round" strokeLinejoin="round" className="text-emerald-600 dark:text-emerald-400" aria-label="조건에 맞음">
-                <path d="m5 12.500 4.500 4.500L19 7.500" />
+                <path d="m5 12.5 4.5 4.5L19 7.5" />
               </svg>
             )}
             {r.text}

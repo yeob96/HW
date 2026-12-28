@@ -2,11 +2,16 @@ import { AnimatePresence } from 'framer-motion'
 import { useCallback } from 'react'
 import { Navigate, useNavigate, useParams, useSearchParams } from 'react-router-dom'
 import { HomeDeck } from '../components/find/HomeDeck'
+import { AuctionDeck, PresaleDeck, RentalDeck } from '../components/find/NoticeDecks'
 import { OtherWish, WishBar } from '../components/find/WishBar'
 import { WishInterview } from '../components/find/WishInterview'
 import { MapLoading } from '../components/MapLoading'
 import { useFind } from '../store/findStore'
 import { FIND_MAP, type FindKind } from '../utils/menus'
+import { useSigungu } from '../utils/useSigungu'
+import { moneyText, regionText, typesText } from '../utils/wish'
+
+const DECKS = { home: HomeDeck, presale: PresaleDeck, rental: RentalDeck, auction: AuctionDeck }
 
 /** 매물구하기를 누르면 — 인터뷰를 했으면 추천부터, 아니면 시세 지도(인터뷰 권유가 뜬다) */
 export function FindHome() {
@@ -29,6 +34,7 @@ export function FindPage() {
   const [params, setParams] = useSearchParams()
   const navigate = useNavigate()
   const { ready, wish, member } = useFind()
+  const { nameOf } = useSigungu()
   const asking = params.has('ask') || !wish
 
   const ask = useCallback(() => setParams({ ask: '' }), [setParams])
@@ -41,10 +47,13 @@ export function FindPage() {
 
   if (!(kind in FIND_MAP)) return <Navigate to="/find" replace />
   if (!ready) return <Waiting />
-  const bar = wish && <WishBar wish={wish} onAsk={ask} />
+  // 청약·임대에는 거래 방식이 없다 — 그 탭이 쓰는 조건만 적는다
+  const line = wish && kind !== 'home' ? [regionText(wish.lawdCds, nameOf), kind === 'auction' && typesText(wish.types), moneyText(wish)].filter(Boolean).join(' · ') : undefined
+  const bar = wish && <WishBar wish={wish} line={line} onAsk={ask} />
+  const Deck = DECKS[kind]
   return (
     <>
-      {wish ? <HomeDeck wish={wish} member={member} bar={bar} onAsk={ask} /> : <Waiting />}
+      {wish ? <Deck wish={wish} member={member} bar={bar} onAsk={ask} /> : <Waiting />}
       <div className="pointer-events-none fixed top-[calc(var(--header-h,57px)+3.5rem)] left-3 z-[65] sm:left-4">
         <OtherWish />
       </div>

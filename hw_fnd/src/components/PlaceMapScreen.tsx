@@ -17,6 +17,7 @@ import { ComplexMap, type ComplexMapControls, type MapPin } from './ComplexMap'
 import { FavoriteButton } from './FavoriteButton'
 import type { IsoPick, IsoRegions } from './isoMap'
 import { Pager } from './ListPager'
+import { FindSwitch } from './find/FindSwitch'
 import { MapLoading } from './MapLoading'
 import { AreaTag, MapCorner, MapListPanel, MapSearchOverlay, MapStagePage, MapStatus, MineEntryButton, TopTenRow } from './MapStageParts'
 import type { MapTool } from './MapToolsMenu'
@@ -108,7 +109,7 @@ export function PlaceMapScreen<T extends MapPlace>({
   children,
 }: {
   /** 탭 이름 — 이번 접속에 보던 쪽을 탭마다 따로 기억한다 */
-  tab: string
+  tab: 'listings' | 'presale' | 'rental' | 'auction'
   title: string
   kind: FavoriteType
   unit?: string
@@ -152,6 +153,7 @@ export function PlaceMapScreen<T extends MapPlace>({
   const shownId = useLinger(openId)
   /** 내 관심을 보는 중 — 왼쪽에 시군구 목록 대신 내 관심만 */
   const [mine, setMine] = useState(false)
+  const way = <FindSwitch kind={tab === 'listings' ? 'home' : tab} at={tab === 'listings' ? 'listings' : 'map'} />
   const my = useMyPlaces(mine && shownId ? `${kind}:${shownId}` : null)
   const favorites = useMemo(() => my.favorites?.filter((i) => i.kind === kind) ?? null, [my.favorites, kind])
   const mineItems = useMemo(() => (mine ? (favorites ?? []) : null), [mine, favorites])
@@ -541,6 +543,7 @@ export function PlaceMapScreen<T extends MapPlace>({
         )}
         below={
           <>
+            {way}
             {lead?.(closeItem)}
             {status && <MapStatus>{status}</MapStatus>}
             {!mine && mineCount > 0 && <MineEntryButton onClick={enterMine}>내 관심 {mineCount} 보기</MineEntryButton>}
@@ -552,6 +555,9 @@ export function PlaceMapScreen<T extends MapPlace>({
           </>
         }
       />
+
+      {/* 내 관심을 보는 동안에는 검색창이 없다 — 추천으로 가는 단추만 빈 자리 위쪽에 */}
+      {mine && <div className={`absolute z-[41] ${narrow ? 'top-3 left-3' : 'top-4 left-[calc(var(--list-w)+2rem)]'}`}>{way}</div>}
 
       {hoveredArea && <AreaTag name={hoveredArea.name} count={hoveredArea.count} unit={unit} current={hoverArea === area} />}
 

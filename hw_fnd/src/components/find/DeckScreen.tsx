@@ -25,6 +25,8 @@ export interface DeckCard {
   lng: number | null
   /** 읍면동 가운데로 어림한 자리 */
   approx?: boolean
+  /** 자리를 모를 때 지도에 보일 곳 ("서울특별시>송파구") */
+  area?: string | null
   /** 아파트 단지면 — 대지를 칠하고 다 보이게 맞춘다 */
   complexId?: string | null
   complex?: ComplexSummary | null
@@ -128,7 +130,7 @@ export function DeckScreen({
     showRef.current = () => {
       if (card?.lat != null && card.lng != null) stage.showSpot(card.lng, card.lat, card.complexId ?? undefined, pos === 'down' ? 'down' : 'half')
       else {
-        const box = iso?.boxOfAreas(regionPaths)
+        const box = (card?.area && iso?.boxOfAreas([card.area])) || iso?.boxOfAreas(regionPaths)
         if (box) mapControls.current?.showBox(box, stage.spotPadding(pos === 'down' ? 'down' : 'half'))
         else mapControls.current?.home()
       }
@@ -328,7 +330,7 @@ function DeckActions({ onDecide, onUndo }: { onDecide?: (liked: boolean) => void
       </button>
       <button type="button" onClick={() => onDecide?.(true)} title="좋아요 (→)" className={`btn-accent ${big}`}>
         <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-          <path d="M12 21s-7.500-4.700-9.600-9.200C.900 8.500 2.900 4.500 6.600 4.500c2.300 0 4.300 1.300 5.400 3.200 1.100-1.900 3.100-3.200 5.400-3.200 3.700 0 5.700 4 4.200 7.300C19.500 16.300 12 21 12 21z" />
+          <path d="M12 21s-7.5-4.7-9.6-9.2C.9 8.5 2.9 4.5 6.6 4.5c2.3 0 4.3 1.3 5.4 3.2 1.1-1.9 3.1-3.2 5.4-3.2 3.7 0 5.7 4 4.2 7.3C19.5 16.3 12 21 12 21z" />
         </svg>
         좋아요
       </button>
