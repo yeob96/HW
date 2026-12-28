@@ -1,6 +1,7 @@
 import { useLayoutEffect, useRef, useState } from 'react'
 import { CartesianGrid, Line, LineChart, ReferenceArea, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts'
 import type { MouseHandlerDataParam } from 'recharts'
+import { priceDomain } from '../utils/chartDomain'
 
 /** 월 하나 — month 는 yyyy-MM, value 는 만원, count 는 그달 거래 수 */
 export interface ChartPoint {
@@ -57,7 +58,7 @@ export function PriceTrendChart({ data, valueLabel = '중앙값' }: { data: Char
             tickLine={false}
             tickFormatter={(v) => `${(Number(v) / 10000).toFixed(1)}억`}
             width={56}
-            domain={['auto', 'auto']}
+            domain={priceDomain(data.map((d) => d.value))}
           />
           {ranged && (
             <ReferenceArea

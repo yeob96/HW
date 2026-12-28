@@ -1,6 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { Area, Bar, CartesianGrid, ComposedChart, Line, ReferenceArea, ReferenceDot, ReferenceLine, ResponsiveContainer, Scatter, Tooltip, XAxis, YAxis } from 'recharts'
 import type { MouseHandlerDataParam } from 'recharts'
+import { priceDomain } from '../utils/chartDomain'
 import { eok } from '../utils/priceSeries'
 
 /** 선 하나 — 평형 하나(또는 전체). points 는 월마다 중앙값(만원)·거래 수 */
@@ -124,7 +125,7 @@ export const ComplexPriceChart = memo(function ComplexPriceChart({
             tickLine={false}
             tickFormatter={(v) => `${(Number(v) / 10000).toFixed(1)}억`}
             width={44}
-            domain={['auto', 'auto']}
+            domain={priceDomain([...series.flatMap((s) => s.points.map((p) => p.value)), ...dots.map((d) => d.value)])}
           />
           {/* 거래량 — 막대가 아래 4분의 1쯤만 차지하게 축을 넉넉히 */}
           <YAxis yAxisId="volume" hide domain={[0, maxCount * 4]} />

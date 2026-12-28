@@ -77,6 +77,11 @@ export function ComplexDetailPage() {
   }
 
   const c = detail.complex
+  // 6개월 안에 거래가 없으면 서버는 가장 최근 거래가를 준다 — '6개월 중앙값' 이라고 적으면 지난 값이 요즘 시세로 읽힌다
+  const sixMonthsAgo = new Date()
+  sixMonthsAgo.setMonth(sixMonthsAgo.getMonth() - 6)
+  const stale = new Date(c.stats.lastDealDate) < sixMonthsAgo
+  const priceLabel = stale ? `마지막 거래가 (${c.stats.lastDealDate.slice(0, 7).replace('-', '.')})` : '최근 6개월 중앙값'
 
   return (
     <div className="mx-auto max-w-5xl px-6 py-8">
@@ -95,7 +100,7 @@ export function ComplexDetailPage() {
 
       <div className="mt-6 grid gap-4 sm:grid-cols-4">
         {[
-          ['최근 6개월 중앙값', formatManwon(c.stats.price)],
+          [priceLabel, formatManwon(c.stats.price)],
           ['㎡당 가격', `${Math.round(c.stats.pricePerM2).toLocaleString()}만원`],
           ['최근 1년 거래', `${c.stats.tradeCount12m}건`],
           ['1년 ㎡당가 변화', c.stats.growthPct == null ? '비교 거래 없음' : `${c.stats.growthPct > 0 ? '+' : ''}${c.stats.growthPct}%`],
