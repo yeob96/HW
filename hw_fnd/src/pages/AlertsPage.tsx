@@ -351,20 +351,21 @@ export function AlertsPage() {
                             : 'border-orange-200 bg-orange-50/40',
                       ].join(' ')}
                     >
-                      <div className="flex items-start justify-between gap-3">
+                      {/* 휴대폰에서는 단추를 아래로 — 옆에 두면 제목과 내용이 거의 다 잘린다 */}
+                      <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between sm:gap-3">
                         <div className="min-w-0">
                           {deadline && (
                             <span className="mb-1 inline-flex items-center gap-1 rounded-full bg-orange-500/10 px-2 py-0.5 text-[11px] font-semibold text-orange-600 dark:text-orange-400">
                               {deadlineLabel(n.deadlineHours)}
                             </span>
                           )}
-                          <p className="truncate text-sm font-medium text-slate-900">{n.title}</p>
-                          <p className="mt-0.5 truncate text-xs text-slate-500">{n.body}</p>
+                          <p className="text-sm font-medium break-keep break-words text-slate-900">{n.title}</p>
+                          <p className="mt-0.5 line-clamp-3 text-xs break-keep break-words text-slate-500">{n.body}</p>
                           <p className="mt-1 text-xs text-slate-400">
-                            {n.subscriptionName} · {new Date(n.createdAt).toLocaleString('ko-KR')}
+                            {n.subscriptionName} · {new Date(n.createdAt).toLocaleString('ko-KR', { dateStyle: 'medium', timeStyle: 'short' })}
                           </p>
                         </div>
-                        <div className="flex shrink-0 flex-col items-end gap-1">
+                        <div className="flex shrink-0 items-center justify-end gap-3 sm:flex-col sm:items-end sm:gap-1">
                           {deadline && (
                             <Link
                               to={`/auction/${n.onbidCltrno}`}

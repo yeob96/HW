@@ -539,7 +539,7 @@ function Lightbox({ images, start, onClose }: { images: CommunityImage[]; start:
   )
 }
 
-/** 화면에 부를 이름 — 단지·물건은 매물, 임대·분양은 공고 */
+/** 화면에 부를 이름 — 단지는 단지(올라온 '매물'과 헷갈리지 않게), 공경매·매물은 매물, 임대·분양은 공고 */
 function noun(type: FavoriteType) {
-  return type === 'RENTAL' || type === 'PRESALE' ? '공고' : '매물'
+  return type === 'COMPLEX' ? '단지' : type === 'RENTAL' || type === 'PRESALE' ? '공고' : '매물'
 }
