@@ -94,6 +94,11 @@ export interface AssetInput {
   maintenanceFee: number | null
   manualValue: number | null
   memo: string | null
+  /** 한 달에 갚는 돈 — 비우면 금리로 이자만 셈한다 */
+  loanPayment: number | null
+  /** 전월세 계약 기간 — 자가면 세를 준 계약 */
+  contractFrom: string | null
+  contractTo: string | null
 }
 
 export interface AssetProperty extends AssetInput {
@@ -118,6 +123,8 @@ export interface AssetItem {
   gain: number | null
   gainPct: number | null
   monthlyInterest: number
+  /** 대출로 한 달에 나가는 돈 — 적은 상환액, 없으면 이자 */
+  monthlyLoan?: number
   monthlyCost: number
 }
 

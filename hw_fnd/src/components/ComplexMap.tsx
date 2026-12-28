@@ -427,7 +427,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
         return () => m.off('rotate', tell)
       },
     }),
-    [],
+    [held],
   )
 
   useEffect(() => {
