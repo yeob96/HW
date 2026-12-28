@@ -18,7 +18,7 @@ import com.gongmae.backend.realestate.FakeHttpServer.Reply;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * 좌표 찾기(카카오 결과 DB 캐시)와 출퇴근 시간 캐시. 카카오는 가짜 서버로 바꾸고 캐시 테이블은 실제 DB 를 쓴다.
+ * 좌표 찾기(카카오 결과 DB 캐시)와 이동 시간 캐시. 카카오는 가짜 서버로 바꾸고 캐시 테이블은 실제 DB 를 쓴다.
  * 캐시 테이블을 다른 테스트와 함께 쓰므로 주소·단지 이름에 매번 다른 값을 넣는다.
  */
 @SpringBootTest
@@ -139,7 +139,7 @@ class GeocodeAndCommuteTest {
 	}
 
 	@Test
-	@DisplayName("출퇴근 대중교통: MOTIS 의 가장 빠른 경로 시간(분)을 쓰고, 단지 → 직장(출근) 방향으로 묻는다")
+	@DisplayName("출퇴근 대중교통: MOTIS 의 가장 빠른 경로 시간(분)을 쓰고, 단지 → 다니는 곳(출근) 방향으로 묻는다")
 	void commuteTransit() throws Exception {
 		String id = "c" + UUID.randomUUID().toString().substring(0, 8);
 		try (FakeHttpServer server = new FakeHttpServer(
@@ -176,7 +176,7 @@ class GeocodeAndCommuteTest {
 	}
 
 	@Test
-	@DisplayName("출퇴근: 직장 좌표를 약 100m 격자로 묶어 30일 캐시를 쓴다. '경로 없음'으로 기억한 단지는 결과에서 빠진다")
+	@DisplayName("출퇴근: 다니는 곳 좌표를 약 100m 격자로 묶어 30일 캐시를 쓴다. '경로 없음'으로 기억한 단지는 결과에서 빠진다")
 	void commuteCache() {
 		String a = "c" + UUID.randomUUID().toString().substring(0, 8);
 		String b = "c" + UUID.randomUUID().toString().substring(0, 8);

@@ -21,7 +21,7 @@ export function FindSwitch({ kind, at }: { kind: FindKind; at: 'deck' | 'map' | 
           className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors ${on ? 'bg-orange-500 text-white' : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-300 dark:hover:text-neutral-50'}`}
         >
           {icon && (
-            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="max-sm:hidden" aria-hidden>
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="max-md:hidden" aria-hidden>
               <path d={icon} />
             </svg>
           )}

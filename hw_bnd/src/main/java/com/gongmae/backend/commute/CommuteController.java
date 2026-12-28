@@ -25,16 +25,16 @@ import com.gongmae.backend.realestate.RouteService;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 /**
- * 길찾기와 출퇴근 시간.
+ * 길찾기와 이동 시간.
  *
  * <ul>
  *   <li>{@code GET /api/route} — 아무 두 지점 사이 경로 (지도에 그릴 선 + 구간). 로그인 없이</li>
- *   <li>{@code POST /api/commute/minutes} — 매물 여러 건 → 내 직장까지 걸리는 시간(분). 로그인</li>
- *   <li>{@code GET /api/commute/route} — 매물 한 건 → 내 직장까지 경로. 로그인</li>
+ *   <li>{@code POST /api/commute/minutes} — 매물 여러 건 → 다니는 곳까지 걸리는 시간(분). 로그인</li>
+ *   <li>{@code GET /api/commute/route} — 매물 한 건 → 다니는 곳까지 경로. 로그인</li>
  * </ul>
- * 방향은 모두 출근 방향(매물 → 직장)이다. 직장은 {@code PUT /api/auth/me/workplace} 로 정한다.
+ * 방향은 모두 출근 방향(매물 → 다니는 곳)이다. 다니는 곳은 {@code PUT /api/auth/me/workplace} 로 정한다.
  */
-@Tag(name = "길찾기·출퇴근", description = "두 지점 경로, 매물 → 내 직장 출퇴근 시간·경로")
+@Tag(name = "길찾기·이동 시간", description = "두 지점 경로, 매물 → 다니는 곳(회사·학교·학원) 이동 시간·경로")
 @RestController
 public class CommuteController {
 
@@ -71,7 +71,7 @@ public class CommuteController {
 	}
 
 	/**
-	 * @param minutes    직장까지 걸리는 시간(분). OK 일 때만
+	 * @param minutes    다니는 곳까지 걸리는 시간(분). OK 일 때만
 	 * @param straightKm 직선거리(km, 소수 1자리). 좌표를 알 때만
 	 */
 	public record MinutesItem(Favorite.TargetType type, String id, Status status, Integer minutes,
@@ -95,7 +95,7 @@ public class CommuteController {
 				.orElseThrow(() -> ApiException.notFound("경로를 찾지 못했습니다."));
 	}
 
-	/** 매물 여러 건 → 내 직장까지 시간(분). 받은 순서대로 돌려준다 */
+	/** 매물 여러 건 → 다니는 곳까지 시간(분). 받은 순서대로 돌려준다 */
 	@PostMapping("/api/commute/minutes")
 	public MinutesResponse minutes(@AuthenticationPrincipal Jwt principal, @RequestBody MinutesRequest request) {
 		CommuteService.Mode mode = request.mode() == null ? CommuteService.Mode.CAR : request.mode();
@@ -135,7 +135,7 @@ public class CommuteController {
 	}
 
 	/**
-	 * 매물 한 건 → 내 직장까지 경로. 실거래 단지·공매 물건은 type·id 로, 임대·분양 공고나 지도에서 찍은 지점은 lat·lng 로.
+	 * 매물 한 건 → 다니는 곳까지 경로. 실거래 단지·공매 물건은 type·id 로, 임대·분양 공고나 지도에서 찍은 지점은 lat·lng 로.
 	 */
 	@GetMapping("/api/commute/route")
 	public CommuteRoute commuteRoute(@AuthenticationPrincipal Jwt principal,
@@ -152,7 +152,7 @@ public class CommuteController {
 			}
 		}
 		RouteService.Route route = routes.route(spot.lat(), spot.lng(), wp.lat(), wp.lng(), mode)
-				.orElseThrow(() -> ApiException.notFound("직장까지 경로를 찾지 못했습니다."));
+				.orElseThrow(() -> ApiException.notFound("다니는 곳까지 경로를 찾지 못했습니다."));
 		return new CommuteRoute(wp, straightKm(spot.lat(), spot.lng(), wp), route);
 	}
 

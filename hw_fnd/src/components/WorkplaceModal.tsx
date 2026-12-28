@@ -6,7 +6,7 @@ import { rememberWorkplace, useWorkplace } from '../store/workplaceStore'
 import { useLoad } from '../utils/useLoad'
 
 /**
- * 직장 고르기 창 — 회사·건물 이름이나 주소로 찾아 하나 고르고 '저장하기'. 로그인하지 않아도 된다 (이 브라우저에만 저장).
+ * 다니는 곳 고르기 창 — 회사·건물 이름이나 주소로 찾아 하나 고르고 '저장하기'. 로그인하지 않아도 된다 (이 브라우저에만 저장).
  * 위치 크게 보기 창(z-900) 위, 로그인 창(z-1000) 아래. Esc 는 이 창만 닫는다
  */
 export function WorkplaceModal({
@@ -57,7 +57,7 @@ export function WorkplaceModal({
     <div
       role="dialog"
       aria-modal="true"
-      aria-label="직장 정하기"
+      aria-label="다니는 곳 정하기"
       className="fixed inset-0 z-[950] flex items-center justify-center bg-black/50 p-4"
       onClick={onClose}
     >
@@ -67,9 +67,9 @@ export function WorkplaceModal({
       >
         <div className="flex items-start gap-3">
           <div className="min-w-0">
-            <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-50">{current ? '직장 바꾸기' : '직장이 어디인가요?'}</h2>
+            <h2 className="text-base font-semibold text-neutral-900 dark:text-neutral-50">{current ? '다니는 곳 바꾸기' : '매일 어디로 다니세요?'}</h2>
             <p className="mt-0.5 text-xs text-neutral-500 dark:text-neutral-400">
-              {current ? `지금 직장: ${current.name || current.address || '내 직장'}` : '한 번만 정하면 집마다 자차·대중교통으로 얼마나 걸리는지 바로 보여 드려요.'}
+              {current ? `지금: ${current.name || current.address || '다니는 곳'}` : '한 번만 정하면 집마다 자차·대중교통으로 얼마나 걸리는지 바로 보여 드려요.'}
               {guest && <span className="block">로그인하기 전에는 이 브라우저에만 저장돼요.</span>}
             </p>
           </div>
@@ -92,8 +92,8 @@ export function WorkplaceModal({
             setQuery(e.target.value)
             setPicked(null)
           }}
-          placeholder="회사·건물 이름이나 주소 (예: 판교역, 테헤란로 152)"
-          aria-label="직장 주소 검색"
+          placeholder="회사·학교·학원 이름이나 주소 (예: 판교역)"
+          aria-label="다니는 곳 주소 검색"
           autoFocus
           disabled={saving}
           className="mt-4 w-full rounded-lg border border-neutral-300 bg-white px-3 py-2 text-sm text-neutral-900 placeholder:text-neutral-400 focus:border-orange-500 focus:outline-none dark:border-neutral-600 dark:bg-neutral-950 dark:text-neutral-100"
@@ -134,7 +134,7 @@ export function WorkplaceModal({
         <div className="mt-4 flex items-center gap-2">
           {current && (
             <button type="button" onClick={remove} disabled={saving} className="cursor-pointer text-xs text-neutral-400 hover:text-red-600 hover:underline">
-              직장 지우기
+              다니는 곳 지우기
             </button>
           )}
           <button

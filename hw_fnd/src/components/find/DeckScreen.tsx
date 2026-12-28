@@ -194,7 +194,7 @@ export function DeckScreen({
     return [{ key: SHEET, lng: card.lng, lat: card.lat, color: kindColor(card.type), count: 1, approx: card.approx, label: card.title }]
   }, [card])
   const activePins = useMemo(() => [SHEET], [])
-  const work = useMemo(() => (workplace?.lat != null && workplace.lng != null ? { name: workplace.name || '직장', lat: workplace.lat, lng: workplace.lng } : null), [workplace])
+  const work = useMemo(() => (workplace?.lat != null && workplace.lng != null ? { name: workplace.name || '다니는 곳', lat: workplace.lat, lng: workplace.lng } : null), [workplace])
   const place = useMemo(() => (card?.lat != null && card.lng != null ? { lat: card.lat, lng: card.lng } : null), [card])
 
   const swipeOf = (c: DeckCard, flying: 1 | -1 | null): PanelSwipe => ({
@@ -364,7 +364,7 @@ function CardSkeleton({ narrow, top }: { narrow: boolean; top: string | number }
       <div className={`${line} h-6 w-48 max-w-2/3`} />
       <div className={`${line} mt-3 h-4 w-64 max-w-3/4`} />
       <p className="mt-6 text-sm font-semibold">맞는 집을 고르고 있어요</p>
-      <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{slow ? '처음이라 실거래와 출퇴근 시간을 모으는 중이에요. 10초쯤 걸려요.' : '예산과 출퇴근에 맞는 곳부터 보여 드릴게요.'}</p>
+      <p className="mt-1 text-xs text-neutral-500 dark:text-neutral-400">{slow ? '처음이라 실거래와 이동 시간을 모으는 중이에요. 10초쯤 걸려요.' : '예산과 이동 시간에 맞는 곳부터 보여 드릴게요.'}</p>
       <div className={`${line} mt-6 h-28 w-full`} />
       <div className={`${line} mt-3 h-28 w-full`} />
     </div>

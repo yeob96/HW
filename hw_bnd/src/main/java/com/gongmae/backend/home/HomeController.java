@@ -30,7 +30,7 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 public class HomeController {
 
 	/**
-	 * @param workplace 직장 자리. 없으면 시간 조건은 보지 않는다
+	 * @param workplace 다니는 곳 자리. 없으면 시간 조건은 보지 않는다
 	 * @param exclude   이미 고르거나 넘긴 것 — "LISTING:id"·"COMPLEX:id"
 	 */
 	public record FeedRequest(Wish wish, HomeFeedService.Spot workplace, List<String> exclude) {

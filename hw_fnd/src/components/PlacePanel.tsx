@@ -111,7 +111,7 @@ export function PlacePanel({
 
 const Bar = ({ className }: { className: string }) => <div className={`animate-pulse rounded-md bg-neutral-500/20 ${className}`} />
 
-/** 직장까지 걸리는 시간 칸 — 자리를 알 때만 */
+/** 다니는 곳까지 걸리는 시간 칸 — 자리를 알 때만 */
 export function PanelCommute({ name, point, approximate }: { name: string; point: PlacePanelProps['point']; approximate?: boolean }) {
   return point ? <CommuteBox name={name} point={point} approximate={approximate} className="rounded-xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-800/40" /> : null
 }

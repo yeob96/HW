@@ -7,7 +7,7 @@ import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
-/** 출퇴근 시간 캐시. minutes 가 null 이면 "경로 없음"을 기억한 것 */
+/** 이동 시간 캐시. minutes 가 null 이면 "경로 없음"을 기억한 것 */
 @Entity
 @Table(name = "commute_cache")
 public class CommuteCache {

@@ -22,7 +22,7 @@ import com.gongmae.backend.realestate.SigunguCatalog;
  * @param cash       가진 돈
  * @param loan       빌릴 돈
  * @param monthlyMax 월세 상한
- * @param commuteMax 직장까지 걸리는 시간 상한(분). 직장 위치는 회원 정보(손님은 요청)에 따로 있다
+ * @param commuteMax 다니는 곳까지 걸리는 시간 상한(분). 다니는 곳 위치는 회원 정보(손님은 요청)에 따로 있다
  * @param priorities 중요한 것부터
  */
 public record Wish(Now now, List<String> lawdCds, List<PropertyType> types, List<TradeType> trades, Long cash,
@@ -36,7 +36,7 @@ public record Wish(Now now, List<String> lawdCds, List<PropertyType> types, List
 	}
 
 	public enum Priority {
-		/** 직장과 가까운 */
+		/** 다니는 곳과 가까운 */
 		COMMUTE,
 		/** 돈이 덜 드는 */
 		PRICE,
@@ -70,7 +70,7 @@ public record Wish(Now now, List<String> lawdCds, List<PropertyType> types, List
 				InputCheck.range(areaMin, 0, 100_000, "면적"), InputCheck.range(areaMax, 0, 100_000, "면적"),
 				InputCheck.range(roomsMin, 1, 20, "방 수"), InputCheck.range(buildYearMin, 1900, 2100, "준공 연도"),
 				commuteMode == null ? CommuteService.Mode.TRANSIT : commuteMode,
-				InputCheck.range(commuteMax, 5, 180, "출퇴근 시간"), moveInBy, distinct(priorities));
+				InputCheck.range(commuteMax, 5, 180, "이동 시간"), moveInBy, distinct(priorities));
 	}
 
 	private static <T> List<T> distinct(List<T> list) {

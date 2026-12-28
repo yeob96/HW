@@ -16,7 +16,7 @@ const FOCUS_LABEL: Record<BetterFocus, string> = {
   BALANCED: '골고루',
   SPACE: '넓은 집',
   NEWNESS: '새 집',
-  COMMUTE: '가까운 출퇴근',
+  COMMUTE: '다니는 곳과 가까움',
   GROWTH: '오르는 곳',
   SAVING: '돈을 남기기',
 }
@@ -72,9 +72,9 @@ export function BetterHomesPanel({ home }: { home: AssetItem }) {
         {!user?.workplace && (
           <p className={mutedText}>
             <Link to="/profile" className="underline">
-              회원정보에 직장
+              회원정보에 다니는 곳
             </Link>
-            을 적으면 출퇴근 거리도 견줘요.
+            을 적으면 거기까지의 거리도 견줘요.
           </p>
         )}
       </form>

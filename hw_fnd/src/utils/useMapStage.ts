@@ -185,6 +185,21 @@ export function useMapStage({
     if ((was === 'down') !== (pos === 'down')) controls.current?.reframe(roomAbove(pos === 'down' ? 'down' : 'half'))
   }
 
+  // 창 크기를 바꾸면 옆 창이 아래로 내려가거나 좁아져 물건이 창 뒤로 들어간다 — 다 바꾼 뒤에 남은 자리 가운데로
+  const recentre = useRef(() => {})
+  useEffect(() => {
+    recentre.current = () => {
+      if (pickedId != null) controls.current?.reframe(spotPadding(sheetOf(pickedId) === 'down' ? 'down' : 'half'))
+    }
+  })
+  const sized = useRef(`${viewW}x${viewH}`)
+  useEffect(() => {
+    if (sized.current === `${viewW}x${viewH}`) return
+    sized.current = `${viewW}x${viewH}`
+    const timer = setTimeout(() => recentre.current(), 250)
+    return () => clearTimeout(timer)
+  }, [viewW, viewH])
+
   /** 물건 창을 휴대폰처럼 아래 반에 (가로를 다 쓴다) — 태블릿 세로까지 */
   const narrow = viewW < COMPACT_W
   // 접힌 손잡이와 양옆 창이 겹치는지 — 휴대폰은 창이 가로를 다 쓰고, 좁은 창에서는 오른쪽 물건 창(최대 780px)이 가운데까지 온다
@@ -228,6 +243,8 @@ export function useMapStage({
     listYields,
     panelTop,
     raised,
+    /** 내 목록을 볼 때 [추천 | 지도] 단추 자리 — 왼쪽에 목록 창이 있으면 그 오른쪽, 비켜 있거나 휴대폰이면 왼쪽 위 */
+    besideList: viewW < 640 || listYields ? 'top-3 left-3' : 'top-4 left-[calc(var(--list-w)+2rem)]',
     orbit: { top: orbitTop, right: orbitRight, hidden: pickedId == null || raised || !orbitFits },
     cityPadding,
     boxPadding,

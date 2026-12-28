@@ -429,7 +429,7 @@ export interface MeView {
   socialAccounts: { provider: SocialProvider; email: string | null; nickname: string | null; linkedAt: string }[]
   /** 지역 검색 기본값 ("시도>시군구" 경로). 예전 서버면 없을 수 있다 */
   defaultRegions?: string[]
-  /** 직장 — 매물에서 출퇴근 시간을 잴 도착지. 정하지 않았으면 null (예전 서버면 없음) */
+  /** 다니는 곳 — 매물에서 이동 시간을 잴 도착지. 정하지 않았으면 null (예전 서버면 없음) */
   workplace?: Workplace | null
   /** 관리자(APP_ADMIN_LOGIN_IDS) — 수집·정리 실행 API 를 부를 수 있다 */
   admin?: boolean
@@ -514,7 +514,7 @@ export function saveDefaultRegions(regions: string[]): Promise<MeView> {
 }
 
 /**
- * 직장 저장. 장소 검색(/api/geo/search) 결과의 좌표를 그대로 보내면 된다.
+ * 다니는 곳 저장. 장소 검색(/api/geo/search) 결과의 좌표를 그대로 보내면 된다.
  * 좌표 없이 주소만 보내면 서버가 주소로 좌표를 찾는다 (못 찾으면 400).
  */
 export function saveWorkplace(body: {
@@ -1915,7 +1915,7 @@ export function fetchRoute(
 }
 
 /**
- * 출퇴근 시간을 물어볼 매물.
+ * 이동 시간을 물어볼 매물.
  * 실거래 단지(COMPLEX)·공매 물건(AUCTION)은 id 만, 임대·분양 공고(RENTAL·PRESALE)는 화면이 가진 lat·lng 도 같이.
  * type 없이 lat·lng 만 주면 지도에서 찍은 아무 지점.
  */
@@ -1933,7 +1933,7 @@ export interface CommuteMinutesItem {
   type: FavoriteType | null
   id: string | null
   status: CommuteStatus
-  /** 내 직장까지 걸리는 시간(분) */
+  /** 다니는 곳까지 걸리는 시간(분) */
   minutes: number | null
   /** 직선거리(km) */
   straightKm: number | null
@@ -1950,7 +1950,7 @@ export interface CommuteMinutesResponse {
 export const COMMUTE_MAX_TARGETS = 50
 
 /**
- * 매물 여러 건 → 내 직장까지 시간(분). 로그인 필요, 직장을 안 정했으면 400.
+ * 매물 여러 건 → 다니는 곳까지 시간(분). 로그인 필요, 다니는 곳을 안 정했으면 400.
  * 결과는 서버가 30일 캐시해서 같은 매물을 다시 물어도 길찾기 API 를 또 부르지 않는다.
  */
 export function fetchCommuteMinutes(targets: CommuteTarget[], mode: CommuteMode = 'CAR'): Promise<CommuteMinutesResponse> {

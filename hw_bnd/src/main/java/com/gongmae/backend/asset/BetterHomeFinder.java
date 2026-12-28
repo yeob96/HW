@@ -107,7 +107,7 @@ final class BetterHomeFinder {
 			if (now.lat() != null && now.lng() != null) {
 				double diff = Geo.km(now.lat(), now.lng(), work.lat(), work.lng()) - commute;
 				t.add("COMMUTE", weight(25, focus == Focus.COMMUTE), diff / 8, Math.abs(diff) >= 1,
-						"직장이 직선거리로 %.1fkm %s".formatted(Math.abs(diff), diff > 0 ? "가까워져요" : "멀어져요"));
+						"다니는 곳이 직선거리로 %.1fkm %s".formatted(Math.abs(diff), diff > 0 ? "가까워져요" : "멀어져요"));
 			}
 		}
 		if (now.growthPct() != null && c.stats().growthPct() != null) {

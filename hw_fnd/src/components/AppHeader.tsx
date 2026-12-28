@@ -8,6 +8,7 @@ import { useUnreadStore, useUnreadWatch } from '../store/unreadStore'
 import { HOME_OF, ICONS, MENUS, type MenuKey, TABS, menuAt } from '../utils/menus'
 import { missingProfileFields } from '../utils/profileFields'
 import { useDismiss } from '../utils/useDismiss'
+import { useHeaderFit } from '../utils/useHeaderFit'
 import { ModeSwitch } from './ModeSwitch'
 import { NavIcon } from './NavIcon'
 import { ThemeMenu } from './ThemeMenu'
@@ -16,7 +17,7 @@ const SELLER_ONLY = /^\/(sell|customers)\b/
 
 /**
  * 맨 위 메뉴 줄 — 왼쪽에 구매자·판매자 바꾸기(판매자만), 가운데에 탭, 오른쪽에 관심·채팅·알림·계정.
- * 좁은 화면에서는 탭이 아랫줄로 내려가 화면 폭을 고르게 나눈다.
+ * 창이 좁아지면 계정 이름 → 탭의 그림 순서로 빠지고, 그래도 모자라면 탭이 아랫줄로 내려가 폭을 고르게 나눈다 (useHeaderFit).
  */
 export function AppHeader() {
   const mode = useMode()
@@ -31,28 +32,21 @@ export function AppHeader() {
     if (canSwitch && SELLER_ONLY.test(pathname)) void switchMode('SELLER')
   }, [pathname, canSwitch])
 
-  // 화면을 가득 채우는 곳(채팅 등)이 이 줄의 높이를 쓴다
-  useEffect(() => {
-    const el = ref.current
-    if (!el) return
-    const watch = new ResizeObserver(() => document.documentElement.style.setProperty('--header-h', `${el.offsetHeight}px`))
-    watch.observe(el)
-    return () => watch.disconnect()
-  }, [])
+  useHeaderFit(ref)
 
   return (
     // 지도 위 창들(단지 창 z-60·검색창 z-70)보다 위 — 계정 메뉴가 그 아래로 깔리지 않게. 사진·신고 창(z-100)부터는 이 줄을 덮는다
     <div
       ref={ref}
-      className="relative z-[80] flex flex-wrap items-center gap-x-2 border-b border-neutral-100 bg-white px-3 pt-2.5 sm:h-[57px] sm:flex-nowrap sm:gap-x-4 sm:px-6 sm:pt-0 dark:border-neutral-800 dark:bg-neutral-900"
+      className="relative z-[80] flex flex-wrap items-center gap-x-2 border-b border-neutral-100 bg-white px-3 pt-2.5 sm:px-5 bar:h-[57px] bar:flex-nowrap bar:gap-x-3 bar:pt-0 lg:bar:gap-x-4 lg:bar:px-6 dark:border-neutral-800 dark:bg-neutral-900"
     >
-      <div className="flex min-w-0 items-center gap-2 sm:gap-4">
+      <div className="flex shrink-0 items-center gap-2 lg:gap-4">
         <Link to={HOME_OF[mode]} aria-label="첫 화면" className="text-base font-bold tracking-tight text-neutral-900 hover:text-neutral-600 dark:text-neutral-100 dark:hover:text-neutral-300">
           HW
         </Link>
         <ModeSwitch />
       </div>
-      <nav aria-label="메뉴" className="order-last mt-1.5 flex w-full min-w-0 sm:order-none sm:mt-0 sm:h-full sm:w-auto sm:gap-1">
+      <nav aria-label="메뉴" className="order-last mt-1.5 flex w-full min-w-0 bar:order-none bar:mt-0 bar:h-full bar:w-auto bar:shrink-0 lg:bar:gap-1">
         {TABS[mode].map((key) => (
           <Tab key={key} name={key} active={key === active} />
         ))}
@@ -74,14 +68,16 @@ function Tab({ name, active }: { name: MenuKey; active: boolean }) {
     <Link
       to={MENUS[name].to}
       aria-current={active ? 'page' : undefined}
-      className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-t-lg px-1 pt-1 pb-2 transition-colors sm:flex-none sm:flex-row sm:gap-1.5 sm:rounded-none sm:px-3 sm:py-0 ${
+      className={`relative flex flex-1 flex-col items-center justify-center gap-0.5 rounded-t-lg px-1 pt-1 pb-2 transition-colors bar:flex-none bar:flex-row bar:gap-1.5 bar:rounded-none bar:px-3 bar:py-0 ${
         active ? 'text-orange-600 dark:text-orange-400' : 'text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'
       }`}
     >
-      <NavIcon name={name} size={18} />
-      <span className="text-[11px] font-medium whitespace-nowrap sm:text-sm sm:font-semibold">{MENUS[name].label}</span>
-      {chats > 0 && <Count n={chats} className="absolute top-0 left-1/2 ml-1.5 sm:static sm:ml-0" />}
-      {active && <motion.span layoutId="tab-line" transition={{ type: 'spring', stiffness: 520, damping: 42 }} className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-[#ea580c] sm:inset-x-3" />}
+      <span className="unpictured:hidden">
+        <NavIcon name={name} size={18} />
+      </span>
+      <span className="text-[11px] font-medium whitespace-nowrap bar:text-sm bar:font-semibold">{MENUS[name].label}</span>
+      {chats > 0 && <Count n={chats} className="absolute top-0 left-1/2 ml-1.5 bar:static bar:ml-0" />}
+      {active && <motion.span layoutId="tab-line" transition={{ type: 'spring', stiffness: 520, damping: 42 }} className="absolute inset-x-2 -bottom-px h-0.5 rounded-full bg-[#ea580c] bar:inset-x-3" />}
     </Link>
   )
 }
@@ -163,12 +159,12 @@ function Account() {
         <span aria-hidden className="flex h-6.5 w-6.5 items-center justify-center rounded-full bg-orange-500/15 text-xs font-bold text-orange-700">
           {[...user.id][0]?.toUpperCase()}
         </span>
-        <span className="hidden max-w-32 truncate sm:block">{user.id}님</span>
+        <span className="hidden max-w-32 truncate roomy:block">{user.id}님</span>
         {missing.length > 0 && <span className="absolute top-0.5 right-0.5 h-1.5 w-1.5 rounded-full bg-orange-500" title={`비어 있는 회원정보: ${missing.join('·')}`} />}
       </button>
       {open && (
         <div role="menu" className="absolute right-0 z-50 mt-1 w-48 overflow-hidden rounded-xl border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
-          <p className="truncate px-3 py-2 text-xs text-neutral-500 sm:hidden dark:text-neutral-400">{user.id}님</p>
+          <p className="truncate px-3 py-2 text-xs text-neutral-500 roomy:hidden dark:text-neutral-400">{user.id}님</p>
           {items.map((i) => (
             <button
               key={i.label}

@@ -36,8 +36,8 @@ test('월세 한도는 월세를 볼 때만 적는다', () => {
   assert.equal(moneyText(wish({})), '예산 상관없음')
 })
 
-test('출퇴근 — 직장이 없으면 시간 조건도 뜻이 없다', () => {
-  assert.equal(commuteText(wish({ commuteMax: 45 }), null), '직장 안 정함')
+test('출퇴근 — 다니는 곳이 없으면 시간 조건도 뜻이 없다', () => {
+  assert.equal(commuteText(wish({ commuteMax: 45 }), null), '다니는 곳 안 정함')
   assert.equal(commuteText(wish({ commuteMax: 45 }), '서울시청'), '서울시청까지 대중교통 45분')
   assert.equal(minutesText(59), '59분')
   assert.equal(minutesText(60), '1시간')
@@ -48,7 +48,7 @@ test('넓히기 — 멀어서 빠진 곳이 있으면 출퇴근부터, 네 가�
   const w = wish({ cash: 5 * EOK, commuteMax: 45, areaMin: 60, buildYearMin: 2016, trades: ['SALE'], types: ['APT'] })
   const all = widenings(w, { listings: 0, complexes: 10, matched: 0, tooFar: 4 })
   assert.equal(all.length, 4)
-  assert.deepEqual(all[0], { label: '출퇴근 60분까지', patch: { commuteMax: 60 } })
+  assert.deepEqual(all[0], { label: '이동 시간 60분까지', patch: { commuteMax: 60 } })
   assert.deepEqual(all[1], { label: '예산 5,000만 올리기', patch: { loan: 50_000_000 } })
   assert.deepEqual(widenings(wish({}), null), [])
 })

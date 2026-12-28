@@ -34,7 +34,7 @@ export function lineName(leg: Pick<RouteLeg, 'type' | 'name'>): string {
 
 /** 대중교통 길의 한 단계 — 걷기 · 갈아타기 · 타기 */
 export type CommuteStep =
-  | { kind: 'walk'; minutes: number; distanceM: number; /** 이 걷기 다음에 타는 곳. 없으면 직장까지 걷는 것 */ to: string | null }
+  | { kind: 'walk'; minutes: number; distanceM: number; /** 이 걷기 다음에 타는 곳. 없으면 다니는 곳까지 걷는 것 */ to: string | null }
   | { kind: 'transfer'; minutes: number; /** 갈아타는 곳 */ at: string | null; /** 다음에 탈 것 */ next: string }
   | { kind: 'ride'; type: RouteLegType; line: string; color: string; from: string | null; to: string | null; stops: string | null; minutes: number }
 

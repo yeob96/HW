@@ -160,7 +160,7 @@ export function MoneyPick({ label, value, onChange, steps, placeholder = '없음
   )
 }
 
-/** 시군구 여러 곳 — 시도를 고르면 그 아래 시군구가 단추로. 이름으로 찾아도 된다. suggest 는 지금 사는 곳·직장이 있는 시군구 */
+/** 시군구 여러 곳 — 시도를 고르면 그 아래 시군구가 단추로. 이름으로 찾아도 된다. suggest 는 지금 사는 곳·다니는 곳이 있는 시군구 */
 export function RegionPick({ value, onChange, max, suggest }: { value: string[]; onChange: (codes: string[]) => void; max: number; suggest: { code: string; why: string }[] }) {
   const { regions, tree, nameOf, error } = useSigungu()
   const [q, setQ] = useState('')

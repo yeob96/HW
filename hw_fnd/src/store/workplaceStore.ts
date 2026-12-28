@@ -4,8 +4,8 @@ import type { Workplace } from '../api/client'
 import { useAuthStore } from './authStore'
 
 /**
- * 직장 — 매물에서 여기까지 걸리는 시간을 잰다. 회원은 서버(내 정보)에, 로그인하지 않았으면 이 브라우저에만 둔다.
- * 브라우저에 두었던 것은 로그인했을 때 내 정보에 직장이 없으면 그리로 옮긴다
+ * 다니는 곳 — 매물에서 여기까지 걸리는 시간을 잰다. 회원은 서버(내 정보)에, 로그인하지 않았으면 이 브라우저에만 둔다.
+ * 브라우저에 두었던 것은 로그인했을 때 내 정보에 다니는 곳이 없으면 그리로 옮긴다
  */
 const useGuestWorkplace = create<{ guest: Workplace | null }>()(persist(() => ({ guest: null as Workplace | null }), { name: 'hw-workplace' }))
 

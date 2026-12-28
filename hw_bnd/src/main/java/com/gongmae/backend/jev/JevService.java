@@ -19,13 +19,13 @@ import com.gongmae.backend.realestate.Geo;
 import com.gongmae.backend.realestate.SigunguCatalog;
 
 /**
- * JEV 검색 — 직장·예산·우선순위로 실거래 단지에 점수를 매겨 순위대로 돌려준다.
+ * JEV 검색 — 다니는 곳·예산·우선순위로 실거래 단지에 점수를 매겨 순위대로 돌려준다.
  *
  * <pre>
- * ① 직장 주변 시군구 고르기 (시군구청까지 직선거리)
+ * ① 다니는 곳 주변 시군구 고르기 (시군구청까지 직선거리)
  * ② 그 시군구들의 실거래 받아 단지 요약 (최근 6개월 중앙값)
  * ③ 예산·면적으로 거르기
- * ④ 직선거리로 대략 거른 뒤 가까운 후보만 정확한 좌표 + 실제 출퇴근 시간 (카카오모빌리티 / MOTIS)
+ * ④ 직선거리로 대략 거른 뒤 가까운 후보만 정확한 좌표 + 실제 이동 시간 (카카오모빌리티 / MOTIS)
  * ⑤ JEV 에이전트(LangGraph)에 넘겨 우선순위 가중 점수 + 상위 후보 설명
  * </pre>
  * 지금은 실거래가에 찍힌 단지를 "매물"로 본다. 중개사 매물이 붙으면 ②의 입력만 바꾸면 된다.
@@ -41,7 +41,7 @@ public class JevService {
 		INVEST, LIVE
 	}
 
-	/** 실제 출퇴근 시간을 묻는 후보 수 상한 — 길찾기 API 호출량을 묶는다 */
+	/** 실제 이동 시간을 묻는 후보 수 상한 — 길찾기 API 호출량을 묶는다 */
 	private static final int COMMUTE_CHECK_LIMIT = 100;
 	private static final int MAX_SIGUNGU = 8;
 
@@ -150,13 +150,13 @@ public class JevService {
 
 	private static void validate(SearchRequest req) {
 		if (req.workplace() == null) {
-			throw new IllegalArgumentException("직장 위치를 선택하세요.");
+			throw new IllegalArgumentException("다니는 곳 위치를 선택하세요.");
 		}
 		if (req.mode() == null || req.purpose() == null) {
 			throw new IllegalArgumentException("이동수단과 목적(투자/실거주)을 선택하세요.");
 		}
 		if (req.maxMinutes() < 5 || req.maxMinutes() > 120) {
-			throw new IllegalArgumentException("최대 출퇴근 시간은 5~120분 사이로 입력하세요.");
+			throw new IllegalArgumentException("최대 이동 시간은 5~120분 사이로 입력하세요.");
 		}
 		if (req.priorities() == null || req.priorities().isEmpty()) {
 			throw new IllegalArgumentException("우선순위를 한 개 이상 정하세요.");
@@ -172,7 +172,7 @@ public class JevService {
 	/** 화면 표기용 */
 	public static Map<Factor, String> labels() {
 		Map<Factor, String> labels = new HashMap<>();
-		labels.put(Factor.COMMUTE, "출퇴근 시간");
+		labels.put(Factor.COMMUTE, "이동 시간");
 		labels.put(Factor.PRICE, "가격");
 		labels.put(Factor.NEWNESS, "연식(신축)");
 		labels.put(Factor.SIZE, "면적");

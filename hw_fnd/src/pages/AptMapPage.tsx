@@ -733,7 +733,7 @@ export function AptMapPage() {
 
       {/* 내 목록을 보는 동안에는 검색창이 없다 — 추천으로 가는 단추만 빈 자리 위쪽에 */}
       {mine && (
-        <div className={`absolute z-[41] ${narrow ? 'top-3 left-3' : 'top-4 left-[calc(var(--list-w)+2rem)]'}`}>
+        <div className={`absolute z-[41] ${stage.besideList}`}>
           <FindSwitch kind="home" at="map" />
         </div>
       )}

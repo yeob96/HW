@@ -46,7 +46,7 @@ public class ListingLocator {
 	public record Spot(Ref ref, Status status, Double lat, Double lng) {
 
 		/**
-		 * 출퇴근 시간 캐시(commute_cache)에 쓸 키. 단지는 단지 id 그대로 — JEV 검색이 쓰는 키와 같아 캐시를 함께 쓴다.
+		 * 이동 시간 캐시(commute_cache)에 쓸 키. 단지는 단지 id 그대로 — JEV 검색이 쓰는 키와 같아 캐시를 함께 쓴다.
 		 * 화면이 준 좌표는 좌표 자체(약 11m 격자)를 키로 삼는다 — 같은 공고 id 에 다른 좌표를 보내도 섞이지 않게.
 		 */
 		public String cacheId() {

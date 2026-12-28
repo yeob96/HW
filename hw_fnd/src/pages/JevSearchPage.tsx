@@ -18,7 +18,7 @@ import { formatManwon } from '../utils/format'
 import { formatArea } from '../utils/area'
 
 const FACTOR_LABELS: Record<JevFactor, string> = {
-  COMMUTE: '출퇴근 시간',
+  COMMUTE: '이동 시간',
   PRICE: '가격(쌀수록)',
   NEWNESS: '연식(신축)',
   SIZE: '면적(넓을수록)',
@@ -39,7 +39,7 @@ const AREA_PRESETS = [
 ] as const
 
 /**
- * JEV 검색 — 직장·예산·우선순위를 받아 실거래 단지에 점수를 매기고 순위대로 보여준다.
+ * JEV 검색 — 다니는 곳·예산·우선순위를 받아 실거래 단지에 점수를 매기고 순위대로 보여준다.
  * 점수는 LangGraph 에이전트(JEV)가 우선순위 가중치로 계산하고, 상위 후보의 근거 문장은 LLM 이 쓴다.
  */
 export function JevSearchPage() {
@@ -69,8 +69,8 @@ export function JevSearchPage() {
       .catch(() => setStatus({ status: 'DOWN', message: '백엔드에 연결하지 못했습니다.' }))
   }, [])
 
-  // 직장 검색 (입력이 멈추면 부른다)
-  // 검색어가 없거나 이미 고른 직장 이름이면 목록을 숨긴다 (받아 둔 결과는 그대로 두고 보여 주지만 않는다)
+  // 다니는 곳 검색 (입력이 멈추면 부른다)
+  // 검색어가 없거나 이미 고른 다니는 곳 이름이면 목록을 숨긴다 (받아 둔 결과는 그대로 두고 보여 주지만 않는다)
   const placeQ = placeQuery.trim()
   const placeSearching = !!placeQ && placeQ !== workplace?.name
   const shownPlaces = placeSearching ? places : []
@@ -186,11 +186,11 @@ export function JevSearchPage() {
         </div>
 
         <section className="space-y-2">
-          <label className="text-sm font-medium text-slate-700">직장 위치</label>
+          <label className="text-sm font-medium text-slate-700">다니는 곳 위치</label>
           <div className="relative">
             <input
               className="w-full rounded-lg border border-slate-200 px-3 py-2 text-sm outline-none focus:border-slate-400"
-              placeholder="회사명·역·주소 (예: 판교역)"
+              placeholder="회사·학교·학원·역 이름이나 주소 (예: 판교역)"
               value={placeQuery}
               onChange={(e) => {
                 setPlaceQuery(e.target.value)
@@ -241,7 +241,7 @@ export function JevSearchPage() {
             ))}
           </div>
           <label className="flex items-center justify-between text-sm text-slate-700">
-            최대 출퇴근 <b>{maxMinutes}분</b>
+            이동 시간 최대 <b>{maxMinutes}분</b>
           </label>
           <input
             type="range"
@@ -327,7 +327,7 @@ export function JevSearchPage() {
           disabled={!workplace || priorities.length === 0 || loading}
           className="w-full cursor-pointer rounded-lg bg-emerald-600 py-3 text-sm font-semibold text-white hover:bg-emerald-700 disabled:cursor-not-allowed disabled:opacity-50"
         >
-          {loading ? 'JEV 가 점수를 매기는 중…' : !workplace ? '직장 위치를 먼저 고르세요' : 'JEV 로 검색'}
+          {loading ? 'JEV 가 점수를 매기는 중…' : !workplace ? '다니는 곳 위치를 먼저 고르세요' : 'JEV 로 검색'}
         </button>
         {loading && (
           <p className="text-xs text-slate-400">
@@ -348,7 +348,7 @@ export function JevSearchPage() {
           <div className="space-y-2 border-b border-slate-100 p-5 text-xs text-slate-500">
             <p>
               {result.funnel.regions.join(', ')} 에서 단지 {result.funnel.complexes.toLocaleString()}개 → 예산·면적 맞음{' '}
-              {result.funnel.withinBudget.toLocaleString()}개 → 가까운 {result.funnel.commuteChecked}개 출퇴근 계산 →{' '}
+              {result.funnel.withinBudget.toLocaleString()}개 → 가까운 {result.funnel.commuteChecked}개 이동 시간 계산 →{' '}
               <b className="text-slate-800">{result.funnel.matched}개가 {maxMinutes}분 이내</b>
             </p>
             {Object.keys(result.weights).length > 0 && (
@@ -439,7 +439,7 @@ export function JevSearchPage() {
             )}
             {!result && !error && (
               <li className="p-10 text-center text-sm text-slate-400">
-                직장과 조건을 정하고 검색하면 여기에 순위가 나와요.
+                다니는 곳과 조건을 정하고 검색하면 여기에 순위가 나와요.
                 <br />
                 지금은 국토교통부 실거래가에 찍힌 단지를 매물로 보여줘요.
               </li>

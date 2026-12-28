@@ -78,7 +78,7 @@ interface ComplexMapProps {
   center: { lat: number; lng: number }
   selectedId?: string | null
   onSelect?: (id: string) => void
-  /** 직장 위치 (JEV 검색) */
+  /** 다니는 곳 위치 (JEV 검색) */
   workplace?: { name: string; lat: number; lng: number } | null
   /** 마커 위 숫자: 기본은 실거래 중앙가, JEV 는 점수 */
   label?: (c: ComplexSummary) => string
@@ -248,7 +248,7 @@ function eokLabel(manwon: number): string {
 /**
  * 단지 마커 지도 — 공매 지도와 같은 아이소메트릭 판 위에 가격 라벨을 띄운다 (createIsoMap).
  * 마커가 수백 개라 DOM 마커로 충분하다 — 수천 개가 되면 GeoJSON 레이어로 바꾼다.
- * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·직장은 늘 보인다.
+ * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·다니는 곳은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
 export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, held = false, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, onSubAreaHover, onSubAreaClick, parcels, onParcelHover, onParcelClick, onBusy, onReady, pins, activePins, onPin, onPinHover, regionCounts, unit = '단지', place, frozen = false }: ComplexMapProps) {
@@ -626,7 +626,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     }
   }, [activePins, pins, map])
 
-  // 넓게 보면 가격 라벨은 숨기고 히트맵만 (고른 단지·직장은 그대로)
+  // 넓게 보면 가격 라벨은 숨기고 히트맵만 (고른 단지·다니는 곳은 그대로)
   useEffect(() => {
     for (const m of markersRef.current) {
       const el = m.getElement()

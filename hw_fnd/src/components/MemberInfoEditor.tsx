@@ -310,7 +310,7 @@ function SectionForm({ section, info, onSaved }: { section: Section; info: Membe
       )}
       {section === 'career' && (
         <>
-          <p className="text-xs text-slate-500">지금 다니는 직장의 이름·주소는 출퇴근 시간에 쓰는 회원정보의 &lsquo;직장&rsquo;을 그대로 써요. 여기에는 근무 이력을 적어 주세요 (사회초년생 근무기간 계산).</p>
+          <p className="text-xs text-slate-500">다니는 곳의 이름·주소는 이동 시간에 쓰는 회원정보의 &lsquo;다니는 곳&rsquo;을 그대로 써요. 여기에는 근무 이력을 적어 주세요 (사회초년생 근무기간 계산).</p>
           <FieldGrid<Career> value={d as never} onChange={set} owners={owners} fields={[f('jobSeekerBenefit', '구직급여 수급자격', 'bool'), f('artistCertified', '예술활동증명', 'bool')]} />
           <ItemList<Education> title="학력" fields={EDUCATION_FIELDS} items={d.educations as Education[]} onChange={(educations) => set({ educations })} owners={owners} />
           <ItemList<Work> title="근무 이력" fields={WORK_FIELDS} items={d.works as Work[]} onChange={(works) => set({ works })} owners={owners} />

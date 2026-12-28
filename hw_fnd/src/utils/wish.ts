@@ -27,7 +27,7 @@ export const EMPTY_WISH: Wish = {
 }
 
 export const PRIORITY_LABEL: Record<Priority, string> = {
-  COMMUTE: '직장과 가까운 집',
+  COMMUTE: '다니는 곳과 가까운 집',
   PRICE: '돈이 덜 드는 집',
   NEW: '새로 지은 집',
   SIZE: '넓은 집',
@@ -62,7 +62,7 @@ export function moneyText(w: Wish): string {
 }
 
 export function commuteText(w: Wish, workplace: string | null): string {
-  if (!workplace) return '직장 안 정함'
+  if (!workplace) return '다니는 곳 안 정함'
   const by = w.commuteMode === 'CAR' ? '자차' : '대중교통'
   return w.commuteMax == null ? `${workplace} · 시간 상관없음` : `${workplace}까지 ${by} ${w.commuteMax}분`
 }
@@ -87,7 +87,7 @@ export function widenings(w: Wish, funnel: HomeFeed['funnel'] | null, /** 그 �
   const commute = w.commuteMax
   if (commute != null) {
     const more = [45, 60, 90, 120].find((m) => m >= commute + 15)
-    const item = more ? { label: `출퇴근 ${more}분까지`, patch: { commuteMax: more } } : { label: '출퇴근 시간 안 보기', patch: { commuteMax: null } }
+    const item = more ? { label: `이동 시간 ${more}분까지`, patch: { commuteMax: more } } : { label: '이동 시간 안 보기', patch: { commuteMax: null } }
     // 멀어서 빠진 곳이 있으면 맨 앞에
     if (funnel && funnel.tooFar > 0) out.unshift(item)
     else out.push(item)
@@ -129,7 +129,7 @@ export function pickReasons(w: Wish, p: HomePick): Reason[] {
     out.push({ key: 'money', good: true, text: left >= 10_000_000 ? `예산 안 · ${shortWon(left)} 남아요` : '예산에 꼭 맞아요' })
   }
   if (p.commuteMinutes != null) {
-    out.push({ key: 'commute', good: w.commuteMax != null, text: `직장까지 ${w.commuteMode === 'CAR' ? '자차' : '대중교통'} ${minutesText(p.commuteMinutes)}` })
+    out.push({ key: 'commute', good: w.commuteMax != null, text: `다니는 곳까지 ${w.commuteMode === 'CAR' ? '자차' : '대중교통'} ${minutesText(p.commuteMinutes)}` })
   }
   const area = areaText(p.area == null ? null : Math.round(p.area))
   if (area) out.push({ key: 'area', good: w.areaMin != null || w.areaMax != null, text: `전용 ${area}` })

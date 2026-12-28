@@ -6,7 +6,7 @@ import { InfoTip } from './InfoTip'
 /**
  * 아파트 시세 단지 창의 '단지 정보' 칸 — 시세 그래프 아래, 분양 당시 정보 위.
  * 왼쪽은 작은 지도(부르는 쪽이 준다 — 없으면 한 칸으로), 오른쪽은 건축물대장에서 읽은 세대수·사용승인·동수·최고층·용적률·건폐율, K-apt 의 관리비, 주차공간.
- * 그 아래 가로로 직장까지 걸리는 시간(commute — 부르는 쪽이 준다).
+ * 그 아래 가로로 다니는 곳까지 걸리는 시간(commute — 부르는 쪽이 준다).
  * 출처와 관리비의 여름·겨울 금액은 오른쪽 물음표 안에 둔다. area 는 지금 보는 전용면적(㎡) — 관리비 추정에 쓴다
  */
 export function ComplexInfoBox({ complexId, area, map, commute, className = '' }: { complexId: string; area: number | null; map?: ReactNode; commute?: ReactNode; className?: string }) {

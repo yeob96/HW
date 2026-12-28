@@ -31,10 +31,10 @@ import com.gongmae.backend.realestate.FakeHttpServer.Reply;
 import com.jayway.jsonpath.JsonPath;
 
 /**
- * 직장 저장(/api/auth/me/workplace) → 매물에서 직장까지 시간(/api/commute/minutes)·경로(/api/commute/route),
+ * 다니는 곳 저장(/api/auth/me/workplace) → 매물에서 다니는 곳까지 시간(/api/commute/minutes)·경로(/api/commute/route),
  * 두 지점 경로(/api/route).
  *
- * <p>카카오 키를 채워 켜되 길찾기는 가짜 서버로 보낸다. 출퇴근 시간은 캐시(commute_cache)를 미리 채워 외부 호출 없이 확인한다.
+ * <p>카카오 키를 채워 켜되 길찾기는 가짜 서버로 보낸다. 이동 시간은 캐시(commute_cache)를 미리 채워 외부 호출 없이 확인한다.
  * 키 설정이 다른 테스트와 달라 DB 도 따로 쓴다.
  */
 @SpringBootTest(properties = {
@@ -120,7 +120,7 @@ class CommuteApiTest {
 	}
 
 	@Test
-	@DisplayName("로그인 없이 직장·출퇴근 API 는 401, 두 지점 경로는 누구나")
+	@DisplayName("로그인 없이 다니는 곳·출퇴근 API 는 401, 두 지점 경로는 누구나")
 	void auth() throws Exception {
 		mvc.perform(put("/api/auth/me/workplace").contentType(MediaType.APPLICATION_JSON).content("{}"))
 				.andExpect(status().isUnauthorized());
@@ -134,7 +134,7 @@ class CommuteApiTest {
 	}
 
 	@Test
-	@DisplayName("직장: 좌표로 저장하면 내 정보에 보이고, 주소만 주면 주소로 좌표를 찾고, 지우면 null")
+	@DisplayName("다니는 곳: 좌표로 저장하면 내 정보에 보이고, 주소만 주면 주소로 좌표를 찾고, 지우면 null")
 	void workplace() throws Exception {
 		String token = signup();
 		mvc.perform(get("/api/auth/me").header("Authorization", token))
@@ -164,7 +164,7 @@ class CommuteApiTest {
 	}
 
 	@Test
-	@DisplayName("직장 입력 검증: 좌표·주소 둘 다 없음, 위도만, 국외 좌표, 못 찾는 주소, 너무 긴 이름은 400")
+	@DisplayName("다니는 곳 입력 검증: 좌표·주소 둘 다 없음, 위도만, 국외 좌표, 못 찾는 주소, 너무 긴 이름은 400")
 	void workplaceValidation() throws Exception {
 		String token = signup();
 		putWorkplace(token, "{\"name\":\"회사\"}").andExpect(status().isBadRequest());
@@ -179,16 +179,16 @@ class CommuteApiTest {
 	}
 
 	@Test
-	@DisplayName("출퇴근 시간: 직장을 안 정했으면 400")
+	@DisplayName("이동 시간: 다니는 곳을 안 정했으면 400")
 	void minutesNeedWorkplace() throws Exception {
 		mvc.perform(post("/api/commute/minutes").header("Authorization", signup())
 				.contentType(MediaType.APPLICATION_JSON).content("{\"targets\":[]}"))
 				.andExpect(status().isBadRequest())
-				.andExpect(jsonPath("$.message").value(Matchers.containsString("직장")));
+				.andExpect(jsonPath("$.message").value(Matchers.containsString("다니는 곳")));
 	}
 
 	@Test
-	@DisplayName("출퇴근 시간: 단지는 DB 좌표로, 공고는 화면이 준 좌표로. 받은 순서대로, 상태와 직선거리를 붙여 준다")
+	@DisplayName("이동 시간: 단지는 DB 좌표로, 공고는 화면이 준 좌표로. 받은 순서대로, 상태와 직선거리를 붙여 준다")
 	void minutes() throws Exception {
 		String token = withWorkplace();
 		AptComplex fast = locatedComplex(37.40, 127.10);
@@ -197,7 +197,7 @@ class CommuteApiTest {
 				"위치모름아파트", 2011);
 		unknown.locateFailed();
 		tx.executeWithoutResult(s -> complexes.save(unknown));
-		// 직장 좌표 37.3948,127.1112 → 100m 격자 37.395,127.111
+		// 다니는 곳 좌표 37.3948,127.1112 → 100m 격자 37.395,127.111
 		String origin = "CAR|37.395,127.111|";
 		tx.executeWithoutResult(s -> {
 			commuteCache.save(new CommuteCache(origin + fast.getId(), 12));
@@ -239,7 +239,7 @@ class CommuteApiTest {
 	}
 
 	@Test
-	@DisplayName("출퇴근 시간: 51건 이상, 국외 좌표는 400. 대중교통은 MOTIS_URL 이 없으면 NOT_CONFIGURED")
+	@DisplayName("이동 시간: 51건 이상, 국외 좌표는 400. 대중교통은 MOTIS_URL 이 없으면 NOT_CONFIGURED")
 	void minutesValidation() throws Exception {
 		String token = withWorkplace();
 		StringBuilder many = new StringBuilder("{\"targets\":[");
@@ -259,7 +259,7 @@ class CommuteApiTest {
 	}
 
 	@Test
-	@DisplayName("출퇴근 경로: 매물 → 직장 방향으로 길찾기. 단지 id 또는 좌표로, 없는 단지·위치 모름·길 없음은 오류")
+	@DisplayName("출퇴근 경로: 매물 → 다니는 곳 방향으로 길찾기. 단지 id 또는 좌표로, 없는 단지·위치 모름·길 없음은 오류")
 	void commuteRoute() throws Exception {
 		String token = withWorkplace();
 		AptComplex c = locatedComplex(37.40, 127.10);

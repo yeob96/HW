@@ -107,7 +107,7 @@ function whyEmpty(wish: Wish, funnel: { listings: number; complexes: number; mat
   // 실거래로 채우는 것은 아파트뿐이다
   if (all === 0 && wish.types.length > 0 && !wish.types.includes('APT')) return '아파트가 아닌 집은 올라온 매물만 보여 드리는데, 고른 지역에는 아직 없어요.'
   if (all === 0) return '고른 지역에 올라온 매물도, 최근 실거래도 아직 없어요.'
-  if (commuting && funnel.tooFar > 0) return `${all.toLocaleString()}곳을 살폈는데 ${funnel.tooFar.toLocaleString()}곳은 직장에서 멀어 뺐어요.`
+  if (commuting && funnel.tooFar > 0) return `${all.toLocaleString()}곳을 살폈는데 ${funnel.tooFar.toLocaleString()}곳은 다니는 곳에서 멀어 뺐어요.`
   return `${all.toLocaleString()}곳을 살폈는데 예산이나 크기가 맞는 곳이 없었어요.`
 }
 

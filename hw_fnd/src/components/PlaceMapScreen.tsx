@@ -50,7 +50,7 @@ export interface PlacePanelProps {
   pager?: PanelPager
   /** 추천을 넘겨 보는 카드로 — 관심·닫기 단추는 카드의 단추가 대신한다 */
   swipe?: PanelSwipe
-  /** 지도에 찍힌 자리 — 직장까지 걸리는 시간을 잰다. 모르면 null */
+  /** 지도에 찍힌 자리 — 다니는 곳까지 걸리는 시간을 잰다. 모르면 null */
   point?: { lat: number; lng: number } | null
 }
 
@@ -557,7 +557,7 @@ export function PlaceMapScreen<T extends MapPlace>({
       />
 
       {/* 내 관심을 보는 동안에는 검색창이 없다 — 추천으로 가는 단추만 빈 자리 위쪽에 */}
-      {mine && <div className={`absolute z-[41] ${narrow ? 'top-3 left-3' : 'top-4 left-[calc(var(--list-w)+2rem)]'}`}>{way}</div>}
+      {mine && <div className={`absolute z-[41] ${stage.besideList}`}>{way}</div>}
 
       {hoveredArea && <AreaTag name={hoveredArea.name} count={hoveredArea.count} unit={unit} current={hoverArea === area} />}
 

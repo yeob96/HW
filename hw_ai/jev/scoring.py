@@ -17,7 +17,7 @@ from typing import Iterable
 FACTORS = ("COMMUTE", "PRICE", "NEWNESS", "SIZE", "LIQUIDITY", "GROWTH")
 
 LABELS = {
-    "COMMUTE": "출퇴근",
+    "COMMUTE": "이동 시간",
     "PRICE": "가격",
     "NEWNESS": "연식",
     "SIZE": "면적",
@@ -129,7 +129,7 @@ def template_reason(item: dict, weights: dict[str, float]) -> str:
 def describe(item: dict, factor: str) -> str:
     match factor:
         case "COMMUTE":
-            return f"출퇴근 {item['commuteMinutes']}분"
+            return f"다니는 곳까지 {item['commuteMinutes']}분"
         case "PRICE":
             return f"실거래 중앙값 {format_manwon(item['price'])}"
         case "NEWNESS":

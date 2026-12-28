@@ -10,7 +10,7 @@ export interface CommuteResult {
   error: unknown
 }
 
-/** 매물 → 직장 (출근 방향) 자차·대중교통을 함께 잰다. point 나 workplace 가 없으면 부르지 않는다 */
+/** 매물 → 다니는 곳 (출근 방향) 자차·대중교통을 함께 잰다. point 나 workplace 가 없으면 부르지 않는다 */
 export function useCommute(point: { lat: number; lng: number } | null, workplace: Workplace | null): Record<CommuteMode, CommuteResult> {
   const key = point && workplace ? `${point.lat}|${point.lng}|${workplace.lat}|${workplace.lng}` : null
   const car = useLoad(key, (signal) => fetchRoute(point!, workplace!, 'CAR', signal))

@@ -59,7 +59,7 @@ public class Member {
 	/** 기본 지역은 이 개수까지만 둔다 */
 	public static final int MAX_DEFAULT_REGIONS = 30;
 
-	/** 직장 이름 (회사·건물 이름). 출퇴근 시간을 잴 도착지. 좌표가 없으면 직장을 정하지 않은 것이다 */
+	/** 다니는 곳 이름 (회사·건물 이름). 이동 시간을 잴 도착지. 좌표가 없으면 다니는 곳을 정하지 않은 것이다 */
 	@Column(name = "workplace_name", length = 100)
 	private String workplaceName;
 
@@ -156,7 +156,7 @@ public class Member {
 		this.defaultRegions = paths.isEmpty() ? null : String.join("\n", paths);
 	}
 
-	/** 직장. 정하지 않았으면 null */
+	/** 다니는 곳. 정하지 않았으면 null */
 	public record Workplace(String name, String address, double lat, double lng) {
 	}
 

@@ -193,7 +193,7 @@ public class RealEstateController {
 		return traffic.around(id);
 	}
 
-	/** 직장 등 장소 검색 */
+	/** 다니는 곳 등 장소 검색 */
 	@GetMapping("/geo/search")
 	public List<KakaoLocalClient.Place> search(@RequestParam String q) {
 		if (q == null || q.isBlank()) {

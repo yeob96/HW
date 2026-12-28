@@ -88,7 +88,7 @@ public class AuthController {
 	public record DefaultRegionsRequest(List<String> regions) {
 	}
 
-	/** 직장. 좌표를 주거나, 좌표 없이 주소만 주면 서버가 주소로 좌표를 찾는다 */
+	/** 다니는 곳. 좌표를 주거나, 좌표 없이 주소만 주면 서버가 주소로 좌표를 찾는다 */
 	public record WorkplaceRequest(String name, String address, Double lat, Double lng) {
 	}
 
@@ -149,7 +149,7 @@ public class AuthController {
 		return view(members.setPurpose(memberId(principal), request.purpose()));
 	}
 
-	/** 직장 위치 저장 — 매물에서 직장까지 출퇴근 시간(/api/commute/**)의 도착지 */
+	/** 다니는 곳 위치 저장 — 매물에서 다니는 곳까지 이동 시간(/api/commute/**)의 도착지 */
 	@PutMapping("/me/workplace")
 	public MeView setWorkplace(@AuthenticationPrincipal Jwt principal, @RequestBody WorkplaceRequest request) {
 		return view(workplaces.set(memberId(principal), request.name(), request.address(), request.lat(),

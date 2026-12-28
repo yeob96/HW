@@ -1,4 +1,4 @@
-// 직장까지 가는 길 문구·주소 테스트 — npm test
+// 다니는 곳까지 가는 길 문구·주소 테스트 — npm test
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { Route, RouteLeg } from '../src/api/client.ts'
@@ -26,7 +26,7 @@ const transit: Route = {
 }
 
 describe('대중교통 단계', () => {
-  it('걷기 → 타기 → 갈아타기 → 타기 → 직장까지 걷기', () => {
+  it('걷기 → 타기 → 갈아타기 → 타기 → 다니는 곳까지 걷기', () => {
     const steps = commuteSteps(transit)
     assert.deepEqual(
       steps.map((s) => s.kind),

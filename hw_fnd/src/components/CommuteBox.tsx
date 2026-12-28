@@ -21,7 +21,7 @@ const MODES: readonly { key: CommuteMode; label: string; icon: ReactNode }[] = [
 ]
 
 /**
- * 직장까지 — 자차와 대중교통이 얼마나 걸리는지 나란히, 고른 쪽의 길을 아래에.
+ * 다니는 곳까지 — 자차와 대중교통이 얼마나 걸리는지 나란히, 고른 쪽의 길을 아래에.
  * 대중교통은 가장 빠른 길로 어디서 무엇을 타고 갈아타는지 차례대로 보인다. 같은 길을 네이버지도·카카오맵에서 연다.
  * 길찾기 호출을 아끼려고 화면에 보일 때 잰다
  */
@@ -32,25 +32,25 @@ export function CommuteBox({ name, point, approximate, className = '' }: { /** �
   const [mode, setMode] = useCommuteMode()
   const results = useCommute(seen ? point : null, workplace)
   const { route, error } = results[mode]
-  const place = workplace && (workplace.name || workplace.address || '내 직장')
+  const place = workplace && (workplace.name || workplace.address || '다니는 곳')
   const links = workplace && directionLinks({ name, ...point }, { name: place!, lat: workplace.lat, lng: workplace.lng }, mode)
 
   return (
-    <section ref={box} aria-label="직장까지 걸리는 시간" className={`@container text-xs ${className}`}>
+    <section ref={box} aria-label="다니는 곳까지 걸리는 시간" className={`@container text-xs ${className}`}>
       <div className="flex min-h-6 items-center gap-2">
-        <h3 className="shrink-0 font-semibold">직장까지</h3>
+        <h3 className="shrink-0 font-semibold">다니는 곳까지</h3>
         {place ? (
           <>
-            <button type="button" onClick={() => setPicking(true)} title={`${workplace.address ?? place} — 직장 바꾸기`} className="-my-1 flex min-w-0 cursor-pointer items-center gap-0.5 rounded-md py-1 text-neutral-500 hover:text-orange-600 dark:text-neutral-400 dark:hover:text-orange-400">
+            <button type="button" onClick={() => setPicking(true)} title={`${workplace.address ?? place} — 다니는 곳 바꾸기`} className="-my-1 flex min-w-0 cursor-pointer items-center gap-0.5 rounded-md py-1 text-neutral-500 hover:text-orange-600 dark:text-neutral-400 dark:hover:text-orange-400">
               <span className="truncate">{place}</span>
               <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0" aria-hidden>
                 <path d="m9 6 6 6-6 6" />
               </svg>
-              <span className="sr-only">직장 바꾸기</span>
+              <span className="sr-only">다니는 곳 바꾸기</span>
             </button>
             <span className="ml-auto flex">
               <InfoTip label="걸리는 시간을 재는 방법" place="right-0 bottom-full mb-1.5">
-                출근 방향으로 잰 시간이에요.
+                집에서 가는 방향으로 잰 시간이에요.
                 <br />
                 <span className="opacity-75">자차는 지금 도로 사정(카카오모빌리티), 대중교통은 평일 아침 8시에 나설 때 가장 빠른 길(국가교통DB 시간표)이에요.{approximate && ' 정확한 번지를 몰라 근처에서 쟀어요.'}</span>
               </InfoTip>
@@ -58,7 +58,7 @@ export function CommuteBox({ name, point, approximate, className = '' }: { /** �
           </>
         ) : (
           <button type="button" onClick={() => setPicking(true)} className="btn-accent ml-auto h-8 shrink-0 cursor-pointer rounded-lg px-3 text-xs font-semibold">
-            직장 정하고 시간 보기
+            다니는 곳 정하고 시간 보기
           </button>
         )}
       </div>

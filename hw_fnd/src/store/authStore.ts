@@ -80,7 +80,7 @@ interface AuthState {
   createCredentials: (loginId: string, password: string) => Promise<Result>
   /** 지역 검색 기본값 저장. 빈 목록이면 지운다 */
   setDefaultRegions: (regions: string[]) => Promise<Result>
-  /** 직장 저장 — null 이면 지운다. 매물 상세의 출퇴근 경로가 여기까지 잰다 */
+  /** 다니는 곳 저장 — null 이면 지운다. 매물 상세의 출퇴근 경로가 여기까지 잰다 */
   setWorkplace: (workplace: { name?: string | null; address?: string | null; lat?: number | null; lng?: number | null } | null) => Promise<Result>
   /** 마지막으로 쓴 화면(구매자·판매자) 저장 — 화면은 store/mode 로 바꾼다 */
   setPurpose: (purpose: Purpose | null) => Promise<Result>

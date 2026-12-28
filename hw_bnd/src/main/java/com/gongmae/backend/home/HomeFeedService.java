@@ -35,7 +35,7 @@ import com.gongmae.backend.realestate.SigunguCatalog;
  * <pre>
  * ① 고른 시군구에 올라온 매물 + (아파트를 찾으면) 단지의 매매·전월세 실거래
  * ② 거래 방식·형태·예산·면적·방·연식으로 거른다
- * ③ 직장까지 시간 조건이 있으면 직선거리로 대략 거른 뒤, 점수가 높은 곳부터 실제 시간을 묻는다
+ * ③ 다니는 곳까지 시간 조건이 있으면 직선거리로 대략 거른 뒤, 점수가 높은 곳부터 실제 시간을 묻는다
  * ④ 매물 → 단지 차례로, 저마다 점수 순. 같은 동네만 이어지지 않게 섞는다
  * </pre>
  */
@@ -44,12 +44,12 @@ public class HomeFeedService {
 
 	private static final Logger log = LoggerFactory.getLogger(HomeFeedService.class);
 	private static final int LIMIT = 40;
-	/** 실제 출퇴근 시간을 묻는 곳 수 — 길찾기 호출량을 묶는다 */
+	/** 실제 이동 시간을 묻는 곳 수 — 길찾기 호출량을 묶는다 */
 	private static final int COMMUTE_CHECKS = 60;
 	private static final int COMMUTE_CHUNK = 20;
 	private static final long MAN = 10_000;
 
-	/** 직장 자리 */
+	/** 다니는 곳 자리 */
 	public record Spot(double lat, double lng) {
 	}
 
@@ -58,7 +58,7 @@ public class HomeFeedService {
 	 *
 	 * @param price          매매가 또는 보증금 — 단지는 최근 실거래 중앙값
 	 * @param needed         들어가는 데 드는 돈 (매매는 취득세·중개보수 어림까지)
-	 * @param commuteMinutes 직장까지. 묻지 않았으면 null
+	 * @param commuteMinutes 다니는 곳까지. 묻지 않았으면 null
 	 */
 	public record Pick(ListingService.Card listing, ComplexSummary complex, TradeType trade, long price,
 			Long monthlyRent, Double area, Integer rooms, Integer buildYear, long needed, Integer commuteMinutes,
@@ -191,7 +191,7 @@ public class HomeFeedService {
 				WishRules.needed(p.trade(), p.type(), p.price(), p.area()), null, WishRules.score(w, p));
 	}
 
-	/** 직장까지 시간을 채워 다시 거르고, 점수 순으로 늘어놓는다 */
+	/** 다니는 곳까지 시간을 채워 다시 거르고, 점수 순으로 늘어놓는다 */
 	private List<Pick> near(Wish w, Spot work, List<Pick> all, int limit, int[] tooFar, List<String> notes) {
 		if (work == null || !Geo.inKorea(work.lat(), work.lng())) {
 			return exact(spread(all, limit));
@@ -228,7 +228,7 @@ public class HomeFeedService {
 	}
 
 	private Map<String, Integer> minutes(Wish w, Spot work, List<Pick> picks, List<String> notes) {
-		// 다른 화면(직장 거리)이 쌓아 둔 시간을 같이 쓰게 같은 이름으로 묻는다 (ListingLocator.Spot.cacheId)
+		// 다른 화면(다니는 곳 거리)이 쌓아 둔 시간을 같이 쓰게 같은 이름으로 묻는다 (ListingLocator.Spot.cacheId)
 		Map<String, String> keyOf = new HashMap<>();
 		List<CommuteService.Target> targets = new ArrayList<>();
 		for (Pick p : picks) {
@@ -250,8 +250,8 @@ public class HomeFeedService {
 			});
 			return out;
 		} catch (PublicApiException e) {
-			log.warn("추천의 출퇴근 시간을 구하지 못했습니다: {}", e.getMessage());
-			notes.add("직장까지 걸리는 시간은 직선거리로 어림해 골랐어요.");
+			log.warn("추천의 이동 시간을 구하지 못했습니다: {}", e.getMessage());
+			notes.add("다니는 곳까지 걸리는 시간은 직선거리로 어림해 골랐어요.");
 			return Map.of();
 		}
 	}

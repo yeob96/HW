@@ -141,7 +141,7 @@ function NeedForm({ need, onSaved, onCancel }: { need: BuyerNeed | null; onSaved
       }}
     >
       <div className="grid gap-3 sm:grid-cols-2">
-        <TextField label="조건 이름" required value={form.name} onChange={(v) => set({ name: v ?? '' })} maxLength={60} placeholder="예) 강남 출퇴근 30분 전세" />
+        <TextField label="조건 이름" required value={form.name} onChange={(v) => set({ name: v ?? '' })} maxLength={60} placeholder="예) 강남까지 30분 전세" />
         <SelectField label="종류" value={form.propertyType} onChange={(v) => set({ propertyType: v })} options={PROPERTY_LABEL} empty="상관없음" />
         <FieldGroup label="거래 방식">
           <div className="flex gap-1.5">

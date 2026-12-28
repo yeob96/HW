@@ -19,7 +19,7 @@ import com.gongmae.backend.realestate.ComplexStats;
 
 class BetterHomeFinderTest {
 
-	/** 지금 집 — 59㎡, 1998년, 직장에서 북쪽으로 약 11km, 5억 */
+	/** 지금 집 — 59㎡, 1998년, 다니는 곳에서 북쪽으로 약 11km, 5억 */
 	private static final Current NOW = new Current("now", 59.0, 1998, 37.6, 127.0, 500_000_000L, 1.0, 20);
 	private static final Work WORK = new Work(37.5, 127.0);
 
@@ -71,7 +71,7 @@ class BetterHomeFinderTest {
 	@Test
 	@DisplayName("나빠지는 것이 더 크면 두 가지가 나아져도 뺀다")
 	void worseOverall() {
-		// 조금 싸고 거래가 많지만, 좁고 낡고 직장에서 멀다
+		// 조금 싸고 거래가 많지만, 좁고 낡고 다니는 곳에서 멀다
 		assertThat(find(700_000_000L, Focus.BALANCED, complex("worse", 40_000, 40, 1985, 37.75, 1.0, 40))).isEmpty();
 	}
 

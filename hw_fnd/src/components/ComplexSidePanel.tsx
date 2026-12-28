@@ -534,7 +534,7 @@ export function ComplexSidePanel({
       </section>
       {detail && <p className="mt-1 text-[10px] text-neutral-400">{detail.sourceNote}</p>}
 
-      {/* 4-1. 단지 정보 — 작은 지도(누르면 크게) | 세대수·사용승인·동수·최고층·용적률·건폐율 · 관리비 · 주차공간 / 직장까지 걸리는 시간 */}
+      {/* 4-1. 단지 정보 — 작은 지도(누르면 크게) | 세대수·사용승인·동수·최고층·용적률·건폐율 · 관리비 · 주차공간 / 다니는 곳까지 걸리는 시간 */}
       <ComplexInfoBox
         complexId={c.id}
         area={planArea}

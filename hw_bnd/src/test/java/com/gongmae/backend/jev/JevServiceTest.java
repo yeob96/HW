@@ -37,7 +37,7 @@ import com.gongmae.backend.realestate.SigunguCatalog;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * JEV 검색의 거르기 순서(시군구 → 예산 → 직선거리 → 실제 출퇴근 시간 → 점수)와 입력 검증.
+ * JEV 검색의 거르기 순서(시군구 → 예산 → 직선거리 → 실제 이동 시간 → 점수)와 입력 검증.
  * 실거래·길찾기·에이전트는 흉내 내고, 시군구 목록만 실제 파일을 쓴다.
  */
 class JevServiceTest {
@@ -72,11 +72,11 @@ class JevServiceTest {
 	}
 
 	@Test
-	@DisplayName("입력 검증: 직장·이동수단·목적·시간 범위(5~120분)·우선순위(1개 이상, 중복 없음)")
+	@DisplayName("입력 검증: 다니는 곳·이동수단·목적·시간 범위(5~120분)·우선순위(1개 이상, 중복 없음)")
 	void validation() {
 		List<Factor> one = List.of(Factor.COMMUTE);
 		invalid(() -> jev.search(new SearchRequest(null, CommuteService.Mode.CAR, 30, Purpose.LIVE, null, null, null,
-				null, one, null)), "직장 위치");
+				null, one, null)), "다니는 곳 위치");
 		invalid(() -> jev.search(new SearchRequest(PANGYO, null, 30, Purpose.LIVE, null, null, null, null, one, null)),
 				"이동수단");
 		invalid(() -> jev.search(new SearchRequest(PANGYO, CommuteService.Mode.CAR, 30, null, null, null, null, null,
@@ -101,7 +101,7 @@ class JevServiceTest {
 	}
 
 	@Test
-	@DisplayName("깔때기: 예산 밖·좌표 없음·직선거리로 너무 먼 단지·출퇴근 시간 초과·경로 없음이 차례로 빠지고, 남은 단지만 점수를 매긴다")
+	@DisplayName("깔때기: 예산 밖·좌표 없음·직선거리로 너무 먼 단지·이동 시간 초과·경로 없음이 차례로 빠지고, 남은 단지만 점수를 매긴다")
 	@SuppressWarnings("unchecked")
 	void funnel() {
 		ComplexSummary ok = complex("ok", 100_000, 37.40, 127.11);
@@ -134,7 +134,7 @@ class JevServiceTest {
 		ArgumentCaptor<List<CommuteService.Target>> targets = ArgumentCaptor.forClass(List.class);
 		verify(commute).minutes(anyDouble(), anyDouble(), eq(CommuteService.Mode.CAR), targets.capture());
 		assertThat(targets.getValue()).extracting(CommuteService.Target::id)
-				.as("직장에서 가까운 순으로 길찾기를 묻는다")
+				.as("다니는 곳에서 가까운 순으로 길찾기를 묻는다")
 				.containsExactlyInAnyOrder("ok", "ok2", "slow", "noroute");
 
 		ArgumentCaptor<AgentClient.ScoreRequest> scored = ArgumentCaptor.forClass(AgentClient.ScoreRequest.class);
@@ -188,7 +188,7 @@ class JevServiceTest {
 	}
 
 	@Test
-	@DisplayName("반경 안에 시군구가 없으면(바다 위 직장 등) 가장 가까운 두 곳을 본다")
+	@DisplayName("반경 안에 시군구가 없으면(바다 위 다니는 곳 등) 가장 가까운 두 곳을 본다")
 	void regionFallback() {
 		when(complexes.summaries(anyList(), any(), any(), eq(false))).thenReturn(List.of());
 		when(commute.minutes(anyDouble(), anyDouble(), any(), anyList())).thenReturn(Map.of());

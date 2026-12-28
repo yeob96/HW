@@ -27,7 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 /** JEV 검색과 JEV 등기 설명 */
-@Tag(name = "JEV", description = "직장·출퇴근·예산 기반 매물 점수와 등기 쉬운 설명")
+@Tag(name = "JEV", description = "다니는 곳·이동 시간·예산 기반 매물 점수와 등기 쉬운 설명")
 @RestController
 public class JevController {
 

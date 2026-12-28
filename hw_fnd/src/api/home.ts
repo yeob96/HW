@@ -23,7 +23,7 @@ export interface Wish {
   roomsMin: number | null
   buildYearMin: number | null
   commuteMode: 'CAR' | 'TRANSIT'
-  /** 직장까지 걸리는 시간 상한 (분) */
+  /** 다니는 곳까지 걸리는 시간 상한 (분) */
   commuteMax: number | null
   /** yyyy-MM-dd */
   moveInBy: string | null
@@ -44,7 +44,7 @@ export interface HomePick {
   buildYear: number | null
   /** 들어가는 데 드는 돈 — 매매는 취득세·중개보수 어림까지 */
   needed: number
-  /** 직장까지 (분) */
+  /** 다니는 곳까지 (분) */
   commuteMinutes: number | null
   score: number
 }

@@ -24,13 +24,13 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * 직장 ↔ 단지 출퇴근 시간(분).
+ * 다니는 곳 ↔ 단지 이동 시간(분).
  *
  * <ul>
  *   <li>자차: 카카오모빌리티 길찾기 (KAKAO_REST_API_KEY 그대로 사용)</li>
  *   <li>대중교통: 직접 띄운 MOTIS 엔진 ({@link MotisClient}, 국가교통DB 시간표 — 키·호출 한도 없음)</li>
  * </ul>
- * 결과는 직장 좌표를 약 100m 격자로 반올림해 30일 캐시한다 — 같은 직장으로 다시 검색하면 다시 계산하지 않는다.
+ * 결과는 다니는 곳 좌표를 약 100m 격자로 반올림해 30일 캐시한다 — 같은 다니는 곳으로 다시 검색하면 다시 계산하지 않는다.
  */
 @Service
 public class CommuteService {
@@ -99,7 +99,7 @@ public class CommuteService {
 				continue;
 			}
 			jobs.add(CompletableFuture.runAsync(() -> {
-				// 출발지는 단지, 도착지는 직장 (출근 방향)
+				// 출발지는 단지, 도착지는 다니는 곳 (출근 방향)
 				Integer min = mode == Mode.CAR ? car(t.lat(), t.lng(), fromLat, fromLng)
 						: transit(t.lat(), t.lng(), fromLat, fromLng);
 				try {

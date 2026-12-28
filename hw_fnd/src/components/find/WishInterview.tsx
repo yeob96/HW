@@ -20,7 +20,7 @@ const STEPS: { id: StepId; label: string; title: string; hint: string }[] = [
   { id: 'where', label: '찾는 지역', title: '어디에서 찾을까요?', hint: `시·군·구를 ${MAX_REGIONS}곳까지 고를 수 있어요.` },
   { id: 'what', label: '집과 거래', title: '어떤 집을 찾으세요?', hint: '여러 개 골라도 돼요.' },
   { id: 'money', label: '예산', title: '얼마까지 생각하세요?', hint: '사는 집은 취득세와 중개보수까지 넣어 셈해요.' },
-  { id: 'work', label: '직장', title: '직장은 어디예요?', hint: '집마다 걸리는 시간을 재서 가까운 곳부터 보여 드려요.' },
+  { id: 'work', label: '다니는 곳', title: '매일 어디로 다니세요?', hint: '집마다 걸리는 시간을 재서 가까운 곳부터 보여 드려요.' },
   { id: 'size', label: '크기·연식', title: '크기와 연식도 볼까요?', hint: '상관없으면 그대로 넘어가세요.' },
   { id: 'first', label: '중요한 것', title: '무엇이 가장 중요해요?', hint: '중요한 차례로 세 개까지 눌러 주세요.' },
 ]
@@ -116,7 +116,7 @@ export function WishInterview({ wish: saved, start, onClose, onDone }: { wish: W
       const hit = regions.filter((r) => r.sido.startsWith(sido.slice(0, 2)) && tail.startsWith(r.name)).sort((a, b) => b.name.length - a.name.length)[0]
       return hit ? [{ code: hit.code, why }] : []
     }
-    const all = [...at(wish.now.address, '지금 사는 곳'), ...at(work?.address, '직장')]
+    const all = [...at(wish.now.address, '지금 사는 곳'), ...at(work?.address, '다니는 곳')]
     return all.filter((s, i) => all.findIndex((x) => x.code === s.code) === i)
   }, [regions, wish.now.address, work])
 
@@ -262,11 +262,11 @@ export function WishInterview({ wish: saved, start, onClose, onDone }: { wish: W
     ),
     work: () => (
       <>
-        <Question label="직장·학교" hint="매일 가는 곳이면 어디든">
+        <Question label="다니는 곳" hint="회사·학교·학원 어디든">
           <PlacePick
-            label="직장"
-            placeholder="회사·건물·역 이름이나 주소"
-            picked={work ? { name: work.name || work.address || '내 직장', address: work.address ?? null } : null}
+            label="다니는 곳"
+            placeholder="회사·학교·학원·역 이름이나 주소"
+            picked={work ? { name: work.name || work.address || '다니는 곳', address: work.address ?? null } : null}
             onPick={(p) => setDraft((d) => ({ ...d, work: p && { name: p.name, address: p.address, lat: p.lat, lng: p.lng } }))}
           />
         </Question>
@@ -378,7 +378,7 @@ export function WishInterview({ wish: saved, start, onClose, onDone }: { wish: W
     where: wish.lawdCds.length > 1 ? wish.lawdCds.map((c) => nameOf(c).split(' ').slice(1).join(' ')).join(', ') : regionText(wish.lawdCds, nameOf),
     what: `${typesText(wish.types)} · ${tradesText(wish.trades)}`,
     money: moneyText(wish),
-    work: commuteText(wish, work ? work.name || work.address || '내 직장' : null),
+    work: commuteText(wish, work ? work.name || work.address || '다니는 곳' : null),
     size: [sizeText(wish), wish.moveInBy && `${wish.moveInBy.replaceAll('-', '.')}까지 입주`].filter(Boolean).join(' · '),
     first: wish.priorities.map((p) => PRIORITY_LABEL[p]).join(' → ') || '안 골랐어요',
   }

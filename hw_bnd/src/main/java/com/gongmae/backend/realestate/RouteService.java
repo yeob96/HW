@@ -27,7 +27,7 @@ import tools.jackson.databind.ObjectMapper;
  *   <li>대중교통: 직접 띄운 MOTIS 엔진 ({@link MotisClient}) — 국가교통DB 시간표 + OpenStreetMap 걷는 길.
  *       시간표에 노선 모양(shapes)이 없어 버스·지하철 선은 지나는 정류장·역을 이은 것이다</li>
  * </ul>
- * 출퇴근 시간만 필요하면 {@link CommuteService} 를 쓴다 (DB 에 30일 캐시). 이 서비스는 선이 커서
+ * 이동 시간만 필요하면 {@link CommuteService} 를 쓴다 (DB 에 30일 캐시). 이 서비스는 선이 커서
  * 메모리에만 잠깐(6시간) 둔다 — 같은 매물을 다시 열 때 다시 계산하지 않을 만큼.
  */
 @Service
@@ -98,7 +98,7 @@ public class RouteService {
 		this.clock = clock;
 	}
 
-	/** 키가 없으면 NOT_CONFIGURED — 출퇴근 시간 계산과 같은 키·같은 안내 */
+	/** 키가 없으면 NOT_CONFIGURED — 이동 시간 계산과 같은 키·같은 안내 */
 	public void requireConfigured(CommuteService.Mode mode) {
 		if (mode == CommuteService.Mode.CAR && blank(kakaoKey)) {
 			throw new PublicApiException(PublicApiException.Code.NOT_CONFIGURED, CommuteService.CAR_API,

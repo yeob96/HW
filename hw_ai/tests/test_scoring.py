@@ -55,4 +55,4 @@ def test_graph_ranks_by_priority_without_llm(monkeypatch):
     })
     assert [r["id"] for r in out["results"]] == ["near", "far"]
     assert out["llm"]["used"] is False
-    assert "출퇴근 10분" in out["results"][0]["reason"]
+    assert "다니는 곳까지 10분" in out["results"][0]["reason"]

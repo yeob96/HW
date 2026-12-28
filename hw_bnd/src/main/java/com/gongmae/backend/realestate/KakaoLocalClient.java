@@ -133,7 +133,7 @@ public class KakaoLocalClient {
 		return Optional.empty();
 	}
 
-	/** 직장 검색 — 장소명과 주소 결과를 합쳐 돌려준다 */
+	/** 다니는 곳 검색 — 장소명과 주소 결과를 합쳐 돌려준다 */
 	public List<Place> searchPlaces(String query) {
 		List<Place> places = new ArrayList<>();
 		for (JsonNode d : get("/search/keyword.json?size=8&query=" + enc(query)).path("documents")) {

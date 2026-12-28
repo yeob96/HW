@@ -279,7 +279,7 @@ public class AssetService {
 		notes.add("취득세는 " + houseCount + "주택 표준세율, 중개보수는 상한요율(부가세 별도)로 어림했어요. 양도소득세·이사비는 넣지 않았어요.");
 		notes.add("대출 한도와 금리는 소득·규제에 따라 달라요. 은행에서 확인해 주세요.");
 		if (work == null) {
-			notes.add("직장을 적어 두면 출퇴근 거리도 견줘 드려요.");
+			notes.add("다니는 곳을 적어 두면 거기까지의 거리도 견줘 드려요.");
 		}
 		if (home.getBuildYear() == null) {
 			notes.add("지금 집의 준공 연도를 적으면 새 아파트인지도 견줘 드려요.");

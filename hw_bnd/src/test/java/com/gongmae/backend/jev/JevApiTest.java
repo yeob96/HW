@@ -42,12 +42,12 @@ class JevApiTest {
 	private static final String WORKPLACE = "\"workplace\":{\"name\":\"판교역\",\"lat\":37.3948,\"lng\":127.1112}";
 
 	@Test
-	@DisplayName("입력 오류는 400 + 이유: 직장 없음, 시간 범위 밖, 우선순위 중복, 모르는 우선순위 값")
+	@DisplayName("입력 오류는 400 + 이유: 다니는 곳 없음, 시간 범위 밖, 우선순위 중복, 모르는 우선순위 값")
 	void validation() throws Exception {
 		search("{\"mode\":\"CAR\",\"maxMinutes\":30,\"purpose\":\"LIVE\",\"priorities\":[\"COMMUTE\"]}")
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.code").value("BAD_REQUEST"))
-				.andExpect(jsonPath("$.message").value(Matchers.containsString("직장 위치")));
+				.andExpect(jsonPath("$.message").value(Matchers.containsString("다니는 곳 위치")));
 		search("{" + WORKPLACE + ",\"mode\":\"CAR\",\"maxMinutes\":200,\"purpose\":\"LIVE\",\"priorities\":[\"COMMUTE\"]}")
 				.andExpect(status().isBadRequest())
 				.andExpect(jsonPath("$.message").value(Matchers.containsString("5~120분")));
@@ -75,7 +75,7 @@ class JevApiTest {
 	void jevStatus() throws Exception {
 		mvc.perform(get("/api/jev/status"))
 				.andExpect(status().isOk())
-				.andExpect(jsonPath("$.factors.COMMUTE").value("출퇴근 시간"))
+				.andExpect(jsonPath("$.factors.COMMUTE").value("이동 시간"))
 				.andExpect(jsonPath("$.factors.length()").value(6));
 	}
 }
