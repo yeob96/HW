@@ -21,6 +21,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.gongmae.backend.listing.ListingViews.BrokerView;
 import com.gongmae.backend.listing.ListingViews.BrokerageView;
+import com.gongmae.backend.listing.ListingViews.CustomerView;
 import com.gongmae.backend.listing.ListingViews.NeedView;
 import com.gongmae.backend.listing.ListingViews.RoomView;
 import com.gongmae.backend.listing.ListingViews.ThreadView;
@@ -33,14 +34,26 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 @RestController
 public class BrokerController {
 
-	/** @param reason 돌려보낼 때 까닭 */
-	public record ReviewRequest(boolean approve, String reason) {
+	/**
+	 * @param reason            돌려보낼 때 까닭
+	 * @param businessConfirmed 국세청에 못 물은 사업자등록번호를 관리자가 서류로 확인했다
+	 */
+	public record ReviewRequest(boolean approve, String reason, Boolean businessConfirmed) {
 	}
 
 	public record BrokerageRequest(UUID listingId, UUID brokerId, String message) {
 	}
 
 	public record DecisionRequest(boolean accept) {
+	}
+
+	public record GreetRequest(String content) {
+	}
+
+	public record MemoRequest(String memo) {
+	}
+
+	public record UnreadView(int unread) {
 	}
 
 	private final BrokerService brokers;
@@ -73,27 +86,28 @@ public class BrokerController {
 	@Operation(summary = "내 중개사무소 🔒", description = "등록하지 않았으면 204")
 	@GetMapping("/api/brokers/me")
 	public ResponseEntity<BrokerView> myOffice(@AuthenticationPrincipal Jwt principal) {
-		return brokers.mine(memberId(principal)).map(BrokerView::of).map(ResponseEntity::ok)
+		return brokers.mine(memberId(principal)).map(BrokerView::mine).map(ResponseEntity::ok)
 				.orElseGet(() -> ResponseEntity.noContent().build());
 	}
 
-	@Operation(summary = "중개사무소 등록·고치기 🔒", description = "등록번호·이름·대표자·주소를 바꾸면 다시 확인받는다")
+	@Operation(summary = "중개사무소 등록·고치기 🔒", description = "등록번호·이름·대표자·주소를 바꾸면 다시 확인받는다. 사업자등록번호를 적으면 국세청에서 확인한다")
 	@PutMapping("/api/brokers/me")
 	public BrokerView saveOffice(@AuthenticationPrincipal Jwt principal, @RequestBody BrokerService.Input input) {
-		return BrokerView.of(brokers.save(memberId(principal), input));
+		return BrokerView.mine(brokers.save(memberId(principal), input));
 	}
 
 	@Operation(summary = "확인을 기다리는 중개사무소 🔒 관리자")
 	@GetMapping("/api/brokers/reviews")
 	public List<BrokerView> reviews(@AuthenticationPrincipal Jwt principal) {
-		return brokers.waiting(memberId(principal)).stream().map(BrokerView::of).toList();
+		return brokers.waiting(memberId(principal)).stream().map(BrokerView::mine).toList();
 	}
 
 	@Operation(summary = "중개사무소 확인·돌려보내기 🔒 관리자")
 	@PostMapping("/api/brokers/{id}/review")
 	public BrokerView review(@AuthenticationPrincipal Jwt principal, @PathVariable UUID id,
 			@RequestBody ReviewRequest request) {
-		return BrokerView.of(brokers.review(memberId(principal), id, request.approve(), request.reason()));
+		return BrokerView.of(brokers.review(memberId(principal), id, request.approve(), request.reason(),
+				Boolean.TRUE.equals(request.businessConfirmed())));
 	}
 
 	// --- 중개 의뢰 ---
@@ -152,6 +166,35 @@ public class BrokerController {
 	public ThreadView decide(@AuthenticationPrincipal Jwt principal, @PathVariable UUID messageId,
 			@RequestBody DecisionRequest request) {
 		return ThreadView.of(inquiries.decide(memberId(principal), messageId, request.accept()));
+	}
+
+	@Operation(summary = "안 읽은 채팅 수 🔒")
+	@GetMapping("/api/inquiries/unread")
+	public UnreadView unread(@AuthenticationPrincipal Jwt principal) {
+		return new UnreadView(inquiries.unread(memberId(principal)));
+	}
+
+	// --- 고객 ---
+
+	@Operation(summary = "내 매물에 관심을 보인 손님 🔒", description = "이야기한 사람과, 관심을 누르고 판매자의 채팅을 허락한 사람")
+	@GetMapping("/api/customers")
+	public List<CustomerView> customers(@AuthenticationPrincipal Jwt principal) {
+		return inquiries.customers(memberId(principal)).stream().map(CustomerView::of).toList();
+	}
+
+	@Operation(summary = "관심 누른 손님에게 먼저 채팅 보내기 🔒", description = "답이 오기 전에는 한 번만")
+	@PostMapping("/api/customers/{likeId}/chat")
+	@ResponseStatus(HttpStatus.CREATED)
+	public ThreadView greet(@AuthenticationPrincipal Jwt principal, @PathVariable UUID likeId,
+			@RequestBody GreetRequest request) {
+		return ThreadView.of(inquiries.greet(memberId(principal), likeId, request.content()));
+	}
+
+	@Operation(summary = "손님 메모 🔒", description = "파는 쪽만 본다. 비우면 지운다")
+	@PutMapping("/api/inquiries/{id}/memo")
+	public RoomView memo(@AuthenticationPrincipal Jwt principal, @PathVariable UUID id,
+			@RequestBody MemoRequest request) {
+		return RoomView.of(inquiries.memo(memberId(principal), id, request.memo()));
 	}
 
 	// --- 찾는 조건 ---

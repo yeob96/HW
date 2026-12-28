@@ -59,6 +59,10 @@ public class ListingInquiry {
 	@Column(name = "seller_read_at")
 	private Instant sellerReadAt;
 
+	/** 파는 쪽만 보는 손님 메모 */
+	@Column(name = "seller_memo", length = 500)
+	private String sellerMemo;
+
 	protected ListingInquiry() {
 		// JPA
 	}
@@ -83,8 +87,16 @@ public class ListingInquiry {
 		this.lastMessageAt = at;
 	}
 
+	void memo(String text) {
+		this.sellerMemo = text;
+	}
+
 	Instant readAt(InquiryMessage.Side side) {
 		return side == InquiryMessage.Side.BUYER ? buyerReadAt : sellerReadAt;
+	}
+
+	public String getSellerMemo() {
+		return sellerMemo;
 	}
 
 	public UUID getId() {

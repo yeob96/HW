@@ -1,6 +1,8 @@
 package com.gongmae.backend.listing;
 
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.Objects;
 import java.util.UUID;
 
 import jakarta.persistence.Column;
@@ -24,14 +26,26 @@ import com.gongmae.backend.member.Member;
  * 중개사무소 — 회원 한 명에 하나. 관리자가 등록번호를 확인해야(VERIFIED) 중개사로 매물을 올리고 의뢰를 받는다.
  *
  * <p>사무소 이름·대표자·소재지·등록번호·전화는 중개대상물 광고에 함께 보여야 하는 정보라 매물에 그대로 공개된다.
+ * 사업자등록번호와 개업일은 국세청 확인에만 쓰고 본인과 관리자에게만 보인다. 둘 다 확인된 중개사에게는 광고를 보이지 않는다.
  */
 @Entity
 @Table(name = "broker_profile",
-		uniqueConstraints = @UniqueConstraint(name = "uk_broker_registration", columnNames = "registration_no"))
+		uniqueConstraints = { @UniqueConstraint(name = "uk_broker_registration", columnNames = "registration_no"),
+				@UniqueConstraint(name = "uk_broker_business", columnNames = "business_no") })
 public class BrokerProfile {
 
 	public enum Status {
 		PENDING, VERIFIED, REJECTED
+	}
+
+	/** 사업자등록번호 확인 */
+	public enum BusinessCheck {
+		/** 국세청에 아직 못 물었다 (활용신청 전·장애) */
+		WAITING,
+		/** 번호·대표자·개업일이 맞고 영업 중 */
+		VERIFIED,
+		/** 국세청 기록과 다르거나 휴업·폐업 */
+		FAILED
 	}
 
 	@Id
@@ -62,6 +76,25 @@ public class BrokerProfile {
 
 	@Column(name = "intro", length = 500)
 	private String intro;
+
+	/** 사업자등록번호 숫자 10자리. 적지 않았으면 null */
+	@Column(name = "business_no", length = 10)
+	private String businessNo;
+
+	/** 사업자등록증의 개업연월일 — 진위확인에 필요하다 */
+	@Column(name = "opened_on")
+	private LocalDate openedOn;
+
+	@Enumerated(EnumType.STRING)
+	@Column(name = "business_check", length = 10)
+	private BusinessCheck businessCheck;
+
+	/** 확인이 안 됐을 때 본인에게 보일 까닭 */
+	@Column(name = "business_message", length = 200)
+	private String businessMessage;
+
+	@Column(name = "business_checked_at")
+	private Instant businessCheckedAt;
 
 	@Enumerated(EnumType.STRING)
 	@Column(name = "status", nullable = false, length = 10)
@@ -113,6 +146,21 @@ public class BrokerProfile {
 		}
 	}
 
+	/** 이 값들로는 아직 확인받지 못했는지 — 번호·개업일·대표자가 하나라도 바뀌면 다시 묻는다. {@link #apply} 보다 먼저 부른다 */
+	boolean needsBusinessCheck(String businessNo, LocalDate openedOn, String representative) {
+		return businessNo != null && (businessCheck != BusinessCheck.VERIFIED || !businessNo.equals(this.businessNo)
+				|| !Objects.equals(openedOn, this.openedOn) || !representative.equals(this.representative));
+	}
+
+	/** 번호를 지웠으면 모두 null */
+	void setBusiness(String businessNo, LocalDate openedOn, BusinessCheck check, String message) {
+		this.businessNo = businessNo;
+		this.openedOn = businessNo == null ? null : openedOn;
+		this.businessCheck = businessNo == null ? null : check;
+		this.businessMessage = businessNo == null ? null : message;
+		this.businessCheckedAt = businessNo == null ? null : Instant.now();
+	}
+
 	void review(UUID adminId, boolean approve, String reason) {
 		this.status = approve ? Status.VERIFIED : Status.REJECTED;
 		this.rejectReason = approve ? null : reason;
@@ -122,6 +170,26 @@ public class BrokerProfile {
 
 	public boolean verified() {
 		return status == Status.VERIFIED;
+	}
+
+	public boolean businessVerified() {
+		return businessCheck == BusinessCheck.VERIFIED;
+	}
+
+	public String getBusinessNo() {
+		return businessNo;
+	}
+
+	public LocalDate getOpenedOn() {
+		return openedOn;
+	}
+
+	public BusinessCheck getBusinessCheck() {
+		return businessCheck;
+	}
+
+	public String getBusinessMessage() {
+		return businessMessage;
 	}
 
 	public UUID getMemberId() {

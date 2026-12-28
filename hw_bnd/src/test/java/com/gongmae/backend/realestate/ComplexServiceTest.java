@@ -171,4 +171,19 @@ class ComplexServiceTest {
 				.isInstanceOf(IllegalArgumentException.class);
 		verify(sync, never()).ensureTrades(anyCollection());
 	}
+
+	@Test
+	@DisplayName("추천용 전월세: 전세와 월세를 갈라 중앙값을 내고, 면적을 벗어난 계약은 뺀다. 새로 못 받아도 받아 둔 것으로 셈한다")
+	void leases() {
+		doThrow(new PublicApiException(PublicApiException.Code.QUOTA_EXCEEDED, "전월세", "한도")).when(sync)
+				.ensureRents(anyString(), any());
+		when(rents.findNewLeases(any(), any())).thenReturn(List.of(new Object[] { "a", 59.0, 50_000L, 0L, today },
+				new Object[] { "a", 59.0, 60_000L, 0L, today }, new Object[] { "a", 59.0, 70_000L, 0L, today },
+				new Object[] { "a", 59.0, 5_000L, 120L, today }, new Object[] { "b", 120.0, 90_000L, 0L, today }));
+		ComplexService.LeaseResult r = service.leases(List.of("11110"), 50.0, 90.0);
+		assertThat(r.message()).isEqualTo("한도");
+		assertThat(r.byComplex()).containsOnlyKeys("a");
+		assertThat(r.byComplex().get("a").jeonse()).isEqualTo(new ComplexService.LeaseStats(60_000, 0, 59, 3));
+		assertThat(r.byComplex().get("a").monthly()).isEqualTo(new ComplexService.LeaseStats(5_000, 120, 59, 1));
+	}
 }

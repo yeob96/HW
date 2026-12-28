@@ -104,6 +104,10 @@ public class Favorite {
 		this.createdAt = Instant.now();
 	}
 
+	public UUID getId() {
+		return id;
+	}
+
 	public UUID getMemberId() {
 		return memberId;
 	}

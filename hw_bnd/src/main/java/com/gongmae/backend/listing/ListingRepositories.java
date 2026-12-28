@@ -8,6 +8,7 @@ import java.util.UUID;
 import jakarta.persistence.LockModeType;
 
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -25,7 +26,15 @@ interface BrokerProfileRepository extends JpaRepository<BrokerProfile, UUID> {
 
 	Optional<BrokerProfile> findByRegistrationNo(String registrationNo);
 
-	List<BrokerProfile> findByStatusOrderByCreatedAtAsc(BrokerProfile.Status status);
+	Optional<BrokerProfile> findByBusinessNo(String businessNo);
+
+	@Query("""
+			select b from BrokerProfile b where b.status = com.gongmae.backend.listing.BrokerProfile.Status.PENDING
+			  or (b.status = com.gongmae.backend.listing.BrokerProfile.Status.VERIFIED
+			      and b.businessCheck = com.gongmae.backend.listing.BrokerProfile.BusinessCheck.WAITING)
+			order by b.createdAt
+			""")
+	List<BrokerProfile> findWaiting();
 
 	/** 그 시군구를 맡는 중개사무소 */
 	@Query("""
@@ -74,6 +83,8 @@ interface ListingBrokerageRepository extends JpaRepository<ListingBrokerage, UUI
 	List<ListingBrokerage> findByListingIdInAndStatus(Collection<UUID> listingIds, ListingBrokerage.Status status);
 
 	List<ListingBrokerage> findByBrokerIdOrderByRequestedAtDesc(UUID brokerId);
+
+	boolean existsByBrokerIdAndStatus(UUID brokerId, ListingBrokerage.Status status);
 }
 
 interface ListingInquiryRepository extends JpaRepository<ListingInquiry, UUID> {
@@ -92,16 +103,22 @@ interface InquiryMessageRepository extends JpaRepository<InquiryMessage, UUID> {
 
 	List<InquiryMessage> findByInquiryIdOrderByCreatedAtAsc(UUID inquiryId);
 
+	boolean existsByInquiryIdAndSide(UUID inquiryId, InquiryMessage.Side side);
+
 	List<InquiryMessage> findByInquiryIdInOrderByCreatedAtAsc(Collection<UUID> inquiryIds);
 }
 
 interface BuyerNeedRepository extends JpaRepository<BuyerNeed, UUID> {
 
-	List<BuyerNeed> findByMemberIdOrderByCreatedAtAsc(UUID memberId);
+	/** 직접 적은 조건 — 인터뷰로 만든 줄은 빼고 */
+	@Query("select n from BuyerNeed n where n.memberId = :memberId and n.fromInterview is null order by n.createdAt")
+	List<BuyerNeed> findWritten(@Param("memberId") UUID memberId);
+
+	@Modifying
+	@Query("delete from BuyerNeed n where n.memberId = :memberId and n.fromInterview = true")
+	void deleteInterview(@Param("memberId") UUID memberId);
 
 	Optional<BuyerNeed> findByIdAndMemberId(UUID id, UUID memberId);
-
-	long countByMemberId(UUID memberId);
 
 	/** 그 시군구에서 그 거래를 찾는 켜진 조건 */
 	@Query("""

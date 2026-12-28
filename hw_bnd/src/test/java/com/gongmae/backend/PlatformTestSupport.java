@@ -22,12 +22,14 @@ import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilde
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.WebApplicationContext;
 
+import com.gongmae.backend.listing.BusinessRegistryClient;
 import com.gongmae.backend.realestate.AptComplex;
 import com.gongmae.backend.realestate.AptComplexRepository;
 import com.gongmae.backend.realestate.ComplexService;
 import com.gongmae.backend.realestate.ComplexService.ComplexSummary;
 import com.gongmae.backend.realestate.ComplexStats;
 import com.gongmae.backend.realestate.GeocodeService;
+import com.gongmae.backend.realestate.PublicApiException;
 import com.jayway.jsonpath.JsonPath;
 
 /**
@@ -48,6 +50,10 @@ public abstract class PlatformTestSupport {
 	@MockitoBean
 	protected GeocodeService geocode;
 
+	/** 국세청 — 테스트가 정하지 않으면 아직 못 물은 것으로 */
+	@MockitoBean
+	protected BusinessRegistryClient registry;
+
 	@Autowired
 	private WebApplicationContext context;
 
@@ -60,6 +66,8 @@ public abstract class PlatformTestSupport {
 	void setUpPlatform() {
 		mvc = MockMvcBuilders.webAppContextSetup(context).apply(springSecurity()).build();
 		when(geocode.address(any())).thenReturn(Optional.empty());
+		when(registry.check(any(), any(), any())).thenThrow(
+				new PublicApiException(PublicApiException.Code.NOT_REGISTERED, "국세청", "활용신청이 필요합니다."));
 		// 단지 외래키를 채우려고 실제 줄도 하나 둔다
 		if (!complexRows.existsById(COMPLEX)) {
 			complexRows.saveAndFlush(new AptComplex(GANGNAM, "대치동", "1", "테스트아파트", 2000));

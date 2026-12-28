@@ -35,27 +35,28 @@ public class AssetController {
 	public record PropertyView(UUID id, String name, boolean residence, MemberProperty.Tenure tenure,
 			PropertyType propertyType, String address, String lawdCd, Double lat, Double lng, String complexId,
 			Double areaM2, Integer floorNo, Integer buildYear, LocalDate acquiredOn, Long acquiredPrice, Long deposit,
-			Long monthlyRent, Long loanBalance, Double loanRate, Long maintenanceFee, Long manualValue, String memo) {
+			Long monthlyRent, Long loanBalance, Double loanRate, Long maintenanceFee, Long manualValue, String memo,
+			Long loanPayment, LocalDate contractFrom, LocalDate contractTo) {
 
 		static PropertyView of(MemberProperty p) {
 			return new PropertyView(p.getId(), p.getName(), p.isResidence(), p.getTenure(), p.getPropertyType(),
 					p.getAddress(), p.getLawdCd(), p.getLat(), p.getLng(), p.getComplexId(), p.getAreaM2(),
 					p.getFloorNo(), p.getBuildYear(), p.getAcquiredOn(), p.getAcquiredPrice(), p.getDeposit(),
 					p.getMonthlyRent(), p.getLoanBalance(), p.getLoanRate(), p.getMaintenanceFee(),
-					p.getManualValue(), p.getMemo());
+					p.getManualValue(), p.getMemo(), p.getLoanPayment(), p.getContractFrom(), p.getContractTo());
 		}
 	}
 
 	/** @param value 추정 시세. 모르면 null */
 	public record ItemView(PropertyView property, Long value, ValueBasis valueBasis, Double growthPct,
 			Integer tradeCount12m, LocalDate lastDealDate, Long equity, long liability, Long gain, Double gainPct,
-			long monthlyInterest, long monthlyCost) {
+			long monthlyInterest, long monthlyLoan, long monthlyCost) {
 
 		static ItemView of(AssetService.Item i) {
 			return new ItemView(PropertyView.of(i.property()), i.value().price(), i.value().basis(),
 					i.value().growthPct(), i.value().tradeCount12m(), i.value().lastDealDate(), i.money().equity(),
 					i.money().liability(), i.money().gain(), i.money().gainPct(), i.money().monthlyInterest(),
-					i.money().monthlyCost());
+					i.money().monthlyLoan(), i.money().monthlyCost());
 		}
 	}
 

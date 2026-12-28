@@ -77,6 +77,10 @@ public class BuyerNeed {
 	@Column(name = "active", nullable = false)
 	private boolean active;
 
+	/** 집 구하기 인터뷰의 답으로 만든 줄 — 답을 고치면 통째로 바뀌고, 직접 적은 조건 목록에는 안 보인다 */
+	@Column(name = "from_interview")
+	private Boolean fromInterview;
+
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
@@ -88,6 +92,16 @@ public class BuyerNeed {
 		this.id = UUID.randomUUID();
 		this.memberId = memberId;
 		this.createdAt = Instant.now();
+	}
+
+	static BuyerNeed interview(UUID memberId) {
+		BuyerNeed need = new BuyerNeed(memberId);
+		need.fromInterview = true;
+		return need;
+	}
+
+	boolean interview() {
+		return Boolean.TRUE.equals(fromInterview);
 	}
 
 	void apply(BuyerNeedService.Input in) {

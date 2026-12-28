@@ -6,7 +6,6 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -16,6 +15,8 @@ import org.springframework.transaction.annotation.Transactional;
 import com.gongmae.backend.alert.AlertNotification;
 import com.gongmae.backend.alert.AlertService;
 import com.gongmae.backend.common.ApiException;
+import com.gongmae.backend.member.Favorite;
+import com.gongmae.backend.member.FavoriteRepository;
 import com.gongmae.backend.property.InputCheck;
 import com.gongmae.backend.property.PropertyType;
 import com.gongmae.backend.property.TradeType;
@@ -46,22 +47,24 @@ public class BuyerNeedService {
 	private final BuyerNeedRegionRepository regions;
 	private final AlertService alerts;
 	private final SigunguCatalog catalog;
+	private final FavoriteRepository favorites;
 
 	public BuyerNeedService(BuyerNeedRepository needs, BuyerNeedRegionRepository regions, AlertService alerts,
-			SigunguCatalog catalog) {
+			SigunguCatalog catalog, FavoriteRepository favorites) {
 		this.needs = needs;
 		this.regions = regions;
 		this.alerts = alerts;
 		this.catalog = catalog;
+		this.favorites = favorites;
 	}
 
 	public List<Need> mine(UUID memberId) {
-		return with(needs.findByMemberIdOrderByCreatedAtAsc(memberId));
+		return with(needs.findWritten(memberId));
 	}
 
 	@Transactional
 	public Need create(UUID memberId, Input input) {
-		if (needs.countByMemberId(memberId) >= MAX_NEEDS) {
+		if (needs.findWritten(memberId).size() >= MAX_NEEDS) {
 			throw ApiException.badRequest("찾는 조건은 " + MAX_NEEDS + "개까지 저장할 수 있어요.");
 		}
 		return save(new BuyerNeed(memberId), input);
@@ -77,8 +80,15 @@ public class BuyerNeedService {
 		needs.delete(find(memberId, id));
 	}
 
+	/** 집 구하기 인터뷰의 답으로 만든 조건을 통째로 바꾼다. 비우면 지운다 */
+	@Transactional
+	public void replaceInterview(UUID memberId, List<Input> inputs) {
+		needs.deleteInterview(memberId);
+		inputs.forEach(in -> save(BuyerNeed.interview(memberId), in));
+	}
+
 	private BuyerNeed find(UUID memberId, UUID id) {
-		return needs.findByIdAndMemberId(id, memberId)
+		return needs.findByIdAndMemberId(id, memberId).filter(n -> !n.interview())
 				.orElseThrow(() -> ApiException.notFound("찾는 조건을 찾지 못했어요."));
 	}
 
@@ -120,6 +130,17 @@ public class BuyerNeedService {
 				"찾던 조건에 맞는 매물이 나왔어요 · " + listing.getTitle(),
 				listing.getTradeType().label() + " · " + listing.getAddress(),
 				"LISTING:" + memberId + ":" + listing.getId()));
+		if (listing.getComplexId() == null || !listing.open()) {
+			return;
+		}
+		// 추천에서 '아직 매물이 없는 단지' 에 관심을 누른 사람
+		favorites.findByTargetTypeAndTargetId(Favorite.TargetType.COMPLEX, listing.getComplexId()).stream()
+				.map(Favorite::getMemberId).filter(m -> !m.equals(listing.getOwnerId()) && !byMember.containsKey(m))
+				.forEach(memberId -> alerts.notify(memberId, AlertNotification.KIND_LISTING_MATCH,
+						AlertNotification.TARGET_LISTING, listing.getId().toString(), "관심 단지",
+						"관심 단지에 매물이 나왔어요 · " + listing.getTitle(),
+						listing.getTradeType().label() + " · " + listing.getAddress(),
+						"LISTING:" + memberId + ":" + listing.getId()));
 	}
 
 	private List<BuyerNeed> matching(Listing listing) {
@@ -145,7 +166,10 @@ public class BuyerNeedService {
 		List<Demand> out = new ArrayList<>();
 		groups.forEach((key, list) -> {
 			int buyers = (int) list.stream().map(BuyerNeed::getMemberId).distinct().count();
-			List<Long> budgets = list.stream().map(BuyerNeed::getMaxPrice).filter(Objects::nonNull).sorted().toList();
+			// 한 사람이 조건을 여럿 적어도 예산은 한 번만 센다
+			List<Long> budgets = list.stream().filter(n -> n.getMaxPrice() != null)
+					.collect(Collectors.toMap(BuyerNeed::getMemberId, BuyerNeed::getMaxPrice, Math::max)).values()
+					.stream().sorted().toList();
 			out.add(new Demand(key.lawdCd(), key.trade(), buyers,
 					buyers >= MIN_FOR_BUDGET && budgets.size() >= MIN_FOR_BUDGET ? budgets.get(budgets.size() / 2)
 							: null));

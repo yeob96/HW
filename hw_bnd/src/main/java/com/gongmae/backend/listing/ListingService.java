@@ -30,6 +30,7 @@ import com.gongmae.backend.member.Favorite;
 import com.gongmae.backend.member.FavoriteRepository;
 import com.gongmae.backend.member.MemberLeaving;
 import com.gongmae.backend.member.MemberService;
+import com.gongmae.backend.member.SellerKind;
 import com.gongmae.backend.property.InputCheck;
 import com.gongmae.backend.property.PropertyLocator;
 import com.gongmae.backend.property.PropertyType;
@@ -145,6 +146,15 @@ public class ListingService {
 		Map<UUID, Card> cards = cards(found.getContent()).stream()
 				.collect(Collectors.toMap(c -> c.listing().getId(), Function.identity()));
 		return found.map(l -> cards.get(l.getId()));
+	}
+
+	/** 시군구들에 나온 매물 (집 구하기 추천). 내가 올린 것과 확인이 끝나지 않은 사무소의 것은 뺀다 */
+	public List<Card> openIn(Collection<String> lawdCds, UUID viewer) {
+		return cards(listings.findTop300ByLawdCdInAndStatusInAndConfirmedAtAfterOrderByCreatedAtDesc(lawdCds,
+				ListingRepository.OPEN, ListingRules.confirmedAfter()).stream()
+				.filter(l -> !l.getOwnerId().equals(viewer)).toList())
+				.stream().filter(c -> c.listing().getPostedAs() == Listing.PostedAs.OWNER || c.broker() != null)
+				.toList();
 	}
 
 	private static Specification<Listing> specification(Filter f, String money) {
@@ -313,6 +323,7 @@ public class ListingService {
 		if (listings.countByOwnerIdAndStatusIn(memberId, ListingRepository.OPEN) >= MAX_LISTINGS) {
 			throw ApiException.badRequest("매물은 " + MAX_LISTINGS + "건까지 올릴 수 있어요.");
 		}
+		members.ensureSeller(memberId, in.postedAs() == Listing.PostedAs.BROKER ? SellerKind.BROKER : SellerKind.OWNER);
 		Listing l = new Listing(memberId, in.postedAs());
 		l.apply(in, place(in));
 		listings.saveAndFlush(l);

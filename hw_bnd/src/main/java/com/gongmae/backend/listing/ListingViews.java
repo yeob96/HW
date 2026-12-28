@@ -27,14 +27,30 @@ public final class ListingViews {
 
 	public record BrokerView(UUID id, String officeName, String registrationNo, String representative,
 			String officeAddress, String phone, String intro, List<String> lawdCds, long openListings,
-			BrokerProfile.Status status, String rejectReason, Instant createdAt) {
+			BrokerProfile.Status status, String rejectReason, Instant createdAt, BusinessView business) {
 
+		/** 누구에게나 보이는 것 */
 		static BrokerView of(BrokerService.Broker b) {
+			return of(b, null);
+		}
+
+		/** 본인·관리자에게만 — 사업자등록번호까지 */
+		static BrokerView mine(BrokerService.Broker b) {
+			BrokerProfile p = b.profile();
+			return of(b, p.getBusinessNo() == null ? null
+					: new BusinessView(p.getBusinessNo(), p.getOpenedOn(), p.getBusinessCheck(), p.getBusinessMessage()));
+		}
+
+		private static BrokerView of(BrokerService.Broker b, BusinessView business) {
 			BrokerProfile p = b.profile();
 			return new BrokerView(p.getMemberId(), p.getOfficeName(), p.getRegistrationNo(), p.getRepresentative(),
 					p.getOfficeAddress(), p.getPhone(), p.getIntro(), b.lawdCds(), b.openListings(), p.getStatus(),
-					p.getRejectReason(), p.getCreatedAt());
+					p.getRejectReason(), p.getCreatedAt(), business);
 		}
+	}
+
+	public record BusinessView(String businessNo, LocalDate openedOn, BrokerProfile.BusinessCheck check,
+			String message) {
 	}
 
 	/** 목록 한 줄. 금액은 원 */
@@ -44,7 +60,7 @@ public final class ListingViews {
 			Long deposit, Long monthlyRent, Long maintenanceFee, LocalDate moveInOn, Listing.Status status,
 			String imageUrl, BrokerCard broker, Instant createdAt, Instant confirmedAt) {
 
-		static ListingCard of(ListingService.Card c) {
+		public static ListingCard of(ListingService.Card c) {
 			Listing l = c.listing();
 			return new ListingCard(l.getId(), l.getPostedAs(), l.getTradeType(), l.getPropertyType(), l.getTitle(),
 					l.getAddress(), l.getLawdCd(), l.getLat(), l.getLng(), l.getComplexId(), l.getAreaM2(),
@@ -127,13 +143,28 @@ public final class ListingViews {
 		}
 	}
 
-	/** @param side 내가 구매자 쪽인지 파는 쪽인지 */
+	/**
+	 * @param side    내가 구매자 쪽인지 파는 쪽인지
+	 * @param waiting 파는 쪽이 먼저 말을 걸고 답을 기다리는 중 — 더 보낼 수 없다
+	 * @param memo    파는 쪽만 보는 손님 메모
+	 */
 	public record RoomView(UUID id, ListingCard listing, InquiryMessage.Side side, String buyerName, MessageView last,
-			int unread, Instant lastMessageAt) {
+			int unread, Instant lastMessageAt, InquiryService.Stage stage, boolean waiting, String memo) {
 
 		static RoomView of(InquiryService.Room r) {
 			return new RoomView(r.inquiry().getId(), ListingCard.of(r.card()), r.side(), r.buyerName(),
-					MessageView.of(r.last()), r.unread(), r.inquiry().getLastMessageAt());
+					MessageView.of(r.last()), r.unread(), r.inquiry().getLastMessageAt(), r.stage(), r.waiting(),
+					r.side() == InquiryMessage.Side.SELLER ? r.inquiry().getSellerMemo() : null);
+		}
+	}
+
+	/** 파는 쪽이 보는 손님. room 이 없으면 관심만 누른 사람 — likeId 로 먼저 말을 건다 */
+	public record CustomerView(UUID likeId, RoomView room, ListingCard listing, String name,
+			InquiryService.Stage stage, Instant at) {
+
+		static CustomerView of(InquiryService.Customer c) {
+			return new CustomerView(c.likeId(), c.room() == null ? null : RoomView.of(c.room()),
+					ListingCard.of(c.card()), c.name(), c.stage(), c.at());
 		}
 	}
 

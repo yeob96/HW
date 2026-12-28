@@ -43,7 +43,7 @@ public class AssetService {
 	public record Input(String name, boolean residence, MemberProperty.Tenure tenure, PropertyType propertyType,
 			String address, String complexId, Double areaM2, Integer floorNo, Integer buildYear, LocalDate acquiredOn,
 			Long acquiredPrice, Long deposit, Long monthlyRent, Long loanBalance, Double loanRate, Long maintenanceFee,
-			Long manualValue, String memo) {
+			Long manualValue, String memo, Long loanPayment, LocalDate contractFrom, LocalDate contractTo) {
 	}
 
 	/** 시세를 어디서 가져왔는지 */
@@ -170,6 +170,9 @@ public class AssetService {
 		if (in.acquiredOn() != null && in.acquiredOn().isAfter(LocalDate.now().plusDays(1))) {
 			throw ApiException.badRequest("취득일이 오늘보다 뒤예요.");
 		}
+		if (in.contractFrom() != null && in.contractTo() != null && !in.contractTo().isAfter(in.contractFrom())) {
+			throw ApiException.badRequest("계약 만기가 시작일보다 빨라요.");
+		}
 		return new Input(InputCheck.required(in.name(), 60, "이름"), in.residence(), tenure,
 				InputCheck.required(in.propertyType(), "부동산 종류"), InputCheck.text(in.address(), 200, "주소"),
 				in.propertyType() == PropertyType.APT ? in.complexId() : null,
@@ -179,7 +182,8 @@ public class AssetService {
 				InputCheck.money(in.deposit(), "보증금"), InputCheck.money(in.monthlyRent(), "월세"),
 				InputCheck.money(in.loanBalance(), "대출"), InputCheck.range(in.loanRate(), 0, 30, "금리"),
 				InputCheck.money(in.maintenanceFee(), "관리비"), owned ? InputCheck.money(in.manualValue(), "시세") : null,
-				InputCheck.text(in.memo(), 500, "메모"));
+				InputCheck.text(in.memo(), 500, "메모"), InputCheck.money(in.loanPayment(), "월 상환액"),
+				in.contractFrom(), in.contractTo());
 	}
 
 	private Item item(MemberProperty p) {

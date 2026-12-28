@@ -131,6 +131,18 @@ public class MemberProperty {
 	@Column(name = "maintenance_fee")
 	private Long maintenanceFee;
 
+	/** 대출로 한 달에 갚는 돈(원리금). 적지 않으면 이자만 셈한다 */
+	@Column(name = "loan_payment")
+	private Long loanPayment;
+
+	/** 전세·월세면 내 계약, 가진 집을 세 줬으면 세입자의 계약 */
+	@Column(name = "contract_from")
+	private LocalDate contractFrom;
+
+	/** 계약 만기 — 갱신을 요구할 수 있는 때와 만기를 알린다 */
+	@Column(name = "contract_to")
+	private LocalDate contractTo;
+
 	/** 직접 적은 시세. 있으면 실거래 추정보다 먼저 쓴다 */
 	@Column(name = "manual_value")
 	private Long manualValue;
@@ -176,6 +188,9 @@ public class MemberProperty {
 		this.loanBalance = in.loanBalance();
 		this.loanRate = in.loanRate();
 		this.maintenanceFee = in.maintenanceFee();
+		this.loanPayment = in.loanPayment();
+		this.contractFrom = in.contractFrom();
+		this.contractTo = in.contractTo();
 		this.manualValue = in.manualValue();
 		this.memo = in.memo();
 		this.updatedAt = Instant.now();
@@ -271,6 +286,18 @@ public class MemberProperty {
 
 	public Long getMaintenanceFee() {
 		return maintenanceFee;
+	}
+
+	public Long getLoanPayment() {
+		return loanPayment;
+	}
+
+	public LocalDate getContractFrom() {
+		return contractFrom;
+	}
+
+	public LocalDate getContractTo() {
+		return contractTo;
 	}
 
 	public Long getManualValue() {

@@ -104,6 +104,52 @@ public class ComplexService {
 		return result;
 	}
 
+	/** 최근 여섯 달 새 전월세 계약의 중앙값 (만원) */
+	public record LeaseStats(long deposit, long monthlyRent, double area, int count) {
+	}
+
+	/** 계약이 없으면 null */
+	public record Leases(LeaseStats jeonse, LeaseStats monthly) {
+	}
+
+	/** @param message 새로 받지 못한 까닭. 그래도 받아 둔 계약으로 셈한 값은 온다 */
+	public record LeaseResult(Map<String, Leases> byComplex, String message) {
+	}
+
+	private static final int LEASE_MONTHS = 6;
+
+	/** 시군구들의 단지별 전세·월세 시세 — 집 구하기 추천용 */
+	public LeaseResult leases(Collection<String> lawdCds, Double areaMin, Double areaMax) {
+		String message = null;
+		for (String lawd : lawdCds) {
+			try {
+				sync.ensureRents(lawd, RtmsSyncService.monthsBack(LEASE_MONTHS + 1));
+			} catch (PublicApiException e) {
+				message = e.getMessage();
+			}
+		}
+		record Lease(double area, long deposit, long monthlyRent) {
+		}
+		Map<String, List<Lease>> byComplex = rents.findNewLeases(lawdCds, today().minusMonths(LEASE_MONTHS)).stream()
+				.filter(r -> (areaMin == null || (double) r[1] >= areaMin) && (areaMax == null || (double) r[1] <= areaMax))
+				.collect(Collectors.groupingBy(r -> (String) r[0],
+						Collectors.mapping(r -> new Lease((double) r[1], (long) r[2], (long) r[3]), Collectors.toList())));
+		Map<String, Leases> out = new java.util.HashMap<>();
+		byComplex.forEach((id, all) -> {
+			LeaseStats[] two = new LeaseStats[2];
+			for (int monthly = 0; monthly < 2; monthly++) {
+				boolean wantMonthly = monthly == 1;
+				List<Lease> some = all.stream().filter(l -> (l.monthlyRent() > 0) == wantMonthly).toList();
+				two[monthly] = some.isEmpty() ? null
+						: new LeaseStats(Math.round(ComplexStats.median(some.stream().map(l -> (double) l.deposit()).toList())),
+								Math.round(ComplexStats.median(some.stream().map(l -> (double) l.monthlyRent()).toList())),
+								ComplexStats.median(some.stream().map(Lease::area).toList()), some.size());
+			}
+			out.put(id, new Leases(two[0], two[1]));
+		});
+		return new LeaseResult(out, message);
+	}
+
 	/** 한 번에 요약하는 단지 수 */
 	static final int MAX_PICKED = 200;
 

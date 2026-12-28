@@ -16,10 +16,12 @@ final class AssetMath {
 	 * @param equity      value − liability. 시세를 모르면 null
 	 * @param gain        산 값에서 오른 돈. 산 값을 적었을 때만
 	 * @param gainPct     산 값 대비 오른 비율(%)
-	 * @param monthlyCost 한 달에 나가는 돈 — 대출 이자 + 관리비 + 내는 월세 − 받는 월세. 받는 돈이 더 많으면 음수
+	 * @param monthlyInterest 대출 이자 한 달 치 (금리로 셈)
+	 * @param monthlyLoan 대출로 한 달에 나가는 돈 — 적은 상환액, 없으면 이자
+	 * @param monthlyCost 한 달에 나가는 돈 — 대출 + 관리비 + 내는 월세 − 받는 월세. 받는 돈이 더 많으면 음수
 	 */
 	record Money(Long value, long liability, Long equity, Long gain, Double gainPct, long monthlyInterest,
-			long monthlyCost) {
+			long monthlyLoan, long monthlyCost) {
 	}
 
 	/** 자산 전체 */
@@ -38,10 +40,11 @@ final class AssetMath {
 				: null;
 		Double gainPct = gain == null ? null : Math.round(gain * 1000.0 / p.getAcquiredPrice()) / 10.0;
 		long interest = p.getLoanRate() == null ? 0 : Math.round(loan * p.getLoanRate() / 100 / 12);
+		long repay = p.getLoanPayment() == null ? interest : p.getLoanPayment();
 		long rent = orZero(p.getMonthlyRent());
 		// 가진 집을 세 준 것이면 관리비는 세입자가 낸다고 보지 않고 적은 그대로 센다 (공실·상가는 주인이 내기도 한다)
-		long monthly = interest + orZero(p.getMaintenanceFee()) + (owned ? -rent : rent);
-		return new Money(value, liability, value == null ? null : value - liability, gain, gainPct, interest, monthly);
+		long monthly = repay + orZero(p.getMaintenanceFee()) + (owned ? -rent : rent);
+		return new Money(value, liability, value == null ? null : value - liability, gain, gainPct, interest, repay, monthly);
 	}
 
 	static Total total(List<Money> list) {

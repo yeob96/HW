@@ -19,7 +19,13 @@ public interface ListingRepository extends JpaRepository<Listing, UUID>, JpaSpec
 
 	List<Listing> findByOwnerIdOrderByCreatedAtDesc(UUID ownerId);
 
+	long countByOwnerId(UUID ownerId);
+
 	long countByOwnerIdAndStatusIn(UUID ownerId, Collection<Listing.Status> statuses);
+
+	/** 시군구에 나온 매물 — 최근 것부터 */
+	List<Listing> findTop300ByLawdCdInAndStatusInAndConfirmedAtAfterOrderByCreatedAtDesc(Collection<String> lawdCds,
+			Collection<Listing.Status> statuses, Instant confirmedAfter);
 
 	/** 단지별 지금 나온 매물 수 — [complexId, 건수] */
 	default List<Object[]> countOpenByComplex(Collection<String> complexIds, Instant confirmedAfter) {

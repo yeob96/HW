@@ -72,7 +72,8 @@ public class SecurityConfig {
 				.httpBasic(basic -> basic.disable())
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers("/api/auth/me", "/api/auth/me/**", "/api/auth/social/**", "/api/alerts/**",
-								"/api/favorites/**", "/api/commute/**", "/api/assets/**", "/api/inquiries/**",
+								"/api/favorites/**", "/api/commute/**", "/api/assets/**", "/api/inquiries/**", "/api/customers", "/api/customers/**", "/api/passes", "/api/passes/**",
+								"/api/home-wish",
 								"/api/brokerages/**", "/api/buyer-needs/**", "/api/auction-notes/**",
 								"/api/listings/mine", "/api/brokers/me", "/api/brokers/reviews")
 						.authenticated()

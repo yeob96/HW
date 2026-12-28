@@ -51,11 +51,16 @@ public class AlertNotification {
 	/** 중개사무소 확인 결과 */
 	public static final String KIND_BROKER_REVIEW = "BROKER_REVIEW";
 
+	/** 전월세 계약 만기가 다가온다 */
+	public static final String KIND_CONTRACT = "CONTRACT";
+
 	/** 알림이 가리키는 것 */
 	public static final String TARGET_AUCTION = "AUCTION";
 	public static final String TARGET_LISTING = "LISTING";
 	public static final String TARGET_INQUIRY = "INQUIRY";
 	public static final String TARGET_BROKER = "BROKER";
+	/** 부동산 관리에 적어 둔 집 */
+	public static final String TARGET_ASSET = "ASSET";
 
 	/** 마감 임박 알림에 subscriptionName 대신 넣는 이름 */
 	public static final String DEADLINE_SOURCE_NAME = "관심 물건";

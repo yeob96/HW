@@ -84,6 +84,20 @@ public class Member {
 	@Column(name = "purpose", length = 20)
 	private MemberPurpose purpose;
 
+	/** 판매자 종류. 판매자로 등록하지 않았으면 null */
+	@Enumerated(EnumType.STRING)
+	@Column(name = "seller_kind", length = 10)
+	private SellerKind sellerKind;
+
+	@Column(name = "seller_since")
+	private Instant sellerSince;
+
+	/**
+	 * 관심을 누른 매물의 판매자가 먼저 채팅을 보내도 되는지. 아직 묻지 않았으면 null — 허락한 사람만 판매자의 고객 목록에 보인다
+	 */
+	@Column(name = "seller_chat_ok")
+	private Boolean sellerChatOk;
+
 	/** 자산 정보(내 집·보유 부동산·대출) 수집·이용 동의 시각. 비면 동의하지 않은 것 — 목적이 달라 '내 정보' 동의와 따로 받는다 */
 	@Column(name = "asset_consented_at")
 	private Instant assetConsentedAt;
@@ -167,6 +181,26 @@ public class Member {
 
 	void setPurpose(MemberPurpose purpose) {
 		this.purpose = purpose;
+	}
+
+	public SellerKind getSellerKind() {
+		return sellerKind;
+	}
+
+	/** 판매자로 등록하거나 종류를 바꾼다 */
+	void registerSeller(SellerKind kind) {
+		this.sellerKind = kind;
+		if (this.sellerSince == null) {
+			this.sellerSince = Instant.now();
+		}
+	}
+
+	public Boolean getSellerChatOk() {
+		return sellerChatOk;
+	}
+
+	void setSellerChatOk(boolean ok) {
+		this.sellerChatOk = ok;
 	}
 
 	public boolean assetConsented() {

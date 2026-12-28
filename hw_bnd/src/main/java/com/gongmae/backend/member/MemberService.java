@@ -82,6 +82,34 @@ public class MemberService {
 		return member;
 	}
 
+	/** 판매자로 등록하거나 일반·중개사를 바꾼다 */
+	@Transactional
+	public Member registerSeller(UUID memberId, SellerKind kind) {
+		if (kind == null) {
+			throw new Rejected(HttpStatus.BAD_REQUEST, "일반 판매자와 중개사 가운데 골라 주세요.");
+		}
+		Member member = get(memberId);
+		member.registerSeller(kind);
+		return member;
+	}
+
+	/** 관심 누른 매물의 판매자가 먼저 채팅을 보내도 되는지 */
+	@Transactional
+	public Member setSellerChatOk(UUID memberId, boolean ok) {
+		Member member = get(memberId);
+		member.setSellerChatOk(ok);
+		return member;
+	}
+
+	/** 판매자로 등록하지 않고 매물부터 올렸으면 그때 등록한 것으로 본다 */
+	@Transactional
+	public void ensureSeller(UUID memberId, SellerKind kind) {
+		Member member = get(memberId);
+		if (member.getSellerKind() == null) {
+			member.registerSeller(kind);
+		}
+	}
+
 	/** 서비스를 쓰는 목적을 바꾼다. null 이면 아직 안 고른 상태로 */
 	@Transactional
 	public Member setPurpose(UUID memberId, MemberPurpose purpose) {

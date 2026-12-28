@@ -233,7 +233,12 @@ public class RtmsSyncService {
 	 * 활용신청이 안 돼 있으면 PublicApiException(NOT_REGISTERED).
 	 */
 	public void ensureRents(String lawdCd) {
-		ensure("RENT", lawdCd, recentMonths(), false, ym -> syncRents(lawdCd, ym));
+		ensureRents(lawdCd, recentMonths());
+	}
+
+	/** 지정한 달만 (집 구하기 추천은 최근 여섯 달이면 된다) */
+	public void ensureRents(String lawdCd, List<String> yearMonths) {
+		ensure("RENT", lawdCd, yearMonths, false, ym -> syncRents(lawdCd, ym));
 	}
 
 	/** 밤에 미리 받은 결과 — 받은 달 수, 아직 싱싱해 건너뛴 달 수, 실패한 달 수, 멈춘 까닭(종류별) */

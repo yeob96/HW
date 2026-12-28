@@ -38,6 +38,13 @@ interface AptRentRepository extends JpaRepository<AptRent, java.util.UUID> {
 	int deleteMonth(@Param("lawdCd") String lawdCd, @Param("ym") String ym);
 
 	List<AptRent> findByComplexIdOrderByDealDateDesc(String complexId);
+
+	/** 새로 맺은 전월세만 (갱신은 시세보다 낮다) — [complexId, 면적, 보증금, 월세, 계약일] */
+	@Query("""
+			select r.complexId, r.area, r.deposit, r.monthlyRent, r.dealDate from AptRent r
+			where r.lawdCd in :lawdCds and r.dealDate >= :from and (r.contractType is null or r.contractType <> '갱신')
+			""")
+	List<Object[]> findNewLeases(@Param("lawdCds") Collection<String> lawdCds, @Param("from") LocalDate from);
 }
 
 interface HouseTradeRepository extends JpaRepository<HouseTrade, java.util.UUID> {
