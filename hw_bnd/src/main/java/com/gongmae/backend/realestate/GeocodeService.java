@@ -9,6 +9,7 @@ import java.util.concurrent.CompletionException;
 import java.util.concurrent.Executor;
 
 import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -158,9 +159,13 @@ public class GeocodeService {
 			return g.found() ? Optional.of(new KakaoLocalClient.LatLng(g.getLat(), g.getLng())) : Optional.empty();
 		}
 		Optional<KakaoLocalClient.LatLng> found = address ? kakao.geocode(query) : kakao.keyword(query);
-		tx.executeWithoutResult(status -> cache.save(
-				new GeoCache(key, found.map(KakaoLocalClient.LatLng::lat).orElse(null),
-						found.map(KakaoLocalClient.LatLng::lng).orElse(null))));
+		try {
+			tx.executeWithoutResult(status -> cache.save(
+					new GeoCache(key, found.map(KakaoLocalClient.LatLng::lat).orElse(null),
+							found.map(KakaoLocalClient.LatLng::lng).orElse(null))));
+		} catch (DataIntegrityViolationException e) {
+			// 같은 주소를 다른 요청(또는 지번이 같은 옆 단지)이 방금 먼저 저장했다 — 찾은 좌표는 그대로 쓴다
+		}
 		return found;
 	}
 }

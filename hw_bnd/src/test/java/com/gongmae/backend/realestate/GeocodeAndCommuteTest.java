@@ -2,15 +2,21 @@ package com.gongmae.backend.realestate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import com.gongmae.backend.realestate.FakeHttpServer.Reply;
@@ -107,6 +113,20 @@ class GeocodeAndCommuteTest {
 
 			assertThat(server.requests).hasSize(3);
 			assertThat(service.isConfigured()).isTrue();
+		}
+	}
+
+	@Test
+	@DisplayName("같은 주소를 다른 요청이 먼저 저장해 캐시 저장이 거절돼도 찾은 좌표는 돌려준다")
+	void savedByOtherRequestFirst() throws Exception {
+		GeoCacheRepository taken = mock(GeoCacheRepository.class);
+		when(taken.findById(anyString())).thenReturn(Optional.empty());
+		when(taken.save(any())).thenThrow(new DataIntegrityViolationException("geo_cache 고유 키"));
+		try (FakeHttpServer server = new FakeHttpServer(uri -> Reply.json(FOUND))) {
+			KakaoLocalClient kakao = new KakaoLocalClient(objectMapper, server.baseUrl(), "k");
+			GeocodeService service = new GeocodeService(kakao, sigungu, taken, complexes, tx, Runnable::run);
+
+			assertThat(service.address("서울 종로구 " + unique() + " 1")).contains(new KakaoLocalClient.LatLng(37.57, 126.97));
 		}
 	}
 
