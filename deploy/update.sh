@@ -13,6 +13,10 @@ fi
 git pull --ff-only
 
 docker compose up -d --build
+# Caddyfile 만 바뀌면 compose 는 Caddy 를 그대로 둔다 — 설정을 검사하고 다시 만든다. 틀렸으면 여기서 멈추고 쓰던 Caddy 가 계속 돈다
+# (</dev/null: 자동 배포는 이 스크립트를 표준입력으로 흘려 넣는 셸에서 부른다. 나머지 줄을 삼키지 않게)
+docker compose run --rm --no-deps -T caddy caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile < /dev/null
+docker compose up -d --no-deps --force-recreate caddy
 # 새 이미지로 바꾸고 남은 옛 이미지 정리
 docker image prune -f > /dev/null
 

@@ -13,6 +13,9 @@
 			max_size 25MB
 		}
 		reverse_proxy backend:8080 {
+			# X-Forwarded-* 는 Caddy 가 새로 쓰지만 Forwarded 는 손님이 보낸 그대로 넘어간다.
+			# 스프링은 그쪽을 먼저 믿어 IP 를 속여 접근 한도(AccessGuard)를 피할 수 있다 — 지운다
+			header_up -Forwarded
 			# 분석·JEV 요청은 LLM 호출 때문에 오래 걸릴 수 있다
 			transport http {
 				read_timeout 120s
