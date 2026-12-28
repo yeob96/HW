@@ -2,6 +2,7 @@ import { type ReactNode, useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { type SocialProvider, fetchSocialProviders, signupPendingSocial, socialLoginUrl } from '../api/client'
 import { useAuthStore } from '../store/authStore'
+import { AI_CONNECT_PATH, rememberAiConnect } from '../utils/aiConnect'
 import { markSocialTry, readLastLogin, saveLastLogin } from '../utils/lastLogin'
 import { useConsent } from '../utils/useConsent'
 import { SOCIAL_NAMES, clearPendingSocial, readPendingSocial } from '../utils/pendingSocial'
@@ -338,7 +339,8 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
                   const result = await acceptToken(res.token)
                   if (!result.ok) throw new Error(result.error)
                   onClose()
-                  navigate('/profile', { state: { notice: { kind: 'welcome', provider: pending.provider } satisfies ProfileNotice } })
+                  // AI 연결을 허락하던 중이면 그 화면에 그대로
+                  if (window.location.pathname !== AI_CONNECT_PATH) navigate('/profile', { state: { notice: { kind: 'welcome', provider: pending.provider } satisfies ProfileNotice } })
                 } catch (e) {
                   clearPendingSocial()
                   setPending(null)
@@ -384,7 +386,11 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
                     <a
                       key={p}
                       href={socialLoginUrl(p)}
-                      onClick={() => markSocialTry(p)}
+                      onClick={() => {
+                        markSocialTry(p)
+                        // AI 연결 허락 화면에서 떠나면 로그인하고 그리로 돌아온다
+                        rememberAiConnect(window.location.pathname, window.location.search)
+                      }}
                       aria-label={`${SOCIAL_STYLE[p].name}로 ${mode === 'login' ? '로그인' : '가입하기'}${recent ? ' (최근 로그인)' : ''}`}
                       className={[
                         'relative flex flex-col items-center gap-1.5 rounded-2xl border py-3 transition-colors',

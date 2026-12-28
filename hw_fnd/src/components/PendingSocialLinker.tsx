@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { ApiError, linkPendingSocial } from '../api/client'
 import { useAuthStore } from '../store/authStore'
+import { AI_CONNECT_PATH } from '../utils/aiConnect'
 import { SOCIAL_NAMES, clearPendingSocial, readPendingSocial } from '../utils/pendingSocial'
 
 /** 회원정보 화면 위에 한 번 띄우는 안내 (navigate state) */
@@ -23,14 +24,20 @@ export function PendingSocialLinker() {
     if (!pending) return
     busy.current = true
     clearPendingSocial()
+    // AI 연결을 허락하던 중이면 회원정보로 데려가지 않는다 — 연결 요청의 값을 잃지 않게
+    const show = (notice: ProfileNotice) => {
+      const { pathname, search } = window.location
+      if (pathname === AI_CONNECT_PATH) navigate(pathname + search, { replace: true, state: { notice } })
+      else navigate('/profile', { state: { notice } })
+    }
     linkPendingSocial(pending.code)
       .then(async () => {
         await refreshMe()
-        navigate('/profile', { state: { notice: { kind: 'linked', provider: pending.provider } satisfies ProfileNotice } })
+        show({ kind: 'linked', provider: pending.provider })
       })
       .catch((err) => {
         const text = err instanceof ApiError && err.message ? err.message : `${SOCIAL_NAMES[pending.provider]} 계정을 연결하지 못했어요.`
-        navigate('/profile', { state: { notice: { kind: 'error', text } satisfies ProfileNotice } })
+        show({ kind: 'error', text })
       })
       .finally(() => {
         busy.current = false

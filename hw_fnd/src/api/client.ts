@@ -452,6 +452,8 @@ export interface MeView {
   aiJudgeOk?: boolean
   /** 이용이 정지됐으면 그 까닭. until 이 null 이면 영구 정지 */
   stop?: { until: string | null; reason: string } | null
+  /** 내 AI 연결을 쓸 수 있는지 — 서버에서 꺼 두면 false (예전 서버면 없음) */
+  aiAccess?: boolean
 }
 
 /** OWNER 내 집을 직접 내놓는 사람 · BROKER 중개사무소 */

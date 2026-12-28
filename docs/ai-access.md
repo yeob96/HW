@@ -5,7 +5,7 @@
 > **지금은 꺼져 있다.** `APP_AI_ACCESS_ENABLED` 의 기본값은 `false` 이고, 운영자가 켜기로 정하기 전에는 로컬·배포 어디서도 켜지 않는다.
 > 꺼져 있으면 아래 주소가 모두 404 다 (`AiAccessOffTest`).
 >
-> 서버와 앞단(Caddy·nginx·Vite) 설정은 됐고, **화면 두 개는 아직 없다** — 허락 화면 `/ai/connect` 와 회원정보의 '연결한 AI'. 화면이 없으면 켜도 연결을 끝낼 수 없다.
+> 서버, 앞단(Caddy·nginx·Vite) 설정, 화면 두 개(허락 화면 `/ai/connect` 와 회원정보의 '연결한 AI')까지 만들었다. 실제 Claude·ChatGPT 로는 아직 연결해 보지 않았다.
 
 ## 흐름
 
@@ -32,6 +32,15 @@ AI 는 비밀번호와 로그인 토큰을 보지 못한다. AI 의 토큰으로
 | `get_home_interview` | 이미 답한 것과 남은 질문 |
 | `save_home_interview` | 답 저장. 보낸 칸만 바뀐다. 사이트의 인터뷰와 같은 답(`home_wish`)을 쓴다 |
 | `recommend_homes` | 맞는 집 5곳씩, 4쪽까지. 이미 좋아요·넘기기·안 보기 한 것은 빠진다 |
+
+## 화면
+
+| 화면 | 하는 일 |
+|---|---|
+| 허락 화면 `/ai/connect` (`pages/AiConnectPage`) | 주소의 값(`client_id` 등)을 `check` 로 확인해 어느 서비스인지 보여 주고, 로그인·가입·약관 동의를 마치면 허락·거절을 받는다. 소셜 로그인은 사이트를 떠났다 오므로 주소의 값을 탭(sessionStorage, 10분)에 적어 두고 `/auth/callback` 에서 되돌아온다 (`utils/aiConnect`) |
+| 회원정보의 '연결한 AI' (`/profile?tab=ai`) | `me.aiAccess` 가 true 일 때만 보인다. 연결 주소 복사, 연결한 서비스 목록, 끊기 |
+
+허락 화면은 다른 사이트의 틀(iframe) 안에서 열리지 않는다 — nginx 가 `X-Frame-Options`·`frame-ancestors` 를 붙이고 화면도 스스로 확인한다.
 
 ## 막아 둔 것
 
@@ -72,8 +81,7 @@ AI 연결과 상관없이 API 전체에는 `config/AccessGuard` 가 있다 (기�
 
 ## 켜기 전에 할 일
 
-1. `/ai/connect` 와 회원정보의 '연결한 AI' 화면을 만든다.
-2. 개인정보 처리방침(`hw_fnd/src/legal/privacy.ts`)에 AI 연결을 적는다 — 회원이 연결하면 인터뷰 답과 추천 요약이 그 AI 회사로 간다.
-3. https 주소로 열린 시험 서버에서 실제 Claude·ChatGPT 로 연결해 본다. 지금까지는 자동 시험(`AiAccessTest`)으로만 확인했다.
-4. `APP_FRONTEND_URL` 이 사람들이 여는 주소와 같은지 본다. 토큰과 연결 주소가 이 값으로 만들어진다.
-5. 운영자가 정하면 `.env` 에 `APP_AI_ACCESS_ENABLED=true` 를 넣고 백엔드를 다시 켠다. 끄면 연결해 둔 AI 도 바로 못 쓴다.
+1. 개인정보 처리방침(`hw_fnd/src/legal/privacy.ts`)에 AI 연결을 적는다 — 회원이 연결하면 인터뷰 답과 추천 요약이 그 AI 회사로 간다.
+2. https 주소로 열린 시험 서버에서 실제 Claude·ChatGPT 로 연결해 본다. 지금까지는 자동 시험(`AiAccessTest`)과 H2 시험 서버의 화면(가입 → 허락 → 토큰 → 끊기)으로만 확인했다.
+3. `APP_FRONTEND_URL` 이 사람들이 여는 주소와 같은지 본다. 토큰과 연결 주소가 이 값으로 만들어진다.
+4. 운영자가 정하면 `.env` 에 `APP_AI_ACCESS_ENABLED=true` 를 넣고 백엔드를 다시 켠다. 끄면 연결해 둔 AI 도 바로 못 쓴다.

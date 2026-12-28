@@ -6,6 +6,7 @@ import { PendingSocialLinker } from './components/PendingSocialLinker'
 import { SellerChatPrompt } from './components/SellerChatPrompt'
 import { AccountNotices } from './components/safety/AccountNotices'
 import { SafetyDialogs } from './components/safety/SafetyDialogs'
+import { AiConnectPage } from './pages/AiConnectPage'
 import { AlertsPage } from './pages/AlertsPage'
 import { AnalysisPage } from './pages/AnalysisPage'
 import { AptMapPage } from './pages/AptMapPage'
@@ -106,6 +107,7 @@ function App() {
         <Route path="/auction/:id" element={<OnbidDetailPage />} />
         <Route path="/favorites" element={<FavoritesPage />} />
         <Route path="/auth/callback" element={<AuthCallbackPage />} />
+        <Route path="/ai/connect" element={<AiConnectPage />} />
         <Route path="/profile" element={<ProfilePage />} />
         <Route path="/alerts" element={<AlertsPage />} />
         <Route path="/analysis" element={<AnalysisPage />} />

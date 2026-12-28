@@ -1,6 +1,7 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { login as verifyPassword } from '../api/client'
+import { AiConnectSection } from '../components/AiConnectSection'
 import { AuctionFavoriteList } from '../components/AuctionFavoriteList'
 import { MemberInfoEditor } from '../components/MemberInfoEditor'
 import type { ProfileNotice } from '../components/PendingSocialLinker'
@@ -16,7 +17,7 @@ import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
 const inputClass =
   'w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-400'
 
-type Tab = 'profile' | 'info' | 'seller' | 'safety' | 'auctions'
+type Tab = 'profile' | 'info' | 'seller' | 'safety' | 'auctions' | 'ai'
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'profile', label: '기본 정보' },
@@ -24,6 +25,7 @@ const TABS: { key: Tab; label: string }[] = [
   { key: 'seller', label: '판매자' },
   { key: 'safety', label: '차단·신고' },
   { key: 'auctions', label: '관심 공매' },
+  { key: 'ai', label: '연결한 AI' },
 ]
 
 /** 비밀번호를 다시 묻는 탭 — 개인 정보를 고치거나 보는 곳 */
@@ -62,8 +64,17 @@ export function ProfilePage() {
   // 탭은 주소(?tab=)에 — 계정 메뉴의 '판매자 등록' 이나 공고 상세의 '판정 기록 남기기' 가 바로 그 탭을 연다
   const [params, setParams] = useSearchParams()
   const wanted = params.get('tab')
-  const activeTab: Tab = TABS.find((x) => x.key === wanted)?.key ?? 'profile'
+  // 'AI 연결' 은 서버에서 켠 때만 (꺼져 있으면 me.aiAccess 가 false)
+  const tabs = TABS.filter((x) => x.key !== 'ai' || user?.aiAccess)
+  const activeTab: Tab = tabs.find((x) => x.key === wanted)?.key ?? 'profile'
   const setActiveTab = (tab: Tab) => setParams(tab === 'profile' ? {} : { tab }, { replace: true })
+  // 휴대폰에서는 탭 줄이 옆으로 넘친다 — 열린 탭이 보이게 밀어 둔다 (세로 위치는 그대로)
+  const tabRow = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    const row = tabRow.current
+    const on = row?.querySelector<HTMLElement>('[aria-current]')
+    if (row && on) row.scrollLeft = on.offsetLeft - row.offsetLeft - (row.clientWidth - on.offsetWidth) / 2
+  }, [activeTab, tabs.length])
   const [unlocked, setUnlocked] = useState(false)
   const [gatePassword, setGatePassword] = useState('')
   const [gateError, setGateError] = useState('')
@@ -153,11 +164,12 @@ export function ProfilePage() {
       <h1 className="text-lg font-semibold text-slate-900">회원정보 수정</h1>
       <NoticeBanner notice={notice} missing={missingProfileFields(user)} />
 
-      <div className="mt-6 flex gap-4 overflow-x-auto border-b border-slate-100 [scrollbar-width:none]">
-        {TABS.map((tab) => (
+      <div ref={tabRow} className="mt-6 flex gap-4 overflow-x-auto border-b border-slate-100 [scrollbar-width:none]">
+        {tabs.map((tab) => (
           <button
             key={tab.key}
             onClick={() => setActiveTab(tab.key)}
+            aria-current={activeTab === tab.key ? 'page' : undefined}
             className={[
               'cursor-pointer border-b-2 px-1 py-2 text-sm font-medium whitespace-nowrap transition-colors',
               activeTab === tab.key
@@ -277,6 +289,8 @@ export function ProfilePage() {
           {activeTab === 'safety' && <SafetySection />}
 
           {activeTab === 'auctions' && <AuctionFavoriteList ids={user.likedAuctionIds} onRemove={toggleLikeAuction} />}
+
+          {activeTab === 'ai' && <AiConnectSection />}
         </>
       )}
       <LegalLinks className="mt-10 justify-center" />
