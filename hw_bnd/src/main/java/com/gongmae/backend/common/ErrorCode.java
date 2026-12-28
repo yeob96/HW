@@ -22,6 +22,8 @@ public enum ErrorCode {
 	CONFLICT(HttpStatus.CONFLICT),
 	PAYLOAD_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE),
 	UNSUPPORTED_MEDIA_TYPE(HttpStatus.UNSUPPORTED_MEDIA_TYPE),
+	/** 한 사람이 너무 많이 불렀다 (config/AccessGuard) */
+	TOO_MANY_REQUESTS(HttpStatus.TOO_MANY_REQUESTS),
 	/** 외부 API 호출 한도 초과 */
 	QUOTA_EXCEEDED(HttpStatus.TOO_MANY_REQUESTS),
 	/** 외부 API 가 오류를 줬거나 응답이 없음 */

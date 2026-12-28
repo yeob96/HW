@@ -33,6 +33,11 @@ public class HomeWishService {
 		return wishes.findById(memberId).map(HomeWish::wish);
 	}
 
+	/** 저장하지 않고 살피기만 한다. 어긋나면 400 */
+	public void check(Wish input) {
+		input.checked(catalog);
+	}
+
 	@Transactional
 	public Wish save(UUID memberId, Wish input) {
 		Wish wish = input.checked(catalog);

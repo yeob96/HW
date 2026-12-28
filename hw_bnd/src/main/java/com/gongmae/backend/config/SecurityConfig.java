@@ -78,6 +78,10 @@ public class SecurityConfig {
 								"/api/brokerages/**", "/api/buyer-needs/**", "/api/auction-notes/**",
 								"/api/listings/mine", "/api/brokers/me", "/api/brokers/reviews")
 						.authenticated()
+						// AI 연결 — 어느 서비스의 요청인지 보기(/check)와 거절(/refuse)은 로그인 전에도 된다
+						.requestMatchers(HttpMethod.POST, "/api/ai/connections").authenticated()
+						.requestMatchers(HttpMethod.GET, "/api/ai/connections").authenticated()
+						.requestMatchers(HttpMethod.DELETE, "/api/ai/connections/**").authenticated()
 						// 매물·중개사무소는 누구나 보고, 올리기·고치기만 로그인
 						.requestMatchers(HttpMethod.POST, "/api/listings/**", "/api/brokers/**").authenticated()
 						.requestMatchers(HttpMethod.PUT, "/api/listings/**", "/api/brokers/**").authenticated()

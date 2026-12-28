@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.security.oauth2.jwt.Jwt;
@@ -35,10 +36,13 @@ public class AuthController {
 	private final AdminAccess admins;
 	private final SellerStatus.Reader sellers;
 	private final StandingService standing;
+	private final boolean aiAccess;
 
 	public AuthController(MemberService members, JwtService jwt, SocialProviders providers,
 			SocialLoginFlow socialFlow, WorkplaceService workplaces, AdminAccess admins,
-			SellerStatus.Reader sellers, StandingService standing) {
+			SellerStatus.Reader sellers, StandingService standing,
+			@Value("${app.ai-access.enabled:false}") boolean aiAccess) {
+		this.aiAccess = aiAccess;
 		this.members = members;
 		this.sellers = sellers;
 		this.standing = standing;
@@ -82,7 +86,7 @@ public class AuthController {
 	public record MeView(String id, String loginId, String displayName, String email, String phone, String address,
 			boolean hasPassword, List<SocialView> socialAccounts, List<String> defaultRegions,
 			Member.Workplace workplace, boolean admin, MemberPurpose purpose, SellerStatus seller,
-			Boolean sellerChatOk, boolean termsAgreed, boolean aiJudgeOk, Stop stop) {
+			Boolean sellerChatOk, boolean termsAgreed, boolean aiJudgeOk, Stop stop, boolean aiAccess) {
 	}
 
 	/** @param until 정지가 끝나는 때. 영구 정지면 null */
@@ -245,7 +249,8 @@ public class AuthController {
 		return new MeView(m.getId().toString(), m.getLoginId(), m.displayName(), m.getEmail(), m.getPhone(),
 				m.getAddress(), m.getPasswordHash() != null, socials, m.defaultRegions(), m.workplace(),
 				admins.isAdmin(m), m.getPurpose(), sellers.of(m), m.getSellerChatOk(), m.termsAgreed(), m.aiJudgeOk(),
-				standing.stopped(m.getId()).map(s -> new Stop(s.getEndsAt(), s.getExplanation())).orElse(null));
+				standing.stopped(m.getId()).map(s -> new Stop(s.getEndsAt(), s.getExplanation())).orElse(null),
+				aiAccess);
 	}
 
 	static UUID memberId(Jwt principal) {
