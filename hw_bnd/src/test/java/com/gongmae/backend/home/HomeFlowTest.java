@@ -1,5 +1,6 @@
 package com.gongmae.backend.home;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.hamcrest.Matchers.hasItem;
 import static org.hamcrest.Matchers.not;
 import static org.mockito.ArgumentMatchers.any;
@@ -16,12 +17,16 @@ import java.util.UUID;
 
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
 
 import com.gongmae.backend.PlatformTestSupport;
 import com.gongmae.backend.realestate.ComplexService;
 
 /** 인터뷰 저장 → 추천 → 넘기기, 맞는 매물 알림 */
 class HomeFlowTest extends PlatformTestSupport {
+
+	@Autowired
+	private HomeWishRepository wishes;
 
 	/** 강남구 매매·전세 아파트, 가진 돈 8억 + 대출 2억, 50㎡ 이상 */
 	private static final String WISH = """
@@ -52,6 +57,17 @@ class HomeFlowTest extends PlatformTestSupport {
 		get("/api/buyer-needs", me).andExpect(jsonPath("$.length()").value(0));
 		delete("/api/home-wish", me).andExpect(status().isNoContent());
 		get("/api/home-wish", me).andExpect(status().isNoContent());
+	}
+
+	@Test
+	@DisplayName("탈퇴하면 인터뷰 답도 함께 지워진다")
+	void wishLeavesWithMember() throws Exception {
+		String me = signup();
+		put("/api/home-wish", me, WISH).andExpect(status().isOk());
+		UUID id = UUID.fromString(read(get("/api/auth/me", me), "$.id"));
+		assertThat(wishes.existsById(id)).isTrue();
+		post("/api/auth/me/delete", me, "{\"currentPassword\":\"password-123\"}").andExpect(status().isNoContent());
+		assertThat(wishes.existsById(id)).isFalse();
 	}
 
 	@Test

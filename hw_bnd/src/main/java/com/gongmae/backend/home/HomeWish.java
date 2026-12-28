@@ -16,7 +16,7 @@ import jakarta.persistence.FetchType;
 import jakarta.persistence.ForeignKey;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
-import jakarta.persistence.OneToOne;
+import jakarta.persistence.ManyToOne;
 import jakarta.persistence.Table;
 
 import org.hibernate.annotations.OnDelete;
@@ -40,7 +40,8 @@ public class HomeWish {
 	@Column(name = "member_id")
 	private UUID memberId;
 
-	@OneToOne(fetch = FetchType.LAZY)
+	// 1:1 이지만 @OneToOne 으로 두면 Hibernate 가 외래키를 만들지 않아 탈퇴해도 답이 남는다 (AnalysisResultEntity 와 같다)
+	@ManyToOne(fetch = FetchType.LAZY)
 	@JoinColumn(name = "member_id", insertable = false, updatable = false,
 			foreignKey = @ForeignKey(name = "fk_home_wish_member"))
 	@OnDelete(action = OnDeleteAction.CASCADE)
