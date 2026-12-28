@@ -1178,9 +1178,9 @@ erDiagram
 
 | 도메인 | 테이블 | 외래키 |
 |---|---|---|
-| 회원 추가 정보 ([member-info.md](member-info.md)) | `member_household`, `member_child`, `member_education`, `member_work`, `member_income`, `member_asset`, `member_debt`, `member_vehicle`, `member_housing` | `member_id` → `app_member` CASCADE |
+| 회원 청약·임대 정보 ([member-info.md](member-info.md)) | `member_household`, `member_child`, `member_education`, `member_work`, `member_income`, `member_asset`, `member_debt`, `member_vehicle`, `member_housing` | `member_id` → `app_member` CASCADE |
 | 〃 기록 | `member_info_log`, `member_apply_snapshot` | 〃 |
-| 커뮤니티 | `community_post`(답글은 `parent_id`), `community_image`, `community_report`, `community_block` | 글·회원에 CASCADE |
+| 커뮤니티 | `community_post`(답글은 `parent_id`), `community_image`, `community_block`(이제 매물·채팅까지 함께 쓰는 사람 차단) | 글·회원에 CASCADE |
 | 조회 수 | `item_view_daily` (대상·날짜마다 한 행) | 없음 |
 | 단지 정보 | `apt_complex_building`(건축물대장), `apt_complex_dong`(동 자리), `apt_complex_parcel`(대지 경계) | 없음 — 단지 id 를 PK 로 쓰는 캐시 |
 | 운영 | `retention_run` (보존 기간 정리 이력) | 없음 |
@@ -1195,3 +1195,42 @@ erDiagram
 | 테이블만 있고 쓰지 않는 것 6개 — `analysis_tenant`·`finding_evidence`, `knowledge_document`·`knowledge_chunk`, `outbox_event`·`processed_message` | 그대로 둠 | 근거 문서(RAG)와 메시지 큐를 도입할지 정한 뒤 쓰거나 지운다 |
 | `alert_subscription` 의 쉼표 문자열 | 그대로 둠 | 구독이 늘면 `buyer_need_region` 처럼 나눈다 |
 | "수락은 한 곳만"이 코드에만 있음 | 매물 행을 잠그고 확인 | Oracle 함수 기반 유일 인덱스를 손으로 건다 (`ddl-auto` 로는 못 만든다) |
+
+## 10. 집 구하기 · 신고와 제재 · AI 연결 (2026-12-28)
+
+### 10.1 새 테이블
+
+| 테이블 | 한 행 | 유일 | 외래키 |
+|---|---|---|---|
+| `home_wish` | 회원의 인터뷰 답 하나 — 지금 집, 지역(1~5), 형태·거래, 돈, 다니는 곳까지 시간, 중요한 것 | `member_id` 가 PK | 회원 CASCADE |
+| `member_pass` | 추천에서 넘긴 것. `hidden` 이면 '안 보기' | 회원 + 대상 | 회원 CASCADE |
+| `member_report` | 신고 하나 — 까닭 여러 개, 글, 그때의 증거 사본, 판단한 쪽(`track`)과 결과 | 신고한 사람 + 대상 + `report_round` | 신고한 회원 CASCADE, 신고당한 회원은 탈퇴하면 비움 |
+| `member_report_image` | 증거 사진 (파일은 저장소, 표에는 열쇠만) | — | 신고 CASCADE |
+| `member_sanction` | 제재 하나 — 경고·기간 정지·영구 정지, 근거, 기간, 이의신청과 답 | — | 회원 CASCADE |
+| `barred_identity` | 영구 정지된 사람이 다시 가입하지 못하게 1년 동안 두는 해시 | 해시 | 없음 — 탈퇴해도 남는다 |
+| `ai_connection` | 회원이 연결한 AI 서비스 하나. 토큰은 해시만 ([ai-access.md](ai-access.md)) | 회원 + 서비스 | 회원 CASCADE |
+| `address_cache` | 적힌 주소 → 도로명주소·우편번호 | 주소가 PK | 없음 |
+| `house_rent` | 연립·오피스텔·단독 전월세 실거래 | — | 없음 |
+
+채팅은 앞의 신고가 처리된 뒤 새로 오간 말로 다시 신고할 수 있어 `report_round` 로 가른다. 다른 대상은 한 번만 신고한다.
+
+### 10.2 기존 테이블에 늘어난 열
+
+모두 비울 수 있어 이미 있는 행을 건드리지 않는다.
+
+| 테이블 | 열 |
+|---|---|
+| `app_member` | `seller_kind`, `seller_since`, `seller_chat_ok`, `ai_judge_ok`, `terms_version`, `terms_agreed_at` |
+| `broker_profile` | `business_no`(유일), `opened_on`, `business_check`, `business_message`, `business_checked_at` |
+| `member_property` | `loan_payment`, `contract_from`, `contract_to` |
+| `buyer_need` | `from_interview` |
+| `listing` | `held_from` — 신고로 내리기 전의 상태 |
+| `listing_inquiry` | `seller_memo` |
+| `community_post` | `held_at` |
+
+`community_report` 는 `member_report` 가 대신한다. 엔티티만 없앴고 **DB 의 표와 옛 신고는 그대로 남아 있다**.
+
+### 10.3 Oracle 에 적용할 때
+
+이 버전의 백엔드를 처음 띄우면 `ddl-auto: update` 가 위의 표와 열을 만든다. 운영과 같은 DB 이므로 로컬에서 띄워도 만들어진다.
+2026-12-28 에 코드로 살핀 것: 늘어난 열에 NOT NULL 이 없고, 표·열 이름에 Oracle 예약어가 없으며, 코드값이 열 길이를 넘지 않는다. **실제 Oracle 에서는 아직 띄워 보지 않았다** — 확인은 H2 에서만 했다.

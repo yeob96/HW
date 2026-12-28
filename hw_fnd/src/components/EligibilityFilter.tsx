@@ -13,11 +13,11 @@ import { CheckOption, LabeledSelect } from './ListTemplate'
 /**
  * 검색 칸의 "신청 가능한 공고만" 줄 (임대·분양 공통).
  * 켜면 옆에 "확인 필요 제외"(기본 끔)·"내 조건" 이 스르륵 나오고, 조건을 아직 안 골랐으면 조건 칸이 펼쳐진다.
- * 여기서 고른 조건은 저장하지 않는다 (store/eligibilityStore.ts). 회원정보의 '추가 정보'에 적어 둔 값이 있으면 불러다 채운다
- * — 처음 켤 때 조건이 비어 있으면 저절로, 그 뒤에는 '추가 정보에서 불러오기' 로.
+ * 여기서 고른 조건은 저장하지 않는다 (store/eligibilityStore.ts). 회원정보의 '청약·임대 정보'에 적어 둔 값이 있으면 불러다 채운다
+ * — 처음 켤 때 조건이 비어 있으면 저절로, 그 뒤에는 '청약·임대 정보에서 불러오기' 로.
  */
 
-/** 추가 정보를 불러온 결과 — 세대 월소득은 %로 바꾸지 않고 합계만 알려 준다 */
+/** 청약·임대 정보를 불러온 결과 — 세대 월소득은 %로 바꾸지 않고 합계만 알려 준다 */
 type InfoNote = { state: 'loading' } | { state: 'done'; income: number; size: number } | { state: 'none' } | { state: 'error' }
 export function EligibilityFilter({ counts }: { counts: VerdictCounts | null }) {
   const user = useCurrentUser()
@@ -46,7 +46,7 @@ export function EligibilityFilter({ counts }: { counts: VerdictCounts | null }) 
   const toggle = (v: boolean) => {
     if (v && !user) return openAuthModal(AUTH_REQUIRED_MESSAGE)
     setEnabled(v)
-    // 처음 켤 때 조건이 비어 있으면 조건 칸부터 — 추가 정보가 있으면 채워서
+    // 처음 켤 때 조건이 비어 있으면 조건 칸부터 — 청약·임대 정보가 있으면 채워서
     if (v && filled === 0) {
       setFormOpen(true)
       void loadFromInfo()
@@ -153,7 +153,7 @@ function ProfileForm({ profile: p, note, onLoad }: { profile: EligibilityProfile
       </div>
       <div className="mt-3 flex flex-wrap items-start gap-x-4 gap-y-1 border-t border-neutral-100 pt-2.5 text-xs text-neutral-500 dark:border-neutral-800 dark:text-neutral-400">
         <p className="min-w-0 flex-1 break-keep">
-          🔒 여기서 고른 조건은 <b>저장하지 않아요</b> — 새로고침하거나 로그아웃하면 지워져요. 회원정보의 추가 정보에 적어 두면 불러올 수 있어요. 판정은 참고용이에요: 자산·자동차 기준, 규제지역·공고별 세부 조건은 공고문에서 확인하세요 (
+          🔒 여기서 고른 조건은 <b>저장하지 않아요</b> — 새로고침하거나 로그아웃하면 지워져요. 회원정보의 ‘청약·임대 정보’에 적어 두면 불러올 수 있어요. 판정은 참고용이에요: 자산·자동차 기준, 규제지역·공고별 세부 조건은 공고문에서 확인하세요 (
           <a href="https://www.myhome.go.kr" target="_blank" rel="noopener noreferrer" className="underline hover:text-orange-600">
             마이홈포털
           </a>{' '}
@@ -178,11 +178,11 @@ function ProfileForm({ profile: p, note, onLoad }: { profile: EligibilityProfile
   )
 }
 
-/** 추가 정보 불러오기 줄 */
+/** 청약·임대 정보 불러오기 줄 */
 function InfoNoteLine({ note, onLoad }: { note: InfoNote | null; onLoad: () => void }) {
   const button = (
     <button type="button" onClick={onLoad} disabled={note?.state === 'loading'} className="cursor-pointer font-medium text-orange-600 underline hover:text-orange-700 disabled:opacity-50 dark:text-orange-400">
-      추가 정보에서 불러오기
+      청약·임대 정보에서 불러오기
     </button>
   )
   return (
@@ -196,13 +196,13 @@ function InfoNoteLine({ note, onLoad }: { note: InfoNote | null; onLoad: () => v
       )}
       {note?.state === 'none' && (
         <span>
-          아직 적어 둔 추가 정보가 없어요 —{' '}
-          <Link to="/profile" className="underline hover:text-orange-600">
+          아직 적어 둔 청약·임대 정보가 없어요 —{' '}
+          <Link to="/profile?tab=info" className="underline hover:text-orange-600">
             회원정보에서 적기
           </Link>
         </span>
       )}
-      {note?.state === 'error' && <span>추가 정보를 불러오지 못했어요.</span>}
+      {note?.state === 'error' && <span>청약·임대 정보를 불러오지 못했어요.</span>}
     </p>
   )
 }

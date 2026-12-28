@@ -212,6 +212,7 @@ const StepsLoading = () => (
 function problem(error: unknown): string {
   if (error instanceof ApiError && error.status === 404) return '이 이동 수단으로 가는 길을 찾지 못했어요. 아래 지도에서 확인해 보세요.'
   if (error instanceof ApiError && error.code === 'QUOTA_EXCEEDED') return '오늘 길찾기를 많이 써서 잠시 쉬고 있어요. 아래 지도에서 바로 볼 수 있어요.'
+  if (error instanceof ApiError && error.code === 'TOO_MANY_REQUESTS') return error.message
   return '지금은 시간을 재지 못했어요. 아래 지도에서 바로 볼 수 있어요.'
 }
 

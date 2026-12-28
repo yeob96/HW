@@ -149,7 +149,7 @@
 | GET | `/api/presales/{houseManageNo}/models?category=` | 주택형별 공급세대·분양가 (category: APT·REMNDR·OPT·URBTY, LH 는 빈 목록) |
 | GET | `/api/rental-notices/{id}/detail` | LH 임대 공고 원문 상세 — 첨부파일·단지·접수처·`images`(평면도·조감도·배치도 …, `fileId`)·`floorPlans`(주택형별 평면도·투시도 파일 번호, LH 공고 화면에서) |
 | GET | `/api/rental-notices/lh-image/{fileId}` | LH 단지 이미지·평면도의 실제 그림으로 302 (LH 링크는 그림을 감싼 HTML) |
-| POST | `/api/jev/search` | 직장·출퇴근·예산·우선순위 → 점수 순위 |
+| POST | `/api/jev/search` | 다니는 곳·이동 시간·예산·우선순위 → 점수 순위 |
 | GET | `/api/jev/status` | 에이전트·LLM 사용 상태, 오늘 호출 수 |
 
 ## 6. 회원
@@ -161,16 +161,20 @@
 | POST | `/api/auth/login` | 아이디 로그인 → `{token, …}` |
 | GET | `/api/auth/me` 🔒 | 내 정보 |
 | PATCH | `/api/auth/me` 🔒 | 내 정보 수정 |
-| PUT | `/api/auth/me/purpose` 🔒 | 쓰는 목적 저장 `{purpose}` — `ASSET`·`BUY`·`SELL`·`BROKER`·`AUCTION`·`EXPLORE` |
-| PUT | `/api/auth/me/workplace` 🔒 | 직장 저장 `{name, address, lat, lng}` — 좌표 없이 주소만 주면 주소로 좌표를 찾는다. 국내 좌표만 |
-| DELETE | `/api/auth/me/workplace` 🔒 | 직장 지우기 |
-| GET | `/api/auth/me/info` 🔒 | 추가 정보(임대·분양 자격 판단용) 전체 + 사람별·세대 합계(`summary`). 동의 전이면 `consented:false` — [member-info.md](member-info.md) |
-| POST | `/api/auth/me/info/consent` 🔒 | 추가 정보 수집·이용 동의 |
-| DELETE | `/api/auth/me/info` 🔒 | 동의 철회 — 추가 정보·신청 기록 모두 지움 (회원 주소·직장은 그대로) |
+| PUT | `/api/auth/me/purpose` 🔒 | 판매자·구매자 화면 바꾸기 `{purpose}` — `SELL` 이면 판매자, `BUY`(또는 null)면 구매자 |
+| PUT | `/api/auth/me/terms` 🔒 | 약관 동의 `{version}` — 지금 판이 아니면 409 |
+| PUT | `/api/auth/me/seller` 🔒 | 판매자 등록 — 일반 판매자(`OWNER`)·중개사(`BROKER`). 다시 부르면 종류를 바꾼다 |
+| PUT | `/api/auth/me/seller-chat` 🔒 | 관심 누른 매물의 판매자가 먼저 채팅을 보내도 되는지 |
+| PUT | `/api/auth/me/ai-judge` 🔒 | 비매너 신고를 AI 가 판단해도 되는지. 거부하면 관리자가 본다 |
+| PUT | `/api/auth/me/workplace` 🔒 | 다니는 곳(회사·학교·학원) 저장 `{name, address, lat, lng}` — 좌표 없이 주소만 주면 주소로 좌표를 찾는다. 국내 좌표만 |
+| DELETE | `/api/auth/me/workplace` 🔒 | 다니는 곳 지우기 |
+| GET | `/api/auth/me/info` 🔒 | 청약·임대 정보(자격 판단용) 전체 + 사람별·세대 합계(`summary`). 동의 전이면 `consented:false` — [member-info.md](member-info.md) |
+| POST | `/api/auth/me/info/consent` 🔒 | 청약·임대 정보 수집·이용 동의 |
+| DELETE | `/api/auth/me/info` 🔒 | 동의 철회 — 청약·임대 정보와 신청 기록 모두 지움 (회원 주소·다니는 곳은 그대로) |
 | PUT | `/api/auth/me/info/{basic\|household\|family\|career\|income\|finance\|property\|welfare}` 🔒 | 묶음 하나 저장 (목록은 받은 대로 맞춤: id 있으면 고침, 없으면 새로, 빠진 것은 지움). 동의 전 409 |
 | GET | `/api/auth/me/info/logs` 🔒 | 최근 열람·변경 이력 50건 (값 없이 무엇을 언제) |
 | POST·GET | `/api/auth/me/info/snapshots` 🔒 | 공고 신청 시점 기록 남기기 `{noticeType, noticeId, noticeTitle, verdict, reasons[]}` · 목록 |
-| GET·DELETE | `/api/auth/me/info/snapshots/{id}` 🔒 | 기록 하나 (그때의 추가 정보 JSON 포함) · 지우기 |
+| GET·DELETE | `/api/auth/me/info/snapshots/{id}` 🔒 | 기록 하나 (그때의 청약·임대 정보 JSON 포함) · 지우기 |
 | POST | `/api/auth/me/credentials` 🔒 | 소셜 전용 회원이 아이디·비밀번호 만들기 |
 | POST | `/api/auth/me/delete` 🔒 | 탈퇴 (구독·알림·관심 목록 함께 삭제) |
 | POST | `/api/auth/social/link-start` 🔒 | 소셜 계정 연동 시작 → `/oauth2/authorization/{provider}?link=코드` |
@@ -185,16 +189,16 @@
 | DELETE | `/api/favorites/{type}/{targetId}` 🔒 | 삭제 |
 | POST | `/api/favorites/import` 🔒 | 브라우저에만 있던 관심 목록을 한 번 서버로 |
 
-## 6-1. 길찾기 · 출퇴근
+## 6-1. 길찾기 · 이동 시간
 
 좌표 배열은 모두 `[경도, 위도]` (MapLibre·GeoJSON 순서). `mode` 는 `CAR`(카카오모빌리티, 기본) · `TRANSIT`(직접 띄운 MOTIS 엔진, 국가교통DB 시간표 — `MOTIS_URL` 필요, 키·한도 없음, 다음 평일 오전 8시 출발 기준).
-출퇴근 방향은 모두 **매물 → 직장**. 키가 없으면 `NOT_CONFIGURED`, 직장을 안 정했으면 400.
+방향은 모두 **매물 → 다니는 곳**. 키가 없으면 `NOT_CONFIGURED`, 다니는 곳을 안 정했으면 400.
 
 | 메서드 | 경로 | 설명 |
 |---|---|---|
 | GET | `/api/route?fromLat=&fromLng=&toLat=&toLng=&mode=` | 두 지점 경로 — `{minutes, distanceM, fare, transfers, path, bbox, legs[]}`. 길이 없으면 404. 6시간 메모리 캐시 |
-| POST | `/api/commute/minutes` 🔒 | 매물 여러 건(최대 50) → 내 직장까지 분. `{mode, targets:[{type, id, lat, lng}]}` → 받은 순서대로 `{status, minutes, straightKm}` (`OK`·`NO_ROUTE`·`NO_LOCATION`·`NOT_FOUND`). 30일 DB 캐시(commute_cache) |
-| GET | `/api/commute/route?type=&id=&lat=&lng=&mode=` 🔒 | 매물 한 건 → 내 직장까지 경로 `{workplace, straightKm, route}` |
+| POST | `/api/commute/minutes` 🔒 | 매물 여러 건(최대 50) → 내가 다니는 곳까지 분. `{mode, targets:[{type, id, lat, lng}]}` → 받은 순서대로 `{status, minutes, straightKm}` (`OK`·`NO_ROUTE`·`NO_LOCATION`·`NOT_FOUND`). 30일 DB 캐시(commute_cache) |
+| GET | `/api/commute/route?type=&id=&lat=&lng=&mode=` 🔒 | 매물 한 건 → 내가 다니는 곳까지 경로 `{workplace, straightKm, route}` |
 
 매물 지정: `COMPLEX`(단지 id)·`AUCTION`(온비드 물건번호)은 id 만 — 좌표는 DB 에서 찾는다.
 `RENTAL`·`PRESALE` 공고는 DB 에 없으므로 화면이 가진 `lat`·`lng` 를 같이 보낸다. `type` 없이 좌표만 주면 아무 지점.
@@ -203,7 +207,7 @@
 
 프론트: `components/CommuteBox.tsx` — 아파트 시세 단지 창의 주차공간 아래, 다른 지도 탭의 창, 상세 화면의 위치 상자에 같은 칸이 들어간다.
 자차·대중교통 시간을 나란히 보이고 대중교통은 가장 빠른 길로 타는 곳·내리는 곳·환승을 차례대로 적는다(`utils/commute.ts`).
-화면에 보일 때만 `GET /api/route` 를 불러(`utils/useCommute.ts`) 로그인하지 않아도 되고, 직장은 회원이면 서버, 손님이면 브라우저에 둔다(`store/workplaceStore.ts`).
+화면에 보일 때만 `GET /api/route` 를 불러(`utils/useCommute.ts`) 로그인하지 않아도 되고, 다니는 곳은 회원이면 서버, 손님이면 브라우저에 둔다(`store/workplaceStore.ts`).
 '네이버지도로·카카오맵으로 보기'는 같은 출발·도착·이동 수단으로 연 길찾기 주소다. 지도 크게 보기에는 '호갱노노에서 보기'만 있다.
 
 ## 7. 기타
@@ -311,3 +315,38 @@
 | GET | `/api/invest/items/{onbidCltrno}/plan?bid=&assumed=&repair=&eviction=&legal=&loan=&loanRate=&months=&houseCount=&regulated=&marginPct=` | 총비용, 예상 이익, 상한 입찰가, 점검 항목. `bid` 를 비우면 최저입찰가 |
 | GET | `/api/auction-notes` 🔒 | 조사 중인 물건 |
 | GET·PUT·DELETE | `/api/auction-notes/{onbidCltrno}` 🔒 | 내 노트(없으면 204) · 저장 · 지우기 |
+
+### 9.5 집 구하기 — 인터뷰와 추천
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| GET·PUT·DELETE | `/api/home-wish` 🔒 | 인터뷰의 답 (아직이면 204) · 저장 · 지우기. 지역 1~5곳만 꼭 필요하다 |
+| POST | `/api/home-feed` | 추천 `{wish, workplace, exclude[]}` → `{picks, funnel, notes}`. 올라온 매물이 먼저고, `listing` 이 없으면 아직 매물이 없는 단지. 손님도 쓴다 |
+| GET·PUT·DELETE | `/api/passes` · `/api/passes/{type}/{id}` 🔒 | 추천에서 넘긴 것. PUT 에 `{hidden:true, title}` 이면 안 보기(다시 돌려보기에서도 빠진다) |
+| POST | `/api/passes/import` 🔒 | 손님일 때 넘긴 것을 로그인한 뒤 한 번에 |
+| GET | `/api/customers` 🔒 | 판매자 — 이야기한 손님과, 관심을 누르고 판매자의 채팅을 허락한 손님 |
+| POST | `/api/customers/{likeId}/chat` 🔒 | 관심 누른 손님에게 먼저 채팅. 답이 오기 전에는 한 번만 |
+
+### 9.6 차단 · 신고 · 제재
+
+차단은 **사람**(그 사람의 매물·메시지를 안 본다), 안 보기는 **매물 하나**(추천에서만 빠진다, 위 `/api/passes`)다.
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| GET·POST | `/api/blocks` 🔒 | 차단한 사람 · 차단 `{targetType, targetId}` (보던 매물·채팅방·글로 가리킨다) |
+| DELETE | `/api/blocks/{id}` 🔒 | 차단 풀기 |
+| GET | `/api/report-reasons` | 고를 수 있는 신고 까닭과 관련 법 |
+| POST | `/api/reports` 🔒 | 신고 `{targetType, targetId, reasons[], detail, block}`. 하루 10건 |
+| POST | `/api/reports/{id}/images` 🔒 | 증거 사진 (multipart, 5장) |
+| GET | `/api/reports/mine` · `/api/sanctions/mine` 🔒 | 내가 한 신고 · 내가 받은 제재 |
+| POST | `/api/sanctions/{id}/appeal` 🔒 | 이의신청 `{text}` — 30일 안에 한 번 |
+| GET | `/api/reports` · `/api/reports/images/{imageId}` 🔒 관리자 | 볼 신고 · 증거 사진 |
+| POST | `/api/reports/{id}/handle` 🔒 관리자 | 처리 — 제재하거나 끝낸다. 영구 정지는 근거를 20자 이상 |
+| GET | `/api/sanctions` · `/api/sanctions/appeals` 🔒 관리자 | 제재 목록 · 이의신청 |
+| POST | `/api/sanctions/{id}/answer` 🔒 관리자 | 이의신청에 답 `{accept, reply}` |
+
+정지된 회원이 쓰려 하면 403 `SUSPENDED`. 너무 많이 부르면 429 `TOO_MANY_REQUESTS` 와 `Retry-After` ([한도](ai-access.md)).
+
+### 9.7 AI 연결 (꺼 둠)
+
+[ai-access.md](ai-access.md) — `APP_AI_ACCESS_ENABLED` 를 켜기 전에는 주소가 없다(404).

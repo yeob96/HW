@@ -30,7 +30,7 @@ import { favoriteHref } from '../api/client'
 import { useAuthStore } from '../store/authStore'
 
 /**
- * 회원정보의 '추가 정보' — 임대·분양 신청 자격을 볼 때 다시 쓰는 정보를 묶음별로 적고 고친다.
+ * 회원정보의 '청약·임대 정보' — 임대·분양 신청 자격을 볼 때 다시 쓰는 정보를 묶음별로 적고 고친다.
  * 저장은 묶음마다 (백엔드 PUT /api/auth/me/info/{묶음}). 모든 칸은 비워 둘 수 있다 — 공급 계층마다 필요한 정보가 달라서.
  * 임대·분양 탭의 "신청 가능한 공고만" 이 여기 적은 값을 불러다 쓴다 (utils/eligibility.ts profileFromInfo).
  */
@@ -152,7 +152,7 @@ export function MemberInfoEditor() {
     let alive = true
     getMemberInfo()
       .then((i) => alive && setInfo(i))
-      .catch(() => alive && setError('추가 정보를 불러오지 못했어요.'))
+      .catch(() => alive && setError('청약·임대 정보를 불러오지 못했어요.'))
     return () => {
       alive = false
     }
@@ -168,7 +168,7 @@ export function MemberInfoEditor() {
         임대·분양 공고의 <b>신청 가능한 공고만</b> 에서 불러다 쓰는 정보예요. 모르는 칸은 비워 두세요 — 공급 계층(청년·신혼부부·대학생 …)마다 보는 정보가 달라요. 최종 자격은 공고문에서 확인하세요.
       </p>
       {info.summary && <SummaryBox info={info} />}
-      <div className="flex gap-1 overflow-x-auto border-b border-slate-200 [scrollbar-width:thin]" role="tablist" aria-label="추가 정보 묶음">
+      <div className="flex gap-1 overflow-x-auto border-b border-slate-200 [scrollbar-width:thin]" role="tablist" aria-label="청약·임대 정보 묶음">
         {TABS.map((t) => (
           <button
             key={t.key}
@@ -195,7 +195,7 @@ function ConsentBox({ onConsent }: { onConsent: (i: MemberInfo) => void }) {
   const [error, setError] = useState('')
   return (
     <div className="mt-6 space-y-3 rounded-lg border border-slate-200 p-4 text-sm">
-      <p className="font-semibold text-slate-900">추가 정보 수집·이용 동의</p>
+      <p className="font-semibold text-slate-900">청약·임대 정보 수집·이용 동의</p>
       <ul className="list-disc space-y-1 pl-5 text-xs leading-relaxed break-keep text-slate-600">
         <li>목적: 임대·분양 공고에서 신청할 수 있는 공고를 골라 보여 주기 (참고용 판정)</li>
         <li>항목: 생년월일·혼인·세대원(관계·생년월일)·자녀·학력·근무이력·소득·자산·부채·자동차·주택 소유·청약통장·주거급여 — 적은 것만</li>
@@ -586,11 +586,11 @@ function WithdrawLink({ onDone }: { onDone: (i: MemberInfo) => void }) {
     <div className="border-t border-slate-100 pt-3 text-xs text-slate-400">
       {!confirming ? (
         <button type="button" onClick={() => setConfirming(true)} className="cursor-pointer underline hover:text-red-500">
-          동의 철회하고 추가 정보 모두 지우기
+          동의 철회하고 청약·임대 정보 모두 지우기
         </button>
       ) : (
         <span className="flex flex-wrap items-center gap-2">
-          추가 정보·신청 기록을 모두 지워요. 되돌릴 수 없어요.
+          청약·임대 정보와 신청 기록을 모두 지워요. 되돌릴 수 없어요.
           <button
             type="button"
             onClick={async () => {

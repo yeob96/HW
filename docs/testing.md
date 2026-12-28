@@ -78,7 +78,8 @@ registry 분기의 0.4%p 차이는 분석 작업자 스레드의 실행 순서�
 | `auction/CollectorApiTest` | `/api/collector/**` | 상태 API 모양, 한도 = 사용 + 남음, 키 없이 수동 실행해도 500 이 아니라 실패 이유를 남김, 실행 기록 파라미터 검증·limit 범위 |
 | `retention/RetentionApiTest` | `/api/collector/retention/**` | 9개 보존 기간 표시, 기본(표시만 함) 모드에서 수동 실행해도 삭제 0건·기록이 남음, 405 |
 | `realestate/RealEstateApiTest` | `/api/regions`, `/api/complexes/{id}`, `/api/geo/search` | 모르는 시군구·단지 400, 면적 형식 오류 400, 빈 검색어 400 (외부 호출 전) |
-| `jev/JevApiTest` | `/api/jev/search`, `/api/jev/status` | 직장 없음·시간 범위·우선순위 중복·모르는 값 400, 자차 키 없음 503 + api 이름 |
+| `ai/AiAccessTest`, `AiAccessOffTest` | `/api/ai/**`, `/.well-known/oauth-*` | 허용한 AI 주소만, 코드·갱신 토큰 한 번만, 로그인 토큰과 따로, 새·옛 판 MCP, 판매자가 쓴 글이 안 나감, 하루·1분 한도, 켜지 않으면 모두 404 |
+| `jev/JevApiTest` | `/api/jev/search`, `/api/jev/status` | 다니는 곳 없음·시간 범위·우선순위 중복·모르는 값 400, 자차 키 없음 503 + api 이름 |
 
 ### 서비스·순수 로직 단위 테스트
 
@@ -89,12 +90,14 @@ registry 분기의 0.4%p 차이는 분석 작업자 스레드의 실행 순서�
 | `member/SocialProfileTest`, `JwtAndProvidersTest` | 응답 정규화·토큰·소셜 설정 | 구글·네이버(별명 없으면 이름)·카카오(숫자 id) 응답, 다른 키·만료 토큰 거절, 32바이트 미만 키 거부, id·secret 둘 다 있는 서비스만 켜기 |
 | `common/ErrorCodeTest`, `GlobalExceptionHandlerTest` | 오류 변환 | 상태코드 → 오류 코드, 외부 API 4종·온비드 한도, 409·500 에 내부 메시지를 싣지 않음, 413·415 |
 | `analysis/AnalysisRecoveryJobTest` | 복구 작업 (§11) | 재시도 시각 도래·디스패치 유실 재투입, 그사이 끝난 요청은 건드리지 않음, 낙관적 잠금 충돌 무시, 멈춘 PROCESSING → RETRYING/FAILED(시도 횟수 기준) |
-| `jev/JevServiceTest` | JEV 검색 깔때기 | 예산·좌표·직선거리·출퇴근 시간 순서로 거르기, 에이전트 결과 중 모르는 id 무시, limit 범위, 맞는 단지 없으면 에이전트 안 부름, 반경 안 시군구 없을 때 대체 |
+| `config/AccessGuardTest` | 수집·대량 접근 막기 | 하루에 여는 서로 다른 집·시군구, 1분 호출, 로그인 시도, 수집 로봇, 내 PC·내부망 제외, IPv6 묶기 |
+| `ai/RegionNamesTest` | 말로 한 지역 이름 | 송파·분당구·경기 성남시 분당구, 여럿이면 되묻기 |
+| `jev/JevServiceTest` | JEV 검색 깔때기 | 예산·좌표·직선거리·이동 시간 순서로 거르기, 에이전트 결과 중 모르는 id 무시, limit 범위, 맞는 단지 없으면 에이전트 안 부름, 반경 안 시군구 없을 때 대체 |
 | `jev/AgentClientTest` | JEV 에이전트 호출 | 요청 JSON, 오류 응답, 꺼져 있을 때 안내·health DOWN |
 | `realestate/MolitClientTest` | 국토부 실거래 XML | 쉼표 금액·해제 거래·잘못된 날짜 거르기, 1,000건 쪽 나눔, 게이트웨이 봉투(30·20·22·기타), resultCode, 깨진 XML·DOCTYPE(XXE 차단)·HTTP 500, 일일 한도·한국 자정 초기화 |
 | `realestate/KakaoLocalClientTest` | 카카오 로컬 | 좌표, PNU 19자리(산 구분·자릿수 검증), 장소 → 주소 대체 검색, 429·401·깨진 JSON |
 | `realestate/PresaleServiceTest` | 청약홈 분양 | 네 종류를 한 목록으로 최근 순, yyyyMMdd 날짜, 일부 실패 허용(APT 실패는 오류), LH 중복 빼기, 오피스텔 주택형, 1시간 캐시, -4·-401 미신청 |
-| `realestate/GeocodeAndCommuteTest` | 좌표·출퇴근 캐시 | 지번 → 키워드 → 실패 순서, 찾은·못 찾은 결과 모두 캐시(200자 넘는 주소 포함), 한도 초과 전파, 출퇴근 키 확인·100m 격자 캐시, 하버사인, 시군구 근접 검색 |
+| `realestate/GeocodeAndCommuteTest` | 좌표·이동 시간 캐시 | 지번 → 키워드 → 실패 순서, 찾은·못 찾은 결과 모두 캐시(200자 넘는 주소 포함), 한도 초과 전파, 이동 시간 키 확인·100m 격자 캐시, 하버사인, 시군구 근접 검색 |
 | `realestate/ComplexServiceTest` | 단지 목록·상세 | 월별 중앙값(해제 제외), 면적 목록, 전월세 미신청 안내, 좌표 없을 때 법정동 좌표 |
 | `auction/BuildingRegisterClientTest`, `OnbidDetailClientTest` | 건축물대장·온비드 상세 | PNU → 쿼리, 4xx 에 실린 미등록 봉투, 상세 전용 호출 한도 |
 
@@ -110,11 +113,12 @@ registry 분기의 0.4%p 차이는 분석 작업자 스레드의 실행 순서�
 | `hw_fnd/tests/regionNews.test.ts` | 붙어 있는 지역 찾기(실제 동 경계로 하남시 확인), 기사 제목의 HTML 을 글자로 풀기 |
 | `hw_fnd/tests/trafficSim.test.ts` | 단지 둘레 길의 차 — 우측통행·일방통행, 길이 이어질 때 튀지 않는지, 차 수 상한, 도로 소통 상태에 따른 차 수·빠르기, 멀리서 볼 때 차·길을 키우는 배율 |
 | `hw_fnd/tests/stationPillar.test.ts` | 단지 둘레 역 안내 기둥 — 역마다 하나, 가장 가까운 출구 자리, 먼 역은 빼고 가까운 역부터, 이름표에 넣을 호선 줄여 적기 |
-| `hw_fnd/tests/purpose.test.ts` | 어느 목적이든 모든 화면에 갈 수 있는지, 매물 금액·면적 표기 |
+| `hw_fnd/tests/menus.test.ts` | 구매자·판매자 탭, 전환할 수 있는 사람, 주소마다 켜지는 탭 |
+| `hw_fnd/tests/wish.test.ts`, `wishMatch.test.ts` | 인터뷰 답을 읽는 말로 줄이기, 답에 맞는 공고·물건 고르기 |
 
 API 테스트는 `PlatformTestSupport` 를 물려받는다 — 자기만의 H2 DB 를 쓰고 단지·좌표 조회는 가짜로 바꿔 바깥을 부르지 않는다.
 
-전체 469개 (2026-12-24). `.env` 에 소셜 로그인 키가 있는 PC 에서는 `MemberApiTest` 의 "소셜 로그인 목록" 하나가 실패한다 — 키가 없는 환경(CI)을 전제로 한 테스트라서다.
+전체 549개 (2026-12-28). `.env` 에 소셜 로그인 키가 있는 PC 에서는 `MemberApiTest` 의 "소셜 로그인 목록" 하나가 실패한다 — 키가 없는 환경(CI)을 전제로 한 테스트라서다.
 
 ## 테스트로 찾아 고친 버그
 

@@ -112,9 +112,9 @@ app:
     enabled: ${APP_GUARD_ENABLED:true}
     calls-per-minute: ${APP_GUARD_CALLS_PER_MINUTE:600}
     sign-ins-per-minute: 20
-    # 하루에 여는 서로 다른 집·시군구 수
+    # 하루에 여는 서로 다른 집·시군구 수. 시군구는 모두 82곳(data/sigungu.json)이라 절반 아래로 둬야 하루에 다 훑지 못한다
     places-per-day: ${APP_GUARD_PLACES_PER_DAY:600}
-    regions-per-day: ${APP_GUARD_REGIONS_PER_DAY:100}
+    regions-per-day: ${APP_GUARD_REGIONS_PER_DAY:40}
   # 회원이 자기 AI(Claude·ChatGPT)를 연결해 집 구하기 (docs/ai-access.md).
   # 운영자가 허락하기 전에는 켜지 않는다 — 꺼져 있으면 이 기능의 주소 자체가 없다
   ai-access:

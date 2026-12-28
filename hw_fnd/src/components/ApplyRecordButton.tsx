@@ -10,9 +10,9 @@ type Phase = { kind: 'idle' } | { kind: 'busy' } | { kind: 'saved'; verdict: str
 
 /**
  * "판정 기록 남기기" — 지금의 내 정보와 이 공고의 신청 자격 판정을 함께 남긴다 (백엔드 POST /api/auth/me/info/snapshots).
- * 나중에 "신청할 때 내 정보가 어땠는지" 를 다시 볼 수 있게. 남긴 기록은 회원정보 → 추가 정보 아래 '신청 기록' 에서 본다.
+ * 나중에 "신청할 때 내 정보가 어땠는지" 를 다시 볼 수 있게. 남긴 기록은 회원정보 → 청약·임대 정보 아래 '신청 기록' 에서 본다.
  * 판정은 목록의 "신청 가능한 공고만" 과 같은 규칙(utils/eligibility.ts) — 내 정보에서 읽은 사실 위에 그 화면에서 고른 조건(소득 구간 등)을 얹는다.
- * 로그인하지 않았으면 그리지 않는다. 추가 정보에 동의하지 않았으면 동의하러 가는 길을 알린다.
+ * 로그인하지 않았으면 그리지 않는다. 청약·임대 정보에 동의하지 않았으면 동의하러 가는 길을 알린다.
  */
 export function ApplyRecordButton({
   noticeType,
@@ -69,7 +69,7 @@ export function ApplyRecordButton({
         <p className="text-xs text-neutral-500 dark:text-neutral-400" role="status">
           &lsquo;{phase.verdict}&rsquo;(으)로 기록했어요 ·{' '}
           <Link to="/profile?tab=info" className="font-semibold text-orange-600 underline-offset-2 hover:underline dark:text-orange-400">
-            회원정보 → 추가 정보
+            회원정보 → 청약·임대 정보
           </Link>
           에서 볼 수 있어요
         </p>
@@ -78,7 +78,7 @@ export function ApplyRecordButton({
         <p className="text-xs text-neutral-500 dark:text-neutral-400" role="status">
           기록하려면{' '}
           <Link to="/profile?tab=info" className="font-semibold text-orange-600 underline-offset-2 hover:underline dark:text-orange-400">
-            회원정보 → 추가 정보
+            회원정보 → 청약·임대 정보
           </Link>
           에서 개인정보 수집·이용에 먼저 동의해 주세요
         </p>

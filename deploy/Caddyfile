@@ -5,7 +5,8 @@
 	encode zstd gzip
 
 	# REST API, 소셜 로그인 시작(/oauth2/authorization/*)과 콜백(/login/oauth2/code/*), API 문서 → 백엔드
-	@backend path /api /api/* /oauth2/* /login/oauth2/* /v3/api-docs /v3/api-docs/* /swagger-ui.html /swagger-ui/*
+	# /.well-known/oauth-* 는 AI 연결(docs/ai-access.md) — 기능이 꺼져 있으면 백엔드가 404 를 준다
+	@backend path /api /api/* /.well-known/oauth-* /oauth2/* /login/oauth2/* /v3/api-docs /v3/api-docs/* /swagger-ui.html /swagger-ui/*
 	handle @backend {
 		# 등기부등본 PDF 업로드 (스프링 max-request-size 25MB 와 맞춘다)
 		request_body {

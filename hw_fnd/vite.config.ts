@@ -17,6 +17,11 @@ export default defineConfig({
         target: 'http://localhost:8080',
         changeOrigin: true,
       },
+      // AI 연결(docs/ai-access.md) — 꺼져 있으면 백엔드가 404 를 준다
+      '/.well-known/oauth-': {
+        target: 'http://localhost:8080',
+        changeOrigin: true,
+      },
     },
   },
 })

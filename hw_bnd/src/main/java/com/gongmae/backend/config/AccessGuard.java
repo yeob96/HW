@@ -75,7 +75,7 @@ class AccessGuard implements WebMvcConfigurer {
 	AccessGuard(@Value("${app.guard.calls-per-minute:600}") int calls,
 			@Value("${app.guard.sign-ins-per-minute:20}") int signIns,
 			@Value("${app.guard.places-per-day:600}") int places,
-			@Value("${app.guard.regions-per-day:100}") int regions) {
+			@Value("${app.guard.regions-per-day:40}") int regions) {
 		this.calls = new RateWindow<>(calls, Duration.ofMinutes(1));
 		this.signIns = new RateWindow<>(signIns, Duration.ofMinutes(1));
 		this.places = places;

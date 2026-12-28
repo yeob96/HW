@@ -2,7 +2,7 @@ import type { MemberInfo } from '../api/memberInfo'
 import type { Account, AgeBand, Children, EligibilityProfile, Marriage, Special } from './eligibility'
 
 /**
- * 회원정보의 '추가 정보' → "신청 가능한 공고만" 조건 (구간).
+ * 회원정보의 '청약·임대 정보' → "신청 가능한 공고만" 조건 (구간).
  * 회원 정보에는 사실(생년월일·혼인신고일 …)만 있고, 그걸 계층 조건으로 읽는 일은 여기·eligibility.ts(규칙) 쪽이 한다.
  * 알 수 없는 칸은 '' (모름) 으로 둔다 — 판정이 '확인 필요' 로 간다.
  *
@@ -41,7 +41,7 @@ export function profileFromInfo(info: MemberInfo, today: Date): Partial<Eligibil
     (e) => (e.schoolType === 'UNIVERSITY' || e.schoolType === 'JUNIOR_COLLEGE') && (e.status === 'ENROLLED' || e.status === 'ON_LEAVE' || e.status === 'ADMITTED' || e.status === 'RETURNING'),
   )
   if (studying) specials.push('student')
-  // 장애인·국가유공자는 추가 정보에 없어, 비었을 때 "해당 없음" 으로 단정하지 않는다
+  // 장애인·국가유공자는 청약·임대 정보에 없어, 비었을 때 "해당 없음" 으로 단정하지 않는다
   if (specials.length) out.specials = specials
   return out
 }

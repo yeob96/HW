@@ -4,7 +4,7 @@
 프론트가 직접 부르지 않고 **스프링 백엔드가** 부릅니다 (`JEV_AGENT_URL`, 기본 `http://localhost:8001`).
 
 ```
-프론트 ──▶ Spring /api/jev/search ──(실거래·출퇴근 수집)──▶ agent /jev/score ──▶ 순위 + 근거
+프론트 ──▶ Spring /api/jev/search ──(실거래·이동 시간 수집)──▶ agent /jev/score ──▶ 순위 + 근거
 프론트 ──▶ Spring /api/analyses/{id}/explain ──(권리자 이름 가림)──▶ agent /registry/explain
 ```
 
