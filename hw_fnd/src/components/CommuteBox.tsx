@@ -165,8 +165,9 @@ function Step({ step: s, place }: { step: CommuteStep; place: string }) {
   if (s.kind === 'ride')
     return (
       <div className="min-w-0 flex-1 leading-5">
-        <p className="flex items-center gap-1.5">
-          <span className="max-w-[60%] shrink-0 truncate rounded px-1.5 text-[11px] leading-[18px] font-bold text-white" style={{ background: s.color }}>
+        {/* 노선·정류장 이름은 어디서 타는지라 자르지 않는다 — 좁으면 줄을 바꾼다 */}
+        <p className="flex items-start gap-1.5">
+          <span className="min-w-0 rounded px-1.5 text-[11px] leading-[18px] font-bold break-words text-white" style={{ background: s.color }}>
             {s.line}
           </span>
           <span className="ml-auto shrink-0 font-semibold tabular-nums">{formatMinutes(s.minutes)}</span>
@@ -189,15 +190,15 @@ function Step({ step: s, place }: { step: CommuteStep; place: string }) {
   const note = 'text-neutral-500 dark:text-neutral-400'
   if (s.kind === 'transfer')
     return (
-      <p className={`flex min-w-0 flex-1 items-center gap-1.5 leading-5 ${note}`}>
+      <p className={`flex min-w-0 flex-1 items-start gap-1.5 leading-5 ${note}`}>
         <span className="shrink-0 rounded bg-orange-500/15 px-1.5 text-[11px] leading-[18px] font-semibold text-orange-700">환승</span>
-        <span className="min-w-0 truncate">{s.next} 타러 이동</span>
+        <span className="min-w-0">{s.next} 타러 이동</span>
         <span className="ml-auto shrink-0 tabular-nums">{s.minutes > 0 ? `걷기 ${s.minutes}분` : '바로'}</span>
       </p>
     )
   return (
-    <p className={`flex min-w-0 flex-1 items-center gap-1.5 leading-5 ${note}`}>
-      <span className="min-w-0 truncate">
+    <p className={`flex min-w-0 flex-1 items-start gap-1.5 leading-5 ${note}`}>
+      <span className="min-w-0">
         {s.to ?? place}까지 걷기 <span className="opacity-80">({formatDistance(s.distanceM)})</span>
       </span>
       <span className="ml-auto shrink-0 tabular-nums">{formatMinutes(s.minutes)}</span>
