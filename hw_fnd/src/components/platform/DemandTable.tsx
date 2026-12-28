@@ -18,7 +18,7 @@ export function DemandTable({ lawdCds }: { lawdCds: string[] }) {
       ) : (
         <table className="w-full text-sm">
           <thead>
-            <tr className={`text-left ${mutedText}`}>
+            <tr className={`text-left whitespace-nowrap ${mutedText}`}>
               <th className="py-1.5 pr-3 font-medium">지역</th>
               <th className="py-1.5 pr-3 font-medium">거래</th>
               <th className="py-1.5 pr-3 text-right font-medium">찾는 사람</th>
@@ -29,8 +29,8 @@ export function DemandTable({ lawdCds }: { lawdCds: string[] }) {
             {data.map((d) => (
               <tr key={`${d.lawdCd}-${d.tradeType}`} className="border-t border-neutral-100 dark:border-neutral-800">
                 <td className="py-1.5 pr-3">{nameOf(d.lawdCd)}</td>
-                <td className="py-1.5 pr-3">{TRADE_LABEL[d.tradeType]}</td>
-                <td className="py-1.5 pr-3 text-right tabular-nums">{d.buyers}명</td>
+                <td className="py-1.5 pr-3 whitespace-nowrap">{TRADE_LABEL[d.tradeType]}</td>
+                <td className="py-1.5 pr-3 text-right whitespace-nowrap tabular-nums">{d.buyers}명</td>
                 <td className="py-1.5 text-right tabular-nums">{d.medianBudget != null ? formatWon(d.medianBudget) : <span className={mutedText}>3명부터 보여요</span>}</td>
               </tr>
             ))}

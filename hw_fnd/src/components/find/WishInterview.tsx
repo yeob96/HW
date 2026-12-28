@@ -3,6 +3,7 @@ import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react'
 import type { Workplace } from '../../api/client'
 import type { Priority, Wish } from '../../api/home'
 import { type PropertyType, type Tenure, type TradeType, fetchAssets } from '../../api/platform'
+import { useAuthStore } from '../../store/authStore'
 import { forgetWish, saveWish } from '../../store/findStore'
 import { rememberWorkplace, useWorkplace } from '../../store/workplaceStore'
 import { formatWon } from '../../utils/format'
@@ -99,7 +100,8 @@ export function WishInterview({ wish: saved, start, onClose, onDone }: { wish: W
   }
 
   // 부동산 관리에 지금 사는 집을 적어 두었으면 그대로 채운다
-  const assets = useLoad(saved || unfinished?.wish.now.address ? null : 'home', () => fetchAssets().catch(() => null))
+  const member = useAuthStore((s) => s.me?.id ?? null) // 로그인하기 전에는 적어 둔 집이 없다 (부르면 401)
+  const assets = useLoad(!member || saved || unfinished?.wish.now.address ? null : 'home', () => fetchAssets().catch(() => null))
   const residence = assets.data?.items.find((a) => a.property.residence)?.property
   const [filled, setFilled] = useState(false)
   if (residence && !filled) {

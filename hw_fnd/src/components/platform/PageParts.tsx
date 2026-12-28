@@ -79,7 +79,8 @@ export function Stat({ label, value, note }: { label: string; value: ReactNode; 
   return (
     <div className={cardBox}>
       <p className={mutedText}>{label}</p>
-      <p className="mt-1 text-lg font-bold tabular-nums">{value}</p>
+      {/* 휴대폰의 두 칸 배치에서는 '4억 6,785만원' 이 큰 글자로 안 들어간다 */}
+      <p className="mt-1 text-base font-bold tabular-nums sm:text-lg">{value}</p>
       {note && <p className={`mt-0.5 break-keep ${mutedText}`}>{note}</p>}
     </div>
   )

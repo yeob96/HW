@@ -152,6 +152,11 @@ function shortDay(d: string): string {
   return `${d.slice(5, 7)}.${d.slice(8, 10)}`
 }
 
+/** 짧은 띠 위에 한 번에 — 01.25~29, 달이 다르면 01.31~02.03 */
+function rangeDay(from: string, to: string): string {
+  return `${shortDay(from)}~${from.slice(0, 7) === to.slice(0, 7) ? to.slice(8, 10) : shortDay(to)}`
+}
+
 export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: string }) {
   const shown = steps.filter((s) => s.from || s.text)
   const onAxis = shown.filter((s) => s.from && !s.offAxis)
@@ -185,6 +190,8 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
             const text = `absolute top-4 text-[11px] whitespace-nowrap ${tone}`
             // 막대 위 날짜 — 범위는 시작일을 띠 왼쪽 끝에서 왼쪽으로, 종료일을 오른쪽 끝에서 오른쪽으로 펼쳐 짧은 띠에서도 겹치지 않게
             const date = `absolute bottom-full mb-1.5 text-[10px] tabular-nums whitespace-nowrap ${tone}`
+            // 띠가 아주 짧으면 양쪽 날짜가 붙어 '01.2501.29' 로 읽힌다 — 그때는 한 덩어리로 적는다
+            const narrow = (b + 1 - a) / span < 0.07
             // 마우스가 잘 걸리게 위아래로 넓힌 투명한 칸 (before)
             return b > a ? (
               <span
@@ -193,8 +200,14 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
                 className={`absolute inset-y-0 cursor-default rounded-full transition-colors before:absolute before:-inset-y-2 before:inset-x-0 ${color} ${lit ? 'z-10 ring-2 ring-orange-300 dark:ring-orange-700' : ''}`}
                 style={{ left: at(a), width: `calc(${at(b + 1)} - ${at(a)})` }}
               >
-                <span className={`${date} right-full -mr-1`}>{shortDay(s.from!)}</span>
-                <span className={`${date} left-full -ml-1`}>{shortDay(s.to!)}</span>
+                {narrow ? (
+                  <span className={`${date} left-1/2 -translate-x-1/2`}>{rangeDay(s.from!, s.to!)}</span>
+                ) : (
+                  <>
+                    <span className={`${date} right-full -mr-1`}>{shortDay(s.from!)}</span>
+                    <span className={`${date} left-full -ml-1`}>{shortDay(s.to!)}</span>
+                  </>
+                )}
                 <span className={`${text} left-0`}>{s.label}</span>
               </span>
             ) : (
@@ -204,7 +217,8 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
                 className={`absolute top-1/2 -translate-x-1/2 -translate-y-1/2 cursor-default rounded-full ring-2 ring-white transition-all before:absolute before:-inset-2 dark:ring-neutral-900 ${color} ${lit ? 'z-10 size-4' : 'size-3'}`}
                 style={{ left: at(a) }}
               >
-                <span className={`${date} left-1/2 -translate-x-1/2`}>{shortDay(s.from!)}</span>
+                {/* 오늘인 단계의 날짜는 '오늘' 세로줄이 글자를 가른다 — 아래 칸에 날짜가 있다 */}
+                {a !== t && <span className={`${date} left-1/2 -translate-x-1/2`}>{shortDay(s.from!)}</span>}
                 <span className={`${text} left-1/2 -translate-x-1/2`}>{s.label}</span>
               </span>
             )

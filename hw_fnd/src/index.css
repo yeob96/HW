@@ -59,6 +59,10 @@
 
 body {
   margin: 0;
+  /* 한글은 낱말에서 줄을 바꾼다 — 기본값은 '4억 6,785만 / 원', '매 / 매' 처럼 낱말 가운데서 끊는다.
+     띄어쓰기 없이 긴 글(주소·링크)은 칸을 넘지 않게 어디서든 끊는다 */
+  word-break: keep-all;
+  overflow-wrap: break-word;
   font-family: system-ui, 'Segoe UI', Roboto, sans-serif;
   background: #ffffff;
   color: #0f172a;

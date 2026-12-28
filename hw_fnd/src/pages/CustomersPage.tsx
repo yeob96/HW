@@ -108,7 +108,8 @@ function CustomerItem({ c }: { c: Customer }) {
             <Badge tone={c.stage === 'OFFER' || c.stage === 'VISIT' ? 'accent' : c.stage === 'TALK' ? 'good' : 'plain'}>{STAGE_NAME[c.stage]}</Badge>
             {(c.room?.unread ?? 0) > 0 && <span className="shrink-0 rounded-full bg-[#dc2626] px-1.5 text-[11px] font-semibold text-white">{c.room!.unread}</span>}
           </p>
-          <p className={`truncate ${mutedText}`}>
+          {/* 가격은 잘리면 안 된다 — 좁으면 두 줄 */}
+          <p className={`break-keep ${mutedText}`}>
             {c.listing.title} · {priceText(c.listing)}
           </p>
           {/* 휴대폰에서는 한 줄에 다 안 들어간다 — 두 줄까지 */}

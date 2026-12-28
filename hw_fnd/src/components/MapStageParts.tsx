@@ -69,7 +69,8 @@ export function MapSearchOverlay({ stage, search, below, listOpen }: { stage: Ma
 /** 검색창 아래 한 줄 안내 */
 export function MapStatus({ children }: { children: ReactNode }) {
   return (
-    <p className="w-fit max-w-full truncate rounded-full bg-white/70 px-3 py-1 text-xs text-neutral-600 shadow-sm backdrop-blur-md dark:bg-neutral-900/70 dark:text-neutral-300" role="status">
+    // 좁은 화면에서는 두 줄로 — 말줄임표로 자르면 '눌러 보세요' 같은 할 일이 사라진다
+    <p className="w-fit max-w-full rounded-2xl bg-white/70 px-3 py-1 text-xs break-keep text-neutral-600 shadow-sm backdrop-blur-md dark:bg-neutral-900/70 dark:text-neutral-300" role="status">
       {children}
     </p>
   )

@@ -257,7 +257,8 @@ export function DeckScreen({
       />
 
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[64] flex flex-col items-start gap-2 p-3 pr-16 sm:p-4 sm:pr-20 min-[976px]:right-[calc(min(var(--side-w),100vw-var(--list-w)-7rem)+1.500rem)] min-[976px]:pr-16">
-        <div className="pointer-events-auto flex max-w-full items-center gap-2">
+        {/* 좁은 화면에서 조건 한 줄이 옆에 안 들어가면 아랫줄로 — 잘라 내면 예산이 안 보인다 */}
+        <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-2">
           <FindSwitch kind={kind} at="deck" />
           {bar}
         </div>

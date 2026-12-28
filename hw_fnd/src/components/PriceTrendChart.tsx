@@ -50,7 +50,8 @@ export function PriceTrendChart({ data, valueLabel = '중앙값' }: { data: Char
           onMouseUp={() => setDrag((d) => (d && d.from !== d.to ? { ...d, dragging: false } : null))}
           onMouseLeave={() => setDrag(null)}
         >
-          <CartesianGrid strokeDasharray="3 3" stroke="#e2e8f0" />
+          {/* 옅게 — 밝은 회색을 그대로 칠하면 다크 화면에서 흰 점선이 그래프를 덮는다 */}
+          <CartesianGrid strokeDasharray="3 4" stroke="#94a3b8" strokeOpacity={0.3} />
           <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#94a3b8' }} tickLine={false} />
           <YAxis
             tick={{ fontSize: 11, fill: '#94a3b8' }}

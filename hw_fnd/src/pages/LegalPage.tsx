@@ -62,9 +62,9 @@ function Part({ b }: { b: Block }) {
     )
   const [head, ...rows] = b.table
   return (
-    // 두 칸은 폭에 맞추고, 세 칸부터는 좁은 화면에서 표만 옆으로 밀린다
+    // 휴대폰에서도 폭에 맞춘다 — 옆으로 밀어야 하면 셋째 칸('왜'·'얼마나')이 있는 줄도 모른다. 정 안 들어가면 표만 밀린다
     <div className="overflow-x-auto rounded-xl border border-neutral-200 dark:border-neutral-700">
-      <table className={`w-full border-collapse text-left text-[13px] break-keep ${head.length > 2 ? 'min-w-md' : ''}`}>
+      <table className={`w-full border-collapse text-left text-[13px] break-keep ${head.length > 2 ? 'sm:min-w-md' : ''}`}>
         <thead>
           <tr className="bg-neutral-500/8">
             {head.map((h) => (
@@ -78,7 +78,7 @@ function Part({ b }: { b: Block }) {
           {rows.map((r) => (
             <tr key={r[0]} className="border-t border-neutral-200 align-top dark:border-neutral-700">
               {r.map((c, i) => (
-                <td key={i} className={`px-3 py-2 ${i === 0 ? 'w-2/5 min-w-28 font-medium' : ''}`}>
+                <td key={i} className={`px-3 py-2 ${i === 0 ? 'w-1/4 font-medium sm:w-2/5 sm:min-w-28' : ''}`}>
                   {c}
                 </td>
               ))}
