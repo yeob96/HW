@@ -32,6 +32,9 @@ export interface MyItem {
   asset: AssetItem | null
 }
 
+/** 자리를 아는 것만 */
+export const pointOf = (p: { lat: number | null; lng: number | null } | null | undefined) => (p?.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : null)
+
 const TENURE: Record<Tenure, string> = { OWN: '자가', JEONSE: '전세', MONTHLY: '월세', FREE: '무상 거주' }
 
 /** 탭의 목록과 같은 짧은 이름 — 공매는 시도·시군구를, 공고는 "입주자 모집공고(2026.12.15)" 따위를 뗀다 */

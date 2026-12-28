@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ApiError, type FavoriteSnapshot, type FavoriteType } from '../api/client'
 import { nameSize, useToast } from '../utils/sidePanel'
 import { ApiProblem } from './ApiProblem'
+import { CommuteBox } from './CommuteBox'
 import { FavoriteButton } from './FavoriteButton'
 import { PanelAddress } from './PanelAddress'
 import type { PlacePanelProps, Placed } from './PlaceMapScreen'
@@ -109,6 +110,11 @@ export function PlacePanel({
 }
 
 const Bar = ({ className }: { className: string }) => <div className={`animate-pulse rounded-md bg-neutral-500/20 ${className}`} />
+
+/** 직장까지 걸리는 시간 칸 — 자리를 알 때만 */
+export function PanelCommute({ name, point, approximate }: { name: string; point: PlacePanelProps['point']; approximate?: boolean }) {
+  return point ? <CommuteBox name={name} point={point} approximate={approximate} className="rounded-xl border border-neutral-200 bg-white p-3 dark:border-neutral-800 dark:bg-neutral-800/40" /> : null
+}
 
 /** 창 맨 위의 작은 이름표 줄 */
 export const PanelChips = ({ children }: { children: ReactNode }) => <div className="flex flex-wrap items-center gap-1.5 text-xs">{children}</div>

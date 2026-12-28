@@ -21,7 +21,7 @@ export function UsbdBadge({ count }: { count: number | null }) {
     )
   }
   return (
-    <span className="inline-block rounded-md border border-orange-300 px-1.5 py-0.5 text-xs font-medium text-orange-700 dark:border-orange-500/50 dark:text-orange-300">
+    <span className="inline-block rounded-md border border-orange-300 px-1.5 py-0.5 text-xs font-medium text-orange-700 dark:border-orange-500/50">
       유찰 {count}회
     </span>
   )
@@ -130,7 +130,7 @@ export function LevelChips({ item: i }: { item: OnbidItemDetail }) {
         <a
           href="#cautions"
           onClick={jump}
-          className="inline-flex items-center gap-1 rounded-md border border-red-300 px-1.5 py-0.5 font-bold text-red-700 hover:bg-red-50 dark:border-red-500/50 dark:text-red-300 dark:hover:bg-red-500/10"
+          className="inline-flex items-center gap-1 rounded-md border border-red-300 px-1.5 py-0.5 font-bold text-red-700 hover:bg-red-50 dark:border-red-500/50 dark:hover:bg-red-500/10"
         >
           <WarningIcon size={14} />
           경고 {warnings.length}건
@@ -169,7 +169,7 @@ export function CautionSection({ item: i }: { item: OnbidItemDetail }) {
           <div className="space-y-4 text-sm">
             {warnings.length > 0 && (
               <div>
-                <p className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-red-700 dark:text-red-300">
+                <p className="mb-1.5 flex items-center gap-1.5 text-xs font-bold text-red-700">
                   경고 — 인수·추가 부담 위험 <LevelHint level="WARNING" />
                 </p>
                 <ul className="space-y-2">
@@ -457,7 +457,7 @@ function Section({
       ].join(' ')}
     >
       <div className="mb-3 flex items-baseline justify-between gap-2">
-        <h2 className={['text-sm font-bold', tone === 'danger' ? 'text-red-700 dark:text-red-300' : ''].join(' ')}>{title}</h2>
+        <h2 className={['text-sm font-bold', tone === 'danger' ? 'text-red-700' : ''].join(' ')}>{title}</h2>
         {aside}
       </div>
       {children}

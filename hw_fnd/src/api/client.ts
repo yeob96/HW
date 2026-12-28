@@ -1932,20 +1932,3 @@ export const COMMUTE_MAX_TARGETS = 50
 export function fetchCommuteMinutes(targets: CommuteTarget[], mode: CommuteMode = 'CAR'): Promise<CommuteMinutesResponse> {
   return apiSend<CommuteMinutesResponse>('/api/commute/minutes', 'POST', { mode, targets }) as Promise<CommuteMinutesResponse>
 }
-
-export interface CommuteRoute {
-  workplace: Workplace
-  straightKm: number | null
-  /** 매물 → 직장 (출근 방향) */
-  route: Route
-}
-
-/** 매물 한 건 → 내 직장까지 경로 (지도에 그릴 선). 로그인 필요 */
-export function fetchCommuteRoute(target: CommuteTarget, mode: CommuteMode = 'CAR', signal?: AbortSignal): Promise<CommuteRoute> {
-  const q = new URLSearchParams({ mode })
-  if (target.type) q.set('type', target.type)
-  if (target.id) q.set('id', target.id)
-  if (target.lat != null) q.set('lat', String(target.lat))
-  if (target.lng != null) q.set('lng', String(target.lng))
-  return apiGet<CommuteRoute>(`/api/commute/route?${q}`, { signal })
-}

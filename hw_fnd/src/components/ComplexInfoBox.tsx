@@ -6,9 +6,10 @@ import { InfoTip } from './InfoTip'
 /**
  * 아파트 시세 단지 창의 '단지 정보' 칸 — 시세 그래프 아래, 분양 당시 정보 위.
  * 왼쪽은 작은 지도(부르는 쪽이 준다 — 없으면 한 칸으로), 오른쪽은 건축물대장에서 읽은 세대수·사용승인·동수·최고층·용적률·건폐율, K-apt 의 관리비, 주차공간.
+ * 그 아래 가로로 직장까지 걸리는 시간(commute — 부르는 쪽이 준다).
  * 출처와 관리비의 여름·겨울 금액은 오른쪽 물음표 안에 둔다. area 는 지금 보는 전용면적(㎡) — 관리비 추정에 쓴다
  */
-export function ComplexInfoBox({ complexId, area, map, className = '' }: { complexId: string; area: number | null; map?: ReactNode; className?: string }) {
+export function ComplexInfoBox({ complexId, area, map, commute, className = '' }: { complexId: string; area: number | null; map?: ReactNode; commute?: ReactNode; className?: string }) {
   const loaded = useLoad(`building:${complexId}`, (signal) => fetchComplexBuilding(complexId, signal))
   const b: ComplexBuilding | null = loaded.loading ? null : (loaded.data ?? null)
   const source = b?.available && b.source && (
@@ -30,7 +31,7 @@ export function ComplexInfoBox({ complexId, area, map, className = '' }: { compl
             <p className="py-6 text-center text-xs text-neutral-400">{b?.message ?? '단지 정보를 불러오지 못했어요'}</p>
           ) : (
             <>
-              <ul className="grid grid-cols-2 gap-x-3 gap-y-1.5 text-[13px] text-neutral-700 dark:text-neutral-200">
+              <ul className="grid grid-cols-[minmax(0,5fr)_minmax(0,4fr)] gap-x-2 gap-y-1.5 text-[13px] text-neutral-700 dark:text-neutral-200">
                 <Fact>아파트</Fact>
                 <Fact>{b.households != null ? `${b.households.toLocaleString()}세대` : null}</Fact>
                 <Fact>{approved(b.approvedOn)}</Fact>
@@ -48,6 +49,7 @@ export function ComplexInfoBox({ complexId, area, map, className = '' }: { compl
           {b?.available && <Parking perHousehold={b.parkingPerHousehold} total={b.parking} tip={source} />}
         </div>
       </div>
+      {commute && <div className="mt-3 border-t border-neutral-500/15 pt-2.5">{commute}</div>}
     </section>
   )
 }

@@ -224,7 +224,7 @@ export function RegionMultiPicker({
                 key={path}
                 type="button"
                 onClick={() => toggle(path)}
-                className="flex cursor-pointer items-center gap-1 rounded-full border border-orange-300 bg-orange-50 px-2 py-0.5 text-xs text-orange-700 hover:bg-orange-100 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-300"
+                className="flex cursor-pointer items-center gap-1 rounded-full border border-orange-300 bg-orange-50 px-2 py-0.5 text-xs text-orange-700 hover:bg-orange-100 dark:border-orange-500/40 dark:bg-orange-500/10"
                 aria-label={`${path.split('>').join(' ')} 빼기`}
               >
                 {path.split('>').join(' ')}
@@ -257,7 +257,7 @@ export function RegionMultiPicker({
                 className={[
                   'flex h-[26px] w-[26px] cursor-pointer items-center justify-center rounded-md border',
                   settingsOpen
-                    ? 'border-orange-300 bg-orange-50 text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-300'
+                    ? 'border-orange-300 bg-orange-50 text-orange-600 dark:border-orange-500/40 dark:bg-orange-500/10 dark:text-orange-400'
                     : 'border-neutral-200 text-neutral-500 hover:bg-neutral-100 dark:border-neutral-700 dark:text-neutral-400 dark:hover:bg-neutral-800',
                 ].join(' ')}
               >
@@ -453,7 +453,7 @@ function Row({
         onClick={onOpen}
         className={[
           'flex min-w-0 flex-1 cursor-pointer items-center justify-between text-left',
-          checked ? 'font-medium text-orange-700 dark:text-orange-300' : 'text-neutral-700 dark:text-neutral-200',
+          checked ? 'font-medium text-orange-700' : 'text-neutral-700 dark:text-neutral-200',
         ].join(' ')}
       >
         <span className="truncate">{label}</span>

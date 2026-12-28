@@ -120,7 +120,7 @@ export function SidePanelFrame({
       // 아래 끝은 넓은 화면처럼 12px — 지도 축척·정보(i) 단추까지 덮는다 (그동안 부르는 쪽이 숨긴다)
       style={{ top: !narrow || pos === 'up' ? top : down ? `calc(100% - 12px - ${narrowPeekRem(pager != null)}rem)` : `max(${top}px, min(50%, calc(100% - ${12 + NARROW_MIN_H}px)))` }}
       className={[
-        'absolute right-3 bottom-3 left-3 z-[60] flex flex-col overflow-hidden rounded-2xl border border-white/50 bg-white/45 shadow-2xl backdrop-blur-md transition-[translate,opacity,top] duration-500 ease-out dark:border-neutral-700/50 dark:bg-neutral-900/45',
+        'absolute right-3 bottom-3 left-3 z-[60] flex flex-col overflow-clip rounded-2xl border border-white/50 bg-white/45 shadow-2xl backdrop-blur-md transition-[translate,opacity,top] duration-500 ease-out dark:border-neutral-700/50 dark:bg-neutral-900/45',
         // 좁은 화면(휴대폰·태블릿 세로)은 가로를 다 쓰는 아래 반, 넓으면 오른쪽 옆 창
         narrow ? 'sm:left-4' : 'sm:left-auto sm:w-[min(var(--side-w),calc(100vw-var(--list-w)-7rem))]',
         from !== 0 ? '' : narrow ? 'starting:translate-x-[110%]' : 'starting:translate-x-6 starting:opacity-0',

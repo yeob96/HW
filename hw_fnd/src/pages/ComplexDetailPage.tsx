@@ -120,7 +120,7 @@ export function ComplexDetailPage() {
         ))}
       </div>
 
-      <div className="mt-4 grid gap-6 lg:grid-cols-[2fr_1fr]">
+      <div className="mt-4 grid items-start gap-6 lg:grid-cols-[2fr_1fr]">
         <div className="rounded-xl border border-slate-200 p-4">
           <p className="mb-2 text-sm font-medium text-slate-700">
             월별 매매 중앙값 <span className="text-xs font-normal text-slate-400">· 끌어서 기간 상승폭 보기</span>

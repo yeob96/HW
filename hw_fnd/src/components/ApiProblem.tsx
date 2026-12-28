@@ -9,7 +9,7 @@ export function ApiProblem({ error }: { error: unknown }) {
   const tone =
     code === 'NOT_REGISTERED' || code === 'NOT_CONFIGURED'
       ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'
-      : 'border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10 dark:text-red-300'
+      : 'border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10'
   const title =
     code === 'NOT_REGISTERED'
       ? 'API 활용신청이 필요합니다'

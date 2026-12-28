@@ -137,7 +137,7 @@ export function PopularToggle({ open, onToggle }: { open: boolean; onToggle: () 
       aria-expanded={open}
       className={`ml-auto flex cursor-pointer items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold transition-colors ${
         open
-          ? 'border-orange-500 bg-orange-50 text-orange-700 dark:border-orange-500/60 dark:bg-orange-500/10 dark:text-orange-300'
+          ? 'border-orange-500 bg-orange-50 text-orange-700 dark:border-orange-500/60 dark:bg-orange-500/10'
           : 'border-neutral-300 text-neutral-600 hover:border-orange-400 hover:text-orange-600 dark:border-neutral-600 dark:text-neutral-300'
       }`}
     >
@@ -296,7 +296,7 @@ export function TopTenCell<T>({
         <span
           className={`shrink-0 rounded-full border font-semibold ${sm ? 'px-1.5 text-[10px]' : 'px-2 py-0.5 text-xs'} ${
             open
-              ? 'border-orange-500 bg-orange-50 text-orange-700 dark:border-orange-500/60 dark:bg-orange-500/10 dark:text-orange-300'
+              ? 'border-orange-500 bg-orange-50 text-orange-700 dark:border-orange-500/60 dark:bg-orange-500/10'
               : 'border-neutral-300 text-neutral-600 dark:border-neutral-600 dark:text-neutral-300'
           }`}
         >

@@ -3,10 +3,11 @@ import { fetchListing } from '../api/platform'
 import { useCurrentUser } from '../store/authStore'
 import { PROPERTY_LABEL, STATUS_LABEL, TRADE_LABEL, listingFacts, priceText } from '../utils/platformText'
 import { useLoad } from '../utils/useLoad'
+import { pointOf } from '../utils/myPlaces'
 import { useRecordView } from '../utils/useRecordView'
 import { ListingAsk, ListingContact, ListingDescription, ListingFacts, ListingHistory, ListingMarket, ListingPhotos } from './ListingSections'
 import type { PlacePanelProps, Placed } from './PlaceMapScreen'
-import { PanelChip, PanelChips, PanelPrice, PlacePanel } from './PlacePanel'
+import { PanelChip, PanelChips, PanelCommute, PanelPrice, PlacePanel } from './PlacePanel'
 
 const PRICE_NAME = { SALE: '매매가', JEONSE: '전세 보증금', MONTHLY: '보증금 / 월세' }
 
@@ -46,6 +47,7 @@ export function ListingSidePanel({ id, title, placed, savedAddress = null, ...pa
           <ListingPhotos key={id} d={d} />
           <ListingMarket d={d} />
           <ListingFacts d={d} />
+          <PanelCommute name={l.title} point={pointOf(l)} />
           <ListingDescription d={d} />
           <ListingHistory d={d} />
           <ListingContact d={d} />

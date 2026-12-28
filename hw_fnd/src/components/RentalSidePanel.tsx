@@ -14,7 +14,7 @@ import { NoticeFileButton } from './NoticeFiles'
 import { NoticeImages } from './NoticeImages'
 import { NoticeOffice } from './NoticeOffice'
 import type { PlacePanelProps, Placed } from './PlaceMapScreen'
-import { PanelChip, PanelChips, PanelPrice, PlacePanel } from './PlacePanel'
+import { PanelChip, PanelChips, PanelCommute, PanelPrice, PlacePanel } from './PlacePanel'
 import { EligibilitySection, RentalLinks, RentalSchedule, RentalTerms, StatusBadge } from './RentalSections'
 
 /**
@@ -80,6 +80,7 @@ export function RentalSidePanel({ id, title, placed, savedAddress = null, ...pan
             <ApplyRecordButton noticeType="RENTAL" noticeId={noticeId} noticeTitle={n.name} judge={(prof) => judgeRental(n, prof)} />
           </div>
           <RentalSchedule n={n} today={today} />
+          <PanelCommute name={complex?.name?.trim() || noticeTitle(n.name)} point={panel.point} approximate={placed === 'approx'} />
           <EligibilitySection n={n} noticeFile={d?.noticeFile ?? null} />
           <RentalTerms n={n} d={d} />
           <Complexes n={n} picked={complex} />

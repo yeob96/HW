@@ -37,7 +37,7 @@ import { kindColor } from '../utils/favoriteStyle'
 import { formatManwon } from '../utils/format'
 import { atLeast, containsPoint } from '../utils/geoShape'
 import { formatArea } from '../utils/area'
-import { type MyItem, boxOfItems, nextIndex } from '../utils/myPlaces'
+import { type MyItem, boxOfItems, nextIndex, pointOf } from '../utils/myPlaces'
 import { popularRange, scoreDetail } from '../utils/popular'
 import { newsPlaces } from '../utils/regionNews'
 import { type PanelPager, type SheetPos, useLinger } from '../utils/sidePanel'
@@ -750,7 +750,7 @@ export function AptMapPage() {
         if (c) return <ComplexSidePanel key={shownPick} c={c} {...panel} home={residence?.complexId === c.id ? residence : undefined} snapshot={() => complexSnapshot(c)} />
         if (!mineItem) return null
         const Panel = mineItem.kind in TAB_PANELS ? TAB_PANELS[mineItem.kind as keyof typeof TAB_PANELS] : null
-        return Panel ? <Panel key={shownPick} id={mineItem.id} title={mineItem.title} savedAddress={mineItem.address} {...panel} /> : <MyItemPanel key={shownPick} item={mineItem} {...panel} />
+        return Panel ? <Panel key={shownPick} id={mineItem.id} title={mineItem.title} savedAddress={mineItem.address} point={pointOf(mineItem)} {...panel} /> : <MyItemPanel key={shownPick} item={mineItem} {...panel} />
       })()}
 
       {/* 왼쪽 내 목록 — 관심·내 집. 단지 창이 뜨면 좁은 화면에서는 시군구 목록처럼 비켜 준다 */}

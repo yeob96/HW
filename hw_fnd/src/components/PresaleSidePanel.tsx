@@ -14,7 +14,7 @@ import { NoticeFileButton } from './NoticeFiles'
 import { NoticeImages } from './NoticeImages'
 import { NoticeOffice } from './NoticeOffice'
 import type { PlacePanelProps, Placed } from './PlaceMapScreen'
-import { PanelChip, PanelChips, PanelPrice, PlacePanel } from './PlacePanel'
+import { PanelChip, PanelChips, PanelCommute, PanelPrice, PlacePanel } from './PlacePanel'
 import { PresaleComplexes, PresaleLinks, PresaleModels, PresaleOverview, PresaleSchedule, StageBadge } from './PresaleSections'
 
 /**
@@ -82,6 +82,7 @@ export function PresaleSidePanel({ id, title, placed, savedAddress = null, ...pa
             <ApplyRecordButton noticeType="PRESALE" noticeId={noticeId} noticeTitle={p.houseName} judge={(prof) => judgePresale(p, prof)} />
           </div>
           <PresaleSchedule p={p} moveIn={facts.moveIn} today={today} />
+          <PanelCommute name={name} point={panel.point} approximate={placed === 'approx'} />
           <PresaleModels p={p} />
           <PresaleOverview p={p} facts={facts} />
           <PresaleComplexes complexes={facts.complexes} />

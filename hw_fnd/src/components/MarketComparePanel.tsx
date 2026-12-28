@@ -112,7 +112,7 @@ function Available({ data, maxComparables }: { data: MarketCompare; maxComparabl
             className={[
               'mb-1 rounded-full px-2 py-0.5 text-xs font-semibold',
               diff > 0
-                ? 'bg-orange-50 text-orange-700 dark:bg-orange-500/15 dark:text-orange-300'
+                ? 'bg-orange-50 text-orange-700 dark:bg-orange-500/15'
                 : 'bg-neutral-100 text-neutral-600 dark:bg-neutral-700 dark:text-neutral-300',
             ].join(' ')}
           >

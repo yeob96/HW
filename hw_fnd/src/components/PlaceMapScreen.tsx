@@ -3,7 +3,7 @@ import { type FavoriteSnapshot, type FavoriteType, type PopularPeriod, type Sigu
 import { type AreaInfo, indexAreas, useEmdAreas } from '../utils/emdAreas'
 import { kindColor } from '../utils/favoriteStyle'
 import { atLeast } from '../utils/geoShape'
-import { type MyItem, boxOfItems, nextIndex } from '../utils/myPlaces'
+import { type MyItem, boxOfItems, nextIndex, pointOf } from '../utils/myPlaces'
 import { type MapPlace, cityFinder, cityOfPlaces, countCities, groupSpots, spotKey } from '../utils/placeList'
 import { newsPlaces } from '../utils/regionNews'
 import { type PanelPager, type SheetPos, useLinger } from '../utils/sidePanel'
@@ -47,6 +47,8 @@ export interface PlacePanelProps {
   onMove: (pos: SheetPos) => void
   onClose: () => void
   pager?: PanelPager
+  /** 지도에 찍힌 자리 — 직장까지 걸리는 시간을 잰다. 모르면 null */
+  point?: { lat: number; lng: number } | null
 }
 
 /** 지도의 자리 — 정확히 / 읍면동 가운데로 어림 / 모름 */
@@ -556,7 +558,7 @@ export function PlaceMapScreen<T extends MapPlace>({
       {shownId &&
         panel(
           { id: shownId, title: (shownPlace ?? favorites?.find((i) => i.id === shownId))?.title ?? null, placed: shownPlace && (shownPlace.lat == null ? 'none' : shownPlace.approx ? 'approx' : 'exact') },
-          { top: panelTop, narrow, leaving: openId !== shownId, pos: stage.sheetOf(shownId), onMove: (pos) => stage.moveSheet(shownId, pos), onClose: closeItem, pager },
+          { top: panelTop, narrow, leaving: openId !== shownId, pos: stage.sheetOf(shownId), onMove: (pos) => stage.moveSheet(shownId, pos), onClose: closeItem, pager, point: pointOf(shownPlace ?? favorites?.find((i) => i.id === shownId)) },
         )}
 
       {my.member && (

@@ -404,7 +404,7 @@ function PostBody({ post: p, actions, reply }: { post: CommunityPost; actions: P
           {name.slice(0, 1)}
         </span>
         <span className="font-medium text-neutral-800 dark:text-neutral-100">{name}</span>
-        {p.mine && <span className="rounded bg-orange-100 px-1 text-[10px] font-semibold text-orange-700 dark:bg-orange-500/20 dark:text-orange-300">내 글</span>}
+        {p.mine && <span className="rounded bg-orange-100 px-1 text-[10px] font-semibold text-orange-700 dark:bg-orange-500/20">내 글</span>}
         <time dateTime={p.createdAt} title={new Date(p.createdAt).toLocaleString('ko-KR')} className="text-neutral-400">
           {timeAgo(p.createdAt)}
           {p.editedAt && ' · 수정됨'}

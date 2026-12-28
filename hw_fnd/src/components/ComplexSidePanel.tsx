@@ -9,6 +9,7 @@ import { useLoad } from '../utils/useLoad'
 import { useRecordView } from '../utils/useRecordView'
 import { ApiProblem } from './ApiProblem'
 import { CommunityPanel } from './CommunityPanel'
+import { CommuteBox } from './CommuteBox'
 import { ComplexInfoBox } from './ComplexInfoBox'
 import { ComplexPresaleBox } from './ComplexPresaleBox'
 import { ComplexPriceChart, DealPairChart, type DealPairRow, type MonthRange, type PriceSeries, type TradeDot } from './ComplexPriceChart'
@@ -469,7 +470,7 @@ export function ComplexSidePanel({
               <p className="truncate text-xs text-neutral-500 dark:text-neutral-400">{listSpan ?? ''}</p>
             </div>
             {selection && (
-              <button type="button" onClick={() => setSelection(null)} className="mt-1 w-fit cursor-pointer rounded-md bg-orange-500/10 px-1.5 py-0.5 text-[11px] font-medium text-orange-700 hover:bg-orange-500/20 dark:text-orange-300">
+              <button type="button" onClick={() => setSelection(null)} className="mt-1 w-fit cursor-pointer rounded-md bg-orange-500/10 px-1.5 py-0.5 text-[11px] font-medium text-orange-700 hover:bg-orange-500/20">
                 {selection.from === selection.to ? dotMonth(selection.from) : `${dotMonth(selection.from)}~${dotMonth(selection.to)}`} 만 보는 중 · 풀기 ✕
               </button>
             )}
@@ -521,7 +522,7 @@ export function ComplexSidePanel({
       </section>
       {detail && <p className="mt-1 text-[10px] text-neutral-400">{detail.sourceNote}</p>}
 
-      {/* 4-1. 단지 정보 — 작은 지도(누르면 크게·직장까지 거리) | 세대수·사용승인·동수·최고층·용적률·건폐율 · 관리비 · 주차공간 */}
+      {/* 4-1. 단지 정보 — 작은 지도(누르면 크게) | 세대수·사용승인·동수·최고층·용적률·건폐율 · 관리비 · 주차공간 / 직장까지 걸리는 시간 */}
       <ComplexInfoBox
         complexId={c.id}
         area={planArea}
@@ -532,18 +533,19 @@ export function ComplexSidePanel({
             <button
               type="button"
               onClick={() => setMapOpen(true)}
-              aria-label="지도 크게 보기 · 직장까지 거리"
-              title="지도 크게 보기 · 직장까지 거리 계산"
+              aria-label="지도 크게 보기"
+              title="지도 크게 보기"
               className="relative aspect-[2/1] w-full cursor-pointer overflow-hidden rounded-lg border border-neutral-300 @lg:aspect-[4/3] dark:border-neutral-700"
             >
               {/* 작은 지도에는 정보(i) 단추를 숨긴다 — 출처는 크게 보기 창과 뒤의 큰 지도에 있다 */}
               <span className="pointer-events-none absolute inset-0 [&_.maplibregl-ctrl-attrib]:hidden!">
                 <OnbidLocationMap lat={c.lat} lng={c.lng} approx={c.approximateLocation} bare />
               </span>
-              <span className="absolute inset-x-0 bottom-0 bg-black/55 px-1 py-1 text-center text-xs font-medium text-white">지도 · 직장 거리</span>
+              <span className="absolute inset-x-0 bottom-0 bg-black/55 px-1 py-1 text-center text-xs font-medium text-white">지도 크게 보기</span>
             </button>
           )
         }
+        commute={c.lat != null && c.lng != null && <CommuteBox name={c.aptNm} point={{ lat: c.lat, lng: c.lng }} approximate={c.approximateLocation} />}
       />
 
       {/* 5. 분양 당시 정보 · 경쟁률 | 이야기 */}
@@ -650,7 +652,7 @@ function AreaSelect({
           {areas.map((a) => {
             const on = picked.includes(a)
             return (
-              <label key={a} className={`${row} ${on ? 'font-semibold text-orange-700 dark:text-orange-300' : 'text-neutral-700 dark:text-neutral-200'}`}>
+              <label key={a} className={`${row} ${on ? 'font-semibold text-orange-700' : 'text-neutral-700 dark:text-neutral-200'}`}>
                 <input type="checkbox" className={box} checked={on} onChange={() => onToggle(a)} />
                 {colorOf && on && <span className="inline-block h-2 w-2 shrink-0 rounded-full" style={{ background: colorOf(a) }} />}
                 {formatArea(a, 1)}

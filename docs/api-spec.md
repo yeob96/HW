@@ -200,10 +200,11 @@
 `RENTAL`·`PRESALE` 공고는 DB 에 없으므로 화면이 가진 `lat`·`lng` 를 같이 보낸다. `type` 없이 좌표만 주면 아무 지점.
 
 대중교통 `legs[].type` 은 `WALK`·`BUS`·`SUBWAY`·`TRAIN`(일반열차·KTX·배·항공). 도보는 OpenStreetMap 의 걷는 길, 버스·지하철은 지나는 정류장·역을 이은 선이다 (시간표에 노선 모양이 없다). 선을 못 받은 구간만 `straight: true`. 시간표에 요금이 없어 대중교통 `fare` 는 `null`.
-프론트: 매물 상세의 위치 상자(`components/LocationPanel.tsx`)에서 '지도 크게 보기' 로 연 모달 머리에 '직장까지 거리 계산하기' 버튼이 있다 —
-실거래·임대·분양·공매 상세가 모두 이 상자를 써서 네 탭에 같이 보인다. 버튼을 누르면 로그인 전이면 로그인 창을, 직장이 없으면 '직장 주소 저장' 모달
-(`WorkplaceModal`, 장소 검색 → 저장하기)을 따로 띄우고, 직장이 있으면 매물 좌표로 `GET /api/commute/route` 를 불러(`utils/useCommute.ts`)
-지도 위 카드(`CommuteCard`)에 걸리는 시간·거리를 보여 주고 선(`components/routeLayer.ts`)과 '직장' 핀을 그린다. 카드의 '변경' 으로 직장을 바꾸고 × 로 경로를 지운다.
+
+프론트: `components/CommuteBox.tsx` — 아파트 시세 단지 창의 주차공간 아래, 다른 지도 탭의 창, 상세 화면의 위치 상자에 같은 칸이 들어간다.
+자차·대중교통 시간을 나란히 보이고 대중교통은 가장 빠른 길로 타는 곳·내리는 곳·환승을 차례대로 적는다(`utils/commute.ts`).
+화면에 보일 때만 `GET /api/route` 를 불러(`utils/useCommute.ts`) 로그인하지 않아도 되고, 직장은 회원이면 서버, 손님이면 브라우저에 둔다(`store/workplaceStore.ts`).
+'네이버지도로·카카오맵으로 보기'는 같은 출발·도착·이동 수단으로 연 길찾기 주소다. 지도 크게 보기에는 '호갱노노에서 보기'만 있다.
 
 ## 7. 기타
 

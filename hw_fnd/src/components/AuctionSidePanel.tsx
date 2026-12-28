@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { type OnbidItemDetail, fetchOnbidBidResults, fetchOnbidItem, fetchOnbidRounds } from '../api/client'
 import { formatBidTime, formatWon } from '../utils/format'
 import { dDay, daysLeft } from '../utils/onbidFormat'
+import { pointOf } from '../utils/myPlaces'
 import { placeName } from '../utils/placeList'
 import { nameSize, useToast } from '../utils/sidePanel'
 import { useList } from '../utils/useAuctionDetail'
@@ -13,6 +14,7 @@ import { AnalysisCard, Bar, BidResultSection, CautionSection, Facts, LevelChips,
 import { FavoriteButton } from './FavoriteButton'
 import { MarketComparePanel } from './MarketComparePanel'
 import { PanelAddress } from './PanelAddress'
+import { PanelCommute } from './PlacePanel'
 import type { PlacePanelProps } from './PlaceMapScreen'
 import { PanelClose, PanelToast, SidePanelFrame } from './SidePanelFrame'
 
@@ -71,6 +73,7 @@ export function AuctionSidePanel({ id, title, savedAddress = null, ...panel }: P
           <CautionSection item={i} />
           <MarketComparePanel onbidCltrno={i.onbidCltrno} />
           <Facts item={i} />
+          <PanelCommute name={name} point={pointOf(i)} approximate={i.geoStatus === 'APPROX'} />
           <RoundsSection item={i} rounds={rounds} results={results} />
           <BidResultSection results={results} />
           <div className="grid gap-3 sm:grid-cols-2">
