@@ -8,7 +8,8 @@ export function ApiProblem({ error, onRetry }: { error: unknown; /** 주면 '다
     error instanceof Error ? error.message : '요청을 처리하지 못했습니다. 백엔드가 떠 있는지 확인해 주세요.'
   const tone =
     code === 'NOT_REGISTERED' || code === 'NOT_CONFIGURED' || code === 'TOO_MANY_REQUESTS'
-      ? 'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-200'
+      ? // 다크에서는 색상표(dark-palette.css)가 amber-800 을 밝게 바꾼다 — dark:text-amber-200 을 덧붙이면 거꾸로 어두워진다
+        'border-amber-200 bg-amber-50 text-amber-800 dark:border-amber-500/30 dark:bg-amber-500/10'
       : 'border-red-200 bg-red-50 text-red-700 dark:border-red-500/30 dark:bg-red-500/10'
   const title =
     code === 'NOT_REGISTERED'
