@@ -17,6 +17,8 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import com.gongmae.backend.safety.StandingService;
+
 import io.swagger.v3.oas.annotations.tags.Tag;
 
 /** 회원가입·로그인·내 정보·소셜 연동 API */
@@ -32,12 +34,14 @@ public class AuthController {
 	private final WorkplaceService workplaces;
 	private final AdminAccess admins;
 	private final SellerStatus.Reader sellers;
+	private final StandingService standing;
 
 	public AuthController(MemberService members, JwtService jwt, SocialProviders providers,
 			SocialLoginFlow socialFlow, WorkplaceService workplaces, AdminAccess admins,
-			SellerStatus.Reader sellers) {
+			SellerStatus.Reader sellers, StandingService standing) {
 		this.members = members;
 		this.sellers = sellers;
+		this.standing = standing;
 		this.admins = admins;
 		this.workplaces = workplaces;
 		this.jwt = jwt;
@@ -45,7 +49,9 @@ public class AuthController {
 		this.socialFlow = socialFlow;
 	}
 
-	public record SignupRequest(String loginId, String password, String email, String phone, String address) {
+	/** @param termsVersion 동의한 약관의 판 */
+	public record SignupRequest(String loginId, String password, String email, String phone, String address,
+			String termsVersion) {
 	}
 
 	public record LoginRequest(String loginId, String password) {
@@ -69,11 +75,20 @@ public class AuthController {
 	 * @param purpose 지금 보는 쪽 — SELL 이면 판매자 화면, 그 밖에는 구매자 화면
 	 * @param seller  판매자로 등록했거나 매물을 올린 사람만. 그 밖에는 null
 	 * @param sellerChatOk 관심 누른 매물의 판매자가 먼저 채팅을 보내도 되는지. 아직 묻지 않았으면 null
+	 * @param termsAgreed 지금 약관에 동의했는지. 아니면 화면이 먼저 묻는다
+	 * @param stop 이용이 정지됐으면 그 까닭. 아니면 null
 	 */
 	public record MeView(String id, String loginId, String displayName, String email, String phone, String address,
 			boolean hasPassword, List<SocialView> socialAccounts, List<String> defaultRegions,
 			Member.Workplace workplace, boolean admin, MemberPurpose purpose, SellerStatus seller,
-			Boolean sellerChatOk) {
+			Boolean sellerChatOk, boolean termsAgreed, Stop stop) {
+	}
+
+	/** @param until 정지가 끝나는 때. 영구 정지면 null */
+	public record Stop(Instant until, String reason) {
+	}
+
+	public record TermsRequest(String version) {
 	}
 
 	public record PurposeRequest(MemberPurpose purpose) {
@@ -103,7 +118,7 @@ public class AuthController {
 	@PostMapping("/signup")
 	public TokenResponse signup(@RequestBody SignupRequest request) {
 		Member member = members.signup(request.loginId(), request.password(), request.email(), request.phone(),
-				request.address());
+				request.address(), request.termsVersion());
 		return new TokenResponse(jwt.issue(member), view(member));
 	}
 
@@ -122,6 +137,12 @@ public class AuthController {
 	public MeView updateMe(@AuthenticationPrincipal Jwt principal, @RequestBody ProfileRequest request) {
 		return view(members.updateProfile(memberId(principal), request.currentPassword(), request.email(),
 				request.phone(), request.address()));
+	}
+
+	/** 약관에 동의 — 소셜로 가입했거나 약관이 바뀐 뒤 처음 들어왔을 때 */
+	@PutMapping("/me/terms")
+	public MeView agreeTerms(@AuthenticationPrincipal Jwt principal, @RequestBody TermsRequest request) {
+		return view(members.agreeTerms(memberId(principal), request.version()));
 	}
 
 	/** 지역 검색 기본값 저장. 빈 목록이면 지운다 */
@@ -213,7 +234,8 @@ public class AuthController {
 				.toList();
 		return new MeView(m.getId().toString(), m.getLoginId(), m.displayName(), m.getEmail(), m.getPhone(),
 				m.getAddress(), m.getPasswordHash() != null, socials, m.defaultRegions(), m.workplace(),
-				admins.isAdmin(m), m.getPurpose(), sellers.of(m), m.getSellerChatOk());
+				admins.isAdmin(m), m.getPurpose(), sellers.of(m), m.getSellerChatOk(), m.termsAgreed(),
+				standing.stopped(m.getId()).map(s -> new Stop(s.getEndsAt(), s.getExplanation())).orElse(null));
 	}
 
 	static UUID memberId(Jwt principal) {

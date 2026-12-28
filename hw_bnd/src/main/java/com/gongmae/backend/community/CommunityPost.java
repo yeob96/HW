@@ -84,6 +84,10 @@ public class CommunityPost {
 	@Column(name = "deleted_at")
 	private Instant deletedAt;
 
+	/** 신고를 확인해 가린 때 (가리지 않았으면 null). 쓴 사람에게도 보이지 않고, 제재를 거두면 되돌린다 */
+	@Column(name = "held_at")
+	private Instant heldAt;
+
 	protected CommunityPost() {
 		// JPA
 	}
@@ -111,6 +115,14 @@ public class CommunityPost {
 	void markDeleted() {
 		this.content = null;
 		this.deletedAt = Instant.now();
+	}
+
+	void hold(boolean on) {
+		this.heldAt = on ? Instant.now() : null;
+	}
+
+	boolean held() {
+		return heldAt != null;
 	}
 
 	public UUID getParentId() {

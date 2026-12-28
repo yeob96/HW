@@ -73,7 +73,8 @@ public class SecurityConfig {
 				.authorizeHttpRequests(auth -> auth
 						.requestMatchers("/api/auth/me", "/api/auth/me/**", "/api/auth/social/**", "/api/alerts/**",
 								"/api/favorites/**", "/api/commute/**", "/api/assets/**", "/api/inquiries/**", "/api/customers", "/api/customers/**", "/api/passes", "/api/passes/**",
-								"/api/home-wish",
+								"/api/home-wish", "/api/blocks", "/api/blocks/**", "/api/reports", "/api/reports/**",
+								"/api/sanctions", "/api/sanctions/**",
 								"/api/brokerages/**", "/api/buyer-needs/**", "/api/auction-notes/**",
 								"/api/listings/mine", "/api/brokers/me", "/api/brokers/reviews")
 						.authenticated()
@@ -85,8 +86,6 @@ public class SecurityConfig {
 						.requestMatchers(HttpMethod.POST, "/api/community/**").authenticated()
 						.requestMatchers(HttpMethod.DELETE, "/api/community/**").authenticated()
 						.requestMatchers(HttpMethod.PATCH, "/api/community/**").authenticated()
-						.requestMatchers("/api/community/hidden-authors/**", "/api/community/hidden-authors")
-						.authenticated()
 						.anyRequest().permitAll())
 				.oauth2ResourceServer(rs -> rs.bearerTokenResolver(bearer).jwt(j -> j.decoder(jwt.decoder()))
 						.authenticationEntryPoint(unauthorized).accessDeniedHandler(denied))

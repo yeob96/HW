@@ -14,6 +14,7 @@ import com.gongmae.backend.alert.AlertNotification;
 import com.gongmae.backend.alert.AlertService;
 import com.gongmae.backend.common.ApiException;
 import com.gongmae.backend.property.InputCheck;
+import com.gongmae.backend.safety.BlockService;
 
 /** 중개 의뢰 — 집주인이 맡기고, 중개사가 받거나 거절하고, 어느 쪽이든 그만둔다 */
 @Service
@@ -30,16 +31,18 @@ public class BrokerageService {
 	private final ListingService service;
 	private final BrokerService brokerService;
 	private final AlertService alerts;
+	private final BlockService blocks;
 
 	public BrokerageService(ListingBrokerageRepository brokerages, ListingRepository listings,
 			BrokerProfileRepository brokers, ListingService service, BrokerService brokerService,
-			AlertService alerts) {
+			AlertService alerts, BlockService blocks) {
 		this.brokerages = brokerages;
 		this.listings = listings;
 		this.brokers = brokers;
 		this.service = service;
 		this.brokerService = brokerService;
 		this.alerts = alerts;
+		this.blocks = blocks;
 	}
 
 	/** 내가 보낸 의뢰와 받은 의뢰 (최근 먼저) */
@@ -64,6 +67,9 @@ public class BrokerageService {
 		BrokerProfile broker = brokerService.verified(InputCheck.required(brokerId, "중개사무소"));
 		if (broker.getMemberId().equals(memberId)) {
 			throw ApiException.badRequest("내 중개사무소에는 맡길 수 없어요. 중개 매물로 올려 주세요.");
+		}
+		if (blocks.between(memberId, List.of(brokerId))) {
+			throw ApiException.badRequest("지금은 이 중개사무소에 맡길 수 없어요.");
 		}
 		if (service.entrustedBroker(listingId).isPresent()) {
 			throw ApiException.badRequest("이미 맡은 중개사무소가 있어요. 그만 맡긴 뒤에 다른 곳에 맡겨 주세요.");

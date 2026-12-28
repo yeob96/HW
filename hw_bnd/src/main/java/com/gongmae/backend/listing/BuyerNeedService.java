@@ -3,9 +3,11 @@ package com.gongmae.backend.listing;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -21,6 +23,7 @@ import com.gongmae.backend.property.InputCheck;
 import com.gongmae.backend.property.PropertyType;
 import com.gongmae.backend.property.TradeType;
 import com.gongmae.backend.realestate.SigunguCatalog;
+import com.gongmae.backend.safety.BlockService;
 
 /** 구매자가 찾는 조건 — 맞는 매물 알림과, 파는 쪽에 보여 줄 수요 */
 @Service
@@ -48,14 +51,19 @@ public class BuyerNeedService {
 	private final AlertService alerts;
 	private final SigunguCatalog catalog;
 	private final FavoriteRepository favorites;
+	private final ListingBrokerageRepository brokerages;
+	private final BlockService blocks;
 
 	public BuyerNeedService(BuyerNeedRepository needs, BuyerNeedRegionRepository regions, AlertService alerts,
-			SigunguCatalog catalog, FavoriteRepository favorites) {
+			SigunguCatalog catalog, FavoriteRepository favorites, ListingBrokerageRepository brokerages,
+			BlockService blocks) {
 		this.needs = needs;
 		this.regions = regions;
 		this.alerts = alerts;
 		this.catalog = catalog;
 		this.favorites = favorites;
+		this.brokerages = brokerages;
+		this.blocks = blocks;
 	}
 
 	public List<Need> mine(UUID memberId) {
@@ -123,8 +131,14 @@ public class BuyerNeedService {
 	/** 새 매물이 올라오거나 값이 내렸을 때 — 조건에 맞는 회원에게 알린다. 같은 매물로는 한 번만 */
 	@Transactional
 	public void announce(Listing listing) {
+		// 올린 사람이나 맡은 중개사를 차단한 회원에게는 알리지 않는다
+		Set<UUID> sellers = new HashSet<>(Set.of(listing.getOwnerId()));
+		brokerages.findFirstByListingIdAndStatus(listing.getId(), ListingBrokerage.Status.ACCEPTED)
+				.ifPresent(b -> sellers.add(b.getBrokerId()));
+		Set<UUID> blockers = blocks.blockersOf(sellers);
 		Map<UUID, BuyerNeed> byMember = new LinkedHashMap<>();
-		matching(listing).forEach(n -> byMember.putIfAbsent(n.getMemberId(), n));
+		matching(listing).stream().filter(n -> !blockers.contains(n.getMemberId()))
+				.forEach(n -> byMember.putIfAbsent(n.getMemberId(), n));
 		byMember.forEach((memberId, need) -> alerts.notify(memberId, AlertNotification.KIND_LISTING_MATCH,
 				AlertNotification.TARGET_LISTING, listing.getId().toString(), need.getName(),
 				"찾던 조건에 맞는 매물이 나왔어요 · " + listing.getTitle(),
@@ -135,7 +149,7 @@ public class BuyerNeedService {
 		}
 		// 추천에서 '아직 매물이 없는 단지' 에 관심을 누른 사람
 		favorites.findByTargetTypeAndTargetId(Favorite.TargetType.COMPLEX, listing.getComplexId()).stream()
-				.map(Favorite::getMemberId).filter(m -> !m.equals(listing.getOwnerId()) && !byMember.containsKey(m))
+				.map(Favorite::getMemberId).filter(m -> !m.equals(listing.getOwnerId()) && !byMember.containsKey(m) && !blockers.contains(m))
 				.forEach(memberId -> alerts.notify(memberId, AlertNotification.KIND_LISTING_MATCH,
 						AlertNotification.TARGET_LISTING, listing.getId().toString(), "관심 단지",
 						"관심 단지에 매물이 나왔어요 · " + listing.getTitle(),

@@ -1,4 +1,4 @@
-package com.gongmae.backend.community;
+package com.gongmae.backend.safety;
 
 import java.time.Instant;
 import java.util.UUID;
@@ -19,13 +19,15 @@ import org.hibernate.annotations.OnDeleteAction;
 import com.gongmae.backend.member.Member;
 
 /**
- * '이 사용자의 글 안 보기' — 회원마다 숨긴 작성자 목록. 숨긴 사람의 글·답글은 그 회원에게만 안 보인다.
- * 상대 회원 id 는 화면에 내보내지 않고, 숨길 때의 표시 이름만 함께 둔다 (다시 보기 목록용).
+ * 사람 차단 — 차단한 사람의 매물·채팅·커뮤니티 글이 차단한 회원에게만 안 보이고, 둘 사이의 새 채팅은 막힌다.
+ * 상대 회원 id 는 화면에 내보내지 않고, 차단할 때 보이던 이름만 함께 둔다 (다시 보기 목록용).
+ *
+ * <p>표 이름은 커뮤니티의 '이 사용자의 글 안 보기'로 시작한 때의 것을 그대로 쓴다.
  */
 @Entity
 @Table(name = "community_block",
 		uniqueConstraints = @UniqueConstraint(name = "uk_community_block", columnNames = { "member_id", "blocked_id" }))
-public class CommunityBlock {
+public class MemberBlock {
 
 	@Id
 	private UUID id;
@@ -54,11 +56,11 @@ public class CommunityBlock {
 	@Column(name = "created_at", nullable = false)
 	private Instant createdAt;
 
-	protected CommunityBlock() {
+	protected MemberBlock() {
 		// JPA
 	}
 
-	CommunityBlock(UUID memberId, UUID blockedId, String blockedName) {
+	MemberBlock(UUID memberId, UUID blockedId, String blockedName) {
 		this.id = UUID.randomUUID();
 		this.memberId = memberId;
 		this.blockedId = blockedId;

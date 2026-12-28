@@ -2,12 +2,17 @@ package com.gongmae.backend.listing;
 
 import java.io.IOException;
 import java.time.LocalDate;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -36,6 +41,11 @@ import com.gongmae.backend.property.PropertyLocator;
 import com.gongmae.backend.property.PropertyType;
 import com.gongmae.backend.property.PropertyValuer;
 import com.gongmae.backend.property.TradeType;
+import com.gongmae.backend.safety.BlockService;
+import com.gongmae.backend.safety.Evidence;
+import com.gongmae.backend.safety.Person;
+import com.gongmae.backend.safety.ReportReason;
+import com.gongmae.backend.safety.StandingService;
 
 import jakarta.persistence.criteria.Predicate;
 import jakarta.persistence.criteria.Subquery;
@@ -108,12 +118,14 @@ public class ListingService {
 	private final MemberService members;
 	private final PropertyLocator locator;
 	private final PropertyValuer valuer;
+	private final BlockService blocks;
+	private final StandingService standing;
 
 	public ListingService(ListingRepository listings, ListingImageRepository images,
 			ListingHistoryRepository history, ListingBrokerageRepository brokerages,
 			ListingInquiryRepository inquiries, BrokerProfileRepository brokers, ListingImageStorage storage,
 			BuyerNeedService needs, FavoriteRepository favorites, MemberService members, PropertyLocator locator,
-			PropertyValuer valuer) {
+			PropertyValuer valuer, BlockService blocks, StandingService standing) {
 		this.listings = listings;
 		this.images = images;
 		this.history = history;
@@ -126,11 +138,14 @@ public class ListingService {
 		this.members = members;
 		this.locator = locator;
 		this.valuer = valuer;
+		this.blocks = blocks;
+		this.standing = standing;
 	}
 
 	// --- 찾기 ---
 
-	public Page<Card> search(Filter f, int page, int size) {
+	/** @param viewer 보는 회원 — 차단한 사람의 매물을 뺀다. 로그인하지 않았으면 null */
+	public Page<Card> search(Filter f, UUID viewer, int page, int size) {
 		if (page < 0 || size < 1 || size > 100) {
 			throw ApiException.badRequest("page 는 0 이상, size 는 1~100 이어야 합니다.");
 		}
@@ -142,19 +157,108 @@ public class ListingService {
 			case PRICE_DESC -> Sort.by(Sort.Order.desc(money)).and(recent);
 			case AREA_DESC -> Sort.by(Sort.Order.desc("areaM2")).and(recent);
 		};
-		Page<Listing> found = listings.findAll(specification(f, money), PageRequest.of(page, size, sort));
+		Page<Listing> found = listings.findAll(specification(f, money).and(notBlocked(viewer)), PageRequest.of(page, size, sort));
 		Map<UUID, Card> cards = cards(found.getContent()).stream()
 				.collect(Collectors.toMap(c -> c.listing().getId(), Function.identity()));
 		return found.map(l -> cards.get(l.getId()));
 	}
 
-	/** 시군구들에 나온 매물 (집 구하기 추천). 내가 올린 것과 확인이 끝나지 않은 사무소의 것은 뺀다 */
+	/** 시군구들에 나온 매물 (집 구하기 추천). 내가 올린 것, 차단한 사람의 것, 확인이 끝나지 않은 사무소의 것은 뺀다 */
 	public List<Card> openIn(Collection<String> lawdCds, UUID viewer) {
+		Set<UUID> blocked = unseen(viewer);
+		Set<UUID> entrusted = entrustedTo(blocked);
 		return cards(listings.findTop300ByLawdCdInAndStatusInAndConfirmedAtAfterOrderByCreatedAtDesc(lawdCds,
 				ListingRepository.OPEN, ListingRules.confirmedAfter()).stream()
-				.filter(l -> !l.getOwnerId().equals(viewer)).toList())
+				.filter(l -> !l.getOwnerId().equals(viewer) && !blocked.contains(l.getOwnerId())
+						&& !entrusted.contains(l.getId()))
+				.toList())
 				.stream().filter(c -> c.listing().getPostedAs() == Listing.PostedAs.OWNER || c.broker() != null)
 				.toList();
+	}
+
+	/** 이 사람에게 매물을 보이지 않을 판매자 — 차단한 사람과 이용이 정지된 사람 */
+	private Set<UUID> unseen(UUID viewer) {
+		Set<UUID> all = new HashSet<>(blocks.blockedBy(viewer));
+		all.addAll(standing.stoppedMembers());
+		return all;
+	}
+
+	private Specification<Listing> notBlocked(UUID viewer) {
+		Set<UUID> blocked = unseen(viewer);
+		if (blocked.isEmpty()) {
+			return Specification.unrestricted();
+		}
+		Set<UUID> entrusted = entrustedTo(blocked);
+		return (root, query, cb) -> entrusted.isEmpty() ? cb.not(root.get("ownerId").in(blocked))
+				: cb.and(cb.not(root.get("ownerId").in(blocked)), cb.not(root.get("id").in(entrusted)));
+	}
+
+	/** 이 중개사들이 맡은 매물 */
+	private Set<UUID> entrustedTo(Collection<UUID> brokerIds) {
+		return brokerIds.isEmpty() ? Set.of()
+				: brokerages.findByBrokerIdInAndStatus(brokerIds, ListingBrokerage.Status.ACCEPTED).stream()
+						.map(ListingBrokerage::getListingId).collect(Collectors.toSet());
+	}
+
+	/** 이 회원이 차단한 사람의 매물들 — 관심 목록에서도 뺀다 */
+	public Set<UUID> blockedListings(UUID viewer) {
+		Set<UUID> blocked = blocks.blockedBy(viewer);
+		if (blocked.isEmpty()) {
+			return Set.of();
+		}
+		Set<UUID> all = new HashSet<>(entrustedTo(blocked));
+		listings.findByOwnerIdIn(blocked).forEach(l -> all.add(l.getId()));
+		return all;
+	}
+
+	/** 이 매물에서 손님이 상대하는 사람 — 맡은 중개사, 없으면 올린 사람 (신고·차단할 때) */
+	public Person seller(UUID id) {
+		Listing l = find(id);
+		UUID who = entrustedBroker(id).orElse(l.getOwnerId());
+		boolean broker = l.getPostedAs() == Listing.PostedAs.BROKER || !who.equals(l.getOwnerId());
+		String name = broker ? brokers.findById(who).map(BrokerProfile::getOfficeName).orElse(null) : null;
+		return new Person(who, name == null ? members.get(who).displayName() : name, l.getTitle(),
+				ReportReason.Against.LISTING, evidence(l),
+				images.findByListingIdOrderByOrderNoAsc(id).stream().map(ListingImage::getId).toList());
+	}
+
+	private static Evidence evidence(Listing l) {
+		String price = switch (l.getTradeType()) {
+			case SALE -> won(l.getPrice());
+			case JEONSE -> "보증금 " + won(l.getDeposit());
+			case MONTHLY -> "보증금 " + won(l.getDeposit()) + " / 월세 " + won(l.getMonthlyRent());
+		};
+		return Evidence.written(List.of(l.getTradeType().label() + " · " + l.getPropertyType().label() + " · " + price,
+				l.getAddress() + (l.getFloorNo() == null ? "" : " · " + l.getFloorNo() + "층"),
+				"전용 " + l.getAreaM2() + "㎡",
+				l.getPostedAs() == Listing.PostedAs.BROKER ? "중개사무소가 올림" : "집주인이 올림",
+				"상태: " + l.getStatus().label() + " · 마지막 확인 " + DATE.format(l.getConfirmedAt())), l.getUpdatedAt(),
+				l.getTitle(), l.getDescription());
+	}
+
+	private static final DateTimeFormatter DATE = DateTimeFormatter.ofPattern("yyyy.MM.dd")
+			.withZone(ZoneId.of("Asia/Seoul"));
+
+	private static String won(Long won) {
+		return won == null ? "-" : "%,d만원".formatted(won / 10_000);
+	}
+
+	/** 신고를 확인해 매물을 내리거나 되돌린다. 매물이 이미 없으면 false */
+	@Transactional
+	public boolean hold(UUID id, boolean on) {
+		Listing l = listings.findById(id).orElse(null);
+		if (l == null) {
+			return false;
+		}
+		l.hold(on);
+		return true;
+	}
+
+	/** 파는 쪽 — 올린 사람과 맡은 중개사 */
+	Set<UUID> sellers(Listing l) {
+		Set<UUID> all = new HashSet<>(Set.of(l.getOwnerId()));
+		entrustedBroker(l.getId()).ifPresent(all::add);
+		return all;
 	}
 
 	private static Specification<Listing> specification(Filter f, String money) {
@@ -243,8 +347,12 @@ public class ListingService {
 		Viewer viewer = viewer(l, viewerId);
 		Card card = cards(List.of(l)).get(0);
 		boolean suspended = l.getPostedAs() == Listing.PostedAs.BROKER && card.broker() == null;
-		if (viewer == Viewer.VISITOR && (!l.open() || suspended)) {
+		if (viewer == Viewer.VISITOR
+				&& (!l.open() || suspended || !Collections.disjoint(standing.stoppedMembers(), sellers(l)))) {
 			throw ApiException.notFound("거래가 끝났거나 내려간 매물이에요.");
+		}
+		if (viewer == Viewer.VISITOR && !Collections.disjoint(blocks.blockedBy(viewerId), sellers(l))) {
+			throw ApiException.notFound("차단한 사람의 매물이에요. 회원정보에서 차단을 풀면 다시 볼 수 있어요.");
 		}
 		List<ListingImage> photos = images.findByListingIdOrderByOrderNoAsc(id);
 		SellerOnly sellerOnly = viewer == Viewer.VISITOR ? null
@@ -336,6 +444,7 @@ public class ListingService {
 	@Transactional
 	public Listing update(UUID memberId, UUID id, Input input) {
 		Listing l = owned(memberId, id);
+		requireNotHeld(l);
 		if (l.getStatus() == Listing.Status.DONE) {
 			throw ApiException.badRequest("거래가 끝난 매물은 고칠 수 없어요.");
 		}
@@ -352,6 +461,12 @@ public class ListingService {
 		return l;
 	}
 
+	private static void requireNotHeld(Listing l) {
+		if (l.held()) {
+			throw ApiException.badRequest("신고를 확인해 내린 매물이에요. 회원정보의 ‘차단·신고’에서 까닭을 보고 이의신청할 수 있어요.");
+		}
+	}
+
 	private PropertyLocator.Place place(Input in) {
 		return locator.locate(in.complexId(), in.address());
 	}
@@ -360,6 +475,7 @@ public class ListingService {
 	public Listing changeStatus(UUID memberId, UUID id, Listing.Status status, Long closedPrice) {
 		Listing l = owned(memberId, id);
 		InputCheck.required(status, "상태");
+		requireNotHeld(l);
 		if (l.getStatus() == Listing.Status.DONE) {
 			throw ApiException.badRequest("거래가 끝난 매물은 상태를 바꿀 수 없어요.");
 		}
@@ -375,6 +491,7 @@ public class ListingService {
 	@Transactional
 	public Listing confirm(UUID memberId, UUID id) {
 		Listing l = owned(memberId, id);
+		requireNotHeld(l);
 		l.confirm();
 		return l;
 	}

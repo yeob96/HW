@@ -5,6 +5,7 @@ import java.util.Collection;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -24,6 +25,7 @@ import com.gongmae.backend.member.SellerKind;
 import com.gongmae.backend.property.InputCheck;
 import com.gongmae.backend.realestate.PublicApiException;
 import com.gongmae.backend.realestate.SigunguCatalog;
+import com.gongmae.backend.safety.StandingService;
 
 /** 중개사무소 — 등록 → 관리자 확인 → 중개 매물·의뢰 */
 @Service
@@ -49,10 +51,11 @@ public class BrokerService {
 	private final SigunguCatalog catalog;
 	private final BusinessRegistryClient registry;
 	private final MemberService members;
+	private final StandingService standing;
 
 	public BrokerService(BrokerProfileRepository brokers, BrokerRegionRepository regions, ListingRepository listings,
 			AlertService alerts, AdminAccess admins, SigunguCatalog catalog, BusinessRegistryClient registry,
-			MemberService members) {
+			MemberService members, StandingService standing) {
 		this.brokers = brokers;
 		this.regions = regions;
 		this.listings = listings;
@@ -61,6 +64,7 @@ public class BrokerService {
 		this.catalog = catalog;
 		this.registry = registry;
 		this.members = members;
+		this.standing = standing;
 	}
 
 	/** 내 중개사무소. 등록하지 않았으면 empty */
@@ -146,16 +150,19 @@ public class BrokerService {
 	/** 시군구를 맡는 확인된 중개사무소 */
 	public List<Broker> inRegion(String lawdCd) {
 		catalog.require(lawdCd);
-		return with(brokers.findByRegion(lawdCd, BrokerProfile.Status.VERIFIED));
+		Set<UUID> stopped = standing.stoppedMembers();
+		return with(brokers.findByRegion(lawdCd, BrokerProfile.Status.VERIFIED).stream()
+				.filter(b -> !stopped.contains(b.getMemberId())).toList());
 	}
 
-	/** 확인된 중개사무소만 공개한다 */
+	/** 확인된 중개사무소만 공개한다. 이용이 정지된 동안에는 보이지 않는다 */
 	public Broker open(UUID brokerId) {
 		return with(List.of(verified(brokerId))).get(0);
 	}
 
 	BrokerProfile verified(UUID brokerId) {
 		return brokers.findById(brokerId).filter(BrokerProfile::verified)
+				.filter(b -> !standing.stoppedMembers().contains(brokerId))
 				.orElseThrow(() -> ApiException.notFound("확인된 중개사무소를 찾지 못했어요."));
 	}
 

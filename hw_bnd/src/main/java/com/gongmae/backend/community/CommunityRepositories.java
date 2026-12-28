@@ -15,10 +15,10 @@ import com.gongmae.backend.member.Favorite;
 
 interface CommunityPostRepository extends JpaRepository<CommunityPost, UUID> {
 
-	/** 원글만, 숨긴 작성자는 빼고 (blocked 는 비지 않게 넘긴다 — 빈 not in 은 DB 마다 다르게 군다) */
+	/** 원글만, 신고로 가린 것과 차단한 사람은 빼고 (blocked 는 비지 않게 넘긴다 — 빈 not in 은 DB 마다 다르게 군다) */
 	@Query("""
 			select p from CommunityPost p
-			 where p.targetType = :type and p.targetId = :targetId and p.parentId is null
+			 where p.targetType = :type and p.targetId = :targetId and p.parentId is null and p.heldAt is null
 			   and p.memberId not in :blocked
 			 order by p.createdAt desc
 			""")
@@ -35,16 +35,4 @@ interface CommunityImageRepository extends JpaRepository<CommunityImage, UUID> {
 	List<CommunityImage> findByPostIdInOrderBySeq(Collection<UUID> postIds);
 
 	List<CommunityImage> findByPostIdOrderBySeq(UUID postId);
-}
-
-interface CommunityReportRepository extends JpaRepository<CommunityReport, UUID> {
-
-	boolean existsByPostIdAndReporterId(UUID postId, UUID reporterId);
-}
-
-interface CommunityBlockRepository extends JpaRepository<CommunityBlock, UUID> {
-
-	List<CommunityBlock> findByMemberIdOrderByCreatedAtDesc(UUID memberId);
-
-	Optional<CommunityBlock> findByMemberIdAndBlockedId(UUID memberId, UUID blockedId);
 }

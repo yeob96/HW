@@ -24,6 +24,10 @@ import com.gongmae.backend.common.ErrorCode;
 import com.gongmae.backend.common.ImageKind;
 import com.gongmae.backend.member.Favorite;
 import com.gongmae.backend.member.MemberService;
+import com.gongmae.backend.safety.BlockService;
+import com.gongmae.backend.safety.Evidence;
+import com.gongmae.backend.safety.Person;
+import com.gongmae.backend.safety.ReportReason;
 
 /** 매물·공고 커뮤니티 — 글 목록·쓰기·지우기와 사진 보관 */
 @Service
@@ -47,23 +51,21 @@ public class CommunityService {
 	private final CommunityImageRepository images;
 	private final CommunityImageStorage storage;
 	private final MemberService members;
-	private final CommunityReportRepository reports;
-	private final CommunityBlockRepository blocks;
+	private final BlockService blocks;
 
 	CommunityService(CommunityPostRepository posts, CommunityImageRepository images, CommunityImageStorage storage,
-			MemberService members, CommunityReportRepository reports, CommunityBlockRepository blocks) {
+			MemberService members, BlockService blocks) {
 		this.posts = posts;
 		this.images = images;
 		this.storage = storage;
 		this.members = members;
-		this.reports = reports;
 		this.blocks = blocks;
 	}
 
-	/** 원글을 최신순으로, 각 원글의 답글은 오래된 순으로. viewer 가 숨긴 작성자의 글·답글은 뺀다 */
+	/** 원글을 최신순으로, 각 원글의 답글은 오래된 순으로. viewer 가 차단한 사람의 글·답글은 뺀다 */
 	@Transactional(readOnly = true)
 	public Page<Post> list(Favorite.TargetType type, String targetId, int page, UUID viewer) {
-		Set<UUID> hidden = hiddenAuthors(viewer);
+		Set<UUID> hidden = blocks.blockedBy(viewer);
 		// 빈 not in 을 피하려고 아무도 아닌 id 를 하나 넣어 둔다
 		Set<UUID> blocked = new HashSet<>(hidden);
 		blocked.add(NOBODY);
@@ -73,7 +75,7 @@ public class CommunityService {
 			return roots.map(p -> new Post(p, List.of(), List.of()));
 		}
 		List<CommunityPost> replies = posts.findByParentIdInOrderByCreatedAt(roots.map(CommunityPost::getId).toList())
-				.stream().filter(r -> !hidden.contains(r.getMemberId())).toList();
+				.stream().filter(r -> !r.held() && !hidden.contains(r.getMemberId())).toList();
 		List<UUID> ids = new ArrayList<>(roots.map(CommunityPost::getId).toList());
 		replies.forEach(r -> ids.add(r.getId()));
 		Map<UUID, List<CommunityImage>> byPost = images.findByPostIdInOrderBySeq(ids).stream()
@@ -87,14 +89,6 @@ public class CommunityService {
 	}
 
 	private static final UUID NOBODY = new UUID(0, 0);
-
-	private Set<UUID> hiddenAuthors(UUID viewer) {
-		if (viewer == null) {
-			return Set.of();
-		}
-		return blocks.findByMemberIdOrderByCreatedAtDesc(viewer).stream().map(CommunityBlock::getBlockedId)
-				.collect(Collectors.toSet());
-	}
 
 	/** 글 쓰기 — 글자나 사진 중 하나는 있어야 한다 */
 	@Transactional
@@ -129,7 +123,7 @@ public class CommunityService {
 
 		String target = validTarget(targetId);
 		if (parentId != null) {
-			CommunityPost parent = posts.findById(parentId)
+			CommunityPost parent = posts.findById(parentId).filter(p -> !p.held())
 					.orElseThrow(() -> ApiException.notFound("답글을 달 글을 찾지 못했습니다."));
 			if (parent.getParentId() != null) {
 				throw ApiException.badRequest("답글에는 다시 답글을 달 수 없어요.");
@@ -192,50 +186,32 @@ public class CommunityService {
 		return new Post(post, list, List.of());
 	}
 
-	/** 신고 — 내 글은 신고할 수 없고, 같은 글은 한 번만 */
-	@Transactional
-	public void report(UUID memberId, UUID postId, String reason, String detail) {
-		CommunityPost post = posts.findById(postId).orElseThrow(() -> ApiException.notFound("글을 찾지 못했습니다."));
-		if (post.getMemberId().equals(memberId)) {
-			throw ApiException.badRequest("내 글은 신고할 수 없어요.");
-		}
-		if (reason == null || !CommunityReport.REASONS.containsKey(reason)) {
-			throw ApiException.badRequest("신고 사유를 골라 주세요.");
-		}
-		if (reports.existsByPostIdAndReporterId(postId, memberId)) {
-			throw new ApiException(ErrorCode.CONFLICT, "이미 신고한 글이에요.");
-		}
-		String d = detail == null ? null : detail.strip();
-		if (d != null && d.length() > 300) {
-			d = d.substring(0, 300);
-		}
-		reports.save(new CommunityReport(postId, memberId, reason, d == null || d.isEmpty() ? null : d));
+	/** 글을 쓴 사람 — 신고·차단할 때 */
+	public Person author(UUID postId) {
+		CommunityPost post = shown(postId);
+		return new Person(post.getMemberId(), post.getAuthorName(), post.getContent() == null ? "사진" : post.getContent(),
+				ReportReason.Against.WRITER, Evidence.written(List.of(post.getEditedAt() == null ? "고친 적 없음" : "고친 글"),
+						post.getCreatedAt(), post.getContent()),
+				images.findByPostIdOrderBySeq(postId).stream().map(CommunityImage::getId).toList());
 	}
 
-	/** '이 사용자의 글 안 보기' — 글을 보고 그 작성자를 숨긴다 */
+	/** 신고를 확인해 글을 가리거나 되돌린다. 글이 이미 없으면 false */
 	@Transactional
-	public CommunityBlock hideAuthor(UUID memberId, UUID postId) {
-		CommunityPost post = posts.findById(postId).orElseThrow(() -> ApiException.notFound("글을 찾지 못했습니다."));
-		if (post.getMemberId().equals(memberId)) {
-			throw ApiException.badRequest("내 글은 숨길 수 없어요.");
+	public boolean hold(UUID postId, boolean on) {
+		CommunityPost post = posts.findById(postId).orElse(null);
+		if (post == null) {
+			return false;
 		}
-		return blocks.findByMemberIdAndBlockedId(memberId, post.getMemberId())
-				.orElseGet(() -> blocks.save(new CommunityBlock(memberId, post.getMemberId(), post.getAuthorName())));
+		post.hold(on);
+		return true;
 	}
 
-	@Transactional(readOnly = true)
-	public List<CommunityBlock> hiddenList(UUID memberId) {
-		return blocks.findByMemberIdOrderByCreatedAtDesc(memberId);
-	}
-
-	/** 숨긴 사용자 다시 보기 */
-	@Transactional
-	public void unhide(UUID memberId, UUID blockId) {
-		blocks.findById(blockId).filter(b -> b.getMemberId().equals(memberId)).ifPresent(blocks::delete);
+	private CommunityPost shown(UUID postId) {
+		return posts.findById(postId).filter(p -> !p.held()).orElseThrow(() -> ApiException.notFound("글을 찾지 못했습니다."));
 	}
 
 	private CommunityPost own(UUID memberId, UUID postId) {
-		CommunityPost post = posts.findById(postId).orElseThrow(() -> ApiException.notFound("글을 찾지 못했습니다."));
+		CommunityPost post = shown(postId);
 		if (!post.getMemberId().equals(memberId)) {
 			throw new ApiException(ErrorCode.FORBIDDEN, "내가 쓴 글만 고치거나 지울 수 있어요.");
 		}

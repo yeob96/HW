@@ -1,12 +1,16 @@
 package com.gongmae.backend.listing;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
@@ -26,6 +30,11 @@ import com.gongmae.backend.member.Favorite;
 import com.gongmae.backend.member.FavoriteRepository;
 import com.gongmae.backend.member.MemberService;
 import com.gongmae.backend.property.InputCheck;
+import com.gongmae.backend.safety.BlockService;
+import com.gongmae.backend.safety.Evidence;
+import com.gongmae.backend.safety.Person;
+import com.gongmae.backend.safety.ReportReason;
+import com.gongmae.backend.safety.StandingService;
 
 /**
  * 매물 채팅 — 구매자와 파는 쪽(집주인·맡은 중개사)이 글·방문 신청·가격 제안을 주고받는다.
@@ -82,10 +91,13 @@ public class InquiryService {
 	private final MemberService members;
 	private final AlertService alerts;
 	private final FavoriteRepository favorites;
+	private final BlockService blocks;
+	private final StandingService standing;
 
 	public InquiryService(ListingInquiryRepository inquiries, InquiryMessageRepository messages,
 			ListingRepository listings, ListingBrokerageRepository brokerages, BrokerProfileRepository brokers,
-			ListingService service, MemberService members, AlertService alerts, FavoriteRepository favorites) {
+			ListingService service, MemberService members, AlertService alerts, FavoriteRepository favorites,
+			BlockService blocks, StandingService standing) {
 		this.inquiries = inquiries;
 		this.messages = messages;
 		this.listings = listings;
@@ -95,9 +107,11 @@ public class InquiryService {
 		this.members = members;
 		this.alerts = alerts;
 		this.favorites = favorites;
+		this.blocks = blocks;
+		this.standing = standing;
 	}
 
-	/** 내 문의방 전부 — 내가 물은 것과 내 매물(맡은 매물)에 온 것, 최근 글 순 */
+	/** 내 문의방 전부 — 내가 물은 것과 내 매물(맡은 매물)에 온 것, 최근 글 순. 차단한 사람과의 방은 뺀다 */
 	public List<Room> mine(UUID memberId) {
 		Set<UUID> selling = selling(memberId);
 		List<ListingInquiry> all = new ArrayList<>(inquiries.findByBuyerIdOrderByLastMessageAtDesc(memberId));
@@ -105,7 +119,17 @@ public class InquiryService {
 			all.addAll(inquiries.findByListingIdInOrderByLastMessageAtDesc(selling));
 		}
 		all.sort(Comparator.comparing(ListingInquiry::getLastMessageAt).reversed());
-		return rooms(all, memberId);
+		return rooms(visible(all, memberId), memberId);
+	}
+
+	private List<ListingInquiry> visible(List<ListingInquiry> all, UUID memberId) {
+		Set<UUID> blocked = blocks.blockedBy(memberId);
+		if (blocked.isEmpty()) {
+			return all;
+		}
+		Set<UUID> hidden = service.blockedListings(memberId);
+		return all.stream().filter(r -> r.getBuyerId().equals(memberId) ? !hidden.contains(r.getListingId())
+				: !blocked.contains(r.getBuyerId())).toList();
 	}
 
 	/** 내가 올렸거나 맡은 매물 */
@@ -123,14 +147,14 @@ public class InquiryService {
 		return mine(memberId).stream().mapToInt(Room::unread).sum();
 	}
 
-	/** 내 매물에 관심을 보인 손님 — 이야기한 사람과, 관심을 누르고 채팅을 허락한 사람. 최근 순 */
+	/** 내 매물에 관심을 보인 손님 — 이야기한 사람과, 관심을 누르고 채팅을 허락한 사람. 최근 순. 차단한 사이는 뺀다 */
 	public List<Customer> customers(UUID memberId) {
 		Set<UUID> selling = selling(memberId);
 		if (selling.isEmpty()) {
 			return List.of();
 		}
 		List<ListingInquiry> rows = inquiries.findByListingIdInOrderByLastMessageAtDesc(selling);
-		List<Customer> all = new ArrayList<>(rooms(rows, memberId).stream()
+		List<Customer> all = new ArrayList<>(rooms(visible(rows, memberId), memberId).stream()
 				.map(r -> new Customer(null, r, r.card(), r.buyerName(), r.stage(), r.inquiry().getLastMessageAt()))
 				.toList());
 		Set<String> talking = rows.stream().map(r -> r.getListingId() + "|" + r.getBuyerId())
@@ -139,9 +163,12 @@ public class InquiryService {
 				.cards(listings.findAllById(selling).stream().filter(Listing::open).toList()).stream()
 				.collect(Collectors.toMap(c -> c.listing().getId().toString(), Function.identity()));
 		if (!cards.isEmpty()) {
+			Set<UUID> apart = new LinkedHashSet<>(blocks.blockedBy(memberId));
+			apart.addAll(blocks.blockersOf(List.of(memberId)));
+			apart.addAll(standing.stoppedMembers());
 			for (Favorite f : favorites.findContactable(Favorite.TargetType.LISTING, cards.keySet())) {
 				Listing l = cards.get(f.getTargetId()).listing();
-				if (!talking.contains(f.getTargetId() + "|" + f.getMemberId())
+				if (!talking.contains(f.getTargetId() + "|" + f.getMemberId()) && !apart.contains(f.getMemberId())
 						&& service.viewer(l, f.getMemberId()) == ListingService.Viewer.VISITOR) {
 					all.add(new Customer(f.getId(), null, cards.get(f.getTargetId()),
 							masked(members.get(f.getMemberId()).displayName()), Stage.LIKED, f.getCreatedAt()));
@@ -167,6 +194,7 @@ public class InquiryService {
 		if (!l.open()) {
 			throw ApiException.badRequest("거래가 끝났거나 내려간 매물이에요.");
 		}
+		requireTalkable(l, like.getMemberId(), sellerId);
 		ListingInquiry room = inquiries.findByListingIdAndBuyerId(l.getId(), like.getMemberId())
 				.orElseGet(() -> inquiries.saveAndFlush(new ListingInquiry(l.getId(), like.getMemberId())));
 		return write(room, l, Side.SELLER, sellerId, new Input(Kind.TEXT, content, null, null));
@@ -195,6 +223,7 @@ public class InquiryService {
 		if (service.viewer(l, memberId) != ListingService.Viewer.VISITOR) {
 			throw ApiException.badRequest("내가 파는 매물에는 문의할 수 없어요.");
 		}
+		requireTalkable(l, memberId, memberId);
 		ListingInquiry room = inquiries.findByListingIdAndBuyerId(listingId, memberId).orElse(null);
 		if (room == null) {
 			if (!l.open()) {
@@ -209,7 +238,9 @@ public class InquiryService {
 	public Thread reply(UUID memberId, UUID inquiryId, Input input) {
 		ListingInquiry room = find(inquiryId);
 		Listing l = service.find(room.getListingId());
-		return write(room, l, side(room, l, memberId), memberId, input);
+		Side side = side(room, l, memberId);
+		requireTalkable(l, room.getBuyerId(), memberId);
+		return write(room, l, side, memberId, input);
 	}
 
 	/** 채팅방 열기 — 읽음으로 표시하고 그 채팅 알림도 지운다 */
@@ -217,6 +248,9 @@ public class InquiryService {
 	public Thread open(UUID memberId, UUID inquiryId) {
 		ListingInquiry room = find(inquiryId);
 		Side side = side(room, service.find(room.getListingId()), memberId);
+		if (visible(List.of(room), memberId).isEmpty()) {
+			throw ApiException.notFound("차단한 사람과의 채팅이에요. 회원정보에서 차단을 풀면 다시 볼 수 있어요.");
+		}
 		Thread before = thread(room, memberId);
 		// 열어 둔 채 새로 고칠 때마다 쓰지 않게, 안 읽은 글이 있을 때만 읽은 때를 옮긴다
 		if (before.room().unread() > 0 || room.readAt(side) == null) {
@@ -239,12 +273,78 @@ public class InquiryService {
 		if (m.getSide() == side) {
 			throw ApiException.badRequest("상대가 답할 차례예요.");
 		}
+		requireTalkable(l, room.getBuyerId(), memberId);
 		m.decide(accept);
 		room.touch(Instant.now());
 		room.read(side);
 		String what = m.getKind() == Kind.VISIT ? "방문 신청" : "가격 제안";
 		tellOthers(room, l, side, memberId, what + (accept ? "을 수락했어요" : "을 거절했어요"), l.getTitle());
 		return thread(room, memberId);
+	}
+
+	/** 손님과 파는 쪽이 서로 차단하지 않았는지. 차단당한 쪽에는 차단이라고 말하지 않는다 */
+	private void requireTalkable(Listing l, UUID buyer, UUID me) {
+		Set<UUID> sellers = service.sellers(l);
+		Set<UUID> stopped = standing.stoppedMembers();
+		if (stopped.contains(buyer) || !Collections.disjoint(sellers, stopped)) {
+			throw ApiException.badRequest("이용이 정지된 회원이라 지금은 대화할 수 없어요.");
+		}
+		if (blocks.between(buyer, sellers)) {
+			Set<UUID> mine = blocks.blockedBy(me);
+			boolean byMe = me.equals(buyer) ? sellers.stream().anyMatch(mine::contains) : mine.contains(buyer);
+			throw ApiException.badRequest(byMe ? "차단한 사람이에요. 회원정보에서 차단을 풀면 대화할 수 있어요."
+					: "지금은 이 사람과 대화할 수 없어요.");
+		}
+	}
+
+	/** 이 방에서 나와 이야기하는 사람 — 신고·차단할 때 */
+	public Person counterpart(UUID me, UUID inquiryId) {
+		ListingInquiry room = find(inquiryId);
+		Listing l = service.find(room.getListingId());
+		Side mine = side(room, l, me);
+		if (mine == Side.BUYER) {
+			Person seller = service.seller(l.getId());
+			return new Person(seller.memberId(), seller.name(), l.getTitle(), ReportReason.Against.SELLER,
+					evidence(room, mine), List.of());
+		}
+		return new Person(room.getBuyerId(), rooms(List.of(room), me).get(0).buyerName(), l.getTitle(),
+				ReportReason.Against.BUYER, evidence(room, mine), List.of());
+	}
+
+	private static final int EVIDENCE_LINES = 100;
+	private static final DateTimeFormatter VISIT_AT = DateTimeFormatter.ofPattern("M월 d일 HH:mm", Locale.KOREAN);
+
+	/** 나눈 이야기 그대로 — 신고한 쪽(mine)과 상대를 나눠서 */
+	private Evidence evidence(ListingInquiry room, Side mine) {
+		List<InquiryMessage> all = messages.findByInquiryIdOrderByCreatedAtAsc(room.getId());
+		boolean agreed = all.stream()
+				.anyMatch(m -> m.getKind() == Kind.VISIT && m.getDecision() == InquiryMessage.Decision.ACCEPTED);
+		// 상대가 마지막으로 말한 뒤 내가 처음 보낸 글부터 지금까지 — 그동안 답이 없었다
+		Instant waitingSince = null;
+		for (InquiryMessage m : all) {
+			waitingSince = m.getSide() != mine ? null : waitingSince == null ? m.getCreatedAt() : waitingSince;
+		}
+		int silent = waitingSince == null ? 0 : (int) Duration.between(waitingSince, Instant.now()).toDays();
+		return new Evidence(List.of("글 " + all.size() + "개"),
+				all.subList(Math.max(0, all.size() - EVIDENCE_LINES), all.size()).stream()
+						.map(m -> new Evidence.Line(m.getSide() == mine ? Evidence.Who.REPORTER : Evidence.Who.REPORTED,
+								m.getCreatedAt(), said(m)))
+						.toList(),
+				agreed, silent);
+	}
+
+	private static String said(InquiryMessage m) {
+		String answer = m.getDecision() == null ? "" : switch (m.getDecision()) {
+			case PENDING -> " · 답 기다림";
+			case ACCEPTED -> " · 수락";
+			case DECLINED -> " · 거절";
+		};
+		String head = switch (m.getKind()) {
+			case TEXT -> "";
+			case VISIT -> "[방문 신청 " + VISIT_AT.format(m.getVisitAt()) + answer + "] ";
+			case OFFER -> "[가격 제안 %,d만원%s] ".formatted(m.getOfferPrice() / 10_000, answer);
+		};
+		return head + (m.getContent() == null ? "" : m.getContent());
 	}
 
 	private Thread write(ListingInquiry room, Listing l, Side side, UUID memberId, Input raw) {

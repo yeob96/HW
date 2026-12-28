@@ -1,6 +1,7 @@
 package com.gongmae.backend.member;
 
 import java.util.EnumSet;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
@@ -35,7 +36,32 @@ public class PassController {
 
 	private static final int MAX_IMPORT = 500;
 
-	public record PassKey(Favorite.TargetType targetType, String targetId) {
+	/**
+	 * @param hidden 추천에서 안 보기로 뺀 것 (그냥 넘긴 것은 null)
+	 * @param title  안 보기로 한 때의 이름
+	 */
+	public record PassKey(Favorite.TargetType targetType, String targetId, Boolean hidden, String title) {
+
+		static PassKey of(Pass p) {
+			return new PassKey(p.getTargetType(), p.getTargetId(), p.isHidden() ? true : null, p.getTitle());
+		}
+
+		String key() {
+			return targetType + ":" + targetId;
+		}
+
+		boolean valid() {
+			return targetType != null && targetId != null && targetId.length() <= 40;
+		}
+
+		Pass toPass(UUID member) {
+			Pass p = new Pass(member, targetType, targetId);
+			return Boolean.TRUE.equals(hidden) ? p.hide(title) : p;
+		}
+	}
+
+	/** 추천에서 안 보기 */
+	public record HideRequest(Boolean hidden, String title) {
 	}
 
 	private final PassRepository passes;
@@ -48,24 +74,31 @@ public class PassController {
 	@GetMapping
 	public List<PassKey> list(@AuthenticationPrincipal Jwt principal) {
 		return passes.findByMemberIdOrderByCreatedAtDesc(memberId(principal)).stream()
-				.map(p -> new PassKey(p.getTargetType(), p.getTargetId())).toList();
+				.map(PassKey::of).toList();
 	}
 
-	@Operation(summary = "넘기기 🔒")
+	@Operation(summary = "넘기기·안 보기 🔒",
+			description = "hidden=true 면 '추천에서 안 보기' — 넘긴 것 모두 다시 보기로도 돌아오지 않는다")
 	@PutMapping("/{type}/{id}")
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void add(@AuthenticationPrincipal Jwt principal, @PathVariable Favorite.TargetType type,
-			@PathVariable String id) {
+			@PathVariable String id, @RequestBody(required = false) HideRequest request) {
 		if (id.length() > 40) {
 			throw ApiException.badRequest("대상이 올바르지 않아요.");
 		}
 		UUID member = memberId(principal);
-		if (!passes.existsByMemberIdAndTargetTypeAndTargetId(member, type, id)) {
-			try {
-				passes.saveAndFlush(new Pass(member, type, id));
-			} catch (DataIntegrityViolationException e) {
-				// 두 번 눌렀다 — 이미 있다
+		boolean hide = request != null && Boolean.TRUE.equals(request.hidden());
+		Pass had = passes.findByMemberIdAndTargetTypeAndTargetId(member, type, id).orElse(null);
+		if (had != null) {
+			if (hide) {
+				passes.save(had.hide(request.title()));
 			}
+			return;
+		}
+		try {
+			passes.saveAndFlush(new PassKey(type, id, hide, hide ? request.title() : null).toPass(member));
+		} catch (DataIntegrityViolationException e) {
+			// 두 번 눌렀다 — 이미 있다
 		}
 	}
 
@@ -78,13 +111,13 @@ public class PassController {
 		passes.deleteOne(memberId(principal), type, id);
 	}
 
-	@Operation(summary = "넘긴 것 모두 다시 보기 🔒", description = "types 로 고른 종류만")
+	@Operation(summary = "넘긴 것 모두 다시 보기 🔒", description = "types 로 고른 종류만. 추천에서 안 보기로 한 것은 그대로")
 	@Transactional
 	@DeleteMapping
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void clear(@AuthenticationPrincipal Jwt principal, @RequestParam List<Favorite.TargetType> types) {
 		if (!types.isEmpty()) {
-			passes.deleteAll(memberId(principal), EnumSet.copyOf(types));
+			passes.deletePassed(memberId(principal), EnumSet.copyOf(types));
 		}
 	}
 
@@ -94,12 +127,10 @@ public class PassController {
 	@ResponseStatus(HttpStatus.NO_CONTENT)
 	public void importAll(@AuthenticationPrincipal Jwt principal, @RequestBody List<PassKey> keys) {
 		UUID member = memberId(principal);
-		Set<PassKey> known = passes.findByMemberIdOrderByCreatedAtDesc(member).stream()
-				.map(p -> new PassKey(p.getTargetType(), p.getTargetId())).collect(Collectors.toSet());
-		passes.saveAll(keys.stream()
-				.filter(k -> k != null && k.targetType() != null && k.targetId() != null && k.targetId().length() <= 40)
-				.distinct().filter(k -> !known.contains(k)).limit(MAX_IMPORT)
-				.map(k -> new Pass(member, k.targetType(), k.targetId())).toList());
+		Set<String> known = passes.findByMemberIdOrderByCreatedAtDesc(member).stream()
+				.map(p -> PassKey.of(p).key()).collect(Collectors.toCollection(HashSet::new));
+		passes.saveAll(keys.stream().filter(k -> k != null && k.valid()).filter(k -> known.add(k.key()))
+				.limit(MAX_IMPORT).map(k -> k.toPass(member)).toList());
 	}
 
 	private static UUID memberId(Jwt principal) {

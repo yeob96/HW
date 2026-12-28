@@ -57,19 +57,6 @@ public class CommunityController {
 	public record EditRequest(String content) {
 	}
 
-	public record ReportRequest(String reason, String detail) {
-	}
-
-	public record ReportReason(String code, String label) {
-	}
-
-	public record HiddenAuthor(UUID id, String name, Instant hiddenAt) {
-
-		static HiddenAuthor of(CommunityBlock b) {
-			return new HiddenAuthor(b.getId(), b.getBlockedName(), b.getCreatedAt());
-		}
-	}
-
 	public record ImageView(UUID id, String url) {
 	}
 
@@ -109,40 +96,6 @@ public class CommunityController {
 			@RequestBody EditRequest request) {
 		UUID me = memberId(principal);
 		return PostView.of(community.edit(me, postId, request.content()), me);
-	}
-
-	@Operation(summary = "신고 사유 목록")
-	@GetMapping("/report-reasons")
-	public List<ReportReason> reportReasons() {
-		return List.of("SPAM", "ABUSE", "FALSE", "PRIVACY", "ETC").stream()
-				.map(c -> new ReportReason(c, CommunityReport.REASONS.get(c))).toList();
-	}
-
-	@Operation(summary = "글 신고 🔒", description = "reason: SPAM·ABUSE·FALSE·PRIVACY·ETC, detail(선택, 300자)")
-	@PostMapping("/posts/{postId}/report")
-	public ResponseEntity<Void> report(@AuthenticationPrincipal Jwt principal, @PathVariable UUID postId,
-			@RequestBody ReportRequest request) {
-		community.report(memberId(principal), postId, request.reason(), request.detail());
-		return ResponseEntity.noContent().build();
-	}
-
-	@Operation(summary = "이 글 작성자의 글 안 보기 🔒")
-	@PostMapping("/posts/{postId}/hide-author")
-	public HiddenAuthor hideAuthor(@AuthenticationPrincipal Jwt principal, @PathVariable UUID postId) {
-		return HiddenAuthor.of(community.hideAuthor(memberId(principal), postId));
-	}
-
-	@Operation(summary = "내가 숨긴 사용자 🔒")
-	@GetMapping("/hidden-authors")
-	public List<HiddenAuthor> hiddenAuthors(@AuthenticationPrincipal Jwt principal) {
-		return community.hiddenList(memberId(principal)).stream().map(HiddenAuthor::of).toList();
-	}
-
-	@Operation(summary = "숨긴 사용자 다시 보기 🔒")
-	@DeleteMapping("/hidden-authors/{id}")
-	public ResponseEntity<Void> unhide(@AuthenticationPrincipal Jwt principal, @PathVariable UUID id) {
-		community.unhide(memberId(principal), id);
-		return ResponseEntity.noContent().build();
 	}
 
 	@Operation(summary = "내 글 지우기 🔒")

@@ -12,6 +12,7 @@ from pydantic import BaseModel
 
 from . import llm as llm_mod
 from .graphs import registry_graph, score_graph
+from .manners import manners_graph
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s %(message)s")
 
@@ -45,6 +46,27 @@ class ExplainRequest(BaseModel):
     headline: str | None = None
     riskLevel: str | None = None
     payload: dict
+
+
+class JudgeReason(BaseModel):
+    code: str
+    label: str
+    chosen: bool = False
+
+
+class JudgeLine(BaseModel):
+    no: int
+    who: str
+    at: str | None = None
+    text: str
+
+
+class JudgeRequest(BaseModel):
+    against: str
+    reasons: list[JudgeReason]
+    visitAgreed: bool = False
+    silentDays: int = 0
+    lines: list[JudgeLine]
 
 
 @app.get("/health")
@@ -90,3 +112,15 @@ def registry_explain(req: ExplainRequest) -> dict:
         "checklist": state.get("checklist", []),
         "llm": state["llm"],
     }
+
+
+@app.post("/safety/judge")
+def judge(req: JudgeRequest) -> dict:
+    """비매너 신고 판단. LLM 을 쓸 수 없으면 verdict 가 UNKNOWN"""
+    return manners_graph.invoke({
+        "against": req.against,
+        "reasons": [r.model_dump() for r in req.reasons],
+        "visit_agreed": req.visitAgreed,
+        "silent_days": req.silentDays,
+        "lines": [x.model_dump() for x in req.lines],
+    })["answer"]

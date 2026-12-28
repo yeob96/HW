@@ -188,7 +188,7 @@ class CommunityFlowTest {
 	}
 
 	@Test
-	@DisplayName("신고는 남의 글에 한 번만, 숨긴 작성자의 글·답글은 나에게만 안 보이고 다시 보기로 돌린다")
+	@DisplayName("신고는 남의 글에 한 번만, 차단한 사람의 글·답글은 나에게만 안 보이고 다시 보기로 돌린다")
 	void reportAndHide() throws Exception {
 		String me = signup();
 		String other = signup();
@@ -197,19 +197,20 @@ class CommunityFlowTest {
 		String theirs = write(other, "RENTAL", target, "남의 글", null);
 		write(other, "RENTAL", target, "남의 답글", mine);
 
-		String reason = "{\"reason\":\"SPAM\"}";
-		mvc.perform(post("/api/community/posts/" + mine + "/report").header("Authorization", me)
-				.contentType(MediaType.APPLICATION_JSON).content(reason)).andExpect(status().isBadRequest());
-		mvc.perform(post("/api/community/posts/" + theirs + "/report").header("Authorization", me)
-				.contentType(MediaType.APPLICATION_JSON).content("{\"reason\":\"NOPE\"}"))
-				.andExpect(status().isBadRequest());
-		mvc.perform(post("/api/community/posts/" + theirs + "/report").header("Authorization", me)
-				.contentType(MediaType.APPLICATION_JSON).content(reason)).andExpect(status().isNoContent());
-		mvc.perform(post("/api/community/posts/" + theirs + "/report").header("Authorization", me)
-				.contentType(MediaType.APPLICATION_JSON).content(reason)).andExpect(status().isConflict());
+		String report = "{\"targetType\":\"POST\",\"targetId\":\"%s\",\"reasons\":[\"%s\"]}";
+		mvc.perform(post("/api/reports").header("Authorization", me).contentType(MediaType.APPLICATION_JSON)
+				.content(report.formatted(mine, "SPAM"))).andExpect(status().isBadRequest());
+		mvc.perform(post("/api/reports").header("Authorization", me).contentType(MediaType.APPLICATION_JSON)
+				.content(report.formatted(theirs, "SOLD"))).andExpect(status().isBadRequest());
+		mvc.perform(post("/api/reports").header("Authorization", me).contentType(MediaType.APPLICATION_JSON)
+				.content(report.formatted(theirs, "SPAM"))).andExpect(status().isCreated());
+		mvc.perform(post("/api/reports").header("Authorization", me).contentType(MediaType.APPLICATION_JSON)
+				.content(report.formatted(theirs, "SPAM"))).andExpect(status().isConflict());
 
-		String hidden = mvc.perform(post("/api/community/posts/" + theirs + "/hide-author").header("Authorization", me))
-				.andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+		String hidden = mvc.perform(post("/api/blocks").header("Authorization", me)
+				.contentType(MediaType.APPLICATION_JSON)
+				.content("{\"targetType\":\"POST\",\"targetId\":\"" + theirs + "\"}"))
+				.andExpect(status().isCreated()).andReturn().getResponse().getContentAsString();
 		String blockId = JsonPath.read(hidden, "$.id");
 
 		mvc.perform(get("/api/community/RENTAL/" + target).header("Authorization", me))
@@ -217,10 +218,10 @@ class CommunityFlowTest {
 				.andExpect(jsonPath("$.items[0].content").value("내 글"))
 				.andExpect(jsonPath("$.items[0].replies.length()").value(0));
 		mvc.perform(get("/api/community/RENTAL/" + target)).andExpect(jsonPath("$.total").value(2));
-		mvc.perform(get("/api/community/hidden-authors").header("Authorization", me))
+		mvc.perform(get("/api/blocks").header("Authorization", me))
 				.andExpect(jsonPath("$.length()").value(1));
 
-		mvc.perform(delete("/api/community/hidden-authors/" + blockId).header("Authorization", me))
+		mvc.perform(delete("/api/blocks/" + blockId).header("Authorization", me))
 				.andExpect(status().isNoContent());
 		mvc.perform(get("/api/community/RENTAL/" + target).header("Authorization", me))
 				.andExpect(jsonPath("$.total").value(2));

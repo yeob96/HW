@@ -160,6 +160,11 @@ public class Listing {
 	@Column(name = "status", nullable = false, length = 10)
 	private Status status;
 
+	/** 신고를 확인해 관리자가 내렸으면 그 전의 상태. 내리지 않았으면 null — 올린 사람은 지우는 것 말고는 손댈 수 없다 */
+	@Enumerated(EnumType.STRING)
+	@Column(name = "held_from", length = 10)
+	private Status heldFrom;
+
 	/** 거래된 값 — 완료로 바꿀 때 적으면 */
 	@Column(name = "closed_price")
 	private Long closedPrice;
@@ -228,6 +233,24 @@ public class Listing {
 		this.closedPrice = status == Status.DONE ? closedPrice : null;
 		this.closedAt = status == Status.DONE ? Instant.now() : null;
 		confirm();
+	}
+
+	/** 신고를 확인해 내리거나(on), 제재를 거두며 되돌린다 */
+	void hold(boolean on) {
+		if (on == held()) {
+			return;
+		}
+		if (on) {
+			this.heldFrom = status;
+			this.status = status == Status.DONE ? Status.DONE : Status.HIDDEN;
+		} else {
+			this.status = heldFrom;
+			this.heldFrom = null;
+		}
+	}
+
+	public boolean held() {
+		return heldFrom != null;
 	}
 
 	/** 견줄 때 쓰는 대표 금액 — 매매가, 전월세는 보증금 */
@@ -351,6 +374,10 @@ public class Listing {
 
 	public Instant getConfirmedAt() {
 		return confirmedAt;
+	}
+
+	public Instant getUpdatedAt() {
+		return updatedAt;
 	}
 
 	public Instant getCreatedAt() {

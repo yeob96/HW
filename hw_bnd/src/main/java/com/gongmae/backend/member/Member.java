@@ -102,6 +102,13 @@ public class Member {
 	@Column(name = "asset_consented_at")
 	private Instant assetConsentedAt;
 
+	/** 동의한 이용약관·개인정보 처리방침의 판 ({@link Terms#VERSION}). 동의한 적이 없으면 null */
+	@Column(name = "terms_version", length = 20)
+	private String termsVersion;
+
+	@Column(name = "terms_agreed_at")
+	private Instant termsAgreedAt;
+
 	protected Member() {
 		// JPA
 	}
@@ -154,6 +161,16 @@ public class Member {
 	/** 이미 검증된 경로 목록을 받는다 (MemberService.setDefaultRegions) */
 	void setDefaultRegions(java.util.List<String> paths) {
 		this.defaultRegions = paths.isEmpty() ? null : String.join("\n", paths);
+	}
+
+	/** 지금 약관에 동의했는지. 예전 판에 동의했으면 다시 묻는다 */
+	public boolean termsAgreed() {
+		return Terms.VERSION.equals(termsVersion);
+	}
+
+	void agreeTerms() {
+		this.termsVersion = Terms.VERSION;
+		this.termsAgreedAt = Instant.now();
 	}
 
 	/** 다니는 곳. 정하지 않았으면 null */

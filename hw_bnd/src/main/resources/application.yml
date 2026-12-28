@@ -101,6 +101,11 @@ app:
   listing:
     # 매물 사진 보관 위치 (운영에서는 S3 등으로 바꾼다)
     storage-dir: ${APP_LISTING_STORAGE_DIR:./data/listing}
+  safety:
+    # 신고 증거 사진 보관 위치 — 관리자만 볼 수 있다
+    storage-dir: ${APP_SAFETY_STORAGE_DIR:./data/safety}
+    # 비매너만 고른 신고를 AI 가 먼저 본다. 끄면 모두 관리자에게 간다
+    ai-judge: ${SAFETY_AI_JUDGE_ENABLED:true}
   # 온비드 공매 API (공공데이터포털). 기관코드 B010003
   # 실호출로 확인: 서비스명·오퍼레이션명 양쪽에 접미사 2 가 붙는다
   onbid:

@@ -56,9 +56,9 @@ public class ListingController {
 		this.inquiries = inquiries;
 	}
 
-	@Operation(summary = "매물 찾기", description = "가격은 매매가, 전월세를 고르면 보증금. 30일 안에 확인된 매물만")
+	@Operation(summary = "매물 찾기", description = "가격은 매매가, 전월세를 고르면 보증금. 30일 안에 확인된 매물만. 로그인하면 차단한 사람의 매물은 뺀다")
 	@GetMapping
-	public PageView search(@RequestParam(required = false) TradeType tradeType,
+	public PageView search(@AuthenticationPrincipal Jwt principal, @RequestParam(required = false) TradeType tradeType,
 			@RequestParam(required = false) PropertyType propertyType,
 			@RequestParam(required = false) List<String> lawdCds, @RequestParam(required = false) String complexId,
 			@RequestParam(required = false) UUID brokerId, @RequestParam(required = false) Listing.PostedAs postedAs,
@@ -68,8 +68,8 @@ public class ListingController {
 			@RequestParam(required = false) String q, @RequestParam(required = false) ListingService.SortBy sort,
 			@RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "20") int size) {
 		Page<ListingService.Card> found = listings.search(new ListingService.Filter(tradeType, propertyType, lawdCds,
-				complexId, brokerId, postedAs, priceMin, priceMax, rentMax, areaMin, areaMax, roomsMin, q, sort), page,
-				size);
+				complexId, brokerId, postedAs, priceMin, priceMax, rentMax, areaMin, areaMax, roomsMin, q, sort),
+				principal == null ? null : memberId(principal), page, size);
 		return new PageView(found.map(ListingCard::of).getContent(), page, size, found.getTotalElements(),
 				found.getTotalPages());
 	}

@@ -2,7 +2,9 @@ package com.gongmae.backend.member;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.ResponseEntity;
@@ -17,6 +19,8 @@ import org.springframework.web.bind.annotation.PutMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+
+import com.gongmae.backend.listing.ListingService;
 
 import io.swagger.v3.oas.annotations.tags.Tag;
 
@@ -47,9 +51,12 @@ public class FavoriteController {
 
 	private final FavoriteDescriber describer;
 
-	public FavoriteController(FavoriteRepository favorites, FavoriteDescriber describer) {
+	private final ListingService listings;
+
+	public FavoriteController(FavoriteRepository favorites, FavoriteDescriber describer, ListingService listings) {
 		this.favorites = favorites;
 		this.describer = describer;
+		this.listings = listings;
 	}
 
 	/** 이름·위치가 빈 항목은 (한 번에 일부씩) 채워 저장한 뒤 돌려준다 */
@@ -67,7 +74,12 @@ public class FavoriteController {
 				describer.fill(f);
 			}
 		}
-		return all.stream().map(FavoriteView::of).toList();
+		// 차단한 사람의 매물은 관심에 두었더라도 보이지 않는다 (차단을 풀면 돌아온다)
+		Set<String> hidden = listings.blockedListings(memberId(principal)).stream().map(UUID::toString)
+				.collect(Collectors.toSet());
+		return all.stream()
+				.filter(f -> f.getTargetType() != Favorite.TargetType.LISTING || !hidden.contains(f.getTargetId()))
+				.map(FavoriteView::of).toList();
 	}
 
 	/** 추가. 이미 있으면 그대로 두고, 함께 온 이름·위치만 새로 고친다 (같은 요청을 두 번 보내도 결과가 같다) */

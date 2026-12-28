@@ -84,6 +84,8 @@ interface ListingBrokerageRepository extends JpaRepository<ListingBrokerage, UUI
 
 	List<ListingBrokerage> findByBrokerIdOrderByRequestedAtDesc(UUID brokerId);
 
+	List<ListingBrokerage> findByBrokerIdInAndStatus(Collection<UUID> brokerIds, ListingBrokerage.Status status);
+
 	boolean existsByBrokerIdAndStatus(UUID brokerId, ListingBrokerage.Status status);
 }
 

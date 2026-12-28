@@ -19,6 +19,8 @@ public interface ListingRepository extends JpaRepository<Listing, UUID>, JpaSpec
 
 	List<Listing> findByOwnerIdOrderByCreatedAtDesc(UUID ownerId);
 
+	List<Listing> findByOwnerIdIn(Collection<UUID> ownerIds);
+
 	long countByOwnerId(UUID ownerId);
 
 	long countByOwnerIdAndStatusIn(UUID ownerId, Collection<Listing.Status> statuses);
@@ -35,6 +37,9 @@ public interface ListingRepository extends JpaRepository<Listing, UUID>, JpaSpec
 	@Query("""
 			select l.complexId, count(l) from Listing l
 			where l.complexId in :ids and l.status in :statuses and l.confirmedAt > :after
+			  and l.ownerId not in (select s.memberId from MemberSanction s where s.canceledAt is null
+			    and s.level in (com.gongmae.backend.safety.MemberSanction.Level.LIMIT, com.gongmae.backend.safety.MemberSanction.Level.BAN)
+			    and (s.endsAt is null or s.endsAt > current_timestamp))
 			group by l.complexId
 			""")
 	List<Object[]> countByComplex(@Param("ids") Collection<String> ids,

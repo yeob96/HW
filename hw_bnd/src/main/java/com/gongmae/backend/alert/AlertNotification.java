@@ -55,10 +55,17 @@ public class AlertNotification {
 	public static final String KIND_CONTRACT = "CONTRACT";
 
 	/** 알림이 가리키는 것 */
+	/** 신고 결과·제재·이의신청 */
+	public static final String KIND_SAFETY = "SAFETY";
+
 	public static final String TARGET_AUCTION = "AUCTION";
 	public static final String TARGET_LISTING = "LISTING";
 	public static final String TARGET_INQUIRY = "INQUIRY";
 	public static final String TARGET_BROKER = "BROKER";
+	/** 회원정보의 차단·신고 */
+	public static final String TARGET_SAFETY = "SAFETY";
+	/** 관리자의 신고 처리 화면 */
+	public static final String TARGET_REPORT = "REPORT";
 	/** 부동산 관리에 적어 둔 집 */
 	public static final String TARGET_ASSET = "ASSET";
 

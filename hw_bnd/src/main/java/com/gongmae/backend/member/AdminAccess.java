@@ -1,6 +1,7 @@
 package com.gongmae.backend.member;
 
 import java.util.Arrays;
+import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
@@ -39,6 +40,11 @@ public class AdminAccess {
 
 	public boolean isAdmin(UUID memberId) {
 		return !loginIds.isEmpty() && members.findById(memberId).map(this::isAdmin).orElse(false);
+	}
+
+	/** 관리자들 — 알릴 일이 있을 때 */
+	public List<UUID> adminIds() {
+		return loginIds.isEmpty() ? List.of() : members.findByLoginIdIn(loginIds).stream().map(Member::getId).toList();
 	}
 
 	/** 지금 요청의 로그인 회원. 로그인하지 않았으면 null */

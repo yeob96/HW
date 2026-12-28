@@ -10,6 +10,8 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import com.gongmae.backend.safety.BarredIdentities;
+
 /** 회원가입·로그인·정보수정과 소셜 계정 연동 */
 @Service
 public class MemberService {
@@ -20,13 +22,15 @@ public class MemberService {
 	private final SocialAccountRepository socials;
 	private final PasswordEncoder passwordEncoder;
 	private final ApplicationEventPublisher events;
+	private final BarredIdentities barred;
 
 	public MemberService(MemberRepository members, SocialAccountRepository socials, PasswordEncoder passwordEncoder,
-			ApplicationEventPublisher events) {
+			ApplicationEventPublisher events, BarredIdentities barred) {
 		this.members = members;
 		this.socials = socials;
 		this.passwordEncoder = passwordEncoder;
 		this.events = events;
+		this.barred = barred;
 	}
 
 	/** 사용자에게 그대로 보여줄 수 있는 거절 사유 */
@@ -44,15 +48,35 @@ public class MemberService {
 		}
 	}
 
+	/** @param termsVersion 동의한 약관의 판. 지금 판이 아니면 동의하지 않은 것으로 보고, 화면이 로그인한 뒤에 묻는다 */
 	@Transactional
-	public Member signup(String loginId, String password, String email, String phone, String address) {
+	public Member signup(String loginId, String password, String email, String phone, String address,
+			String termsVersion) {
 		String id = normalizeLoginId(loginId);
 		validatePassword(password);
 		if (members.existsByLoginId(id)) {
 			throw new Rejected(HttpStatus.CONFLICT, "이미 사용 중인 아이디입니다.");
 		}
-		return members.save(Member.withPassword(id, passwordEncoder.encode(password), blankToNull(email),
-				blankToNull(phone), blankToNull(address)));
+		if (barred.barred(BarredIdentities.email(email), BarredIdentities.phone(phone))) {
+			throw new Rejected(HttpStatus.FORBIDDEN, "이 이메일이나 전화번호로는 가입할 수 없어요. 잘못됐다고 생각하면 운영자에게 알려 주세요.");
+		}
+		Member member = Member.withPassword(id, passwordEncoder.encode(password), blankToNull(email),
+				blankToNull(phone), blankToNull(address));
+		if (Terms.VERSION.equals(termsVersion)) {
+			member.agreeTerms();
+		}
+		return members.save(member);
+	}
+
+	/** 지금 약관에 동의한다. 다른 판을 보고 동의했으면 거절한다 */
+	@Transactional
+	public Member agreeTerms(UUID memberId, String version) {
+		if (!Terms.VERSION.equals(version)) {
+			throw new Rejected(HttpStatus.CONFLICT, "약관이 바뀌었어요. 화면을 새로 고친 뒤 다시 동의해 주세요.");
+		}
+		Member member = get(memberId);
+		member.agreeTerms();
+		return member;
 	}
 
 	@Transactional(readOnly = true)
@@ -186,6 +210,10 @@ public class MemberService {
 		return socials.findByProviderAndProviderUserId(profile.provider(), profile.providerUserId())
 				.flatMap(link -> members.findById(link.getMemberId()))
 				.orElseGet(() -> {
+					if (barred.barred(BarredIdentities.social(profile.provider(), profile.providerUserId()),
+							BarredIdentities.email(profile.email()))) {
+						throw new Rejected(HttpStatus.FORBIDDEN, "이 계정으로는 가입할 수 없어요. 잘못됐다고 생각하면 운영자에게 알려 주세요.");
+					}
 					Member created = members.save(Member.fromSocial(profile.nickname(), profile.email()));
 					socials.save(new SocialAccount(created.getId(), profile.provider(), profile.providerUserId(),
 							profile.email(), profile.nickname()));

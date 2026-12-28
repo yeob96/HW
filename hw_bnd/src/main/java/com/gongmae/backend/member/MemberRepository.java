@@ -1,5 +1,7 @@
 package com.gongmae.backend.member;
 
+import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -12,4 +14,6 @@ public interface MemberRepository extends JpaRepository<Member, UUID> {
 	boolean existsByLoginId(String loginId);
 
 	boolean existsByEmailIgnoreCase(String email);
+
+	List<Member> findByLoginIdIn(Collection<String> loginIds);
 }

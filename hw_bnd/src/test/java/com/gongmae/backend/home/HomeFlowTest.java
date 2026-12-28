@@ -123,4 +123,26 @@ class HomeFlowTest extends PlatformTestSupport {
 		get("/api/passes", me).andExpect(jsonPath("$.length()").value(1))
 				.andExpect(jsonPath("$[0].targetType").value("RENTAL"));
 	}
+
+	@Test
+	@DisplayName("추천에서 안 보기로 뺀 매물은 '모두 다시 보기'로도 돌아오지 않고, 하나씩 되돌린다")
+	void hiddenPass() throws Exception {
+		String me = signup();
+		String hide = "{\"hidden\":true,\"title\":\"햇살 드는 집\"}";
+		// 먼저 넘긴 것도 안 보기로 바꿀 수 있다
+		put("/api/passes/LISTING/a", me, null).andExpect(status().isNoContent());
+		put("/api/passes/LISTING/a", me, hide).andExpect(status().isNoContent());
+		put("/api/passes/LISTING/b", me, null).andExpect(status().isNoContent());
+		// 안 보기로 한 것을 그냥 넘겨도 안 보기는 그대로
+		put("/api/passes/LISTING/a", me, null).andExpect(status().isNoContent());
+		post("/api/passes/import", me, """
+				[{"targetType":"LISTING","targetId":"c","hidden":true,"title":"역 앞 집"}]""")
+				.andExpect(status().isNoContent());
+		delete("/api/passes?types=LISTING", me).andExpect(status().isNoContent());
+		get("/api/passes", me).andExpect(jsonPath("$.length()").value(2))
+				.andExpect(jsonPath("$[?(@.targetId == 'a')].title").value("햇살 드는 집"))
+				.andExpect(jsonPath("$[?(@.targetId == 'c')].hidden").value(true));
+		delete("/api/passes/LISTING/a", me).andExpect(status().isNoContent());
+		get("/api/passes", me).andExpect(jsonPath("$.length()").value(1));
+	}
 }

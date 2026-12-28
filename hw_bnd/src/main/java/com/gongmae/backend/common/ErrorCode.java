@@ -14,6 +14,8 @@ public enum ErrorCode {
 	VALIDATION_FAILED(HttpStatus.BAD_REQUEST),
 	UNAUTHORIZED(HttpStatus.UNAUTHORIZED),
 	FORBIDDEN(HttpStatus.FORBIDDEN),
+	/** 이용이 정지된 회원 — 화면이 까닭과 이의신청으로 안내한다 */
+	SUSPENDED(HttpStatus.FORBIDDEN),
 	NOT_FOUND(HttpStatus.NOT_FOUND),
 	METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED),
 	/** 이미 있는 값(아이디 중복 등) 또는 다른 데이터가 걸려 있어 처리할 수 없음 */

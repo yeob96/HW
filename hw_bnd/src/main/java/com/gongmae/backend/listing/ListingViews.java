@@ -58,7 +58,7 @@ public final class ListingViews {
 			String title, String address, String lawdCd, Double lat, Double lng, String complexId, Double areaM2,
 			Integer floorNo, Integer totalFloors, Integer rooms, Integer baths, Integer buildYear, Long price,
 			Long deposit, Long monthlyRent, Long maintenanceFee, LocalDate moveInOn, Listing.Status status,
-			String imageUrl, BrokerCard broker, Instant createdAt, Instant confirmedAt) {
+			String imageUrl, BrokerCard broker, Instant createdAt, Instant confirmedAt, boolean held) {
 
 		public static ListingCard of(ListingService.Card c) {
 			Listing l = c.listing();
@@ -67,7 +67,7 @@ public final class ListingViews {
 					l.getFloorNo(), l.getTotalFloors(), l.getRooms(), l.getBaths(), l.getBuildYear(), l.getPrice(),
 					l.getDeposit(), l.getMonthlyRent(), l.getMaintenanceFee(), l.getMoveInOn(), l.getStatus(),
 					c.imageId() == null ? null : urlOf(c.imageId()), BrokerCard.of(c.broker()), l.getCreatedAt(),
-					l.getConfirmedAt());
+					l.getConfirmedAt(), l.held());
 		}
 	}
 

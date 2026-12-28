@@ -48,6 +48,36 @@ public class AgentClient {
 	public record ExplainResponse(String summary, List<String> keyPoints, List<String> checklist, LlmInfo llm) {
 	}
 
+	/**
+	 * 비매너 신고 판단. 이름은 보내지 않고, 연락처·계좌는 가린 글만 보낸다 (safety 패키지)
+	 *
+	 * @param against     누구를 신고했는지 — LISTING·SELLER·BUYER·WRITER
+	 * @param visitAgreed 방문 약속을 잡은 적이 있는지
+	 * @param silentDays  신고한 사람의 말에 답이 없던 날 수
+	 */
+	public record JudgeRequest(String against, List<Reason> reasons, boolean visitAgreed, int silentDays,
+			List<Line> lines) {
+
+		/** @param chosen 신고한 사람이 고른 사유인지 */
+		public record Reason(String code, String label, boolean chosen) {
+		}
+
+		public record Line(int no, String who, String at, String text) {
+		}
+	}
+
+	/**
+	 * @param verdict VIOLATION·NONE·UNSURE, 못 물었으면 UNKNOWN
+	 * @param serious 불법행위로 보여 사람이 봐야 하는지
+	 */
+	public record JudgeResponse(String verdict, double confidence, boolean serious, List<Violation> violations,
+			String explanation, LlmInfo llm) {
+
+		/** @param line 몇 번째 글인지, quote 그 글에서 그대로 옮긴 말 */
+		public record Violation(String code, int line, String quote) {
+		}
+	}
+
 	private final RestClient restClient;
 	private final String baseUrl;
 
@@ -66,6 +96,10 @@ public class AgentClient {
 
 	public ExplainResponse explainRegistry(ExplainRequest request) {
 		return post("/registry/explain", request, ExplainResponse.class);
+	}
+
+	public JudgeResponse judge(JudgeRequest request) {
+		return post("/safety/judge", request, JudgeResponse.class);
 	}
 
 	@SuppressWarnings("unchecked")

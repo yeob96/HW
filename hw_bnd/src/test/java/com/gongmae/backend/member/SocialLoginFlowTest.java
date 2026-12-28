@@ -91,7 +91,7 @@ class SocialLoginFlowTest {
 	void pendingWhenEmailExists() throws Exception {
 		String email = "pe_" + UUID.randomUUID().toString().substring(0, 8) + "@example.com";
 		Member existing = members.signup("pe_" + UUID.randomUUID().toString().substring(0, 8), "password-123", email,
-				null, null);
+				null, null, null);
 		String sub = "g-" + UUID.randomUUID();
 		MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -109,7 +109,7 @@ class SocialLoginFlowTest {
 	@DisplayName("연동: 일회용 코드를 필터가 세션으로 옮기고, 성공하면 그 회원에게 붙인 뒤 ?linked= 로 돌려보낸다")
 	void linkFlow() throws Exception {
 		Member me = members.signup("lk_" + UUID.randomUUID().toString().substring(0, 8), "password-123", null, null,
-				null);
+				null, null);
 		String code = flow.issueLinkCode(me.getId());
 
 		MockHttpServletRequest start = new MockHttpServletRequest("GET", "/oauth2/authorization/google");
@@ -145,7 +145,7 @@ class SocialLoginFlowTest {
 		flow.onAuthenticationSuccess(new MockHttpServletRequest(), new MockHttpServletResponse(), google(sub));
 
 		Member me = members.signup("lk_" + UUID.randomUUID().toString().substring(0, 8), "password-123", null, null,
-				null);
+				null, null);
 		MockHttpServletRequest start = new MockHttpServletRequest("GET", "/oauth2/authorization/google");
 		start.setRequestURI("/oauth2/authorization/google");
 		start.setParameter("link", flow.issueLinkCode(me.getId()));

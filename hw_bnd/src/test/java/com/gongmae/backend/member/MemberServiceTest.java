@@ -44,7 +44,7 @@ class MemberServiceTest {
 	@DisplayName("가입: 아이디는 앞뒤 공백을 지우고 소문자로, 빈 연락처는 null 로 저장한다")
 	void signupNormalizes() {
 		String id = newLoginId();
-		Member member = service.signup("  " + id.toUpperCase() + " ", "password-123", "  ", "", "서울 중구 ");
+		Member member = service.signup("  " + id.toUpperCase() + " ", "password-123", "  ", "", "서울 중구 ", null);
 
 		assertThat(member.getLoginId()).isEqualTo(id);
 		assertThat(member.getEmail()).isNull();
@@ -58,23 +58,23 @@ class MemberServiceTest {
 	@DisplayName("가입: 아이디 형식(영문 소문자·숫자·밑줄 4~20자)이 아니면 400")
 	void signupRejectsBadLoginId() {
 		for (String bad : new String[] { null, "", "abc", "a".repeat(21), "한글아이디", "user-name", "user name" }) {
-			rejected(() -> service.signup(bad, "password-123", null, null, null), HttpStatus.BAD_REQUEST, "아이디는");
+			rejected(() -> service.signup(bad, "password-123", null, null, null, null), HttpStatus.BAD_REQUEST, "아이디는");
 		}
 	}
 
 	@Test
 	@DisplayName("가입: 비밀번호가 없거나 8자 미만이면 400 — 경계값 7자는 거절, 8자는 통과")
 	void signupPasswordBoundary() {
-		rejected(() -> service.signup(newLoginId(), null, null, null, null), HttpStatus.BAD_REQUEST, "8자");
-		rejected(() -> service.signup(newLoginId(), "1234567", null, null, null), HttpStatus.BAD_REQUEST, "8자");
-		assertThat(service.signup(newLoginId(), "12345678", null, null, null).getId()).isNotNull();
+		rejected(() -> service.signup(newLoginId(), null, null, null, null, null), HttpStatus.BAD_REQUEST, "8자");
+		rejected(() -> service.signup(newLoginId(), "1234567", null, null, null, null), HttpStatus.BAD_REQUEST, "8자");
+		assertThat(service.signup(newLoginId(), "12345678", null, null, null, null).getId()).isNotNull();
 	}
 
 	@Test
 	@DisplayName("로그인: 대소문자·공백을 무시하고, 비밀번호가 없는 소셜 회원·없는 아이디·틀린 비밀번호는 모두 같은 401")
 	void login() {
 		String id = newLoginId();
-		Member member = service.signup(id, "password-123", null, null, null);
+		Member member = service.signup(id, "password-123", null, null, null, null);
 		assertThat(service.login(" " + id.toUpperCase(), "password-123").getId()).isEqualTo(member.getId());
 
 		rejected(() -> service.login(id, "wrong-password"), HttpStatus.UNAUTHORIZED, "아이디 또는 비밀번호");
@@ -85,7 +85,7 @@ class MemberServiceTest {
 	@Test
 	@DisplayName("정보 수정: 현재 비밀번호가 틀리거나 없으면 403, 맞으면 넘긴 칸만 바뀐다")
 	void updateProfile() {
-		Member member = service.signup(newLoginId(), "password-123", "old@example.com", "010-1111-2222", null);
+		Member member = service.signup(newLoginId(), "password-123", "old@example.com", "010-1111-2222", null, null);
 
 		rejected(() -> service.updateProfile(member.getId(), "wrong-password", "new@example.com", null, null),
 				HttpStatus.FORBIDDEN, "현재 비밀번호");
@@ -109,7 +109,7 @@ class MemberServiceTest {
 				.isEqualTo("010-0000-0000");
 
 		String taken = newLoginId();
-		service.signup(taken, "password-123", null, null, null);
+		service.signup(taken, "password-123", null, null, null, null);
 		rejected(() -> service.createCredentials(social.getId(), taken, "password-123"), HttpStatus.CONFLICT,
 				"이미 사용 중인");
 		rejected(() -> service.createCredentials(social.getId(), "x", "password-123"), HttpStatus.BAD_REQUEST,
@@ -141,8 +141,8 @@ class MemberServiceTest {
 	@Test
 	@DisplayName("연동: 같은 계정 재연동은 그대로, 남의 계정·같은 서비스 다른 계정은 409")
 	void linkRules() {
-		Member me = service.signup(newLoginId(), "password-123", null, null, null);
-		Member other = service.signup(newLoginId(), "password-123", null, null, null);
+		Member me = service.signup(newLoginId(), "password-123", null, null, null, null);
+		Member other = service.signup(newLoginId(), "password-123", null, null, null, null);
 		SocialProfile mine = profile("naver");
 
 		service.link(me.getId(), mine);
@@ -169,7 +169,7 @@ class MemberServiceTest {
 		assertThat(service.socialAccounts(social.getId())).extracting(SocialAccount::getProvider)
 				.containsExactly("google");
 
-		Member withPassword = service.signup(newLoginId(), "password-123", null, null, null);
+		Member withPassword = service.signup(newLoginId(), "password-123", null, null, null, null);
 		service.link(withPassword.getId(), profile("naver"));
 		service.unlink(withPassword.getId(), "naver");
 		assertThat(service.socialAccounts(withPassword.getId())).isEmpty();
@@ -178,7 +178,7 @@ class MemberServiceTest {
 	@Test
 	@DisplayName("탈퇴: 비밀번호가 틀리면 403, 맞으면 회원과 소셜 연동이 함께 지워지고 이후 조회는 401")
 	void delete() {
-		Member member = service.signup(newLoginId(), "password-123", null, null, null);
+		Member member = service.signup(newLoginId(), "password-123", null, null, null, null);
 		service.link(member.getId(), profile("google"));
 
 		rejected(() -> service.delete(member.getId(), "wrong-password"), HttpStatus.FORBIDDEN, "현재 비밀번호");
