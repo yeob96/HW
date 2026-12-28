@@ -4,6 +4,7 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Instant;
 import java.util.HexFormat;
+import java.util.regex.Pattern;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -121,6 +122,21 @@ public class AptComplex {
 
 	public String getAptNm() {
 		return aptNm;
+	}
+
+	/** 이름 자리에 지번만 '(185-5)' · '(산 12)' 로 오는 건물 */
+	private static final Pattern LOT_ONLY = Pattern.compile("\\(\\s*(산\\s*)?\\d+(-\\d+)?\\s*\\)");
+
+	/**
+	 * 화면에 보이는 이름. 실거래 원자료에 이름 없이 지번만 오는 건물은 '방이동 185-5' 로 보인다.
+	 * 저장한 값(aptNm)과 id, 이름 맞추기(관리비·분양 이력)는 그대로다.
+	 */
+	public String displayName() {
+		if (aptNm != null && !aptNm.isBlank() && !LOT_ONLY.matcher(aptNm.trim()).matches()) {
+			return aptNm;
+		}
+		String lot = (nz(umdNm) + " " + nz(jibun)).trim();
+		return lot.isEmpty() ? aptNm : lot;
 	}
 
 	public Integer getBuildYear() {

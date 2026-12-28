@@ -73,7 +73,7 @@ public class PlaceController {
 				.filter(c -> c.sameLot() || c.meters() <= NEAR_METERS)
 				.sorted(Comparator.comparing((Candidate c) -> !c.sameLot()).thenComparingDouble(Candidate::meters))
 				.limit(MAX_COMPLEXES)
-				.map(c -> new ComplexAt(c.complex().getId(), c.complex().getAptNm(), c.complex().getBuildYear(),
+				.map(c -> new ComplexAt(c.complex().getId(), c.complex().displayName(), c.complex().getBuildYear(),
 						c.sameLot()))
 				.toList())
 				.orElseGet(List::of);

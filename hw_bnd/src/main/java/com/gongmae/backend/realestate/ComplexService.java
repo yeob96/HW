@@ -299,7 +299,7 @@ public class ComplexService {
 				approximate = true;
 			}
 		}
-		return new ComplexSummary(c.getId(), c.getAptNm(), c.getLawdCd(), s.fullName(), c.getUmdNm(), c.getJibun(),
+		return new ComplexSummary(c.getId(), c.displayName(), c.getLawdCd(), s.fullName(), c.getUmdNm(), c.getJibun(),
 				c.getBuildYear(), lat, lng, approximate, stats);
 	}
 }
