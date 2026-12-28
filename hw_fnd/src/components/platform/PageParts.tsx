@@ -59,6 +59,21 @@ export function ErrorLine({ error }: { error: string | null }) {
   )
 }
 
+/** 켜고 끄는 줄 */
+export function Switch({ on, disabled, label, note, onClick }: { on: boolean; disabled?: boolean; label: string; note?: string; onClick: () => void }) {
+  return (
+    <button type="button" role="switch" aria-checked={on} disabled={disabled} onClick={onClick} className="flex w-full cursor-pointer items-center gap-3 text-left">
+      <span className="min-w-0 flex-1">
+        <span className="block text-sm font-medium">{label}</span>
+        {note && <span className={`block break-keep ${mutedText}`}>{note}</span>}
+      </span>
+      <span aria-hidden className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${on ? 'bg-[#ea580c]' : 'bg-neutral-300 dark:bg-neutral-600'}`}>
+        <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-[#ffffff] shadow transition-transform ${on ? 'translate-x-4' : ''}`} />
+      </span>
+    </button>
+  )
+}
+
 /** 숫자 하나 — 이름 위, 값 아래 */
 export function Stat({ label, value, note }: { label: string; value: ReactNode; note?: ReactNode }) {
   return (

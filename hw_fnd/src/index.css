@@ -6,12 +6,12 @@
    화면 대부분은 dark-palette.css 가 색 변수를 바꿔 끼워 칠하고, 공매 목록처럼 dark: 변형을 직접 단 화면은 그걸 쓴다 */
 @custom-variant dark (&:where(.dark, .dark *));
 
-/* 목록 창이 낮은 화면 — 휴대폰, 그리고 가로로 눕힌 휴대폰 (useMapStage 의 SHORT_H 와 같은 값) */
 /* 맨 위 메뉴 줄이 한 줄일 때 · 계정 이름까지 들어갈 때 · 탭에 그림을 넣을 때 (useHeaderFit 이 data-fit 에 0~3 을 적는다) */
 @custom-variant bar (&:where([data-fit='0'], [data-fit='0'] *, [data-fit='1'], [data-fit='1'] *, [data-fit='2'], [data-fit='2'] *));
 @custom-variant roomy (&:where([data-fit='0'], [data-fit='0'] *));
 @custom-variant unpictured (&:where([data-fit='2'], [data-fit='2'] *));
 
+/* 목록 창이 낮은 화면 — 휴대폰, 그리고 가로로 눕힌 휴대폰 (useMapStage 의 SHORT_H 와 같은 값) */
 @custom-variant tight {
   @media (width < 40rem), (height < 540px) {
     @slot;

@@ -64,6 +64,10 @@ function placeOf(n: AlertNotification): { to: string; label: string } | null {
       return n.targetId ? { to: `/inquiries/${n.targetId}`, label: '채팅 보기' } : null
     case 'BROKER':
       return { to: '/profile?tab=seller', label: '사무소 정보' }
+    case 'SAFETY':
+      return { to: '/profile?tab=safety', label: '자세히 보기' }
+    case 'REPORT':
+      return { to: '/admin/reports', label: '신고 처리' }
     case 'ASSET':
       return { to: '/asset', label: '부동산 관리' }
     default:

@@ -89,6 +89,10 @@ class ReportJudge {
 		if (r.getReportedId() == null || !members.get(r.getReportedId()).termsAgreed()) {
 			return new Ruling(Set.of(), List.of(), "신고당한 사람이 아직 새 약관에 동의하지 않아 AI 가 판단하지 않았어요.");
 		}
+		// 신고한 사람의 글도 함께 가므로 둘 다 거부하지 않았어야 한다
+		if (!members.get(r.getReportedId()).aiMayJudge() || !members.get(r.getReporterId()).aiMayJudge()) {
+			return new Ruling(Set.of(), List.of(), "AI 판단을 거부한 회원이 있어 AI 에 보내지 않았어요.");
+		}
 		Evidence evidence = safety.evidence(r);
 		List<Line> lines = shown(evidence);
 		if (lines.stream().noneMatch(l -> l.who() == Who.REPORTED)) {

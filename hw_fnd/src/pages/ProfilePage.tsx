@@ -5,6 +5,8 @@ import { AuctionFavoriteList } from '../components/AuctionFavoriteList'
 import { MemberInfoEditor } from '../components/MemberInfoEditor'
 import type { ProfileNotice } from '../components/PendingSocialLinker'
 import { SellerSection } from '../components/platform/SellerSection'
+import { SafetySection } from '../components/safety/SafetySection'
+import { LegalLinks } from '../components/safety/TermsConsent'
 import { SocialLinkSection } from '../components/SocialLinkSection'
 import { SOCIAL_NAMES } from '../utils/pendingSocial'
 import { missingProfileFields } from '../utils/profileFields'
@@ -14,12 +16,13 @@ import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
 const inputClass =
   'w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-900 outline-none focus:border-slate-400'
 
-type Tab = 'profile' | 'info' | 'seller' | 'auctions'
+type Tab = 'profile' | 'info' | 'seller' | 'safety' | 'auctions'
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'profile', label: '기본 정보' },
   { key: 'info', label: '청약·임대 정보' },
   { key: 'seller', label: '판매자' },
+  { key: 'safety', label: '차단·신고' },
   { key: 'auctions', label: '관심 공매' },
 ]
 
@@ -271,9 +274,12 @@ export function ProfilePage() {
 
           {activeTab === 'seller' && <SellerSection />}
 
+          {activeTab === 'safety' && <SafetySection />}
+
           {activeTab === 'auctions' && <AuctionFavoriteList ids={user.likedAuctionIds} onRemove={toggleLikeAuction} />}
         </>
       )}
+      <LegalLinks className="mt-10 justify-center" />
     </div>
   )
 }

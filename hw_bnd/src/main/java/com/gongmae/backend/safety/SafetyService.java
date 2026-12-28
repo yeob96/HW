@@ -131,7 +131,7 @@ public class SafetyService {
 
 	@Transactional
 	public MemberBlock block(UUID me, MemberReport.TargetType type, UUID targetId) {
-		Person p = person(me, type, targetId);
+		Person p = person(me, type, targetId, null);
 		return blocks.block(me, p.memberId(), p.name());
 	}
 
@@ -142,20 +142,26 @@ public class SafetyService {
 		standing.reportLimit(me).ifPresent(until -> {
 			throw new ApiException(ErrorCode.FORBIDDEN, "사실이 아닌 신고가 거듭돼 " + DAY.format(until) + "까지 신고할 수 없어요.");
 		});
-		Person p = person(me, type, targetId);
+		MemberReport last = type == null || targetId == null ? null
+				: reports.findTopByReporterIdAndTargetTypeAndTargetIdOrderByRoundDesc(me, type, targetId).orElse(null);
+		if (last != null && (type != MemberReport.TargetType.CHAT || last.getStatus() == MemberReport.Status.OPEN)) {
+			throw new ApiException(ErrorCode.CONFLICT, "이미 신고했어요. 결과는 회원정보의 ‘차단·신고’에서 볼 수 있어요.");
+		}
+		// 채팅은 지난 신고가 끝난 뒤 새로 오간 말만 — 같은 말로 두 번 제재하지 않게
+		Person p = person(me, type, targetId, last == null ? null : last.getCreatedAt());
+		if (last != null && p.evidence().lines().isEmpty()) {
+			throw new ApiException(ErrorCode.CONFLICT, "지난번에 신고한 뒤로 새로 오간 말이 없어요.");
+		}
 		Set<ReportReason> chosen = fitting(reasons, p.against());
 		String text = InputCheck.text(detail, MemberReport.MAX_DETAIL, "설명");
 		if (chosen.contains(ReportReason.ETC) && text == null) {
 			throw ApiException.badRequest("다른 이유라면 어떤 일인지 적어 주세요.");
 		}
-		if (reports.existsByReporterIdAndTargetTypeAndTargetId(me, type, targetId)) {
-			throw new ApiException(ErrorCode.CONFLICT, "이미 신고했어요. 결과는 회원정보의 ‘차단·신고’에서 볼 수 있어요.");
-		}
 		if (reports.countByReporterIdAndCreatedAtAfter(me, Instant.now().minus(Duration.ofDays(1))) >= REPORTS_PER_DAY) {
 			throw ApiException.badRequest("하루에 신고할 수 있는 횟수를 넘었어요. 내일 다시 신고해 주세요.");
 		}
 		MemberReport saved = reports.saveAndFlush(
-				new MemberReport(me, p, type, targetId, chosen, text, json.writeValueAsString(p.evidence())));
+				new MemberReport(me, p, type, targetId, last == null ? 0 : last.getRound() + 1, chosen, text, json.writeValueAsString(p.evidence())));
 		if (block) {
 			blocks.block(me, p.memberId(), p.name());
 		}
@@ -232,13 +238,14 @@ public class SafetyService {
 		return EnumSet.copyOf(reasons);
 	}
 
-	private Person person(UUID me, MemberReport.TargetType type, UUID targetId) {
+	/** @param since 채팅은 이 뒤에 오간 말만 증거로 담는다. null 이면 처음부터 */
+	private Person person(UUID me, MemberReport.TargetType type, UUID targetId, Instant since) {
 		if (type == null || targetId == null) {
 			throw ApiException.badRequest("무엇을 보고 있었는지 알 수 없어요.");
 		}
 		Person p = switch (type) {
 			case LISTING -> listings.seller(targetId);
-			case CHAT -> inquiries.counterpart(me, targetId);
+			case CHAT -> inquiries.counterpart(me, targetId, since);
 			case POST -> community.author(targetId);
 		};
 		if (p.memberId().equals(me)) {

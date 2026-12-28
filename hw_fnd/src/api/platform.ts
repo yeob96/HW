@@ -229,6 +229,8 @@ export interface ListingCard {
   broker: BrokerCard | null
   createdAt: string
   confirmedAt: string
+  /** 관리자가 내렸는지 — 올린 사람에게만 보이는 매물 (예전 서버면 없음) */
+  held?: boolean
 }
 
 export interface ListingPage {

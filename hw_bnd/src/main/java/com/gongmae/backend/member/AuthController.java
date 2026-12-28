@@ -76,12 +76,13 @@ public class AuthController {
 	 * @param seller  판매자로 등록했거나 매물을 올린 사람만. 그 밖에는 null
 	 * @param sellerChatOk 관심 누른 매물의 판매자가 먼저 채팅을 보내도 되는지. 아직 묻지 않았으면 null
 	 * @param termsAgreed 지금 약관에 동의했는지. 아니면 화면이 먼저 묻는다
+	 * @param aiJudgeOk 비매너 신고를 AI 가 판단해도 되는지. 거부했으면 false
 	 * @param stop 이용이 정지됐으면 그 까닭. 아니면 null
 	 */
 	public record MeView(String id, String loginId, String displayName, String email, String phone, String address,
 			boolean hasPassword, List<SocialView> socialAccounts, List<String> defaultRegions,
 			Member.Workplace workplace, boolean admin, MemberPurpose purpose, SellerStatus seller,
-			Boolean sellerChatOk, boolean termsAgreed, Stop stop) {
+			Boolean sellerChatOk, boolean termsAgreed, boolean aiJudgeOk, Stop stop) {
 	}
 
 	/** @param until 정지가 끝나는 때. 영구 정지면 null */
@@ -98,6 +99,9 @@ public class AuthController {
 	}
 
 	public record SellerChatRequest(boolean ok) {
+	}
+
+	public record AiJudgeRequest(boolean ok) {
 	}
 
 	public record DefaultRegionsRequest(List<String> regions) {
@@ -162,6 +166,12 @@ public class AuthController {
 	@PutMapping("/me/seller-chat")
 	public MeView setSellerChat(@AuthenticationPrincipal Jwt principal, @RequestBody SellerChatRequest request) {
 		return view(members.setSellerChatOk(memberId(principal), request.ok()));
+	}
+
+	/** 비매너 신고를 AI 대신 사람이 보게 하기 — ok=false 면 AI 에 보내지 않는다 */
+	@PutMapping("/me/ai-judge")
+	public MeView setAiJudge(@AuthenticationPrincipal Jwt principal, @RequestBody AiJudgeRequest request) {
+		return view(members.setAiJudgeOk(memberId(principal), request.ok()));
 	}
 
 	/** 판매자·구매자 화면 바꾸기 — SELL 이면 판매자, BUY(또는 null) 면 구매자 */
@@ -234,7 +244,7 @@ public class AuthController {
 				.toList();
 		return new MeView(m.getId().toString(), m.getLoginId(), m.displayName(), m.getEmail(), m.getPhone(),
 				m.getAddress(), m.getPasswordHash() != null, socials, m.defaultRegions(), m.workplace(),
-				admins.isAdmin(m), m.getPurpose(), sellers.of(m), m.getSellerChatOk(), m.termsAgreed(),
+				admins.isAdmin(m), m.getPurpose(), sellers.of(m), m.getSellerChatOk(), m.termsAgreed(), m.aiJudgeOk(),
 				standing.stopped(m.getId()).map(s -> new Stop(s.getEndsAt(), s.getExplanation())).orElse(null));
 	}
 

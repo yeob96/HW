@@ -11,6 +11,7 @@ import { useDismiss } from '../utils/useDismiss'
 import { useHeaderFit } from '../utils/useHeaderFit'
 import { ModeSwitch } from './ModeSwitch'
 import { NavIcon } from './NavIcon'
+import { LegalLinks } from './safety/TermsConsent'
 import { ThemeMenu } from './ThemeMenu'
 
 const SELLER_ONLY = /^\/(sell|customers)\b/
@@ -137,7 +138,13 @@ function Account() {
   const items: { label: string; note?: string; run: () => void }[] = [
     { label: '회원정보 수정', note: missing.length > 0 ? `${missing.join('·')} 채우기` : undefined, run: () => navigate('/profile') },
     { label: seller ? '판매자 정보' : '판매자 등록', run: () => navigate('/profile?tab=seller') },
-    ...(user.admin ? [{ label: '중개사무소 확인 (관리자)', run: () => navigate('/admin/brokers') }] : []),
+    { label: '차단·신고', note: user.stop ? '이용이 정지된 상태예요' : undefined, run: () => navigate('/profile?tab=safety') },
+    ...(user.admin
+      ? [
+          { label: '중개사무소 확인 (관리자)', run: () => navigate('/admin/brokers') },
+          { label: '신고 처리 (관리자)', run: () => navigate('/admin/reports') },
+        ]
+      : []),
     {
       label: '로그아웃',
       run: () => {
@@ -180,6 +187,7 @@ function Account() {
               {i.note && <span className="mt-0.5 block text-[11px] text-orange-600 dark:text-orange-400">{i.note}</span>}
             </button>
           ))}
+          <LegalLinks className="border-t border-neutral-100 px-3 pt-2.5 pb-1.5 dark:border-neutral-800" />
         </div>
       )}
     </div>

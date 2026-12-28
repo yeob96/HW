@@ -17,7 +17,9 @@ import { ListingAsk, ListingContact, ListingDescription, ListingFacts, ListingHi
 import { LocationPanel } from '../components/LocationPanel'
 import { MoneyField, TextAreaField } from '../components/platform/Fields'
 import { Badge, ErrorLine } from '../components/platform/PageParts'
+import { ListingMenu } from '../components/safety/ListingMenu'
 import { mutedText, plainButton, primaryButton, smallButton } from '../components/platform/styles'
+import { useAuthStore } from '../store/authStore'
 import { PROPERTY_LABEL, STATUS_LABEL, listingFacts, priceText } from '../utils/platformText'
 import { useAction } from '../utils/useAction'
 import { useLoad } from '../utils/useLoad'
@@ -36,6 +38,7 @@ export function ListingDetailPage() {
 
 function Detail({ d, reload }: { d: ListingDetail; reload: () => void }) {
   const l = d.listing
+  const navigate = useNavigate()
   useRecordView('LISTING', l.id)
   return (
     <>
@@ -45,12 +48,16 @@ function Detail({ d, reload }: { d: ListingDetail; reload: () => void }) {
             <Badge tone={l.status === 'ACTIVE' ? 'good' : l.status === 'RESERVED' ? 'accent' : 'plain'}>{STATUS_LABEL[l.status]}</Badge>
             <Badge>{PROPERTY_LABEL[l.propertyType]}</Badge>
             <Badge>{l.broker ? '중개사무소 매물' : '집주인 직접'}</Badge>
+            {l.held && <Badge tone="bad">운영정책으로 내려감</Badge>}
           </div>
           <h1 className="mt-2 text-xl font-bold break-keep">{l.title}</h1>
           <p className="mt-1 text-2xl font-bold tabular-nums text-orange-600 dark:text-orange-400">{priceText(l)}</p>
           <p className={`mt-1 ${mutedText}`}>{listingFacts(l)}</p>
         </div>
-        <FavoriteButton type="LISTING" id={l.id} variant="label" />
+        <div className="flex shrink-0 items-center gap-1">
+          <FavoriteButton type="LISTING" id={l.id} variant="label" />
+          {d.viewer === 'VISITOR' && <ListingMenu listing={l} onBlocked={() => navigate('/listings', { replace: true })} />}
+        </div>
       </header>
 
       <div className="mt-6 grid gap-4 lg:grid-cols-[minmax(0,1fr)_320px]">
@@ -84,8 +91,20 @@ function SellerPanel({ d, reload }: { d: ListingDetail; reload: () => void }) {
   }
   const to = (status: ListingStatus) => change(() => setListingStatus(l.id, status))
   const owner = d.viewer === 'OWNER'
+  const stopped = useAuthStore((s) => s.me?.stop != null)
   return (
     <DetailSection title={owner ? '내 매물 관리' : '맡은 매물'}>
+      {l.held && (
+        <p className="mb-4 rounded-lg bg-red-500/10 px-3 py-2.5 text-sm break-keep text-red-700">
+          신고를 확인해 내린 매물이라 다른 사람에게 보이지 않아요.{' '}
+          <Link to="/profile?tab=safety" className="font-semibold underline underline-offset-2">
+            까닭 보기·이의신청
+          </Link>
+        </p>
+      )}
+      {owner && !l.held && stopped && (
+        <p className="mb-4 rounded-lg bg-red-500/10 px-3 py-2.5 text-sm break-keep text-red-700">이용이 정지된 동안에는 다른 사람에게 보이지 않아요. 정지가 끝나면 다시 보여요.</p>
+      )}
       {d.sellerOnly && (
         <InfoList
           rows={[

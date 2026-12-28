@@ -65,15 +65,20 @@ export const deleteHomeWish = () => apiSend<null>('/api/home-wish', 'DELETE')
 export const fetchHomeFeed = (wish: Wish, workplace: { lat: number; lng: number } | null, exclude: string[]) =>
   apiSend<HomeFeed>('/api/home-feed', 'POST', { wish, workplace, exclude }) as Promise<HomeFeed>
 
-/** 넘긴 것 */
+/** 넘긴 것. hidden 이면 '추천에서 안 보기' — 넘긴 것을 다시 봐도 돌아오지 않는다 */
 export interface Pass {
   targetType: FavoriteType
   targetId: string
+  hidden?: boolean | null
+  /** 안 보기로 한 때의 이름 */
+  title?: string | null
 }
 
 const passUrl = (type: FavoriteType, id: string) => `/api/passes/${type}/${encodeURIComponent(id)}`
 export const fetchPasses = () => apiGet<Pass[]>('/api/passes')
 export const addPass = (type: FavoriteType, id: string) => apiSend<unknown>(passUrl(type, id), 'PUT')
+/** 추천에서 안 보기 — 앞서 넘긴 것이어도 된다 */
+export const hidePass = (type: FavoriteType, id: string, title: string) => apiSend<unknown>(passUrl(type, id), 'PUT', { hidden: true, title })
 export const removePass = (type: FavoriteType, id: string) => apiSend<unknown>(passUrl(type, id), 'DELETE')
 export const clearPasses = (types: FavoriteType[]) => apiSend<unknown>(`/api/passes?types=${types.join(',')}`, 'DELETE')
 export const importPasses = (passes: Pass[]) => apiSend<unknown>('/api/passes/import', 'POST', passes)

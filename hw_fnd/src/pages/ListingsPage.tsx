@@ -10,7 +10,9 @@ import { RegionMultiPicker } from '../components/RegionMultiPicker'
 import { ListingCardItem } from '../components/platform/ListingCardItem'
 import { Empty, Loading } from '../components/platform/PageParts'
 import { primaryButton, smallButton } from '../components/platform/styles'
+import { useCurrentUser } from '../store/authStore'
 import { useMode } from '../store/mode'
+import { useSafetyStore } from '../store/safetyStore'
 import { LISTING_SORTS, type ListingPatch, listingNarrowed, listingQueryFrom, patchListingParams, tradePatch } from '../utils/listingQuery'
 import { TRADE_LABEL } from '../utils/platformText'
 import { useLoad } from '../utils/useLoad'
@@ -74,7 +76,7 @@ function ListingList({
 }) {
   const selling = useMode() === 'SELLER'
   const page = Number(params.get('page') ?? 0)
-  const { data, error, loading } = useLoad(params.toString() || 'all', (signal) => fetchListings({ ...query, page, size: PAGE_SIZE }, signal), 200)
+  const { data, error, loading } = useLoad(`${params}#${useCurrentUser()?.memberId ?? ''}#${useSafetyStore((s) => s.version)}`, (signal) => fetchListings({ ...query, page, size: PAGE_SIZE }, signal), 200)
   const goPage = (n: number) => {
     const next = new URLSearchParams(params)
     if (n > 0) next.set('page', String(n))

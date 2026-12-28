@@ -5,21 +5,17 @@ import {
   type CommunityImage,
   type CommunityPost,
   type FavoriteType,
-  type HiddenAuthor,
-  REPORT_REASONS,
   deleteCommunityPost,
   editCommunityPost,
   fetchCommunity,
-  fetchHiddenAuthors,
-  hideCommunityAuthor,
-  reportCommunityPost,
-  unhideAuthor,
   writeCommunityPost,
 } from '../api/client'
 import { useAuthStore } from '../store/authStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
+import { type Subject, openSafety, useSafetyStore } from '../store/safetyStore'
 import { timeAgo } from '../utils/format'
 import { shrinkImage } from '../utils/shrinkImage'
+import { MoreMenu } from './MoreMenu'
 
 type Draft = { key: string; file: File; preview: string }
 
@@ -28,15 +24,13 @@ interface PostActions {
   openImage: (images: CommunityImage[], index: number) => void
   remove: (post: CommunityPost) => void
   replace: (post: CommunityPost) => void
-  report: (post: CommunityPost) => void
-  hideAuthor: (post: CommunityPost) => void
   addReply: (rootId: string, reply: CommunityPost) => void
 }
 
 /**
  * 매물·공고 커뮤니티 — 이 단지·물건·공고를 두고 회원들이 이야기를 나눈다.
  * 글에 사진을 여러 장(10장까지) 붙일 수 있고, 답글은 한 단계(대댓글)까지.
- * 글 오른쪽 ⋯ — 내 글은 고치기·지우기, 남의 글은 신고하기·이 사용자의 글 안 보기.
+ * 글 오른쪽 ⋯ — 내 글은 고치기·지우기, 남의 글은 신고하기·차단하기.
  */
 /**
  * step 을 주면 원글을 그 수만큼만 보이고 아래 '더보기'로 step 개씩 더 (아파트 시세 지도의 단지 창 — 3개씩).
@@ -49,8 +43,7 @@ export function CommunityPanel({ type, targetId, step }: { type: FavoriteType; t
   const [totalPages, setTotalPages] = useState(0)
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading')
   const [viewer, setViewer] = useState<{ images: CommunityImage[]; index: number } | null>(null)
-  const [reporting, setReporting] = useState<CommunityPost | null>(null)
-  const [hiddenVersion, setHiddenVersion] = useState(0)
+  const blocks = useSafetyStore((s) => s.version)
   const loggedIn = useAuthStore((s) => !!s.me)
   /** step 이 있을 때 보이는 원글 수 */
   const [visible, setVisible] = useState(step ?? 0)
@@ -72,14 +65,14 @@ export function CommunityPanel({ type, targetId, step }: { type: FavoriteType; t
     [type, targetId],
   )
 
-  // 처음, 로그인 상태가 바뀌면 (내 글 표시·숨긴 사용자가 달라진다), 숨긴 사용자를 바꾸면 다시 받는다
+  // 처음, 로그인 상태가 바뀌면 (내 글 표시·차단한 사람이 달라진다), 차단을 바꾸면 다시 받는다
   useEffect(() => {
     const controller = new AbortController()
     // 서버에서 받아 오는 것 — 상태는 응답이 온 뒤에 바뀐다
     // eslint-disable-next-line react/set-state-in-effect
     void load(0, controller.signal)
     return () => controller.abort()
-  }, [load, loggedIn, hiddenVersion])
+  }, [load, loggedIn, blocks])
 
   const fail = (e: unknown, fallback: string) => window.alert(e instanceof Error ? e.message : fallback)
 
@@ -104,16 +97,6 @@ export function CommunityPanel({ type, targetId, step }: { type: FavoriteType; t
             : { ...p, replies: p.replies.map((r) => (r.id === updated.id ? updated : r)) },
         ),
       ),
-    report: (post) => setReporting(post),
-    hideAuthor: async (post) => {
-      if (!window.confirm(`${post.authorName ?? '이 사용자'} 님의 글과 답글을 앞으로 보지 않을까요?\n(이야기 오른쪽 위 '숨긴 사용자'에서 다시 볼 수 있어요)`)) return
-      try {
-        await hideCommunityAuthor(post.id)
-        setHiddenVersion((v) => v + 1)
-      } catch (e) {
-        fail(e, '숨기지 못했어요.')
-      }
-    },
     addReply: (rootId, reply) => setPosts((prev) => prev.map((p) => (p.id === rootId ? { ...p, replies: [...p.replies, reply] } : p))),
   }
 
@@ -122,8 +105,6 @@ export function CommunityPanel({ type, targetId, step }: { type: FavoriteType; t
       <div className="mb-3 flex items-center gap-2">
         <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-50">이야기</h2>
         <span className="text-xs text-neutral-500 dark:text-neutral-400">{total.toLocaleString()}개</span>
-        <span className="ml-auto" />
-        {loggedIn && <HiddenAuthorsButton version={hiddenVersion} onChanged={() => setHiddenVersion((v) => v + 1)} />}
       </div>
 
       <Composer type={type} targetId={targetId} onPosted={(post) => { setPosts((prev) => [post, ...prev]); setTotal((n) => n + 1) }} />
@@ -172,7 +153,6 @@ export function CommunityPanel({ type, targetId, step }: { type: FavoriteType; t
       )}
 
       {viewer && <Lightbox images={viewer.images} start={viewer.index} onClose={() => setViewer(null)} />}
-      {reporting && <ReportDialog post={reporting} onClose={() => setReporting(null)} />}
     </section>
   )
 }
@@ -413,8 +393,6 @@ function PostBody({ post: p, actions, reply }: { post: CommunityPost; actions: P
           post={p}
           onEdit={() => setEditing(true)}
           onDelete={() => actions.remove(p)}
-          onReport={() => actions.report(p)}
-          onHide={() => actions.hideAuthor(p)}
         />
       </div>
       {editing ? (
@@ -452,78 +430,26 @@ function PostBody({ post: p, actions, reply }: { post: CommunityPost; actions: P
   )
 }
 
-/** 글 오른쪽 ⋯ — 내 글: 고치기·지우기 / 남의 글: 신고하기·이 사용자의 글 안 보기 */
-function PostMenu({ post, onEdit, onDelete, onReport, onHide }: { post: CommunityPost; onEdit: () => void; onDelete: () => void; onReport: () => void; onHide: () => void }) {
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  const loggedIn = useAuthStore((s) => !!s.me)
-  const openAuthModal = useUiStore((s) => s.openAuthModal)
-
-  useEffect(() => {
-    if (!open) return
-    const close = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false)
-    }
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setOpen(false)
-    document.addEventListener('mousedown', close)
-    document.addEventListener('keydown', esc)
-    return () => {
-      document.removeEventListener('mousedown', close)
-      document.removeEventListener('keydown', esc)
-    }
-  }, [open])
-
-  const pick = (fn: () => void) => () => {
-    setOpen(false)
-    if (!loggedIn) {
-      openAuthModal(AUTH_REQUIRED_MESSAGE)
-      return
-    }
-    fn()
-  }
-  const items = post.mine
-    ? [
-        { label: '수정하기', run: onEdit },
-        { label: '지우기', run: onDelete, danger: true },
-      ]
-    : [
-        { label: '신고하기', run: onReport, danger: true },
-        { label: '이 사용자의 글 안 보기', run: onHide },
-      ]
-
+/** 글 오른쪽 ⋯ — 내 글: 고치기·지우기 / 남의 글: 신고하기·차단하기 */
+function PostMenu({ post, onEdit, onDelete }: { post: CommunityPost; onEdit: () => void; onDelete: () => void }) {
+  const who: Subject = { type: 'POST', id: post.id, against: 'WRITER', name: post.authorName ?? '글쓴이', label: post.content ?? '사진 글' }
   return (
-    <div ref={ref} className="relative ml-auto">
-      <button
-        type="button"
-        onClick={() => setOpen((v) => !v)}
-        aria-label="글 메뉴"
-        aria-haspopup="menu"
-        aria-expanded={open}
-        className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-full text-neutral-400 hover:bg-neutral-100 hover:text-neutral-700 dark:hover:bg-neutral-700 dark:hover:text-neutral-100"
-      >
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden>
-          <circle cx="5" cy="12" r="1.8" />
-          <circle cx="12" cy="12" r="1.8" />
-          <circle cx="19" cy="12" r="1.8" />
-        </svg>
-      </button>
-      {open && (
-        <ul role="menu" className="absolute top-full right-0 z-20 mt-1 min-w-40 overflow-hidden rounded-lg border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
-          {items.map((it) => (
-            <li key={it.label} role="none">
-              <button
-                type="button"
-                role="menuitem"
-                onClick={pick(it.run)}
-                className={`block w-full cursor-pointer px-3 py-2 text-left text-sm hover:bg-neutral-50 dark:hover:bg-neutral-800 ${it.danger ? 'text-red-600 dark:text-red-400' : 'text-neutral-700 dark:text-neutral-200'}`}
-              >
-                {it.label}
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-    </div>
+    <MoreMenu
+      label="글 메뉴"
+      shape="small"
+      className="ml-auto"
+      items={
+        post.mine
+          ? [
+              { label: '수정하기', run: onEdit },
+              { label: '지우기', run: onDelete, danger: true },
+            ]
+          : [
+              { label: '이 사람 차단하기', note: '이 사람의 글·매물·메시지가 안 보여요', run: () => openSafety('block', who) },
+              { label: '신고하기', danger: true, run: () => openSafety('report', who) },
+            ]
+      }
+    />
   )
 }
 
@@ -565,129 +491,6 @@ function EditBox({ post, onCancel, onSaved }: { post: CommunityPost; onCancel: (
         </button>
       </div>
       {error && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{error}</p>}
-    </div>
-  )
-}
-
-/** 신고하기 — 사유를 고르고 (기타면 설명) 보낸다 */
-function ReportDialog({ post, onClose }: { post: CommunityPost; onClose: () => void }) {
-  const [reason, setReason] = useState('')
-  const [detail, setDetail] = useState('')
-  const [state, setState] = useState<'idle' | 'sending' | 'done'>('idle')
-  const [error, setError] = useState<string | null>(null)
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => e.key === 'Escape' && onClose()
-    window.addEventListener('keydown', esc)
-    return () => window.removeEventListener('keydown', esc)
-  }, [onClose])
-  const send = async () => {
-    setState('sending')
-    setError(null)
-    try {
-      await reportCommunityPost(post.id, reason, detail)
-      setState('done')
-    } catch (e) {
-      setError(e instanceof Error ? e.message : '신고하지 못했어요.')
-      setState('idle')
-    }
-  }
-  return (
-    <div role="dialog" aria-modal="true" aria-label="글 신고" className="fixed inset-0 z-[100] flex items-center justify-center bg-black/50 p-4" onClick={onClose}>
-      <div className="w-full max-w-sm rounded-xl bg-white p-5 shadow-xl dark:bg-neutral-900" onClick={(e) => e.stopPropagation()}>
-        {state === 'done' ? (
-          <>
-            <h3 className="text-base font-semibold">신고했어요</h3>
-            <p className="mt-2 text-sm text-neutral-600 dark:text-neutral-300">살펴보고 운영 원칙에 맞지 않으면 정리할게요. 이 사람의 글을 그만 보고 싶다면 ⋯ 에서 '이 사용자의 글 안 보기'를 눌러 주세요.</p>
-            <button type="button" onClick={onClose} className="btn-accent mt-4 h-9 w-full cursor-pointer rounded-lg text-sm font-semibold">
-              확인
-            </button>
-          </>
-        ) : (
-          <>
-            <h3 className="text-base font-semibold">신고하기</h3>
-            <p className="mt-1 line-clamp-2 text-xs text-neutral-500 dark:text-neutral-400">
-              {post.authorName} · {post.content ?? '사진 글'}
-            </p>
-            <fieldset className="mt-3 space-y-1">
-              <legend className="sr-only">신고 사유</legend>
-              {REPORT_REASONS.map((r) => (
-                <label key={r.code} className="flex cursor-pointer items-center gap-2 rounded-md px-2 py-1.5 text-sm hover:bg-neutral-50 dark:hover:bg-neutral-800">
-                  <input type="radio" name="report-reason" value={r.code} checked={reason === r.code} onChange={() => setReason(r.code)} className="accent-orange-600" />
-                  {r.label}
-                </label>
-              ))}
-            </fieldset>
-            <textarea
-              value={detail}
-              onChange={(e) => setDetail(e.target.value.slice(0, 300))}
-              rows={2}
-              placeholder="자세한 내용 (선택)"
-              aria-label="자세한 신고 내용"
-              className="mt-2 w-full resize-none rounded-md border border-neutral-200 bg-transparent p-2 text-sm outline-none focus:border-orange-400 dark:border-neutral-700"
-            />
-            {error && <p className="mt-1 text-xs text-red-600 dark:text-red-400">{error}</p>}
-            <div className="mt-3 flex gap-2">
-              <button type="button" onClick={onClose} className="h-9 flex-1 cursor-pointer rounded-lg border border-neutral-200 text-sm dark:border-neutral-700">
-                취소
-              </button>
-              <button type="button" onClick={() => void send()} disabled={!reason || state === 'sending'} className="h-9 flex-1 cursor-pointer rounded-lg bg-red-600 text-sm font-semibold text-white hover:bg-red-700 disabled:cursor-not-allowed disabled:opacity-50">
-                {state === 'sending' ? '보내는 중…' : '신고'}
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
-  )
-}
-
-/** 내가 숨긴 사용자 — 눌러서 목록을 보고 '다시 보기' */
-function HiddenAuthorsButton({ version, onChanged }: { version: number; onChanged: () => void }) {
-  const [list, setList] = useState<HiddenAuthor[]>([])
-  const [open, setOpen] = useState(false)
-  const ref = useRef<HTMLDivElement>(null)
-  useEffect(() => {
-    let alive = true
-    fetchHiddenAuthors()
-      .then((l) => alive && setList(l))
-      .catch(() => alive && setList([]))
-    return () => {
-      alive = false
-    }
-  }, [version])
-  useEffect(() => {
-    if (!open) return
-    const close = (e: MouseEvent) => {
-      if (!ref.current?.contains(e.target as Node)) setOpen(false)
-    }
-    document.addEventListener('mousedown', close)
-    return () => document.removeEventListener('mousedown', close)
-  }, [open])
-  if (list.length === 0) return null
-  return (
-    <div ref={ref} className="relative ml-2">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="cursor-pointer text-xs text-neutral-500 underline-offset-2 hover:underline dark:text-neutral-400">
-        숨긴 사용자 {list.length}
-      </button>
-      {open && (
-        <ul className="absolute top-full right-0 z-20 mt-1 max-h-64 w-56 overflow-y-auto rounded-lg border border-neutral-200 bg-white py-1 shadow-lg dark:border-neutral-700 dark:bg-neutral-900">
-          {list.map((h) => (
-            <li key={h.id} className="flex items-center gap-2 px-3 py-1.5 text-sm">
-              <span className="truncate">{h.name}</span>
-              <button
-                type="button"
-                onClick={async () => {
-                  await unhideAuthor(h.id).catch(() => null)
-                  onChanged()
-                }}
-                className="ml-auto shrink-0 cursor-pointer text-xs text-orange-600 hover:underline dark:text-orange-400"
-              >
-                다시 보기
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
     </div>
   )
 }

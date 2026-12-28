@@ -1,12 +1,15 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ComplexSummary, FavoriteSnapshot, FavoriteType, Workplace } from '../../api/client'
-import { keyOf, like, pass, unlike, unpass } from '../../store/findStore'
+import { hide, keyOf, like, pass, unhide, unlike, unpass } from '../../store/findStore'
 import { kindColor } from '../../utils/favoriteStyle'
 import { type PanelSwipe, narrowPeekRem, panelTopStyle, useToast } from '../../utils/sidePanel'
+import { HIDE_LABEL, hideNote } from '../../utils/listingMenu'
+import { useAuthStore } from '../../store/authStore'
 import type { FindKind } from '../../utils/menus'
 import { KOREA_CENTER, useMapStage } from '../../utils/useMapStage'
 import { ComplexMap, type ComplexMapControls, type MapPin } from '../ComplexMap'
 import { MapStagePage } from '../MapStageParts'
+import { type MoreItem, MoreMenu } from '../MoreMenu'
 import { OrbitControls } from '../OrbitControls'
 import type { PlacePanelProps } from '../PlaceMapScreen'
 import type { IsoRegions } from '../isoMap'
@@ -31,11 +34,14 @@ export interface DeckCard {
   complexId?: string | null
   complex?: ComplexSummary | null
   snapshot?: FavoriteSnapshot
+  /** ⋯ 에 더 넣을 것 — 매물이면 올린 사람을 차단·신고하기 */
+  menu?: MoreItem[]
 }
 
+type Choice = 'like' | 'pass' | 'hide'
 interface Decision {
   card: DeckCard
-  liked: boolean
+  choice: Choice
 }
 
 const cardKey = (c: DeckCard) => keyOf(c.type, c.id)
@@ -143,18 +149,16 @@ export function DeckScreen({
 
   // ── 정하기 ──
   const decide = useCallback(
-    (liked: boolean) => {
+    (choice: Choice) => {
       if (!card) return
-      const side = liked ? 1 : -1
-      if (liked) {
-        like(card)
-        setToast((t) => ({ n: (t?.n ?? 0) + 1, text: likedText(card) }))
-      } else {
-        pass(card.type, card.id)
-        setToast(null)
-      }
+      const side = choice === 'like' ? 1 : -1
+      if (choice === 'like') like(card)
+      else if (choice === 'hide') hide({ type: card.type, id: card.id, title: card.title })
+      else pass(card.type, card.id)
+      const text = choice === 'like' ? likedText(card) : choice === 'hide' ? hiddenText() : null
+      setToast((t) => (text == null ? null : { n: (t?.n ?? 0) + 1, text }))
       setBack(null)
-      setDone((d) => [...d, { card, liked }])
+      setDone((d) => [...d, { card, choice }])
       setFlights((f) => [...f, { card, side }])
       setTimeout(() => setFlights((f) => f.filter((x) => x.card !== card)), FLY_MS)
     },
@@ -163,11 +167,12 @@ export function DeckScreen({
   const undo = useCallback(() => {
     const last = done.at(-1)
     if (!last) return
-    if (last.liked) unlike(last.card.type, last.card.id)
+    if (last.choice === 'like') unlike(last.card.type, last.card.id)
+    else if (last.choice === 'hide') unhide(last.card.type, last.card.id)
     else unpass(last.card.type, last.card.id)
     setToast(null)
     setFlights((f) => f.filter((x) => x.card !== last.card))
-    setBack({ key: cardKey(last.card), side: last.liked ? 1 : -1 })
+    setBack({ key: cardKey(last.card), side: last.choice === 'like' ? 1 : -1 })
     setDone(done.slice(0, -1))
   }, [done])
   useEffect(() => {
@@ -200,12 +205,19 @@ export function DeckScreen({
   const swipeOf = (c: DeckCard, flying: 1 | -1 | null): PanelSwipe => ({
     decide: (liked) => {
       // 날아가는 중인 카드는 더 듣지 않는다
-      if (!flying) decide(liked)
+      if (!flying) decide(liked ? 'like' : 'pass')
     },
     flying,
     back: back?.key === cardKey(c) ? back.side : null,
     lead: lead(c),
-    actions: <DeckActions onDecide={flying ? undefined : decide} onUndo={done.length > 0 && !flying ? undo : undefined} />,
+    menu: (
+      <MoreMenu
+        label="이 카드 메뉴"
+        onOpen={() => pos === 'down' && stage.moveSheet(SHEET, 'half')}
+        items={[{ label: HIDE_LABEL, note: hideNote(c.type), run: () => decide('hide') }, ...(c.menu ?? [])]}
+      />
+    ),
+    actions: <DeckActions onDecide={flying ? undefined : (liked) => decide(liked ? 'like' : 'pass')} onUndo={done.length > 0 && !flying ? undo : undefined} />,
   })
   const frame = {
     top,
@@ -260,7 +272,7 @@ export function DeckScreen({
 
       {left && !card && flights.length === 0 && (
         <div className={`absolute right-3 bottom-3 left-3 z-[61] flex max-h-[calc(100%-5rem)] flex-col overflow-y-auto rounded-2xl border border-neutral-200 bg-white p-5 shadow-2xl transition-[translate,opacity] duration-500 ease-out sm:p-6 dark:border-neutral-700 dark:bg-neutral-900 starting:translate-y-10 starting:opacity-0 ${narrow ? 'sm:left-4' : 'sm:top-3 sm:left-auto sm:max-h-none sm:w-[min(var(--side-w),calc(100vw-var(--list-w)-7rem))] sm:justify-center'}`}>
-          {empty({ seen: done.length, liked: done.filter((d) => d.liked).length })}
+          {empty({ seen: done.length, liked: done.filter((d) => d.choice === 'like').length })}
           {done.length > 0 && (
             <button type="button" onClick={undo} className="mx-auto mt-3 cursor-pointer text-xs text-neutral-500 underline underline-offset-2 hover:text-neutral-800 dark:text-neutral-400 dark:hover:text-neutral-100">
               마지막 것 되돌리기
@@ -285,6 +297,8 @@ export function DeckScreen({
 
 /** 위 조건 줄 아래 끝 (px) — 휴대폰에서 창을 위까지 펼쳤을 때의 위 끝 */
 const BAR_BOTTOM = 56
+
+const hiddenText = () => `이제 추천에 안 나와요 · ${useAuthStore.getState().me ? '회원정보의 ‘차단·신고’에서' : '아래 되돌리기로'} 되돌릴 수 있어요`
 
 const DeckPanel = ({ children }: { children: ReactNode }) => children
 

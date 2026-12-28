@@ -98,6 +98,10 @@ public class Member {
 	@Column(name = "seller_chat_ok")
 	private Boolean sellerChatOk;
 
+	/** 비매너 신고를 AI 가 판단해도 되는지 — 거부하면(false) 관리자가 본다 (개인정보 보호법 제37조의2). 고르지 않았으면 null */
+	@Column(name = "ai_judge_ok")
+	private Boolean aiJudgeOk;
+
 	/** 자산 정보(내 집·보유 부동산·대출) 수집·이용 동의 시각. 비면 동의하지 않은 것 — 목적이 달라 '내 정보' 동의와 따로 받는다 */
 	@Column(name = "asset_consented_at")
 	private Instant assetConsentedAt;
@@ -218,6 +222,19 @@ public class Member {
 
 	void setSellerChatOk(boolean ok) {
 		this.sellerChatOk = ok;
+	}
+
+	/** 약관에 동의했고, AI 가 판단하는 것을 거부하지 않았다 */
+	public boolean aiMayJudge() {
+		return termsAgreed() && !Boolean.FALSE.equals(aiJudgeOk);
+	}
+
+	public boolean aiJudgeOk() {
+		return !Boolean.FALSE.equals(aiJudgeOk);
+	}
+
+	void setAiJudgeOk(boolean ok) {
+		this.aiJudgeOk = ok;
 	}
 
 	public boolean assetConsented() {

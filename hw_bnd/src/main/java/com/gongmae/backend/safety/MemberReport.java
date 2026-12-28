@@ -30,7 +30,7 @@ import com.gongmae.backend.member.Member;
 @Entity
 @Table(name = "member_report",
 		uniqueConstraints = @UniqueConstraint(name = "uk_member_report",
-				columnNames = { "reporter_id", "target_type", "target_id" }),
+				columnNames = { "reporter_id", "target_type", "target_id", "report_round" }),
 		indexes = { @Index(name = "ix_member_report_status", columnList = "status, created_at"),
 				@Index(name = "ix_member_report_target", columnList = "target_type, target_id"),
 				@Index(name = "ix_member_report_reported", columnList = "reported_id") })
@@ -92,6 +92,10 @@ public class MemberReport {
 	@Column(name = "target_id", nullable = false)
 	private UUID targetId;
 
+	/** 같은 사람이 같은 것을 몇 번째 신고하는지 (0부터). 채팅만 처리가 끝난 뒤 다시 신고할 수 있다 */
+	@Column(name = "report_round", nullable = false)
+	private int round;
+
 	/** 신고할 때의 매물 제목이나 글 앞부분 */
 	@Column(name = "target_label", length = MAX_LABEL)
 	private String targetLabel;
@@ -138,7 +142,7 @@ public class MemberReport {
 		// JPA
 	}
 
-	MemberReport(UUID reporterId, Person reported, TargetType targetType, UUID targetId,
+	MemberReport(UUID reporterId, Person reported, TargetType targetType, UUID targetId, int round,
 			Collection<ReportReason> reasons, String detail, String evidence) {
 		this.id = UUID.randomUUID();
 		this.reporterId = reporterId;
@@ -146,6 +150,7 @@ public class MemberReport {
 		this.against = reported.against();
 		this.targetType = targetType;
 		this.targetId = targetId;
+		this.round = round;
 		String label = reported.label();
 		this.targetLabel = label == null || label.length() <= MAX_LABEL ? label : label.substring(0, MAX_LABEL);
 		this.reasons = join(reasons);
@@ -196,6 +201,10 @@ public class MemberReport {
 
 	public TargetType getTargetType() {
 		return targetType;
+	}
+
+	public int getRound() {
+		return round;
 	}
 
 	public UUID getTargetId() {

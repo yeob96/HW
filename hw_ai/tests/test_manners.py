@@ -79,3 +79,22 @@ def test_failure_is_unknown(monkeypatch):
     assert ask(monkeypatch, rude(), RuntimeError("429"))[0]["verdict"] == "UNKNOWN"
     monkeypatch.setattr("jev.llm.chat_model", lambda: None)
     assert client.post("/safety/judge", json=BODY).json()["verdict"] == "UNKNOWN"
+
+
+class Busy(Exception):
+    code = 503
+
+
+def test_busy_is_asked_again(monkeypatch):
+    waits = []
+    monkeypatch.setattr("jev.manners.time.sleep", waits.append)
+    data, prompts = ask(monkeypatch, Busy(), rude(0.99), rude(0.95))
+    assert data["verdict"] == "VIOLATION"
+    assert len(prompts) == 3 and waits == [4]
+
+
+def test_busy_all_along_goes_to_people(monkeypatch):
+    monkeypatch.setattr("jev.manners.time.sleep", lambda _: None)
+    data, prompts = ask(monkeypatch, Busy(), Busy(), Busy())
+    assert data["verdict"] == "UNKNOWN"
+    assert len(prompts) == 3

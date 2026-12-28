@@ -3,9 +3,11 @@ import { type FavoriteType, fetchComplex } from '../../api/client'
 import { type HomePick, type Wish, fetchHomeFeed } from '../../api/home'
 import { fetchListing } from '../../api/platform'
 import { decidedKeys, keyOf, reviewPassed, saveWish } from '../../store/findStore'
+import { useSafetyStore } from '../../store/safetyStore'
 import { useWorkplace } from '../../store/workplaceStore'
 import { fetchAhead } from '../../utils/ahead'
 import { complexSnapshot } from '../../utils/favoriteSnapshots'
+import { sellerItems } from '../../utils/listingMenu'
 import { listingFacts } from '../../utils/platformText'
 import { useLoad } from '../../utils/useLoad'
 import { useSigungu } from '../../utils/useSigungu'
@@ -23,7 +25,7 @@ const address = (p: HomePick) => p.listing?.address ?? [p.complex?.sggName, p.co
 
 function toCard(pick: HomePick): HomeCard[] {
   const { listing: l, complex: c } = pick
-  if (l) return [{ type: 'LISTING', id: l.id, title: l.title, price: pickPrice(pick), sub: listingFacts(l) || l.address, lat: l.lat, lng: l.lng, complexId: l.complexId, pick }]
+  if (l) return [{ menu: sellerItems(l), type: 'LISTING', id: l.id, title: l.title, price: pickPrice(pick), sub: listingFacts(l) || l.address, lat: l.lat, lng: l.lng, complexId: l.complexId, pick }]
   if (c) return [{ type: 'COMPLEX', id: c.id, title: c.aptNm, price: pickPrice(pick), sub: address(pick), lat: c.lat, lng: c.lng, approx: c.approximateLocation, complexId: c.id, complex: c, snapshot: complexSnapshot(c), pick }]
   return []
 }
@@ -36,8 +38,9 @@ export function HomeDeck({ wish, member, bar, onAsk }: { wish: Wish; member: str
   const workplace = useWorkplace()
   const { pathOf } = useSigungu()
   const spot = useMemo(() => (workplace?.lat != null && workplace.lng != null ? { lat: workplace.lat, lng: workplace.lng } : null), [workplace])
-  /** 조건이 바뀌면 처음부터 — 받아 둔 카드를 버린다 */
-  const base = JSON.stringify([wish, spot, member])
+  /** 조건이 바뀌거나 누구를 차단하면(그 사람의 매물이 더 있을 수 있다) 처음부터 — 받아 둔 카드를 버린다 */
+  const blocks = useSafetyStore((s) => s.version)
+  const base = JSON.stringify([wish, spot, member, blocks])
   const [state, setState] = useState<{ base: string; round: number; cards: HomeCard[]; end: boolean; notes: string[] }>({ base, round: 0, cards: [], end: false, notes: [] })
   const now = state.base === base ? state : { base, round: 0, cards: [], end: false, notes: [] }
   const feed = useLoad(`${base}#${now.round}`, () => {

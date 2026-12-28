@@ -8,6 +8,7 @@ import { pointOf } from '../utils/myPlaces'
 import { useRecordView } from '../utils/useRecordView'
 import { ListingAsk, ListingContact, ListingDescription, ListingFacts, ListingHistory, ListingMarket, ListingPhotos } from './ListingSections'
 import type { PlacePanelProps, Placed } from './PlaceMapScreen'
+import { ListingMenu } from './safety/ListingMenu'
 import { PanelChip, PanelChips, PanelCommute, PanelPrice, PlacePanel } from './PlacePanel'
 
 const PRICE_NAME = { SALE: '매매가', JEONSE: '전세 보증금', MONTHLY: '보증금 / 월세' }
@@ -29,6 +30,7 @@ export function ListingSidePanel({ id, title, placed, savedAddress = null, ...pa
       placed={placed}
       name={l?.title ?? title ?? '매물'}
       favorite={{ type: 'LISTING', id }}
+      menu={l && !mine && <ListingMenu listing={l} onBlocked={panel.onClose} onOpen={() => panel.pos === 'down' && panel.onMove('half')} />}
       address={l ? l.address : loaded.loading ? null : savedAddress}
       loading={loaded.loading}
       error={loaded.error}

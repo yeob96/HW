@@ -1,14 +1,16 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useNavigate, useParams } from 'react-router-dom'
 import { type InquiryMessage, type InquiryRoom, type InquiryThread, decideInquiry, fetchInquiries, fetchInquiry, sendInquiry } from '../api/platform'
 import { ApiProblem } from '../components/ApiProblem'
+import { MoreMenu } from '../components/MoreMenu'
 import { ChatComposer } from '../components/platform/ChatComposer'
 import { ListingPhoto } from '../components/platform/ListingCardItem'
-import { Badge, Empty, ErrorLine, Loading, LoginGate } from '../components/platform/PageParts'
+import { Badge, Empty, ErrorLine, Loading, LoginGate, Switch } from '../components/platform/PageParts'
 import { mutedText, plainButton, primaryButton } from '../components/platform/styles'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { useMode } from '../store/mode'
+import { type Subject, openSafety } from '../store/safetyStore'
 import { useUnreadStore } from '../store/unreadStore'
 import { chatLines, chatTime, chatWhen, partnerOf } from '../utils/chat'
 import { STAGE_NAME } from '../utils/customers'
@@ -128,30 +130,20 @@ function SellerChatSwitch() {
   const setSellerChat = useAuthStore((s) => s.setSellerChat)
   const { busy, error, run } = useAction()
   if (ok === undefined) return null
-  const on = ok === true
   return (
     <div className="border-t border-neutral-100 px-4 py-3 dark:border-neutral-800">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={on}
+      <Switch
+        on={ok === true}
         disabled={busy}
+        label="관심 누른 매물의 판매자 채팅 받기"
+        note="답하기 전에는 이름이 가려져요"
         onClick={() =>
           run(async () => {
-            const saved = await setSellerChat(!on)
+            const saved = await setSellerChat(ok !== true)
             if (!saved.ok) throw new Error(saved.error)
           })
         }
-        className="flex w-full cursor-pointer items-center gap-3 text-left"
-      >
-        <span className="min-w-0 flex-1">
-          <span className="block text-sm font-medium">관심 누른 매물의 판매자 채팅 받기</span>
-          <span className={mutedText}>답하기 전에는 이름이 가려져요</span>
-        </span>
-        <span aria-hidden className={`relative h-6 w-10 shrink-0 rounded-full transition-colors ${on ? 'bg-[#ea580c]' : 'bg-neutral-300 dark:bg-neutral-600'}`}>
-          <span className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition-transform ${on ? 'translate-x-4' : ''}`} />
-        </span>
-      </button>
+      />
       <ErrorLine error={error} />
     </div>
   )
@@ -162,6 +154,7 @@ function Thread({ id, onChanged }: { id: string; onChanged: () => void }) {
   const { data: thread, error, put } = usePolling(id, load, 4_000)
   const { busy, error: failed, run } = useAction()
   const count = thread?.messages.length ?? 0
+  const navigate = useNavigate()
   const list = useRef<HTMLDivElement>(null)
   const atEnd = useRef(true)
 
@@ -185,6 +178,12 @@ function Thread({ id, onChanged }: { id: string; onChanged: () => void }) {
     put(t)
     onChanged()
   }
+  const who: Subject = { type: 'CHAT', id: room.id, against: room.side === 'BUYER' ? 'SELLER' : 'BUYER', name: partnerOf(room), label: room.listing.title }
+  /** 차단하면 이 방은 목록에서 사라진다 */
+  const leave = () => {
+    onChanged()
+    navigate('/inquiries', { replace: true })
+  }
   const decide = (m: InquiryMessage, accept: boolean) => run(async () => update(await decideInquiry(m.id, accept)))
   return (
     <section className="flex min-h-0 min-w-0 flex-1 flex-col" aria-label={`${partnerOf(room)} 채팅`}>
@@ -203,6 +202,13 @@ function Thread({ id, onChanged }: { id: string; onChanged: () => void }) {
             </span>
           </span>
         </Link>
+        <MoreMenu
+          label="채팅 메뉴"
+          items={[
+            { label: '이 사람 차단하기', note: '이 사람의 매물·메시지가 모두 안 보여요', run: () => openSafety('block', who, leave) },
+            { label: '신고하기', danger: true, run: () => openSafety('report', who, leave) },
+          ]}
+        />
       </header>
       {room.side === 'SELLER' && (
         <div className="px-3 pb-2 sm:px-4">

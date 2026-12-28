@@ -297,35 +297,40 @@ public class InquiryService {
 		}
 	}
 
-	/** 이 방에서 나와 이야기하는 사람 — 신고·차단할 때 */
-	public Person counterpart(UUID me, UUID inquiryId) {
+	/**
+	 * 이 방에서 나와 이야기하는 사람 — 신고·차단할 때
+	 * @param since 증거에는 이 뒤에 오간 말만 담는다. null 이면 처음부터
+	 */
+	public Person counterpart(UUID me, UUID inquiryId, Instant since) {
 		ListingInquiry room = find(inquiryId);
 		Listing l = service.find(room.getListingId());
 		Side mine = side(room, l, me);
 		if (mine == Side.BUYER) {
 			Person seller = service.seller(l.getId());
 			return new Person(seller.memberId(), seller.name(), l.getTitle(), ReportReason.Against.SELLER,
-					evidence(room, mine), List.of());
+					evidence(room, mine, since), List.of());
 		}
 		return new Person(room.getBuyerId(), rooms(List.of(room), me).get(0).buyerName(), l.getTitle(),
-				ReportReason.Against.BUYER, evidence(room, mine), List.of());
+				ReportReason.Against.BUYER, evidence(room, mine, since), List.of());
 	}
 
 	private static final int EVIDENCE_LINES = 100;
 	private static final DateTimeFormatter VISIT_AT = DateTimeFormatter.ofPattern("M월 d일 HH:mm", Locale.KOREAN);
 
 	/** 나눈 이야기 그대로 — 신고한 쪽(mine)과 상대를 나눠서 */
-	private Evidence evidence(ListingInquiry room, Side mine) {
-		List<InquiryMessage> all = messages.findByInquiryIdOrderByCreatedAtAsc(room.getId());
-		boolean agreed = all.stream()
+	private Evidence evidence(ListingInquiry room, Side mine, Instant since) {
+		List<InquiryMessage> whole = messages.findByInquiryIdOrderByCreatedAtAsc(room.getId());
+		boolean agreed = whole.stream()
 				.anyMatch(m -> m.getKind() == Kind.VISIT && m.getDecision() == InquiryMessage.Decision.ACCEPTED);
+		List<InquiryMessage> all = since == null ? whole
+				: whole.stream().filter(m -> m.getCreatedAt().isAfter(since)).toList();
 		// 상대가 마지막으로 말한 뒤 내가 처음 보낸 글부터 지금까지 — 그동안 답이 없었다
 		Instant waitingSince = null;
 		for (InquiryMessage m : all) {
 			waitingSince = m.getSide() != mine ? null : waitingSince == null ? m.getCreatedAt() : waitingSince;
 		}
 		int silent = waitingSince == null ? 0 : (int) Duration.between(waitingSince, Instant.now()).toDays();
-		return new Evidence(List.of("글 " + all.size() + "개"),
+		return new Evidence(List.of((since == null ? "글 " : "지난 신고 뒤의 글 ") + all.size() + "개"),
 				all.subList(Math.max(0, all.size() - EVIDENCE_LINES), all.size()).stream()
 						.map(m -> new Evidence.Line(m.getSide() == mine ? Evidence.Who.REPORTER : Evidence.Who.REPORTED,
 								m.getCreatedAt(), said(m)))

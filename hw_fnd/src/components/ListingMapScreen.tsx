@@ -1,7 +1,9 @@
 import { useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { type ListingQuery, type TradeType, fetchAllListings } from '../api/platform'
+import { useCurrentUser } from '../store/authStore'
 import { useMode } from '../store/mode'
+import { useSafetyStore } from '../store/safetyStore'
 import { LISTING_SORTS, type ListingPatch, type ListingPlace, listingNarrowed, listingPlaces, listingPriceShort, tradePatch } from '../utils/listingQuery'
 import { PROPERTY_LABEL, TRADE_LABEL, floorText, priceText } from '../utils/platformText'
 import { useLoad } from '../utils/useLoad'
@@ -30,7 +32,9 @@ export function ListingMapScreen({
   const selling = useMode() === 'SELLER'
   // 지역과 차례는 화면에서
   const conditions = useMemo(() => ({ ...query, lawdCds: [], sort: undefined }), [query])
-  const { data, loading, error } = useLoad(JSON.stringify(conditions), (signal) => fetchAllListings(conditions, signal), (last) => (last == null ? 0 : 250))
+  // 차단한 사람의 매물은 서버가 뺀다 — 로그인하거나 차단을 바꾸면 다시 받는다
+  const who = `${useCurrentUser()?.memberId ?? ''}#${useSafetyStore((s) => s.version)}`
+  const { data, loading, error } = useLoad(`${JSON.stringify(conditions)}${who}`, (signal) => fetchAllListings(conditions, signal), (last) => (last == null || !last.endsWith(who) ? 0 : 250))
   const places = useMemo(() => data && listingPlaces(data.items), [data])
   const narrowed = listingNarrowed(query)
   const none = data != null && !loading && data.total === 0

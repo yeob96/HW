@@ -4,6 +4,7 @@ import { type ComplexDetail, fetchComplex } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
 import { CommunityPanel } from '../components/CommunityPanel'
 import { FavoriteButton } from '../components/FavoriteButton'
+import { InfoTip } from '../components/InfoTip'
 import { LocationPanel } from '../components/LocationPanel'
 import { PriceTrendChart } from '../components/PriceTrendChart'
 import { formatManwon } from '../utils/format'
@@ -126,6 +127,11 @@ export function ComplexDetailPage() {
             월별 매매 중앙값 <span className="text-xs font-normal text-slate-400">· 끌어서 기간 상승폭 보기</span>
           </p>
           <PriceTrendChart data={chart} />
+          <div className="mt-1 flex justify-end">
+            <InfoTip label="시세 출처" place="right-0 bottom-full mb-1.5">
+              {detail.sourceNote}
+            </InfoTip>
+          </div>
         </div>
         <LocationPanel
           name={c.aptNm}
@@ -208,8 +214,6 @@ export function ComplexDetailPage() {
             <ApiProblem error={Object.assign(new Error(detail.rentStatus.message ?? ''), { code: 'NOT_REGISTERED' })} />
           </div>
         ))}
-
-      <p className="mt-6 text-xs text-slate-400">{detail.sourceNote}</p>
 
       <div className="mt-8">
         <CommunityPanel type="COMPLEX" targetId={c.id} />

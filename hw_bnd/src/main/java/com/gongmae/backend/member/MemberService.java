@@ -125,6 +125,14 @@ public class MemberService {
 		return member;
 	}
 
+	/** 비매너 신고를 AI 가 판단해도 되는지 — 거부하면 관리자가 본다 */
+	@Transactional
+	public Member setAiJudgeOk(UUID memberId, boolean ok) {
+		Member member = get(memberId);
+		member.setAiJudgeOk(ok);
+		return member;
+	}
+
 	/** 판매자로 등록하지 않고 매물부터 올렸으면 그때 등록한 것으로 본다 */
 	@Transactional
 	public void ensureSeller(UUID memberId, SellerKind kind) {

@@ -30,6 +30,8 @@ import {
   unlinkSocial as apiUnlinkSocial,
   updateMe,
 } from '../api/client'
+import { agreeTerms, saveAiJudge } from '../api/safety'
+import { TERMS_VERSION } from '../legal/version'
 import { isTokenExpired, tokenExpiresAt } from '../utils/jwt'
 import { useUiStore } from './uiStore'
 
@@ -65,6 +67,7 @@ interface AuthState {
    */
   favoriteViews: FavoriteView[] | null
 
+  /** 약관 동의까지 받고 부른다 */
   signup: (input: { id: string; password: string; email: string; phone: string; address: string }) => Promise<Result>
   login: (id: string, password: string) => Promise<Result>
   /** 소셜 로그인 콜백에서 받은 토큰으로 로그인 */
@@ -88,6 +91,10 @@ interface AuthState {
   setSeller: (kind: SellerKind) => Promise<Result>
   /** 관심 누른 매물의 판매자가 먼저 채팅을 보내도 되는지 */
   setSellerChat: (ok: boolean) => Promise<Result>
+  /** 약관 동의 — 소셜로 가입했거나 약관이 바뀐 뒤 처음 들어왔을 때 */
+  agreeTerms: () => Promise<Result>
+  /** 비매너 신고를 AI 가 판단해도 되는지 */
+  setAiJudge: (ok: boolean) => Promise<Result>
   unlinkSocial: (provider: string) => Promise<Result>
   deleteAccount: (currentPassword: string) => Promise<Result>
   toggleLikeAuction: (auctionId: string) => void
@@ -208,7 +215,7 @@ export const useAuthStore = create<AuthState>()(
 
         signup: async ({ id, password, email, phone, address }) => {
           try {
-            const res = await apiSignup({ loginId: id, password, email, phone, address })
+            const res = await apiSignup({ loginId: id, password, email, phone, address, termsVersion: TERMS_VERSION })
             set({ token: res.token, me: res.me, favoriteViews: null })
             void get().loadFavorites()
             return { ok: true }
@@ -311,6 +318,24 @@ export const useAuthStore = create<AuthState>()(
         setSellerChat: async (ok) => {
           try {
             set({ me: await saveSellerChat(ok) })
+            return { ok: true }
+          } catch (err) {
+            return { ok: false, error: errorText(err) }
+          }
+        },
+
+        agreeTerms: async () => {
+          try {
+            set({ me: await agreeTerms(TERMS_VERSION) })
+            return { ok: true }
+          } catch (err) {
+            return { ok: false, error: errorText(err) }
+          }
+        },
+
+        setAiJudge: async (ok) => {
+          try {
+            set({ me: await saveAiJudge(ok) })
             return { ok: true }
           } catch (err) {
             return { ok: false, error: errorText(err) }

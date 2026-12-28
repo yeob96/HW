@@ -316,6 +316,7 @@ export function ComplexSidePanel({
                 {c.aptNm}
               </h2>
             </div>
+            {swipe?.menu}
             {!swipe && (
               <>
                 <button type="button" onClick={() => setToast('이 단지의 신규 실거래가·댓글 알림은 준비 중이에요')} aria-label="신규 실거래가·댓글 알림 받기" title="신규 실거래가·댓글 알림 받기" className={panelIconBtn}>
@@ -516,23 +517,32 @@ export function ComplexSidePanel({
                 )}
               </tbody>
             </table>
-            {pages > 1 && (
-              <div className="mt-auto flex items-center justify-center gap-1 pt-2">
-                <button type="button" className={pagerBtn} disabled={pageNow === 0} onClick={() => setPage(pageNow - 1)} aria-label="앞 쪽">
-                  ‹
-                </button>
-                <span className="min-w-14 text-center text-xs text-neutral-500">
-                  {pageNow + 1} / {pages}
+            {/* 가운데는 쪽 번호, 오른쪽 아래는 출처 */}
+            <div className={`relative mt-auto flex items-center justify-center gap-1 pt-2 ${pages > 1 ? '' : 'h-6'}`}>
+              {pages > 1 && (
+                <>
+                  <button type="button" className={pagerBtn} disabled={pageNow === 0} onClick={() => setPage(pageNow - 1)} aria-label="앞 쪽">
+                    ‹
+                  </button>
+                  <span className="min-w-14 text-center text-xs text-neutral-500">
+                    {pageNow + 1} / {pages}
+                  </span>
+                  <button type="button" className={pagerBtn} disabled={pageNow >= pages - 1} onClick={() => setPage(pageNow + 1)} aria-label="다음 쪽">
+                    ›
+                  </button>
+                </>
+              )}
+              {detail && (
+                <span className="absolute right-0 bottom-0 flex">
+                  <InfoTip label="시세 출처" place="right-0 bottom-full mb-1.5">
+                    {detail.sourceNote}
+                  </InfoTip>
                 </span>
-                <button type="button" className={pagerBtn} disabled={pageNow >= pages - 1} onClick={() => setPage(pageNow + 1)} aria-label="다음 쪽">
-                  ›
-                </button>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
       </section>
-      {detail && <p className="mt-1 text-[10px] text-neutral-400">{detail.sourceNote}</p>}
 
       {/* 4-1. 단지 정보 — 작은 지도(누르면 크게) | 세대수·사용승인·동수·최고층·용적률·건폐율 · 관리비 · 주차공간 / 다니는 곳까지 걸리는 시간 */}
       <ComplexInfoBox

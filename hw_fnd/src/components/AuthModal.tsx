@@ -3,8 +3,10 @@ import { useNavigate } from 'react-router-dom'
 import { type SocialProvider, fetchSocialProviders, signupPendingSocial, socialLoginUrl } from '../api/client'
 import { useAuthStore } from '../store/authStore'
 import { markSocialTry, readLastLogin, saveLastLogin } from '../utils/lastLogin'
+import { useConsent } from '../utils/useConsent'
 import { SOCIAL_NAMES, clearPendingSocial, readPendingSocial } from '../utils/pendingSocial'
 import type { ProfileNotice } from './PendingSocialLinker'
+import { LegalLinks, TermsConsent } from './safety/TermsConsent'
 
 /** 간편 로그인 아이콘 — 동그라미 안에 각 서비스 표시. 보이는 순서는 SOCIAL_ORDER */
 const SOCIAL_STYLE: Record<SocialProvider, { name: string; circle: string; icon: ReactNode }> = {
@@ -82,6 +84,7 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
   const [signupEmail, setSignupEmail] = useState('')
   const [signupPhone, setSignupPhone] = useState('')
   const [signupAddress, setSignupAddress] = useState('')
+  const consent = useConsent()
 
   // 열리고 닫히는 순간 — 그리는 중에 바로 맞춘다 (effect 에서 상태를 바꾸면 한 번 더 그린다).
   // 열 때마다 입력을 비우고 판을 띄우며, 닫을 때는 먼저 흐리게 한 뒤 아래 effect 가 판을 내린다
@@ -100,6 +103,7 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
       setSignupEmail('')
       setSignupPhone('')
       setSignupAddress('')
+      consent.setOn([])
       setClosing(false)
     } else {
       setVisible(false)
@@ -165,6 +169,10 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
     }
     if (signupPassword !== signupPasswordConfirm) {
       setError('비밀번호가 서로 일치하지 않아요.')
+      return
+    }
+    if (!consent.all) {
+      setError('약관에 모두 동의해야 가입할 수 있어요.')
       return
     }
     setBusy(true)
@@ -280,24 +288,25 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
             <input
               className={inputClass}
               type="email"
-              placeholder="이메일"
+              placeholder="이메일 (선택)"
               value={signupEmail}
               onChange={(e) => setSignupEmail(e.target.value)}
             />
             <input
               className={inputClass}
-              placeholder="전화번호"
+              placeholder="전화번호 (선택)"
               value={signupPhone}
               onChange={(e) => setSignupPhone(e.target.value)}
             />
             <input
               className={inputClass}
-              placeholder="주소"
+              placeholder="주소 (선택)"
               value={signupAddress}
               onChange={(e) => setSignupAddress(e.target.value)}
             />
-            {error && <p className="text-xs text-red-500">{error}</p>}
             <p className="text-xs text-slate-400">아이디는 영문 소문자·숫자·밑줄 4~20자, 비밀번호는 8자 이상</p>
+            <TermsConsent consent={consent} />
+            {error && <p role="alert" className="text-xs text-red-500">{error}</p>}
             <button
               onClick={handleSignup}
               disabled={busy}
@@ -359,7 +368,7 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
         {(mode === 'login' || mode === 'signup') && (
           <div className="mt-5 border-t border-slate-100 pt-4">
             <p className="mb-2 text-center text-xs text-slate-400">
-              {mode === 'login' ? '간편 로그인' : '간편 회원가입 — 아이디·비밀번호 없이 소셜 계정으로 바로'}
+              {mode === 'login' ? '간편 로그인' : '간편 회원가입 — 약관은 들어온 뒤에 물어볼게요'}
             </p>
             {providers === null ? null : providers.length === 0 ? (
               <p className="text-center text-xs text-slate-400">
@@ -403,6 +412,8 @@ export function AuthModal({ open, onClose, message }: AuthModalProps) {
             )}
           </div>
         )}
+
+        {mode !== 'signupDone' && <LegalLinks className="mt-4 justify-center" />}
 
         {mode === 'signupDone' && (
           <div className="mt-5 space-y-4 text-center">

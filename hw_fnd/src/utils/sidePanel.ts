@@ -39,6 +39,8 @@ export interface PanelSwipe {
   back: 1 | -1 | null
   /** 내용 맨 위 — 왜 골랐는지 */
   lead: ReactNode
+  /** 이름 오른쪽 ⋯ — 추천에서 안 보기·차단·신고 */
+  menu: ReactNode
   /** 창 맨 아래 단추 줄 */
   actions: ReactNode
 }

@@ -35,8 +35,8 @@ interface MemberBlockRepository extends JpaRepository<MemberBlock, UUID> {
 
 interface MemberReportRepository extends JpaRepository<MemberReport, UUID> {
 
-	boolean existsByReporterIdAndTargetTypeAndTargetId(UUID reporterId, MemberReport.TargetType targetType,
-			UUID targetId);
+	Optional<MemberReport> findTopByReporterIdAndTargetTypeAndTargetIdOrderByRoundDesc(UUID reporterId,
+			MemberReport.TargetType targetType, UUID targetId);
 
 	long countByReporterIdAndCreatedAtAfter(UUID reporterId, Instant after);
 

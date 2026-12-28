@@ -39,6 +39,7 @@ export function ListingCardItem({ listing: l, favorite = true, children }: { lis
           <p className={`truncate ${mutedText}`}>{l.address}</p>
           <div className="mt-2 flex flex-wrap items-center gap-1.5">
             {l.status !== 'ACTIVE' && <Badge tone={l.status === 'RESERVED' ? 'accent' : 'plain'}>{STATUS_LABEL[l.status]}</Badge>}
+            {l.held && <Badge tone="bad">운영정책으로 내려감</Badge>}
             <Badge>{l.broker ? l.broker.officeName : '집주인 직접'}</Badge>
           </div>
         </div>

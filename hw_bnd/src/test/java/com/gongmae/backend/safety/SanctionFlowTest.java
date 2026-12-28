@@ -3,6 +3,7 @@ package com.gongmae.backend.safety;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 import static org.hamcrest.Matchers.containsInAnyOrder;
+import static org.hamcrest.Matchers.contains;
 import static org.hamcrest.Matchers.containsString;
 import static org.hamcrest.Matchers.hasItem;
 import static org.mockito.ArgumentMatchers.any;
@@ -115,6 +116,28 @@ class SanctionFlowTest extends PlatformTestSupport {
 	}
 
 	@Test
+	@DisplayName("채팅은 앞 신고가 끝난 뒤 새로 오간 말이 있으면 다시 신고할 수 있고, 증거에는 새 말만 담긴다")
+	void chatCanBeReportedAgain() throws Exception {
+		Someone seller = someone();
+		Someone buyer = someone();
+		answers("VIOLATION", 0.97, false, new Violation("RUDE", 2, "멍청한 소리"));
+		String room = talk(buyer, list(seller, "집" + UUID.randomUUID().toString().substring(0, 8)), "볼 수 있나요");
+		say(seller, room, "멍청한 소리 하지 마");
+		report(buyer, "CHAT", room, "RUDE");
+		sanctioned(seller, 1);
+		String again = "{\"targetType\":\"CHAT\",\"targetId\":\"" + room + "\",\"reasons\":[\"RUDE\"]}";
+		post("/api/reports", buyer.token(), again).andExpect(status().isConflict());
+
+		answers("UNSURE", 0.5, false);
+		say(seller, room, "또 귀찮게 하네");
+		String second = report(buyer, "CHAT", room, "RUDE");
+		handedOver(second, "");
+		get("/api/reports", admin())
+				.andExpect(jsonPath("$[?(@.id == '" + second + "')].evidence.lines[*].text").value(contains("또 귀찮게 하네")));
+		post("/api/reports", buyer.token(), again).andExpect(status().isConflict());
+	}
+
+	@Test
 	@DisplayName("AI 가 확실하다고 한 비매너는 경고 → 3일 정지, 정지 동안 쓰지 못하고, 이의신청이 받아들여지면 풀린다")
 	void sureMannerSteps() throws Exception {
 		Someone seller = someone();
@@ -198,6 +221,16 @@ class SanctionFlowTest extends PlatformTestSupport {
 		put("/api/auth/me/terms", seller.token(), "{\"version\":\"2020-01-01\"}").andExpect(status().isConflict());
 		put("/api/auth/me/terms", seller.token(), "{\"version\":\"" + Terms.VERSION + "\"}")
 				.andExpect(jsonPath("$.termsAgreed").value(true));
+	}
+
+	@Test
+	@DisplayName("AI 의 판단을 거부한 사람의 신고는 AI 에 보내지 않고 관리자가 본다")
+	void aiRefused() throws Exception {
+		Someone seller = someone();
+		put("/api/auth/me/ai-judge", seller.token(), "{\"ok\":false}").andExpect(jsonPath("$.aiJudgeOk").value(false));
+		answers("VIOLATION", 0.99, false, new Violation("RUDE", 2, "멍청한 소리"));
+		handedOver(rude(seller, someone()), "거부한 회원");
+		verify(agent, never()).judge(any());
 	}
 
 	@Test

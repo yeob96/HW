@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import logging
+import time
 from typing import Any, Literal, TypedDict
 
 from langgraph.graph import END, START, StateGraph
@@ -21,6 +22,11 @@ from . import llm as llm_mod
 log = logging.getLogger("jev")
 
 MANNERS_PROMPT_VERSION = "manners-1"
+
+# 저쪽이 잠깐 바쁜 것(503)이면 기다렸다 다시 묻는다 — 신고 판단은 뒤에서 돌아 조금 늦어도 된다.
+# 오래 끌다 실패한 것은 다시 묻지 않는다 (스프링이 4분까지 기다린다)
+RETRY_WAITS = (4, 15)
+QUICK_SECONDS = 20
 
 WHO = {"LISTING": "매물 글을 올린 판매자", "SELLER": "채팅의 판매자", "BUYER": "채팅의 구매자", "WRITER": "커뮤니티 글쓴이"}
 
@@ -92,14 +98,20 @@ def _ask(state: State, review: bool) -> Judgement | dict[str, Any]:
     model = llm_mod.chat_model()
     if model is None:
         return _unknown(None)
-    allowed, reason = llm_mod.guard.acquire()
-    if not allowed:
-        return _unknown(reason)
-    try:
-        return model.with_structured_output(Judgement).invoke(_prompt(state, review))
-    except Exception as e:  # 한도·네트워크·형식 오류 — 사람이 본다
-        log.warning("신고 판단 실패: %s", type(e).__name__)
-        return _unknown(llm_mod.guard.on_error(e) or f"LLM 호출에 실패했습니다 ({type(e).__name__}).")
+    for wait in (*RETRY_WAITS, None):
+        allowed, reason = llm_mod.guard.acquire()
+        if not allowed:
+            return _unknown(reason)
+        began = time.monotonic()
+        try:
+            return model.with_structured_output(Judgement).invoke(_prompt(state, review))
+        except Exception as e:  # 한도·네트워크·형식 오류 — 사람이 본다
+            log.warning("신고 판단 실패: %s", type(e).__name__)
+            blocked = llm_mod.guard.on_error(e)
+            busy = (getattr(e, "code", None) or 0) in range(500, 600) and time.monotonic() - began < QUICK_SECONDS
+            if blocked or not busy or wait is None:
+                return _unknown(blocked or f"LLM 호출에 실패했습니다 ({type(e).__name__}).")
+            time.sleep(wait)
 
 
 def _answer(j: Judgement, explanation: str | None = None, **over: Any) -> dict[str, Any]:

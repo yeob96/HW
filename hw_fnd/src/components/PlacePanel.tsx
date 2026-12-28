@@ -18,6 +18,7 @@ export function PlacePanel({
   name,
   fullName,
   favorite,
+  menu,
   address,
   where,
   loading,
@@ -35,6 +36,8 @@ export function PlacePanel({
   /** 줄이기 전 이름 — 이름에 마우스를 올리면 */
   fullName?: string | null
   favorite: { type: FavoriteType; id: string; snapshot?: FavoriteSnapshot } | null
+  /** 이름 오른쪽 ⋯ (추천 카드에서는 카드의 것을 쓴다) */
+  menu?: ReactNode
   address: string | null
   /** 주소가 없을 때 대신 보일 말 ("경상남도 전체") */
   where?: string | null
@@ -64,6 +67,7 @@ export function PlacePanel({
                 {name}
               </h2>
             </div>
+            {panel.swipe?.menu ?? menu}
             {favorite && !panel.swipe && <FavoriteButton type={favorite.type} id={favorite.id} snapshot={favorite.snapshot} small />}
             {!panel.swipe && <PanelClose onClose={panel.onClose} label={`${noun} 닫기`} />}
           </div>

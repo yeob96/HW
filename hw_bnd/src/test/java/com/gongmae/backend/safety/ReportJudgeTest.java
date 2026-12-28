@@ -23,7 +23,7 @@ class ReportJudgeTest {
 				new Line(Who.REPORTER, Instant.now(), "오셨나요? 기다리고 있어요")), visitAgreed, silentDays);
 		MemberReport r = new MemberReport(UUID.randomUUID(),
 				new Person(UUID.randomUUID(), "이름", "매물", ReportReason.Against.SELLER, e, List.of()),
-				MemberReport.TargetType.CHAT, UUID.randomUUID(), Set.of(ReportReason.NO_REPLY), null, "{}");
+				MemberReport.TargetType.CHAT, UUID.randomUUID(), 0, Set.of(ReportReason.NO_REPLY), null, "{}");
 		return ReportJudge.rule(r, e, e.lines(), new JudgeResponse("VIOLATION", 0.95, false, List.of(violations), "", null))
 				.reasons();
 	}

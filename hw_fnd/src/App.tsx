@@ -4,6 +4,8 @@ import { AppHeader } from './components/AppHeader'
 import { AuthModal } from './components/AuthModal'
 import { PendingSocialLinker } from './components/PendingSocialLinker'
 import { SellerChatPrompt } from './components/SellerChatPrompt'
+import { AccountNotices } from './components/safety/AccountNotices'
+import { SafetyDialogs } from './components/safety/SafetyDialogs'
 import { AlertsPage } from './pages/AlertsPage'
 import { AnalysisPage } from './pages/AnalysisPage'
 import { AptMapPage } from './pages/AptMapPage'
@@ -18,6 +20,7 @@ import { HealthPage } from './pages/HealthPage'
 import { InquiriesPage } from './pages/InquiriesPage'
 import { InvestPage } from './pages/InvestPage'
 import { JevSearchPage } from './pages/JevSearchPage'
+import { LegalPage } from './pages/LegalPage'
 import { ListingDetailPage } from './pages/ListingDetailPage'
 import { ListingFormPage } from './pages/ListingFormPage'
 import { ListingsPage } from './pages/ListingsPage'
@@ -29,6 +32,7 @@ import { PresalePage } from './pages/PresalePage'
 import { RentalDetailPage } from './pages/RentalDetailPage'
 import { RentalNoticePage } from './pages/RentalNoticePage'
 import { ProfilePage } from './pages/ProfilePage'
+import { ReportReviewPage } from './pages/ReportReviewPage'
 import { SellPage } from './pages/SellPage'
 import { TestPage } from './pages/TestPage'
 import { useAuthStore } from './store/authStore'
@@ -78,6 +82,8 @@ function App() {
         <Route path="/sell" element={<SellPage />} />
         <Route path="/customers" element={<CustomersPage />} />
         <Route path="/admin/brokers" element={<BrokerReviewPage />} />
+        <Route path="/admin/reports" element={<ReportReviewPage />} />
+        <Route path="/legal/:doc" element={<LegalPage />} />
         {/* 예전 주소 */}
         <Route path="/buy" element={<Navigate to="/find" replace />} />
         <Route path="/broker" element={<Navigate to="/profile?tab=seller" replace />} />
@@ -110,6 +116,8 @@ function App() {
       <AuthModal open={authModalOpen} onClose={closeAuthModal} message={authModalMessage} />
       <PendingSocialLinker />
       <SellerChatPrompt />
+      <SafetyDialogs />
+      <AccountNotices />
     </>
   )
 }

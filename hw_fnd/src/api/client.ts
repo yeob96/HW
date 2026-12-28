@@ -317,10 +317,10 @@ export interface AlertNotification {
 
 /**
  * NEW_ITEM: 관심조건 신규 물건 · DEADLINE: 관심 물건 마감 임박 · LISTING_MATCH: 찾는 조건에 맞는 매물 ·
- * INQUIRY: 매물 채팅 · BROKERAGE: 중개 의뢰 · BROKER_REVIEW: 중개사무소 확인 · CONTRACT: 전월세 계약 만기
+ * INQUIRY: 매물 채팅 · BROKERAGE: 중개 의뢰 · BROKER_REVIEW: 중개사무소 확인 · CONTRACT: 전월세 계약 만기 · SAFETY: 신고 결과·제재
  */
-export type AlertKind = 'NEW_ITEM' | 'DEADLINE' | 'LISTING_MATCH' | 'INQUIRY' | 'BROKERAGE' | 'BROKER_REVIEW' | 'CONTRACT'
-export type AlertTargetType = 'AUCTION' | 'LISTING' | 'INQUIRY' | 'BROKER' | 'ASSET'
+export type AlertKind = 'NEW_ITEM' | 'DEADLINE' | 'LISTING_MATCH' | 'INQUIRY' | 'BROKERAGE' | 'BROKER_REVIEW' | 'CONTRACT' | 'SAFETY'
+export type AlertTargetType = 'AUCTION' | 'LISTING' | 'INQUIRY' | 'BROKER' | 'ASSET' | 'SAFETY' | 'REPORT'
 
 export interface Inbox {
   unreadCount: number
@@ -361,7 +361,14 @@ export async function apiSend<T>(path: string, method: string, body?: unknown): 
 export async function apiUpload<T>(path: string, form: FormData): Promise<T> {
   const res = await fetch(`${BASE_URL}${path}`, { method: 'POST', headers: authHeaders(), body: form })
   if (!res.ok) throw await toError(res)
-  return (await res.json()) as T
+  return (res.status === 204 ? null : await res.json()) as T
+}
+
+/** 로그인해야 볼 수 있는 파일 — 주소만으로는 열리지 않아 받아서 보인다 */
+export async function apiBlob(path: string, signal?: AbortSignal): Promise<Blob> {
+  const res = await fetch(`${BASE_URL}${path}`, { headers: authHeaders(), signal })
+  if (!res.ok) throw await toError(res)
+  return res.blob()
 }
 
 /** 서버가 준 사진 주소(/api/…)를 이 화면에서 열 수 있는 주소로 */
@@ -439,6 +446,12 @@ export interface MeView {
   seller?: SellerStatus | null
   /** 관심 누른 매물의 판매자가 먼저 채팅을 보내도 되는지. 아직 묻지 않았으면 null (예전 서버면 없음) */
   sellerChatOk?: boolean | null
+  /** 지금 약관에 동의했는지 — false 면 먼저 묻는다 (예전 서버면 없음) */
+  termsAgreed?: boolean
+  /** 비매너 신고를 AI 가 판단해도 되는지 — 거부하면 관리자가 본다 (예전 서버면 없음) */
+  aiJudgeOk?: boolean
+  /** 이용이 정지됐으면 그 까닭. until 이 null 이면 영구 정지 */
+  stop?: { until: string | null; reason: string } | null
 }
 
 /** OWNER 내 집을 직접 내놓는 사람 · BROKER 중개사무소 */
@@ -487,6 +500,8 @@ export function signup(body: {
   email: string
   phone: string
   address: string
+  /** 동의한 약관의 판 */
+  termsVersion: string
 }): Promise<TokenResponse> {
   return apiSend<TokenResponse>('/api/auth/signup', 'POST', body) as Promise<TokenResponse>
 }
@@ -1731,40 +1746,6 @@ export function deleteCommunityPost(postId: string): Promise<null> {
 export async function editCommunityPost(postId: string, content: string): Promise<CommunityPost> {
   const res = (await apiSend<CommunityPost>(`/api/community/posts/${encodeURIComponent(postId)}`, 'PATCH', { content })) as CommunityPost
   return withBase(res)
-}
-
-export const REPORT_REASONS: { code: string; label: string }[] = [
-  { code: 'SPAM', label: '스팸·광고' },
-  { code: 'ABUSE', label: '욕설·비방' },
-  { code: 'FALSE', label: '허위 정보' },
-  { code: 'PRIVACY', label: '개인정보 노출' },
-  { code: 'ETC', label: '기타' },
-]
-
-export function reportCommunityPost(postId: string, reason: string, detail: string): Promise<null> {
-  return apiSend<null>(`/api/community/posts/${encodeURIComponent(postId)}/report`, 'POST', {
-    reason,
-    detail: detail.trim() || null,
-  }) as Promise<null>
-}
-
-export interface HiddenAuthor {
-  id: string
-  name: string
-  hiddenAt: string
-}
-
-/** 이 글 작성자의 글을 나에게서 숨긴다 */
-export function hideCommunityAuthor(postId: string): Promise<HiddenAuthor> {
-  return apiSend<HiddenAuthor>(`/api/community/posts/${encodeURIComponent(postId)}/hide-author`, 'POST') as Promise<HiddenAuthor>
-}
-
-export function fetchHiddenAuthors(): Promise<HiddenAuthor[]> {
-  return apiGet<HiddenAuthor[]>('/api/community/hidden-authors')
-}
-
-export function unhideAuthor(id: string): Promise<null> {
-  return apiSend<null>(`/api/community/hidden-authors/${encodeURIComponent(id)}`, 'DELETE') as Promise<null>
 }
 
 // ───────────────────────── 인기 TOP 10 ─────────────────────────

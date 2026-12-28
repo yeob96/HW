@@ -47,6 +47,7 @@ export function AuctionSidePanel({ id, title, savedAddress = null, ...panel }: P
                 {name}
               </h2>
             </div>
+            {panel.swipe?.menu}
             {!panel.swipe && (
               <>
                 <FavoriteButton type="AUCTION" id={id} small />

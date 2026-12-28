@@ -79,27 +79,34 @@ public class AgentClient {
 	}
 
 	private final RestClient restClient;
+	private final RestClient patient;
 	private final String baseUrl;
 
 	public AgentClient(@Value("${app.agent.base-url:http://localhost:8001}") String baseUrl) {
-		JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
-				HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
 		// LLM 설명 생성까지 기다린다 (무료 티어는 느릴 수 있다)
-		factory.setReadTimeout(Duration.ofSeconds(90));
-		this.restClient = RestClient.builder().requestFactory(factory).build();
+		this.restClient = client(Duration.ofSeconds(90));
+		// 신고 판단은 두 번 묻고, 저쪽이 바쁘면 다시 묻는다. 뒤에서 돌아 오래 걸려도 된다
+		this.patient = client(Duration.ofMinutes(4));
 		this.baseUrl = baseUrl.replaceAll("/$", "");
 	}
 
+	private static RestClient client(Duration readTimeout) {
+		JdkClientHttpRequestFactory factory = new JdkClientHttpRequestFactory(
+				HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(3)).build());
+		factory.setReadTimeout(readTimeout);
+		return RestClient.builder().requestFactory(factory).build();
+	}
+
 	public ScoreResponse score(ScoreRequest request) {
-		return post("/jev/score", request, ScoreResponse.class);
+		return post(restClient, "/jev/score", request, ScoreResponse.class);
 	}
 
 	public ExplainResponse explainRegistry(ExplainRequest request) {
-		return post("/registry/explain", request, ExplainResponse.class);
+		return post(restClient, "/registry/explain", request, ExplainResponse.class);
 	}
 
 	public JudgeResponse judge(JudgeRequest request) {
-		return post("/safety/judge", request, JudgeResponse.class);
+		return post(patient, "/safety/judge", request, JudgeResponse.class);
 	}
 
 	@SuppressWarnings("unchecked")
@@ -111,9 +118,9 @@ public class AgentClient {
 		}
 	}
 
-	private <T> T post(String path, Object body, Class<T> type) {
+	private <T> T post(RestClient client, String path, Object body, Class<T> type) {
 		try {
-			return restClient.post()
+			return client.post()
 					.uri(baseUrl + path)
 					.contentType(MediaType.APPLICATION_JSON)
 					.body(body)
