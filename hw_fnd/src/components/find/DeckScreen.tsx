@@ -1,5 +1,6 @@
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ComplexSummary, FavoriteSnapshot, FavoriteType, Workplace } from '../../api/client'
+import type { Wish } from '../../api/home'
 import { hide, keyOf, like, pass, unhide, unlike, unpass } from '../../store/findStore'
 import { kindColor } from '../../utils/favoriteStyle'
 import { type PanelSwipe, narrowPeekRem, panelTopStyle, useToast } from '../../utils/sidePanel'
@@ -7,6 +8,7 @@ import { HIDE_LABEL, hideNote } from '../../utils/listingMenu'
 import { useAuthStore } from '../../store/authStore'
 import type { FindKind } from '../../utils/menus'
 import { KOREA_CENTER, useMapStage } from '../../utils/useMapStage'
+import { useResidence } from '../../utils/useResidence'
 import { ComplexMap, type ComplexMapControls, type MapPin } from '../ComplexMap'
 import { MapStagePage } from '../MapStageParts'
 import { type MoreItem, MoreMenu } from '../MoreMenu'
@@ -65,6 +67,7 @@ export function DeckScreen({
   bar,
   regionPaths,
   workplace,
+  now,
   panel,
   lead,
   onAhead,
@@ -82,6 +85,8 @@ export function DeckScreen({
   /** 카드가 없을 때 지도에 보일 곳 ("서울특별시>송파구") */
   regionPaths: string[]
   workplace: Workplace | null
+  /** 인터뷰에서 답한 지금 사는 곳 */
+  now: Wish['now']
   panel: (card: DeckCard, props: PlacePanelProps & { swipe: PanelSwipe }) => ReactNode
   /** 카드 내용 맨 위 — 왜 골랐는지 */
   lead: (card: DeckCard) => ReactNode
@@ -210,6 +215,7 @@ export function DeckScreen({
   }, [card])
   const activePins = useMemo(() => [SHEET], [])
   const work = useMemo(() => (workplace?.lat != null && workplace.lng != null ? { name: workplace.name || '다니는 곳', lat: workplace.lat, lng: workplace.lng } : null), [workplace])
+  const home = useResidence(now)
   const place = useMemo(() => (card?.lat != null && card.lng != null ? { lat: card.lat, lng: card.lng } : null), [card])
 
   const swipeOf = (c: DeckCard, flying: 1 | -1 | null): PanelSwipe => ({
@@ -264,6 +270,8 @@ export function DeckScreen({
         parcels
         hoverTag={false}
         workplace={work}
+        home={home}
+        pickName={card?.title}
       />
 
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[64] flex flex-col items-start gap-2 p-3 pr-16 sm:p-4 sm:pr-20 min-[976px]:right-[calc(min(var(--side-w),100vw-var(--list-w)-7rem)+1.500rem)] min-[976px]:pr-16">

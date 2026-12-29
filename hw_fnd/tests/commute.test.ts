@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
 import type { Route, RouteLeg } from '../src/api/client.ts'
-import { ROUTE_LEG_COLORS, commuteFacts, commuteSteps, directionLinks, formatDistance, formatMinutes, lineName } from '../src/utils/commute.ts'
+import { ROUTE_LEG_COLORS, commuteFacts, commuteSteps, compareRoutes, directionLinks, formatDistance, formatMinutes, lineName } from '../src/utils/commute.ts'
 
 const leg = (p: Partial<RouteLeg>): RouteLeg => ({ type: 'WALK', minutes: 5, distanceM: 300, name: null, from: null, to: null, stops: null, path: [], straight: true, ...p })
 
@@ -56,6 +56,14 @@ describe('문구', () => {
     assert.equal(formatMinutes(232), '3시간 52분')
     assert.equal(formatDistance(850), '850m')
     assert.equal(formatDistance(16545), '16.5km')
+  })
+  it('현거주지와 견주기', () => {
+    const at = (minutes: number, distanceM: number) => ({ minutes, distanceM })
+    assert.equal(compareRoutes(at(10, 2900), at(25, 8100)), '15분 빠르고 5.2km 가까워요')
+    assert.equal(compareRoutes(at(80, 2900), at(10, 8100)), '1시간 10분 느리고 5.2km 가까워요')
+    assert.equal(compareRoutes(at(10, 2900), at(12, 2930)), '2분 빨라요')
+    assert.equal(compareRoutes(at(10, 3500), at(10, 2900)), '600m 멀어요')
+    assert.equal(compareRoutes(at(10, 2900), at(10, 2910)), '현거주지와 비슷해요')
   })
   it('노선 이름 — 서울·수도권은 뗀다', () => {
     assert.equal(lineName({ type: 'SUBWAY', name: '서울8호선' }), '8호선')

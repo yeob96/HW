@@ -16,6 +16,8 @@ const SHORT_FROM = 30
 const NEAR_M = 25
 /** 건물 타일이 이어서 올 때 다시 맞추는 간격 (ms) */
 const TILE_GAP_MS = 250
+/** 이보다 멀리 보면(축척 250m/500m 부터) 동 번호를 숨긴다 — 건물이 안 보이는데 번호만 떠 있지 않게 */
+const MIN_ZOOM = 13.9
 /** 높이 식의 끝 (m) — 우리나라에서 가장 높은 건물보다 높게 */
 const TOP_M = 600
 const COLOR = { light: { text: '#1c1917', halo: '#ffffff' }, dark: { text: '#ffffff', halo: '#1c1b1a' } }
@@ -124,6 +126,7 @@ export function addDongLabels(map: MapLibreMap, dark: boolean): DongLabels {
           id: LAYER,
           type: 'symbol',
           source: SOURCE,
+          minzoom: MIN_ZOOM,
           layout: {
             visibility: 'none',
             'text-field': ['get', 'label'],

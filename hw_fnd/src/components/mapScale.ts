@@ -21,6 +21,12 @@ export function isStreetMap(map: MapLibreMap): boolean {
   return perPx != null && scaleMeters(perPx) <= STREET_SCALE_METERS
 }
 
+/** 고른 곳이 작아져 이름표를 세울 만큼 멀어졌는지 — 축척이 500m(0 · 250m · 500m) 이상 */
+export function isPlacePinMap(map: MapLibreMap): boolean {
+  const perPx = metersPerPx(map)
+  return perPx != null && scaleMeters(perPx) >= STREET_SCALE_METERS
+}
+
 /** 축척이 이 거리(m) 이상이면 (0 · 5km · 10km 부터) 철도 노선도의 역 점을 숨긴다 — 노선만, 마우스를 올리면 노선 이름만 */
 export const RAIL_STATION_HIDE_SCALE_METERS = 10_000
 

@@ -1,8 +1,6 @@
 import { type ExpressionSpecification, type GeoJSONSource, type LngLat, type Map as MapLibreMap, Marker, type PaddingOptions } from 'maplibre-gl'
 import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { ApiError, type ComplexSummary, fetchComplexDongs, fetchComplexParcels, fetchRoadTraffic, fetchRoute } from '../api/client'
-import { formatMinutes } from '../utils/commute'
-import { useLoad } from '../utils/useLoad'
+import { type ComplexSummary, fetchComplexDongs, fetchComplexParcels, fetchRoadTraffic } from '../api/client'
 import { ISO_MAP_BG, type IsoMapHandle, createIsoMap, type OrbitState } from './createIsoMap'
 import { countByRegion } from './isoCounts'
 import { IsoHoverTag } from './IsoHoverTag'
@@ -14,7 +12,7 @@ import { type StationPillars, addStationPillars } from './stationPillars'
 import { showPickedBorder } from './pickedBorder'
 import { borderOf, outerBorder } from '../utils/geoShape'
 import { type Traffic, addTraffic } from './trafficLayer'
-import { type WorkPin, createWorkPin, drawWorkRoute } from './workRoute'
+import { useSpotRoutes } from './useSpotRoutes'
 import { MapScaleBar } from './MapScaleBar'
 import { miniatureOn, useMapViewStore } from '../store/mapViewStore'
 import { useEffectiveTheme } from '../store/themeStore'
@@ -85,6 +83,10 @@ interface ComplexMapProps {
   onSelect?: (id: string) => void
   /** 다니는 곳 위치 — 누르면 고른 단지(place)에서 거기까지 자차 길과 걸리는 시간을 보인다 */
   workplace?: { name: string; lat: number; lng: number } | null
+  /** 현거주지 — 이름표를 세우고, 다니는 곳까지 길을 볼 때 여기서 가는 길도 함께 긋는다 */
+  home?: { lat: number; lng: number } | null
+  /** 고른 단지(place)의 이름 — 주면 멀리 볼 때(축척 250m/500m 이상) 그 자리에도 이름표를 세운다 */
+  pickName?: string | null
   /** 마커 위 숫자: 기본은 실거래 중앙가, JEV 는 점수 */
   label?: (c: ComplexSummary) => string
   className?: string
@@ -259,7 +261,7 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·다니는 곳은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, held = false, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, pickedSido, pickedSgg, onSubAreaHover, onSubAreaClick, parcels, onParcelHover, onParcelClick, onBusy, onReady, pins, activePins, onPin, onPinHover, regionCounts, unit = '단지', place, frozen = false }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, home, pickName, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, held = false, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, pickedSido, pickedSgg, onSubAreaHover, onSubAreaClick, parcels, onParcelHover, onParcelClick, onBusy, onReady, pins, activePins, onPin, onPinHover, regionCounts, unit = '단지', place, frozen = false }: ComplexMapProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
@@ -838,7 +840,8 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   }, [map, parcels, complexes])
 
   const theme = useEffectiveTheme()
-  // 고른 곳의 테두리 — 시군구는 지도 판(시)에서, 구가 나뉜 시의 구는 판이 없어 그 구의 칸들을 합쳐서
+  // 고른 곳의 테두리 — 지금 고른 단계 하나만(읍면동을 고르면 시도·시군구 테두리는 걷는다).
+  // 시군구는 지도 판(시)에서, 구가 나뉜 시의 구는 판이 없어 그 구의 칸들을 합쳐서
   useEffect(() => {
     if (!map || !iso) return
     const cells = subAreas?.features ?? []
@@ -947,59 +950,20 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     return () => pillarsRef.current?.hide()
   }, [map, nearLng, nearLat])
 
-  // ── 다니는 곳 — 이름표에서 실제 자리까지 선을 내려 세우고, 누르면 고른 곳에서 거기까지 자차 길 ──
-  const fromLng = target?.lng ?? null
-  const fromLat = target?.lat ?? null
-  const routeKey = workplace && fromLng != null && fromLat != null ? `${fromLat},${fromLng}|${workplace.lat},${workplace.lng}` : null
-  /** 길을 펼쳐 둔 곳 — 다른 물건으로 넘어가면 저절로 접힌다 */
-  const [routeFor, setRouteFor] = useState<string | null>(null)
-  const routeOpen = routeKey != null && routeFor === routeKey
-  const car = useLoad(routeOpen ? routeKey : null, (signal) => fetchRoute({ lat: fromLat!, lng: fromLng! }, workplace!, 'CAR', signal))
-  const route = routeOpen && !car.loading && !car.error ? (car.data ?? null) : null
-  const workPinRef = useRef<WorkPin | null>(null)
-  const toggleRouteRef = useRef(() => {})
-  useEffect(() => {
-    toggleRouteRef.current = () => setRouteFor(routeOpen ? null : routeKey)
-  }, [routeOpen, routeKey])
-  const [workName, workLng, workLat] = [workplace?.name, workplace?.lng, workplace?.lat]
-  useEffect(() => {
-    const handle = handleRef.current
-    if (!map || !handle || workName == null || workLng == null || workLat == null) return
-    const pin = createWorkPin(workName, () => toggleRouteRef.current())
-    const marker = new Marker({ element: pin.el, anchor: 'bottom' }).setLngLat([workLng, workLat]).addTo(map)
-    handle.track(marker, workLng, workLat)
-    workPinRef.current = pin
-    return () => {
-      workPinRef.current = null
-      handle.untrack(marker)
-      marker.remove()
-    }
-  }, [map, workName, workLng, workLat])
-  const routeNote = !routeOpen ? null : car.loading ? '재는 중…' : route ? `자차 ${formatMinutes(route.minutes)}` : car.error instanceof ApiError && car.error.status === 404 ? '길을 못 찾았어요' : '지금은 못 재요'
-  useEffect(() => {
-    const pin = workPinRef.current
-    if (!pin) return
-    pin.setOpen(routeOpen)
-    pin.setNote(routeNote)
-    pin.setEnabled(routeKey != null)
-  }, [routeKey, routeOpen, routeNote, map, workName, workLng, workLat])
-  useEffect(() => {
-    const root = rootRef.current
-    if (!map || !root || !route || fromLng == null || fromLat == null || workLng == null || workLat == null) return
-    // 흐린 둘레로 길이 지나가므로 미니어처는 걷는다
-    useMapViewStore.getState().setMiniatureAway(true)
-    const frame = () => {
-      const { center } = complexView(fromLng, fromLat, selectedId ? parcelCache.get(selectedId) : null)
-      handleRef.current?.frameAround([...route.path, [workLng, workLat]], center, roomRef.current)
-    }
-    frameRouteRef.current = frame
-    frame()
-    const erase = drawWorkRoute(map, route.path, `자차로 ${formatMinutes(route.minutes)}`, root)
-    return () => {
-      frameRouteRef.current = null
-      erase()
-    }
-  }, [map, route, fromLng, fromLat, workLng, workLat, selectedId])
+  // ── 다니는 곳·현거주지·고른 곳의 이름표와, 누르면 거기까지 자차 길 ──
+  const pickAt = target?.lat != null && target.lng != null ? { lat: target.lat, lng: target.lng } : null
+  const pickPinned = useSpotRoutes({
+    map,
+    handleRef,
+    rootRef,
+    roomRef,
+    frameRef: frameRouteRef,
+    pick: pickAt,
+    pickName: pickName ?? null,
+    work: workplace ?? null,
+    home: home ?? null,
+    centerOf: () => complexView(pickAt!.lng, pickAt!.lat, selectedId ? parcelCache.get(selectedId) : null).center,
+  })
 
   // 대지에 마우스를 올리면 그 대지를 진하게 하고 화면에 알린다(목록에서 그 단지를 밝힌다). 누르면 onParcelClick
   useEffect(() => {
@@ -1042,7 +1006,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       <IsoSea show={sea} />
       {/* maplibre 가 컨테이너에 position: relative 를 걸므로 한 겹 감싼다. 넓게 볼 때 시도에 마우스를 올리면 마커를 숨긴다 (공매 지도처럼) */}
       <div
-        className={`absolute inset-0 [&_.maplibregl-ctrl-bottom-right]:z-40! [&_.maplibregl-ctrl-top-right]:z-40! ${hover?.kind === 'sido' && !pins?.length ? '[&_.maplibregl-marker]:invisible' : ''}`}
+        className={`absolute inset-0 [&_.maplibregl-ctrl-bottom-right]:z-40! [&_.maplibregl-ctrl-top-right]:z-40! ${hover?.kind === 'sido' && !pins?.length ? '[&_.maplibregl-marker]:invisible' : ''} ${pickPinned ? '[&_button[data-active]]:invisible' : ''}`}
       >
         <div ref={containerRef} className="h-full w-full" />
       </div>

@@ -74,6 +74,7 @@ export function HomeDeck({ wish, member, bar, onAsk }: { wish: Wish; member: str
       bar={bar}
       regionPaths={regionPaths}
       workplace={workplace}
+      now={wish.now}
       likedText={likedText}
       lead={(card) => <HomeLead wish={wish} pick={(card as HomeCard).pick} />}
       onAhead={(card) => fetchAhead(`${card.type}:${card.id}`, () => (card.type === 'LISTING' ? fetchListing(card.id) : fetchComplex(card.id)))}
@@ -122,7 +123,7 @@ function HomeLead({ wish, pick }: { wish: Wish; pick: HomePick }) {
       note={
         pick.listing ? null : (
           <>
-            <b className="font-semibold">아직 올라온 매물은 없어요.</b> 좋아요하면 매물이 올라올 때 알려 드려요.
+            <b className="font-semibold">조건에 맞게 올라온 매물은 아직 없어요.</b> 좋아요하면 매물이 올라올 때 알려 드려요.
           </>
         )
       }

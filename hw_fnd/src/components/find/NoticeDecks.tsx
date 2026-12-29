@@ -81,6 +81,7 @@ function NoticeDeck({
       bar={bar}
       regionPaths={regionPaths}
       workplace={workplace}
+      now={wish.now}
       likedText={likedText}
       lead={(card) => <ReasonChips reasons={(card as NoticeCard).reasons} />}
       panel={(card, props) => panel((card as NoticeCard).panelId, card.title, props)}

@@ -25,6 +25,17 @@ export function formatMinutes(minutes: number): string {
 /** "12.3km", "850m" */
 export const formatDistance = (meters: number) => (meters >= 1000 ? `${(meters / 1000).toFixed(1)}km` : `${meters}m`)
 
+/** 다니는 곳까지 두 자차 길 — 앞의 것이 뒤의 것보다 '15분 빠르고 5.2km 가까워요' */
+export function compareRoutes(a: Pick<Route, 'minutes' | 'distanceM'>, b: Pick<Route, 'minutes' | 'distanceM'>): string {
+  const minutes = a.minutes - b.minutes
+  const meters = Math.round((a.distanceM - b.distanceM) / 100) * 100
+  const time = minutes && `${formatMinutes(Math.abs(minutes))} ${minutes < 0 ? '빠르' : '느리'}`
+  const far = meters && `${formatDistance(Math.abs(meters))} ${meters < 0 ? '가까워요' : '멀어요'}`
+  if (time && far) return `${time}고 ${far}`
+  if (time) return `${formatMinutes(Math.abs(minutes))} ${minutes < 0 ? '빨라요' : '느려요'}`
+  return far || '현거주지와 비슷해요'
+}
+
 /** 노선 이름표 — '서울8호선'·'수도권 2호선' 은 '8호선'. 이름을 모르면 '버스'·'지하철'·'열차' */
 export function lineName(leg: Pick<RouteLeg, 'type' | 'name'>): string {
   const name = leg.name?.trim()

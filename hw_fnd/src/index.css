@@ -370,8 +370,9 @@ html.dark body {
 }
 
 /* 지도의 다니는 곳 — 이름표에서 실제 자리까지 세로선, 끝에 점 (components/workRoute.ts). 점 한가운데가 좌표에 온다 */
-.work-pin {
+.spot-pin {
   --pin: #171717;
+  --foot: #2f7bff;
   --pin-text: #ffffff;
   z-index: 44;
   display: flex;
@@ -383,15 +384,23 @@ html.dark body {
   line-height: 14px;
   font-weight: 700;
 }
-.dark .work-pin {
+.dark .spot-pin {
   --pin: #ffffff;
   --pin-text: #171717;
 }
-.work-pin button {
+.spot-pin[data-kind='pick'] {
+  --foot: #f25c05;
+  z-index: 45;
+}
+.spot-pin[data-kind='home'] {
+  --foot: #7d8492;
+  z-index: 43;
+}
+.spot-pin button {
   pointer-events: auto;
   cursor: pointer;
   display: flex;
-  max-width: 11rem;
+  max-width: 15rem;
   flex-direction: column;
   align-items: center;
   border-radius: 12px;
@@ -400,37 +409,54 @@ html.dark body {
   box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
   transition: box-shadow 0.15s;
 }
-.work-pin button:disabled {
+.spot-pin button:disabled {
   cursor: default;
 }
-.work-pin button:not(:disabled):hover,
-.work-pin button[aria-pressed='true'] {
-  box-shadow: 0 0 0 2px #2f7bff, 0 1px 4px rgb(0 0 0 / 0.35);
+.spot-pin button:not(:disabled):hover,
+.spot-pin button[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px var(--foot), 0 1px 4px rgb(0 0 0 / 0.35);
 }
-.work-pin [data-name] {
-  max-width: 100%;
+.spot-pin [data-name] {
+  max-width: 10rem;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.work-pin [data-note] {
-  color: #6aa5ff;
+.spot-pin [data-notes]:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  margin-top: 1px;
+  font-weight: 500;
   white-space: nowrap;
 }
-.dark .work-pin [data-note] {
-  color: #1d5fd6;
+.spot-pin [data-from]::before {
+  content: '';
+  display: inline-block;
+  width: 7px;
+  height: 7px;
+  margin-right: 5px;
+  border-radius: 999px;
+  background: #f25c05;
 }
-.work-pin [data-stem] {
+.spot-pin [data-from='home']::before {
+  background: #7d8492;
+}
+.spot-pin [data-strong] {
+  align-self: center;
+  font-weight: 700;
+}
+.spot-pin [data-stem] {
   width: 2px;
   height: 28px;
   background: var(--pin);
 }
-.work-pin [data-foot] {
+.spot-pin [data-foot] {
   margin-bottom: -4px;
   width: 8px;
   height: 8px;
   border-radius: 999px;
-  background: #2f7bff;
+  background: var(--foot);
   box-shadow: 0 0 0 2px var(--pin);
 }
 /* 길에 마우스를 올린 자리의 말풍선 */
@@ -447,7 +473,7 @@ html.dark body {
   font-size: 12px;
   line-height: 16px;
   font-weight: 700;
-  white-space: nowrap;
+  white-space: pre;
   box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
   opacity: 0;
   transition: opacity 0.12s;
