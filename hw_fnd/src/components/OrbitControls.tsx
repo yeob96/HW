@@ -1,5 +1,5 @@
 import { type RefObject, useEffect, useRef, useState } from 'react'
-import { useMapViewStore } from '../store/mapViewStore'
+import { miniatureOn, useMapViewStore } from '../store/mapViewStore'
 import type { ComplexMapControls } from './ComplexMap'
 import type { OrbitState } from './createIsoMap'
 
@@ -10,7 +10,7 @@ export const ORBIT_CONTROLS_H = 40 + 8 + 40 + 8 + 40
 
 /**
  * 단지를 고르면 지도 오른쪽 위에 — 도는 카메라 멈춤·다시 시작 단추, 북쪽을 가리키는 나침반, 미니어처 효과(둘레 흐림·차) 켜고 끄기.
- * 나침반을 누르면 돌기를 멈추고 처음 화면처럼 북쪽이 위로 오게 되돌린다.
+ * 나침반을 누르면 돌기를 멈추고 처음 화면처럼 북쪽이 위로 오게 되돌린다. 지도를 확대·축소해도 그렇게 되고 미니어처도 걷힌다 — 다시 누르면 돌고 켜진다.
  * 지도를 가리지 않게 평소에는 많이 비치고, 누르면(마우스는 올리기만 해도) 또렷해졌다가 3초 뒤 다시 비친다. 둘이 같이 바뀐다.
  * hidden 이거나 돌 단지가 없으면 위로 스르륵 올라가 사라진다. 2D 보기는 돌지 않고 미니어처도 없으므로 나침반만
  */
@@ -19,7 +19,7 @@ export function OrbitControls({ controls, top, right, hidden: covered }: { contr
   const [state, setState] = useState<OrbitState>('off')
   const hidden = covered || state === 'off'
   const flat = useMapViewStore((s) => s.view === '2d')
-  const miniature = useMapViewStore((s) => s.miniature)
+  const miniature = useMapViewStore(miniatureOn)
   const toggleMiniature = useMapViewStore((s) => s.toggleMiniature)
   const [awake, setAwake] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)

@@ -633,6 +633,8 @@ export function AptMapPage() {
         onInsideClick={insideClick}
         subAreas={subAreas}
         subAreaSelected={area}
+        pickedSido={mine ? null : sido}
+        pickedSgg={mine ? null : (focus?.code ?? (outside && iso?.cities().find((c) => c.sido === sido && c.name === outside)?.code))}
         parcels
         onParcelHover={setMapHoverId}
         onBusy={setMapBusy}

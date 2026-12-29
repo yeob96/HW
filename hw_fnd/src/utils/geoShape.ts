@@ -35,6 +35,46 @@ export function atLeast([w, s, e, n]: [number, number, number, number], min: num
   return [w - padX, s - padY, e + padX, n + padY]
 }
 
+/** 면의 테두리를 선으로 — 구멍의 테두리도 */
+export function borderOf(geometry: GeoJSON.Geometry | null | undefined): GeoJSON.MultiLineString | null {
+  const rings = polygonsOf(geometry).flat()
+  return rings.length > 0 ? { type: 'MultiLineString', coordinates: rings } : null
+}
+
+/**
+ * 이웃한 면들을 합친 바깥 테두리 — 두 면이 같이 쓰는 변은 안쪽이라 지운다.
+ * 이웃끼리 꼭짓점이 똑같은 자료에서만 맞다 (칸 자료 korea-emd-areas 가 그렇다)
+ */
+export function outerBorder(geometries: readonly (GeoJSON.Geometry | null | undefined)[]): GeoJSON.MultiLineString | null {
+  const id = (p: number[]) => `${p[0]},${p[1]}`
+  const edges = new Map<string, [number[], number[]]>()
+  for (const ring of geometries.flatMap((g) => polygonsOf(g).flat())) {
+    for (let i = 1; i < ring.length; i++) {
+      const [a, b] = [ring[i - 1], ring[i]]
+      const key = [id(a), id(b)].sort().join('|')
+      if (!edges.delete(key)) edges.set(key, [a, b])
+    }
+  }
+  const at = new Map<string, string[]>()
+  for (const [key, ends] of edges) for (const p of ends) at.set(id(p), [...(at.get(id(p)) ?? []), key])
+  // 남은 변은 모두 고리를 이룬다 — 한 변에서 시작해 이어지는 변이 없을 때까지
+  const lines: number[][][] = []
+  for (const [first, ends] of edges) {
+    edges.delete(first)
+    const line = [...ends]
+    for (;;) {
+      const end = line[line.length - 1]
+      const next = at.get(id(end))?.find((k) => edges.has(k))
+      if (!next) break
+      const [a, b] = edges.get(next)!
+      edges.delete(next)
+      line.push(id(a) === id(end) ? b : a)
+    }
+    lines.push(line)
+  }
+  return lines.length > 0 ? { type: 'MultiLineString', coordinates: lines } : null
+}
+
 /** 면의 경계 상자 [서, 남, 동, 북] — 면이 없으면 null */
 export function boxOf(geometry: GeoJSON.Geometry | null | undefined): [number, number, number, number] | null {
   let w = Infinity

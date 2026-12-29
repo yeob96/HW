@@ -38,7 +38,7 @@ export function TiltShift({ spot }: { spot: FocusSpot | null }) {
       <div
         key={l.blur}
         aria-hidden
-        className={`pointer-events-none absolute inset-0 transition-opacity duration-700 starting:opacity-0 ${spot ? 'opacity-100' : 'opacity-0'}`}
+        className={`pointer-events-none absolute inset-0 transition-opacity starting:opacity-0 ${spot ? 'opacity-100 duration-700' : 'opacity-0 duration-300'}`}
         style={{ backdropFilter: `blur(${l.blur}px)`, WebkitBackdropFilter: `blur(${l.blur}px)`, maskImage: mask, WebkitMaskImage: mask, maskComposite: 'intersect', visibility: spot ? undefined : 'hidden', transitionProperty: 'opacity, visibility' }}
       />
     )

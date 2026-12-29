@@ -4,6 +4,7 @@ import type {
   MapLayerMouseEvent,
   StyleSpecification,
 } from 'maplibre-gl'
+import { outerBorder } from '../utils/geoShape'
 import { useMapViewStore } from '../store/mapViewStore'
 import { isWideMap } from './mapScale'
 
@@ -275,6 +276,8 @@ export interface IsoRegions {
   countOf(code: string): number
   /** 그 시군구를 화면에 맞출 경계 상자 (작은 먼 섬은 뺐다) */
   fitBoxOf(code: string): [number, number, number, number] | null
+  /** 시도(이름)·지도 판의 시(코드)의 테두리 — 고른 곳을 짙게 그을 때. 구가 나뉜 시의 구는 없다 */
+  borderOf(kind: 'sido' | 'city', key: string): GeoJSON.MultiLineString | null
   /**
    * 검색 지역들("시도", "시도>시군구", "시도>시군구>읍면동")을 다 담는 경계 상자 — 못 찾은 지역은 뺀다, 하나도 못 찾으면 null.
    * 읍면동은 경계가 없어 그 시군구로 본다
@@ -350,6 +353,8 @@ export function setupIsoRegions(
   let regions: Region[] = []
   /** 시도 코드 → 이름·경계 상자·그 시도의 시 코드들 */
   const sidos = new Map<string, { name: string; bbox: [number, number, number, number]; cities: string[] }>()
+  /** 시도 테두리 — 처음 고를 때 만든다 (borderOf) */
+  const sidoBorders = new Map<string, GeoJSON.MultiLineString | null>()
   /**
    * 시도 화면 밖에 따로 떨어진 시군구 — 시도를 눌러 맞춘 상자(작은 먼 섬은 뺐다)와 겹치지 않는 시군구. 지금은 울릉군 하나.
    * 넓게 볼 때도 시도로 묶지 않고 그 시군구 하나로 떠오르고, 누르면 그 시군구로 따로 확대한다
@@ -822,6 +827,15 @@ export function setupIsoRegions(
     },
     countOf: (code) => counts.get(code) ?? 0,
     fitBoxOf: (code) => regions.find((r) => r.code === code)?.fitBox ?? null,
+    borderOf(kind, key) {
+      if (kind === 'sido') {
+        // 시도 경계 파일은 더 성글게 줄인 것이라 시군구 테두리와 어긋나 두 줄로 보인다 — 시들의 고리를 합친다
+        if (!sidoBorders.has(key)) sidoBorders.set(key, outerBorder(regions.filter((r) => r.sido === key).map((r) => ({ type: 'Polygon', coordinates: r.rings }))))
+        return sidoBorders.get(key) ?? null
+      }
+      const city = regions.find((r) => r.code === key)
+      return city ? { type: 'MultiLineString', coordinates: city.rings } : null
+    },
     boxOfAreas(paths) {
       const boxes: [number, number, number, number][] = []
       for (const path of paths) {

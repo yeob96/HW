@@ -1,6 +1,8 @@
 import { type ExpressionSpecification, type GeoJSONSource, type LngLat, type Map as MapLibreMap, Marker, type PaddingOptions } from 'maplibre-gl'
 import { type Ref, useEffect, useImperativeHandle, useMemo, useRef, useState } from 'react'
-import { type ComplexSummary, fetchComplexDongs, fetchComplexParcels, fetchRoadTraffic } from '../api/client'
+import { ApiError, type ComplexSummary, fetchComplexDongs, fetchComplexParcels, fetchRoadTraffic, fetchRoute } from '../api/client'
+import { formatMinutes } from '../utils/commute'
+import { useLoad } from '../utils/useLoad'
 import { ISO_MAP_BG, type IsoMapHandle, createIsoMap, type OrbitState } from './createIsoMap'
 import { countByRegion } from './isoCounts'
 import { IsoHoverTag } from './IsoHoverTag'
@@ -9,9 +11,12 @@ import { isEmdMap, isLabelHiddenMap, isNearMap, metersPerPx } from './mapScale'
 import { type DongLabels, addDongLabels } from './dongLabels'
 import { type FocusSpot, TiltShift } from './TiltShift'
 import { type StationPillars, addStationPillars } from './stationPillars'
+import { showPickedBorders } from './pickedBorders'
+import { borderOf, outerBorder } from '../utils/geoShape'
 import { type Traffic, addTraffic } from './trafficLayer'
+import { type WorkPin, createWorkPin, drawWorkRoute } from './workRoute'
 import { MapScaleBar } from './MapScaleBar'
-import { useMapViewStore } from '../store/mapViewStore'
+import { miniatureOn, useMapViewStore } from '../store/mapViewStore'
 import { useEffectiveTheme } from '../store/themeStore'
 import { ISO_PITCH, type IsoPick, type IsoRegions, fitKorea, slabShift, slabTopPx } from './isoMap'
 
@@ -78,7 +83,7 @@ interface ComplexMapProps {
   center: { lat: number; lng: number }
   selectedId?: string | null
   onSelect?: (id: string) => void
-  /** 다니는 곳 위치 (JEV 검색) */
+  /** 다니는 곳 위치 — 누르면 고른 단지(place)에서 거기까지 자차 길과 걸리는 시간을 보인다 */
   workplace?: { name: string; lat: number; lng: number } | null
   /** 마커 위 숫자: 기본은 실거래 중앙가, JEV 는 점수 */
   label?: (c: ComplexSummary) => string
@@ -129,8 +134,11 @@ interface ComplexMapProps {
    * 판 윗면 높이에 맞춰 그린다 (그동안 판은 띄우지 않는다). properties: code, name
    */
   subAreas?: GeoJSON.FeatureCollection | null
-  /** 들어가 있는 칸 — 주황 테두리 */
+  /** 들어가 있는 칸 — 짙은 주황 테두리 */
   subAreaSelected?: string | null
+  /** 고른 시도(이름)·시군구(코드) — 들어가 있는 칸과 함께 테두리를 짙게 긋는다 */
+  pickedSido?: string | null
+  pickedSgg?: string | null
   onSubAreaHover?: (code: string | null) => void
   onSubAreaClick?: (code: string) => void
   /**
@@ -251,7 +259,7 @@ function eokLabel(manwon: number): string {
  * 공매 지도처럼 멀리서는(축척 20km 이상) 가격 라벨 대신 시 판을 단지 수만큼 짙은 주황으로(히트맵) — 고른 단지·다니는 곳은 늘 보인다.
  * 확대하면(5km 이하) 숲·강을 칠하고 판 밖은 바다색.
  */
-export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, held = false, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, onSubAreaHover, onSubAreaClick, parcels, onParcelHover, onParcelClick, onBusy, onReady, pins, activePins, onPin, onPinHover, regionCounts, unit = '단지', place, frozen = false }: ComplexMapProps) {
+export function ComplexMap({ complexes, center, selectedId, onSelect, workplace, label, className, startWide, onRegionClick, centerZoom = 13, onUserMove, heatPoints, heat: paintHeat = true, externalControls, ref, hoverTagClassName, nearDetail, onViewport, locked, held = false, onWheelOut, cityPadding, pinsOnly, previewId, onInsideClick, hoverTag = true, subAreas, subAreaSelected, pickedSido, pickedSgg, onSubAreaHover, onSubAreaClick, parcels, onParcelHover, onParcelClick, onBusy, onReady, pins, activePins, onPin, onPinHover, regionCounts, unit = '단지', place, frozen = false }: ComplexMapProps) {
   const rootRef = useRef<HTMLDivElement>(null)
   const containerRef = useRef<HTMLDivElement>(null)
   const handleRef = useRef<IsoMapHandle | null>(null)
@@ -305,6 +313,10 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   const showSeqRef = useRef(0)
   /** 지금 크게 보여 주는 단지를 다시 맞추는 일 — 2D/3D 를 바꾸면 기울기가 달라져 단지가 창 뒤로 밀리므로. 다른 곳으로 옮기면 비운다 */
   const refitRef = useRef<((padding?: PaddingOptions) => void) | null>(null)
+  /** 창에 가리지 않는 자리 — 단지를 둔 곳 */
+  const roomRef = useRef<PaddingOptions>({ top: 24, bottom: 24, left: 24, right: 24 })
+  /** 다니는 곳까지 길을 보는 중이면 — 길이 다 보이게 맞춘다. 다시 맞출 일이 생기면 단지 대신 이것을 */
+  const frameRouteRef = useRef<(() => void) | null>(null)
   const trafficRef = useRef<Traffic | null>(null)
   const pillarsRef = useRef<StationPillars | null>(null)
   /** 크게 보여 주는 단지의 자리 — 미니어처 효과가 이 둘레만 또렷하게 둔다 */
@@ -322,6 +334,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     refitRef.current = null
     focusRef.current = null
     setSpot(null)
+    useMapViewStore.getState().setMiniatureAway(false)
   }
   useImperativeHandle(
     ref,
@@ -359,7 +372,9 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       showComplex: (lng, lat, padding, orbit, id) => {
         const seq = ++showSeqRef.current
         touchedRef.current = true
-        let room = padding
+        roomRef.current = padding
+        // 앞 물건을 확대·축소하느라 걷어 둔 미니어처를 다시
+        useMapViewStore.getState().setMiniatureAway(false)
         if (held) {
           setVeiled(true)
           clearInterval(veilTimer.current)
@@ -376,13 +391,14 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
           // 미니어처 효과는 이 단지에 다 와서 멈춘 뒤에 켠다 — 옮기기를 시작하며 앞 움직임이 끝났다고 알리는 것(moveend)은 듣지 않게, 자리는 시작한 뒤에 적는다
           focusRef.current = null
           if (!again) setSpot(null)
-          handleRef.current?.fitBox(view.box, slide ? 700 : again ? 450 : held ? HELD_MOVE_MS : 900, room, slide)
+          handleRef.current?.fitBox(view.box, slide ? 700 : again ? 450 : held ? HELD_MOVE_MS : 900, roomRef.current, slide)
           if (orbit) handleRef.current?.orbit(view.center[0], view.center[1], again)
           focusRef.current = view
         }
         refitRef.current = (next) => {
-          if (next) room = next
-          go(id ? parcelCache.get(id) : null, true, next != null)
+          if (next) roomRef.current = next
+          if (frameRouteRef.current) frameRouteRef.current()
+          else go(id ? parcelCache.get(id) : null, true, next != null)
         }
         const cached = id ? parcelCache.get(id) : null
         go(cached)
@@ -467,6 +483,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
           orbitRef.current.state = state
           for (const listener of orbitRef.current.listeners) listener(state)
         },
+        onPickedZoom: () => useMapViewStore.getState().setMiniatureAway(true),
         onViewChange: () => refitRef.current?.(),
       },
     )
@@ -508,6 +525,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     })
     return () => {
       handle.destroy()
+      useMapViewStore.getState().setMiniatureAway(false)
       pinMarkers.clear()
       handleRef.current = null
       setMap(null)
@@ -578,16 +596,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
       })
       add(el, c.lng, c.lat)
     }
-
-    if (workplace) {
-      const el = document.createElement('div')
-      el.style.zIndex = '20'
-      el.className =
-        'rounded-full bg-neutral-900 px-2 py-1 text-[11px] font-bold whitespace-nowrap text-white shadow dark:bg-white dark:text-neutral-900'
-      el.textContent = `🏢 ${workplace.name}`
-      add(el, workplace.lng, workplace.lat)
-    }
-  }, [complexes, selectedId, workplace, label, map, pinsOnly, previewId, parcelsShown, parcelTick])
+  }, [complexes, selectedId, label, map, pinsOnly, previewId, parcelsShown, parcelTick])
 
   // 색 점 — 바뀐 것만 새로 꽂는다 (수백 개라 마우스를 올릴 때마다 다 다시 만들면 끊긴다)
   useEffect(() => {
@@ -626,13 +635,13 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     }
   }, [activePins, pins, map])
 
-  // 넓게 보면 가격 라벨은 숨기고 히트맵만 (고른 단지·다니는 곳은 그대로)
+  // 넓게 보면 가격 라벨은 숨기고 히트맵만 (고른 단지는 그대로)
   useEffect(() => {
     for (const m of markersRef.current) {
       const el = m.getElement()
       if (el.dataset.price) el.style.visibility = far ? 'hidden' : 'visible'
     }
-  }, [far, complexes, selectedId, workplace, label, map])
+  }, [far, complexes, selectedId, label, map])
 
   // 히트맵 점 — 따로 주면 그것(전국), 아니면 지도에 띄운 단지
   const heat = useMemo(
@@ -662,7 +671,8 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     const selected = subSelectedRef.current ?? ''
     const is = (code: string): ExpressionSpecification => ['==', ['get', 'code'], code]
     m.setPaintProperty(SUB_FILL, 'fill-opacity', ['case', is(hover), 0.24, is(selected), 0.1, 0])
-    m.setFilter(SUB_HI, ['any', is(hover), is(selected)])
+    // 고른 칸의 테두리는 pickedBorders 가 더 짙게 긋는다
+    m.setFilter(SUB_HI, is(hover))
   }
   useEffect(() => {
     const m = map
@@ -827,8 +837,17 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     }
   }, [map, parcels, complexes])
 
-  // 고른 단지의 건물마다 동 번호 (dongLabels) — 단지를 고르면 받아서 띄우고, 풀면 지운다
   const theme = useEffectiveTheme()
+  // 고른 곳의 테두리 — 시군구는 지도 판(시)에서, 구가 나뉜 시의 구는 판이 없어 그 구의 칸들을 합쳐서
+  useEffect(() => {
+    if (!map || !iso) return
+    const cells = subAreas?.features ?? []
+    const sgg = pickedSgg ? (iso.borderOf('city', pickedSgg) ?? outerBorder(cells.filter((f) => String(f.properties?.sgg) === pickedSgg).map((f) => f.geometry))) : null
+    const area = subAreaSelected ? borderOf(cells.find((f) => String(f.properties?.code) === subAreaSelected)?.geometry) : null
+    showPickedBorders(map, { sido: pickedSido ? iso.borderOf('sido', pickedSido) : null, sgg, area }, theme === 'dark')
+  }, [map, iso, theme, subAreas, subAreaSelected, pickedSido, pickedSgg])
+
+  // 고른 단지의 건물마다 동 번호 (dongLabels) — 단지를 고르면 받아서 띄우고, 풀면 지운다
   const themeRef = useRef(theme)
   const dongRef = useRef<DongLabels | null>(null)
   useEffect(() => {
@@ -862,7 +881,7 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
 
   // 미니어처 — 단지를 골라 상세 창을 연 3D 화면에서만, 지도가 그 단지에 다 온 뒤에 둘레를 흐리게 하고 길에 차를 띄운다. 2D 는 건물이 서 있지 않아 하지 않고, 움직임 줄이기를 켠 사람에게는 차를 띄우지 않는다
   const standing = useMapViewStore((s) => s.view === '3d')
-  const miniature = useMapViewStore((s) => s.miniature) && standing
+  const miniature = useMapViewStore(miniatureOn) && standing
   useEffect(() => {
     if (!map || !parcels) return
     // 도는 동안(오빗)에도 단지는 제자리라 멈출 때마다 재면 된다
@@ -926,6 +945,60 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
     pillarsRef.current?.show(nearLng, nearLat)
     return () => pillarsRef.current?.hide()
   }, [map, nearLng, nearLat])
+
+  // ── 다니는 곳 — 이름표에서 실제 자리까지 선을 내려 세우고, 누르면 고른 곳에서 거기까지 자차 길 ──
+  const fromLng = target?.lng ?? null
+  const fromLat = target?.lat ?? null
+  const routeKey = workplace && fromLng != null && fromLat != null ? `${fromLat},${fromLng}|${workplace.lat},${workplace.lng}` : null
+  /** 길을 펼쳐 둔 곳 — 다른 물건으로 넘어가면 저절로 접힌다 */
+  const [routeFor, setRouteFor] = useState<string | null>(null)
+  const routeOpen = routeKey != null && routeFor === routeKey
+  const car = useLoad(routeOpen ? routeKey : null, (signal) => fetchRoute({ lat: fromLat!, lng: fromLng! }, workplace!, 'CAR', signal))
+  const route = routeOpen && !car.loading && !car.error ? (car.data ?? null) : null
+  const workPinRef = useRef<WorkPin | null>(null)
+  const toggleRouteRef = useRef(() => {})
+  useEffect(() => {
+    toggleRouteRef.current = () => setRouteFor(routeOpen ? null : routeKey)
+  }, [routeOpen, routeKey])
+  const [workName, workLng, workLat] = [workplace?.name, workplace?.lng, workplace?.lat]
+  useEffect(() => {
+    const handle = handleRef.current
+    if (!map || !handle || workName == null || workLng == null || workLat == null) return
+    const pin = createWorkPin(workName, () => toggleRouteRef.current())
+    const marker = new Marker({ element: pin.el, anchor: 'bottom' }).setLngLat([workLng, workLat]).addTo(map)
+    handle.track(marker, workLng, workLat)
+    workPinRef.current = pin
+    return () => {
+      workPinRef.current = null
+      handle.untrack(marker)
+      marker.remove()
+    }
+  }, [map, workName, workLng, workLat])
+  const routeNote = !routeOpen ? null : car.loading ? '재는 중…' : route ? `자차 ${formatMinutes(route.minutes)}` : car.error instanceof ApiError && car.error.status === 404 ? '길을 못 찾았어요' : '지금은 못 재요'
+  useEffect(() => {
+    const pin = workPinRef.current
+    if (!pin) return
+    pin.setOpen(routeOpen)
+    pin.setNote(routeNote)
+    pin.setEnabled(routeKey != null)
+  }, [routeKey, routeOpen, routeNote, map, workName, workLng, workLat])
+  useEffect(() => {
+    const root = rootRef.current
+    if (!map || !root || !route || fromLng == null || fromLat == null || workLng == null || workLat == null) return
+    // 흐린 둘레로 길이 지나가므로 미니어처는 걷는다
+    useMapViewStore.getState().setMiniatureAway(true)
+    const frame = () => {
+      const { center } = complexView(fromLng, fromLat, selectedId ? parcelCache.get(selectedId) : null)
+      handleRef.current?.frameAround([...route.path, [workLng, workLat]], center, roomRef.current)
+    }
+    frameRouteRef.current = frame
+    frame()
+    const erase = drawWorkRoute(map, route.path, `자차로 ${formatMinutes(route.minutes)}`, root)
+    return () => {
+      frameRouteRef.current = null
+      erase()
+    }
+  }, [map, route, fromLng, fromLat, workLng, workLat, selectedId])
 
   // 대지에 마우스를 올리면 그 대지를 진하게 하고 화면에 알린다(목록에서 그 단지를 밝힌다). 누르면 onParcelClick
   useEffect(() => {

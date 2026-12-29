@@ -368,3 +368,94 @@ html.dark body {
   --halo: #1c1b1a;
   color: #ffffff;
 }
+
+/* 지도의 다니는 곳 — 이름표에서 실제 자리까지 세로선, 끝에 점 (components/workRoute.ts). 점 한가운데가 좌표에 온다 */
+.work-pin {
+  --pin: #171717;
+  --pin-text: #ffffff;
+  z-index: 44;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+  color: var(--pin-text);
+  font-size: 11px;
+  line-height: 14px;
+  font-weight: 700;
+}
+.dark .work-pin {
+  --pin: #ffffff;
+  --pin-text: #171717;
+}
+.work-pin button {
+  pointer-events: auto;
+  cursor: pointer;
+  display: flex;
+  max-width: 11rem;
+  flex-direction: column;
+  align-items: center;
+  border-radius: 12px;
+  background: var(--pin);
+  padding: 4px 10px;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 0.35);
+  transition: box-shadow 0.15s;
+}
+.work-pin button:disabled {
+  cursor: default;
+}
+.work-pin button:not(:disabled):hover,
+.work-pin button[aria-pressed='true'] {
+  box-shadow: 0 0 0 2px #2f7bff, 0 1px 4px rgb(0 0 0 / 0.35);
+}
+.work-pin [data-name] {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.work-pin [data-note] {
+  color: #6aa5ff;
+  white-space: nowrap;
+}
+.dark .work-pin [data-note] {
+  color: #1d5fd6;
+}
+.work-pin [data-stem] {
+  width: 2px;
+  height: 28px;
+  background: var(--pin);
+}
+.work-pin [data-foot] {
+  margin-bottom: -4px;
+  width: 8px;
+  height: 8px;
+  border-radius: 999px;
+  background: #2f7bff;
+  box-shadow: 0 0 0 2px var(--pin);
+}
+/* 길에 마우스를 올린 자리의 말풍선 */
+.work-tip {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 50;
+  pointer-events: none;
+  border-radius: 8px;
+  background: #171717;
+  padding: 5px 9px;
+  color: #ffffff;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.35);
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+.work-tip[data-on] {
+  opacity: 1;
+}
+.dark .work-tip {
+  background: #ffffff;
+  color: #171717;
+}

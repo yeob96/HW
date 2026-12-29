@@ -515,6 +515,8 @@ export function PlaceMapScreen<T extends MapPlace>({
         onRegionClick={pickRegion}
         subAreas={subAreas}
         subAreaSelected={area}
+        pickedSido={sido}
+        pickedSgg={city?.code}
         parcels
         onBusy={setMapBusy}
         onSubAreaHover={setHoverArea}
