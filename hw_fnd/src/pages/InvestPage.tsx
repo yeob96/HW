@@ -9,7 +9,7 @@ import { FavoriteButton } from '../components/FavoriteButton'
 import { CheckOption } from '../components/ListTemplate'
 import { FieldGroup, MoneyField, SelectField } from '../components/platform/Fields'
 import { Badge, Empty, Loading, LoginGate, Page } from '../components/platform/PageParts'
-import { cardBox, mutedText, plainButton, primaryButton, smallButton } from '../components/platform/styles'
+import { cardBox, mutedText, primaryButton, smallButton } from '../components/platform/styles'
 import { RegionMultiPicker } from '../components/RegionMultiPicker'
 import { useCurrentUser } from '../store/authStore'
 import { currentDefaultRegions, toPickerDepth } from '../utils/defaultRegions'
@@ -31,18 +31,8 @@ const USAGE: Record<string, string> = {
 export function InvestPage() {
   return (
     <Page
-      title="공매 추천·내 물건"
-      summary="입찰을 받고 있는 주거용 물건을 시세, 권리 주의, 낙찰가율, 예산으로 견줘 골라 드려요."
-      actions={
-        <>
-          <Link to="/auction" className={plainButton}>
-            공매 전체 보기
-          </Link>
-          <Link to="/analysis" className={plainButton}>
-            등기부 분석
-          </Link>
-        </>
-      }
+      title="입찰 준비"
+      summary="조사 중인 물건을 모아 점검표와 입찰가를 정리하고, 예산에 맞는 물건을 더 찾아봐요."
     >
       <LoginGate text="로그인하면 권리조사 점검표와 입찰가 계산을 저장하고, 조사 중인 물건을 한눈에 볼 수 있어요.">
         <MyNotes />

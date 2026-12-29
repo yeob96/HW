@@ -22,15 +22,17 @@ export function useHeaderFit(ref: RefObject<HTMLDivElement | null>) {
       let level = window.innerWidth < ONE_ROW_MIN ? 3 : 0
       el.dataset.fit = String(level)
       while (level < 3 && over()) el.dataset.fit = String(++level)
-      if (el.offsetHeight === height) return
-      height = el.offsetHeight
-      // 화면을 가득 채우는 곳(지도·채팅)이 이 줄의 높이를 쓴다
+      const all = (el.parentElement ?? el).offsetHeight
+      if (all === height) return
+      height = all
+      // 화면을 가득 채우는 곳(지도·채팅)이 이 줄의 높이를 쓴다 — 아래 진행 순서 줄까지
       document.documentElement.style.setProperty('--header-h', `${height}px`)
       window.dispatchEvent(new Event('resize'))
     }
     fit()
     const watch = new ResizeObserver(fit)
     watch.observe(el)
+    if (el.parentElement) watch.observe(el.parentElement)
     for (const part of el.children) watch.observe(part)
     return () => watch.disconnect()
   }, [ref])

@@ -113,6 +113,10 @@ public class Member {
 	@Column(name = "terms_agreed_at")
 	private Instant termsAgreedAt;
 
+	/** 처음 로그인했을 때의 이용 가이드를 봤거나 생략한 때. 아직이면 null — 기기를 바꿔도 다시 뜨지 않게 서버에 둔다 */
+	@Column(name = "guided_at")
+	private Instant guidedAt;
+
 	protected Member() {
 		// JPA
 	}
@@ -175,6 +179,16 @@ public class Member {
 	void agreeTerms() {
 		this.termsVersion = Terms.VERSION;
 		this.termsAgreedAt = Instant.now();
+	}
+
+	public boolean guided() {
+		return guidedAt != null;
+	}
+
+	void setGuided() {
+		if (guidedAt == null) {
+			this.guidedAt = Instant.now();
+		}
 	}
 
 	/** 다니는 곳. 정하지 않았으면 null */

@@ -4,7 +4,7 @@ import { type RentalNotice, type RentalNoticeDetail, fetchRentalNotice, fetchRen
 import { DetailShell } from '../components/DetailParts'
 import { ToneDot } from '../components/EventCalendar'
 import { CommunityPanel } from '../components/CommunityPanel'
-import { FavoriteButton } from '../components/FavoriteButton'
+import { PanelActions, StickyActions } from '../components/journey/PanelActions'
 import { LocationPanel } from '../components/LocationPanel'
 import { NoticeImages } from '../components/NoticeImages'
 import { NoticeFileButton } from '../components/NoticeFiles'
@@ -62,7 +62,6 @@ function RentalDetail({ n }: { n: RentalNotice }) {
         <h1 className="mt-2 text-lg leading-snug font-bold break-keep sm:text-xl">{n.name}</h1>
         {n.address && <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{n.address}</p>}
         <div className="mt-4 flex flex-wrap items-start gap-2">
-          {fav && <FavoriteButton type="RENTAL" id={fav.id} snapshot={fav.snapshot} variant="label" />}
           {noticeFile && <NoticeFileButton file={noticeFile} />}
           {n.id && <ApplyRecordButton noticeType="RENTAL" noticeId={n.id} noticeTitle={n.name} judge={(prof) => judgeRental(n, prof)} />}
         </div>
@@ -85,6 +84,14 @@ function RentalDetail({ n }: { n: RentalNotice }) {
           <RentalLinks n={n} d={d} />
         </aside>
       </div>
+      {fav && (
+        <StickyActions>
+          <PanelActions
+            favorite={{ type: 'RENTAL', id: fav.id, snapshot: fav.snapshot }}
+            next={left != null && left < 0 ? { label: '다른 공고 찾아보기', to: '/find/rental' } : { label: '신청 준비하기', to: `/ready/rental?id=${encodeURIComponent(fav.id)}` }}
+          />
+        </StickyActions>
+      )}
     </>
   )
 }

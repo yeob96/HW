@@ -5,7 +5,7 @@ import { useSigungu } from '../../utils/useSigungu'
 import { wishLine } from '../../utils/wish'
 import { smallButton } from '../platform/styles'
 
-/** 넘겨 보는 화면 위 왼쪽 — 지금 조건 한 줄. 누르면 고친다 */
+/** 추천 카드의 둘째 줄 — 지금 조건 한 줄. 누르면 고친다 */
 export function WishBar({ wish, line, onAsk }: { wish: Wish; /** 그 탭에 맞는 한 줄 — 없으면 지역·거래·예산 */ line?: string; onAsk: () => void }) {
   const { nameOf } = useSigungu()
   const text = line ?? wishLine(wish, nameOf)
@@ -15,9 +15,10 @@ export function WishBar({ wish, line, onAsk }: { wish: Wish; /** 그 탭에 맞�
       onClick={onAsk}
       aria-label={`찾는 조건 바꾸기 — ${text}`}
       title="찾는 조건 바꾸기"
-      className="flex h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-full bg-white/85 px-3.5 text-xs font-medium text-neutral-700 shadow-sm backdrop-blur-md transition-colors hover:text-neutral-950 dark:bg-neutral-900/85 dark:text-neutral-200 dark:hover:text-white"
+      className="flex min-h-8 min-w-0 cursor-pointer items-center gap-1.5 rounded-lg px-2 py-1 text-left text-[13px] font-medium text-neutral-700 transition-colors hover:bg-neutral-500/10 hover:text-neutral-950 dark:text-neutral-200 dark:hover:text-white"
     >
-      <span className="truncate">{text}</span>
+      {/* 잘라 내면 예산이 안 보인다 — 길면 두 줄로 */}
+      <span className="min-w-0 flex-1 break-keep">{text}</span>
       <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 text-neutral-400" aria-hidden>
         <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
         <circle cx="15" cy="7" r="2" />

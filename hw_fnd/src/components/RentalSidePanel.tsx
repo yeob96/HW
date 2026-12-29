@@ -46,6 +46,7 @@ export function RentalSidePanel({ id, title, placed, savedAddress = null, ...pan
       name={complex?.name?.trim() || (n ? noticeTitle(n.name) : (title ?? '임대 공고'))}
       fullName={n?.name}
       favorite={{ type: 'RENTAL', id: noticeId, snapshot: fav?.snapshot }}
+      next={stage?.stage === 'closed' ? { label: '다른 공고 찾아보기', to: '/find/rental' } : { label: '신청 준비하기', to: `/ready/rental?id=${encodeURIComponent(noticeId)}` }}
       address={complex?.address ?? n?.address ?? (n || loaded.loading ? null : savedAddress)}
       where={n && rentalWhere(n)}
       loading={loaded.loading}

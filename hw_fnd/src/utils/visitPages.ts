@@ -19,6 +19,7 @@ export const PAGES: Record<string, string> = {
   '/auction/:id': '공매 물건 상세',
   '/analysis': '등기 권리분석',
   '/invest': '공매 투자',
+  '/ready/:kind': '계약·신청 준비',
   '/jev': 'JEV 점수 검색',
   '/asset': '부동산 관리',
   '/favorites': '관심',

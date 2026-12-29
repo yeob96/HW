@@ -143,13 +143,12 @@ export function AptMapPage() {
     controls: mapControls,
     pickedId,
     placeKey: `${mine}|${area}`,
-    foldable: area != null || mine != null,
     listOpen: focus != null,
-    // 내 목록은 지역·조건으로 찾는 것이 아니라 검색창을 손잡이까지 감춘다 ('지역 둘러보기'를 누르면 내려온다)
+    // 내 목록은 지역·조건으로 찾는 것이 아니라 검색 칸을 감추고 보는 방법 줄만 남긴다 ('지역 둘러보기'를 누르면 내려온다)
     bare: mine != null,
     paged: (mineItems?.length ?? 0) > 1,
   })
-  const { narrow, listYields, panelTop, showSpot, setSheet } = stage
+  const { narrow, listYields, panelTop, listTop, showSpot, setSheet } = stage
 
   useEffect(() => {
     fetchRegions().then(setRegions).catch(setRegionsError)
@@ -656,7 +655,7 @@ export function AptMapPage() {
 
       <MapSearchOverlay
         stage={stage}
-        listOpen={focus != null}
+        views={<FindSwitch kind="home" at="map" />}
         search={
           <SearchPanel
             floating
@@ -687,7 +686,7 @@ export function AptMapPage() {
             onReset={() => setFilters(EMPTY)}
             detail={
               // 전용면적·연식은 가격처럼 슬라이더로 범위를 고른다
-              <div className="grid grid-cols-1 gap-2 sm:grid-cols-3">
+              <div className="grid grid-cols-1 gap-2 @xl:grid-cols-3">
                 <LabeledRange label="전용면적 (대표 평형)">
                   <AreaRangePicker min={filters.areaMin} max={filters.areaMax} onChange={(areaMin, areaMax) => update({ areaMin, areaMax })} />
                 </LabeledRange>
@@ -706,7 +705,6 @@ export function AptMapPage() {
         }
         below={
           <>
-            <FindSwitch kind="home" at="map" />
             {status && <MapStatus>{status}</MapStatus>}
             {mineEntry && (
               <MineEntryButton onClick={() => enterMine(mineEntry)}>
@@ -733,15 +731,8 @@ export function AptMapPage() {
 
       <MapCorner stage={stage} controls={mapControls} picked={pickedId != null} shown={shownPick != null} rail={railShown} onRail={(on) => setRailPref(on === railAuto ? null : on)} />
 
-      {/* 내 목록을 보는 동안에는 검색창이 없다 — 추천으로 가는 단추만 빈 자리 위쪽에 */}
-      {mine && (
-        <div className={`absolute z-[41] ${stage.besideList}`}>
-          <FindSwitch kind="home" at="map" />
-        </div>
-      )}
-
       {/* 전국·시도를 보는 동안만 — 지역을 고르면 그 자리는 목록이 쓴다 */}
-      {!focus && !mine && pickedId == null && <WishInvite />}
+      {!focus && !mine && pickedId == null && <WishInvite kind="home" top={listTop} />}
 
       {/* 고른 단지 — 오른쪽 창 (상세 화면 대신). 단지가 바뀌면 처음부터 */}
       {/* 휴대폰은 목록 창과 같은 아래 반에 오른쪽에서 들어오고(목록 창은 왼쪽으로 빠진다), 닫으면 반대로 */}
@@ -773,7 +764,7 @@ export function AptMapPage() {
           counts={{ favorites: my.favorites?.length ?? null, homes: my.homes?.length ?? null }}
           activeKey={openKey}
           shown={mine != null && !listYields}
-          top={panelTop}
+          top={listTop}
           onKind={enterMine}
           onPick={(item) => item.key !== openKey && openMine(item)}
           onHover={setHoverKey}
@@ -789,7 +780,7 @@ export function AptMapPage() {
       <MapListPanel
         label="고른 시군구 단지 목록"
         shown={listShown}
-        top={panelTop}
+        top={listTop}
         eyebrow={shownRegion?.sido}
         title={shownRegion?.name}
         area={area ? areaIndex.info.get(area)?.name : null}

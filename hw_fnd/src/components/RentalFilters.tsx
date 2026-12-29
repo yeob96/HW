@@ -95,7 +95,7 @@ export function RentalSearch({
               ))}
             </ChipGroup>
           )}
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+          <div className="grid grid-cols-2 gap-2 @lg:grid-cols-3 @3xl:grid-cols-5">
             <LabeledSelect label="접수 마감" value={filters.closeWithin} onChange={(v) => update({ closeWithin: v })}>
               <option value="">전체</option>
               <option value="0">오늘</option>

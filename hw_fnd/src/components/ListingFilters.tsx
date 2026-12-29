@@ -42,7 +42,7 @@ export function ListingSearch({ floating = false, region, query, update, onReset
               </Chip>
             ))}
           </ChipGroup>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 @xl:grid-cols-4">
             <NumberField label="최소 면적" unit="㎡" value={query.areaMin ?? null} onChange={(v) => update({ areaMin: v })} />
             <NumberField label="최대 면적" unit="㎡" value={query.areaMax ?? null} onChange={(v) => update({ areaMax: v })} />
             <NumberField label="방 수" unit="개↑" integer value={query.roomsMin ?? null} onChange={(v) => update({ roomsMin: v })} />

@@ -124,7 +124,7 @@ export function SearchPanel({
   /** 초기화 오른쪽에 덧붙일 버튼 (아파트 시세의 지도 설정) */
   tools?: ReactNode
   /**
-   * 지도 위에 띄우는 반투명 검색창 — 아파트 시세 전체 화면 지도. 휴대폰은 두 줄(시군구·가격 / 검색어·버튼),
+   * 지도 화면의 왼쪽 위 카드 안에 넣는 검색 칸 — 두 줄(시군구·가격 / 검색어·버튼). 테두리·바탕은 카드(MapSearchOverlay)의 것이다.
    * 상세검색은 아래로 스르륵 펼쳐진다
    */
   floating?: boolean
@@ -154,14 +154,11 @@ export function SearchPanel({
   )
   if (floating) {
     return (
-      <section
-        aria-label={label}
-        className="relative z-10 rounded-2xl border border-white/60 bg-white/60 p-2.5 shadow-lg backdrop-blur-md dark:border-neutral-700/60 dark:bg-neutral-900/60"
-      >
-        <div className="grid grid-cols-2 gap-2 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1.15fr)_minmax(0,3.2fr)]">
+      <section aria-label={label} className="@container relative z-10">
+        <div className="grid grid-cols-2 gap-2">
           {region}
           {second}
-          <div className="col-span-2 flex gap-2 lg:col-span-1">
+          <div className="col-span-2 flex gap-2">
             {search}
             {buttons}
           </div>
@@ -183,7 +180,7 @@ export function SearchPanel({
     )
   }
   return (
-    <section aria-label={label} className="mt-4 rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-800/40">
+    <section aria-label={label} className="@container mt-4 rounded-xl border border-neutral-200 bg-neutral-50 p-3 dark:border-neutral-800 dark:bg-neutral-800/40">
       <div className="grid grid-cols-[minmax(0,1fr)] gap-2 sm:grid-cols-2 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_minmax(0,3.4fr)_auto]">
         {region}
         {second}

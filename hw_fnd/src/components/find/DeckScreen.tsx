@@ -10,7 +10,7 @@ import type { FindKind } from '../../utils/menus'
 import { KOREA_CENTER, useMapStage } from '../../utils/useMapStage'
 import { useResidence } from '../../utils/useResidence'
 import { ComplexMap, type ComplexMapControls, type MapPin } from '../ComplexMap'
-import { MapStagePage } from '../MapStageParts'
+import { COLUMN_CARD, MapStagePage } from '../MapStageParts'
 import { type MoreItem, MoreMenu } from '../MoreMenu'
 import { OrbitControls } from '../OrbitControls'
 import type { PlacePanelProps } from '../PlaceMapScreen'
@@ -130,7 +130,7 @@ export function DeckScreen({
   // ── 자리 ──
   const mapControls = useRef<ComplexMapControls>(null)
   const [iso, setIso] = useState<IsoRegions | null>(null)
-  const stage = useMapStage({ controls: mapControls, pickedId: card ? SHEET : null, placeKey: SHEET, foldable: true, listOpen: false, bare: true, paged: false, swipe: true })
+  const stage = useMapStage({ controls: mapControls, pickedId: card ? SHEET : null, placeKey: SHEET, listOpen: false, bare: true, paged: false, swipe: true })
   const { narrow } = stage
   // 휴대폰에서는 조건이 길면 위 줄이 두 줄이 된다 — 끝까지 펼친 창이 그 밑에서 시작하게 잰다
   const barRef = useRef<HTMLDivElement>(null)
@@ -274,9 +274,9 @@ export function DeckScreen({
         pickName={card?.title}
       />
 
-      <div className="pointer-events-none absolute inset-x-0 top-0 z-[64] flex flex-col items-start gap-2 p-3 pr-16 sm:p-4 sm:pr-20 min-[976px]:right-[calc(min(var(--side-w),100vw-var(--list-w)-7rem)+1.500rem)] min-[976px]:pr-16">
-        {/* 좁은 화면에서 조건 한 줄이 옆에 안 들어가면 아랫줄로 — 잘라 내면 예산이 안 보인다 */}
-        <div ref={barRef} className="pointer-events-auto flex max-w-full flex-wrap items-center gap-2">
+      {/* 지도로 볼 때의 검색 카드와 같은 자리·같은 모습 — 보는 방법, 그 아래 지금 조건 */}
+      <div className="pointer-events-none absolute top-0 left-0 z-[64] w-full p-3 pr-16 sm:w-[calc(var(--list-w)+2rem)] sm:p-4">
+        <div ref={barRef} className={`pointer-events-auto flex flex-col gap-1.5 ${COLUMN_CARD}`}>
           <FindSwitch kind={kind} at="deck" />
           {bar}
         </div>

@@ -1,5 +1,4 @@
 import { type MouseEvent, type ReactNode, useState } from 'react'
-import { Link } from 'react-router-dom'
 import type { OnbidBidResult, OnbidItemDetail, OnbidRound } from '../api/client'
 import { splitLevels } from '../utils/cautionLevels'
 import { formatBidTime, formatWon } from '../utils/format'
@@ -409,23 +408,6 @@ export function OnbidCard({ item: i }: { item: OnbidItemDetail }) {
         온비드 열기
         <ExternalIcon />
       </a>
-    </Section>
-  )
-}
-
-export function AnalysisCard({ item: i }: { item: OnbidItemDetail }) {
-  const targetKey = i.cltrMngNo ?? String(i.onbidCltrno)
-  return (
-    <Section title="등기부 분석">
-      <p className="text-xs leading-relaxed text-neutral-500 dark:text-neutral-400">
-        인터넷등기소에서 등기부등본 PDF 를 받아 올리면 말소기준권리와 인수 권리를 판정하고, JEV 가 쉬운 말로 풀어줘요.
-      </p>
-      <Link
-        to={`/analysis?target=${encodeURIComponent(targetKey)}`}
-        className="btn-accent mt-3 flex h-10 items-center justify-center rounded-lg text-sm font-semibold"
-      >
-        AI 등기분석으로 이동
-      </Link>
     </Section>
   )
 }

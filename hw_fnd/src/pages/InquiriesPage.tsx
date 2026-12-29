@@ -36,7 +36,7 @@ function LoginGateCenter({ children }: { children: React.ReactNode }) {
   if (user) return children
   return (
     <div className="mx-auto w-full max-w-md px-4 py-16">
-      <LoginGate text="로그인하면 집주인·중개사와 채팅할 수 있어요.">{null}</LoginGate>
+      <LoginGate text="궁금한 것은 올린 사람에게 바로 물어보세요" points={['전화번호를 알리지 않고 채팅으로 물어봐요', '보러 갈 날을 잡고 가격을 제안해요', '답이 오면 알림으로 알려 드려요']} browse={{ label: '매물 둘러보기', to: '/listings' }}>{null}</LoginGate>
     </div>
   )
 }

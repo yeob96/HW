@@ -3,13 +3,14 @@ import { Link, useParams } from 'react-router-dom'
 import { type ComplexDetail, fetchComplex } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
 import { CommunityPanel } from '../components/CommunityPanel'
-import { FavoriteButton } from '../components/FavoriteButton'
+import { PanelActions, StickyActions } from '../components/journey/PanelActions'
 import { InfoTip } from '../components/InfoTip'
 import { LocationPanel } from '../components/LocationPanel'
 import { PriceTrendChart } from '../components/PriceTrendChart'
 import { formatManwon } from '../utils/format'
 import { formatArea } from '../utils/area'
 import { areaGroups } from '../utils/contractPrice'
+import { useComplexNext } from '../utils/useComplexNext'
 import { useLoad } from '../utils/useLoad'
 import { useRecordView } from '../utils/useRecordView'
 
@@ -23,6 +24,7 @@ function inGroup(groups: { area: number; members: number[] }[], picked: number |
 /** 단지 상세 — 월별 시세 차트, 매매·전월세 실거래 목록 */
 export function ComplexDetailPage() {
   const { id = '' } = useParams()
+  const next = useComplexNext(id)
   useRecordView('COMPLEX', id)
   const [area, setArea] = useState<number | 'all'>('all')
   const [tab, setTab] = useState<Tab>('trade')
@@ -95,7 +97,6 @@ export function ComplexDetailPage() {
             {c.sggName} {c.umdNm} {c.jibun ?? ''} · {c.buildYear ? `${c.buildYear}년 준공` : '준공연도 미상'}
           </p>
         </div>
-        <FavoriteButton type="COMPLEX" id={c.id} variant="label" />
       </div>
 
       <div className="mt-6 grid gap-4 sm:grid-cols-4">
@@ -223,6 +224,9 @@ export function ComplexDetailPage() {
       <div className="mt-8">
         <CommunityPanel type="COMPLEX" targetId={c.id} />
       </div>
+      <StickyActions>
+        <PanelActions favorite={{ type: 'COMPLEX', id: c.id }} next={next} keepLabel="관심에 담고 새 매물 알림 받기" />
+      </StickyActions>
     </div>
   )
 }

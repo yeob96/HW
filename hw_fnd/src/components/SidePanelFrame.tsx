@@ -25,6 +25,7 @@ export function SidePanelFrame({
   swipe,
   header,
   children,
+  actions,
   overlay,
 }: {
   /** 창 이름 (스크린 리더) */
@@ -47,6 +48,8 @@ export function SidePanelFrame({
   header: ReactNode
   /** 끌어 내려 보는 내용 */
   children: ReactNode
+  /** 맨 아래 늘 보이는 '다음 할 일' 줄 (PanelActions) — 넘겨 보는 카드에서는 카드의 단추가 대신한다 */
+  actions?: ReactNode
   /** 창 안에 띄우는 것 (토스트·큰 지도) */
   overlay?: ReactNode
 }) {
@@ -253,6 +256,7 @@ export function SidePanelFrame({
           {children}
         </div>
       </div>
+      {!swipe && actions && !down && <div className="shrink-0 border-t border-neutral-500/15 bg-white/70 px-3 py-2.5 sm:px-4 dark:bg-neutral-900/70">{actions}</div>}
       {swipe && (
         <>
           <div className="shrink-0 border-t border-neutral-500/15 px-3 py-2.5 sm:px-4">{swipe.actions}</div>
@@ -318,7 +322,7 @@ export function PanelClose({ onClose, label }: { onClose: () => void; label: str
 /** 창 아래에 잠깐 뜨는 한 줄 */
 export function PanelToast({ text }: { text: string | null }) {
   return text ? (
-    <p role="status" className="pointer-events-none absolute bottom-3 left-1/2 -translate-x-1/2 rounded-full bg-neutral-900/85 px-3 py-1.5 text-xs whitespace-nowrap text-white shadow dark:bg-neutral-100/90 dark:text-neutral-900">
+    <p role="status" className="pointer-events-none absolute bottom-20 left-1/2 z-10 -translate-x-1/2 rounded-full bg-neutral-900/85 px-3 py-1.5 text-xs whitespace-nowrap text-white shadow dark:bg-neutral-100/90 dark:text-neutral-900">
       {text}
     </p>
   ) : null

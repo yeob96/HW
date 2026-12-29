@@ -6,25 +6,30 @@ import { switchMode, useMode } from '../store/mode'
 import { useUiStore } from '../store/uiStore'
 import { useUnreadStore, useUnreadWatch } from '../store/unreadStore'
 import { ADMIN_PAGES } from '../utils/adminPages'
+import { journeyAt } from '../utils/journey'
 import { HOME_OF, ICONS, MENUS, type MenuKey, TABS, menuAt } from '../utils/menus'
 import { missingProfileFields } from '../utils/profileFields'
 import { useDismiss } from '../utils/useDismiss'
 import { useHeaderFit } from '../utils/useHeaderFit'
+import { JourneyBar } from './journey/JourneyBar'
 import { ModeSwitch } from './ModeSwitch'
 import { NavIcon } from './NavIcon'
 import { LegalLinks } from './safety/TermsConsent'
-import { ThemeMenu } from './ThemeMenu'
+import { SettingsMenu } from './SettingsMenu'
 
 const SELLER_ONLY = /^\/(sell|customers)\b/
 
 /**
- * 맨 위 메뉴 줄 — 왼쪽에 구매자·판매자 바꾸기(판매자만), 가운데에 탭, 오른쪽에 관심·채팅·알림·계정.
+ * 맨 위 메뉴 줄 — 왼쪽에 구매자·판매자 바꾸기(판매자만), 가운데에 탭, 오른쪽에 관심·채팅·알림·설정·계정.
  * 창이 좁아지면 계정 이름 → 탭의 그림 순서로 빠지고, 그래도 모자라면 탭이 아랫줄로 내려가 폭을 고르게 나눈다 (useHeaderFit).
+ * 그 아래 한 줄은 지금 몇 번째 단계인지 (JourneyBar)
  */
 export function AppHeader() {
   const mode = useMode()
-  const { pathname } = useLocation()
+  const { pathname, search } = useLocation()
   const active = menuAt(pathname, mode)
+  /** 위 메뉴는 지금 어느 목적의 흐름인지를 가리킨다 — 관심 비교·물어보기·계약 준비에서도 그 탭이 켜져 있다 */
+  const activeTab = (mode === 'BUYER' && journeyAt(pathname, search)?.kind) || active
   const ref = useRef<HTMLDivElement>(null)
   useUnreadWatch(pathname)
 
@@ -38,9 +43,10 @@ export function AppHeader() {
 
   return (
     // 지도 위 창들(단지 창 z-60·검색창 z-70)보다 위 — 계정 메뉴가 그 아래로 깔리지 않게. 사진·신고 창(z-100)부터는 이 줄을 덮는다
+    <header className="relative z-[80]">
     <div
       ref={ref}
-      className="relative z-[80] flex flex-wrap items-center gap-x-2 border-b border-neutral-100 bg-white px-3 pt-2.5 sm:px-5 bar:h-[57px] bar:flex-nowrap bar:gap-x-3 bar:pt-0 lg:bar:gap-x-4 lg:bar:px-6 dark:border-neutral-800 dark:bg-neutral-900"
+      className="relative z-10 flex flex-wrap items-center gap-x-2 border-b border-neutral-100 bg-white px-3 pt-2.5 sm:px-5 bar:h-[57px] bar:flex-nowrap bar:gap-x-3 bar:pt-0 lg:bar:gap-x-4 lg:bar:px-6 dark:border-neutral-800 dark:bg-neutral-900"
     >
       <div className="flex shrink-0 items-center gap-2 lg:gap-4">
         <Link to={HOME_OF[mode]} aria-label="첫 화면" className="text-base font-bold tracking-tight text-neutral-900 hover:text-neutral-600 dark:text-neutral-100 dark:hover:text-neutral-300">
@@ -50,17 +56,19 @@ export function AppHeader() {
       </div>
       <nav aria-label="메뉴" className="order-last mt-1.5 flex w-full min-w-0 bar:order-none bar:mt-0 bar:h-full bar:w-auto bar:shrink-0 lg:bar:gap-1">
         {TABS[mode].map((key) => (
-          <Tab key={key} name={key} active={key === active} />
+          <Tab key={key} name={key} active={key === activeTab} />
         ))}
       </nav>
       <div className="ml-auto flex shrink-0 items-center gap-0.5">
         {ICONS[mode].map((key) => (
           <IconLink key={key} name={key} active={key === active} />
         ))}
-        <ThemeMenu />
+        <SettingsMenu />
         <Account />
       </div>
     </div>
+    <JourneyBar />
+    </header>
   )
 }
 
@@ -138,6 +146,7 @@ function Account() {
   const seller = user.seller
   const items: { label: string; note?: string; run: () => void }[] = [
     { label: '회원정보 수정', note: missing.length > 0 ? `${missing.join('·')} 채우기` : undefined, run: () => navigate('/profile') },
+    { label: '이용 가이드', run: () => useUiStore.getState().openGuide() },
     { label: seller ? '판매자 정보' : '판매자 등록', run: () => navigate('/profile?tab=seller') },
     { label: '차단·신고', note: user.stop ? '이용이 정지된 상태예요' : undefined, run: () => navigate('/profile?tab=safety') },
     ...(user.admin

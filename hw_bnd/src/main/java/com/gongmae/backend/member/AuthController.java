@@ -82,11 +82,13 @@ public class AuthController {
 	 * @param termsAgreed 지금 약관에 동의했는지. 아니면 화면이 먼저 묻는다
 	 * @param aiJudgeOk 비매너 신고를 AI 가 판단해도 되는지. 거부했으면 false
 	 * @param stop 이용이 정지됐으면 그 까닭. 아니면 null
+	 * @param guided 첫 로그인 이용 가이드를 봤거나 생략했는지. 아니면 화면이 한 번 띄운다
 	 */
 	public record MeView(String id, String loginId, String displayName, String email, String phone, String address,
 			boolean hasPassword, List<SocialView> socialAccounts, List<String> defaultRegions,
 			Member.Workplace workplace, boolean admin, MemberPurpose purpose, SellerStatus seller,
-			Boolean sellerChatOk, boolean termsAgreed, boolean aiJudgeOk, Stop stop, boolean aiAccess) {
+			Boolean sellerChatOk, boolean termsAgreed, boolean aiJudgeOk, Stop stop, boolean aiAccess,
+			boolean guided) {
 	}
 
 	/** @param until 정지가 끝나는 때. 영구 정지면 null */
@@ -178,6 +180,12 @@ public class AuthController {
 		return view(members.setAiJudgeOk(memberId(principal), request.ok()));
 	}
 
+	/** 첫 로그인 이용 가이드를 봤거나 생략했다 */
+	@PutMapping("/me/guided")
+	public MeView setGuided(@AuthenticationPrincipal Jwt principal) {
+		return view(members.setGuided(memberId(principal)));
+	}
+
 	/** 판매자·구매자 화면 바꾸기 — SELL 이면 판매자, BUY(또는 null) 면 구매자 */
 	@PutMapping("/me/purpose")
 	public MeView setPurpose(@AuthenticationPrincipal Jwt principal, @RequestBody PurposeRequest request) {
@@ -250,7 +258,7 @@ public class AuthController {
 				m.getAddress(), m.getPasswordHash() != null, socials, m.defaultRegions(), m.workplace(),
 				admins.isAdmin(m), m.getPurpose(), sellers.of(m), m.getSellerChatOk(), m.termsAgreed(), m.aiJudgeOk(),
 				standing.stopped(m.getId()).map(s -> new Stop(s.getEndsAt(), s.getExplanation())).orElse(null),
-				aiAccess);
+				aiAccess, m.guided());
 	}
 
 	static UUID memberId(Jwt principal) {

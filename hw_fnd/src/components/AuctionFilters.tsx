@@ -55,7 +55,7 @@ export function DetailFilters({
         ))}
       </div>
 
-      <div className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-5">
+      <div className="mt-3 grid grid-cols-2 gap-2 @lg:grid-cols-3 @3xl:grid-cols-5">
         <div className="col-span-2 sm:col-span-3 lg:col-span-2">
           <LabeledSelect label={court ? '법원' : '처분기관'} value={filters.orgNm} onChange={(v) => update({ orgNm: v })}>
             <option value="">{court ? '전체' : '전체 (법원 경매의 법원에 해당)'}</option>

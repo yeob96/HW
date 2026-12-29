@@ -16,6 +16,7 @@ import {
 } from '../api/client'
 import { AnalysisProvenancePanel, AnalysisSteps } from '../components/AnalysisSteps'
 import { JevExplainPanel } from '../components/JevExplainPanel'
+import { PanelActions, StickyActions } from '../components/journey/PanelActions'
 import { formatManwon } from '../utils/format'
 
 const VERDICT_STYLE: Record<Verdict, string> = {
@@ -56,6 +57,8 @@ function Panel({ title, children }: { title: string; children: React.ReactNode }
 export function AnalysisPage() {
   const [params, setParams] = useSearchParams()
   const targetFromUrl = params.get('target') ?? ''
+  /** 공매 물건이 아니라 계약할 집의 등기부 — 계약 준비에서 온다 */
+  const forHome = params.get('for') === 'home'
 
   const [targetKey, setTargetKey] = useState(targetFromUrl)
   const [file, setFile] = useState<File | null>(null)
@@ -120,7 +123,7 @@ export function AnalysisPage() {
       const ticket = await requestAnalysis(targetKey.trim(), file)
       setNotice(ORIGIN_MESSAGE[ticket.origin])
       if (targetKey.trim() !== targetFromUrl) {
-        setParams({ target: targetKey.trim() }, { replace: true })
+        setParams({ ...(forHome && { for: 'home' }), target: targetKey.trim() }, { replace: true })
       }
       const current = await load(ticket.analysisId)
       if (ANALYSIS_RUNNING.includes(current.status)) {
@@ -151,20 +154,23 @@ export function AnalysisPage() {
   const risk = view?.riskLevel ? RISK_STYLE[view.riskLevel] : null
 
   return (
-    <div className="mx-auto w-full max-w-4xl px-6 py-6">
-      <p className="text-sm font-medium text-orange-600">AI 등기 분석</p>
-      <h1 className="text-lg font-semibold text-slate-900">등기부등본 권리분석</h1>
-      <p className="mt-1 text-sm text-slate-500">
-        등기부등본 PDF를 올리면 말소기준권리와 권리별 인수·소멸을 정리해 드립니다. 같은 물건은 24시간 동안 분석 결과를
-        다시 씁니다.
+    <div className="mx-auto w-full max-w-5xl px-4 py-5 sm:px-6 sm:py-6">
+      <h1 className="text-xl font-bold text-slate-900">{forHome ? '등기부 쉽게 풀어 보기' : '등기부 권리 확인'}</h1>
+      <p className="mt-1 text-sm break-keep text-slate-500">
+        {forHome
+          ? '계약할 집의 등기부등본 PDF를 올리면 소유자와 집에 걸린 빚을 쉬운 말로 풀어 드려요.'
+          : '등기부등본 PDF를 올리면 낙찰받은 사람이 떠안을 권리와 사라질 권리를 나눠 정리해 드려요.'}{' '}
+        <a href="https://www.iros.go.kr" target="_blank" rel="noopener noreferrer" className="font-medium text-orange-700 underline underline-offset-2">
+          인터넷등기소에서 PDF 받기
+        </a>
       </p>
 
       <div className="mt-5 rounded-lg border border-slate-200 bg-white p-5">
-        <label className="block text-xs font-semibold text-slate-700">물건 식별자</label>
+        <label className="block text-xs font-semibold text-slate-700">{forHome ? '어느 집인가요' : '물건관리번호나 사건번호'}</label>
         <input
           value={targetKey}
           onChange={(e) => setTargetKey(e.target.value)}
-          placeholder="예: 2025타경86319-1"
+          placeholder={forHome ? '예: 잠실엘스 101동 1001호' : '예: 2025타경86319-1'}
           className="mt-1.5 w-full rounded-lg border border-slate-200 px-3 py-2 text-sm text-slate-800 outline-none focus:border-orange-400"
         />
 
@@ -182,7 +188,7 @@ export function AnalysisPage() {
         <button
           onClick={submit}
           disabled={busy || !targetKey.trim() || running}
-          className="mt-4 cursor-pointer rounded-lg btn-accent px-4 py-2 text-sm font-medium disabled:cursor-not-allowed"
+          className="mt-4 h-11 w-full cursor-pointer rounded-xl btn-accent px-6 text-sm font-bold disabled:cursor-not-allowed sm:w-auto"
         >
           {busy ? '요청 중…' : running ? '분석 중…' : '분석 요청'}
         </button>
@@ -382,6 +388,12 @@ export function AnalysisPage() {
 
           <p className="rounded-lg bg-slate-50 px-4 py-3 text-xs leading-relaxed text-slate-400">{result.disclaimer}</p>
         </div>
+      )}
+      {/* 결과를 본 뒤에 — 그 전에는 '분석 요청' 이 할 일이다 */}
+      {result && (
+      <StickyActions>
+        <PanelActions favorite={null} next={forHome ? { label: '계약 준비로 돌아가기', to: '/ready/home' } : { label: '입찰 준비하기', to: '/invest' }} />
+      </StickyActions>
       )}
     </div>
   )

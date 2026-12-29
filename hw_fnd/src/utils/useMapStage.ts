@@ -5,14 +5,14 @@ import { ORBIT_CONTROLS_H } from '../components/OrbitControls'
 import { listPanelW, sidePanelW, uiScale } from './layoutSize'
 import { NARROW_MIN_H, type SheetPos, narrowPeekRem } from './sidePanel'
 
-/** 접은 검색창 손잡이 높이 (px) — 위 메뉴 줄 바로 아래에 이만큼 남는다 */
+/** 접은 검색 카드의 손잡이 높이 (px) — 위 메뉴 줄 바로 아래에 이만큼 남는다 */
 export const FOLD_HANDLE_H = 26
-/** 검색창을 접었을 때 양옆 창의 위 끝 (px) — 오른쪽 위 지도 설정 단추를 덮을 만큼 올린다 */
+/** 물건 창·접힌 목록 창의 위 끝 (px) — 오른쪽 위 지도 설정 단추를 덮을 만큼 올린다 */
 const FOLDED_TOP = 12
-/** 창이 가운데 손잡이 자리까지 닿으면 손잡이 아래로 (겹치지 않게) */
+/** 좁은 화면에서 창을 위까지 펼치면 손잡이 바로 아래로 (겹치지 않게) */
 const FOLDED_TOP_UNDER_HANDLE = FOLD_HANDLE_H + 6
-/** 손잡이('검색 ⌄') 폭의 절반 + 여유 (px) */
-const HANDLE_HALF = 48
+/** 휴대폰에서 지역을 고른 뒤 — 검색 칸은 접고 보는 방법 한 줄만 남긴 카드의 아래 끝 (px) */
+const COMPACT_BOTTOM = 70
 /** 지도 설정에서 내려오는 단추 하나의 높이와 틈 (px) */
 const TOOL_H = 47
 
@@ -34,19 +34,22 @@ export const isCompact = () => window.innerWidth < COMPACT_W
 /** 손가락으로 쓰는 화면 — 태블릿·폴더블처럼 넓어도 */
 export const isTouch = () => window.matchMedia('(pointer: coarse)').matches
 
+/** 위 메뉴와 진행 순서 줄을 뺀 지도 높이 (px) */
+const pageH = (viewH: number) => viewH - (parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 57)
+
 /** 좁은 화면에서 물건 창의 위 끝 (px, 지도 높이 h 에서) — SidePanelFrame 과 같은 셈 (반이면 낮은 화면에서도 NARROW_MIN_H 는 보이게) */
 const sheetTop = (h: number, pos: 'half' | 'down', paged: boolean, swipe: boolean) => (pos === 'down' ? h - 12 - narrowPeekRem(paged, swipe) * 16 * uiScale() : Math.min(h * 0.5, h - 12 - NARROW_MIN_H))
 
 /**
- * 지도가 화면을 가득 채우는 화면의 자리 셈 — 아파트 시세와 공매·경매가 같이 쓴다.
- * 위 가운데 검색창(접히는 손잡이), 왼쪽 목록 창, 오른쪽(휴대폰은 아래 반) 물건 창, 도는 지도 단추가 서로 겹치지 않게 자리를 정하고,
- * 지도에는 창에 가리지 않는 곳의 가운데에 물건을 두게 한다.
+ * 지도가 화면을 가득 채우는 화면의 자리 셈 — 시세·매물·청약·임대·공경매가 같이 쓴다.
+ * 시선은 왼쪽 위에서 시작해 아래로, 그다음 오른쪽으로 간다 — 왼쪽 기둥에 검색 카드와 그 아래 목록, 가운데 지도, 오른쪽에 고른 물건 창.
+ * 휴대폰은 위에 검색 카드(지역을 고르면 한 줄로 접힌다), 아래 반에 목록이나 물건 창.
+ * 창이 서로 겹치지 않게 자리를 정하고, 지도에는 창에 가리지 않는 곳의 가운데에 물건을 두게 한다.
  */
 export function useMapStage({
   controls,
   pickedId,
   placeKey,
-  foldable,
   listOpen,
   bare,
   paged,
@@ -58,11 +61,9 @@ export function useMapStage({
   pickedId: string | null
   /** 보는 곳(목록 종류·동) — 바뀌면 손잡이로 고른 뜻을 버리고 다시 저절로 접는다 */
   placeKey: string
-  /** 물건 창이 없어도 검색창을 접을지 (동 칸·내 목록) */
-  foldable: boolean
   /** 목록 창이 열려 있는지 — 낮은 화면에서는 이것만으로도 접는다 */
   listOpen: boolean
-  /** 손잡이까지 감출지 (내 목록) */
+  /** 검색 칸 없이 보는 방법 줄만 (내 목록) */
   bare: boolean
   /** 물건 창에 ‹ › 줄이 있는지 — 손잡이 줄이 그만큼 높다 */
   paged: boolean
@@ -80,9 +81,9 @@ export function useMapStage({
   const [toolsOpen, setToolsOpen] = useState(false)
 
   /**
-   * 동(읍·면) 칸에 들어가거나 물건 창이 뜨면 검색창·상세검색을 위로 스르륵 접는다 — 지도를 넓게.
-   * 위 메뉴 줄 바로 아래 손잡이를 누르면 내려오고 다시 누르면 올라간다 (양옆 창도 같이 오르내린다).
-   * 손잡이로 고른 뜻(searchPref)은 다른 칸·다른 물건으로 옮기면 다시 저절로(접힘)
+   * 좁거나 낮은 화면에서만 접는다 — 넓은 화면은 검색 카드가 왼쪽 기둥에 있어 지도도 물건 창도 가리지 않는다.
+   * 물건 창이 뜨면 카드를 통째로 위로 올려 손잡이만 남기고(searchFolded), 휴대폰에서 지역만 고른 동안은 검색 칸만 접는다(compact).
+   * 손잡이로 펼친 뜻(searchPref)은 다른 칸·다른 물건으로 옮기면 다시 저절로(접힘)
    */
   const [searchPref, setSearchPref] = useState<boolean | null>(null)
   const foldKey = `${placeKey}|${pickedId ?? ''}`
@@ -101,8 +102,20 @@ export function useMapStage({
     window.addEventListener('resize', onResize)
     return () => window.removeEventListener('resize', onResize)
   }, [])
-  const canFold = foldable || pickedId != null || (listOpen && viewW >= 640 && viewH < SHORT_H)
-  const searchFolded = canFold && (bare || searchPref == null || !searchPref)
+  /** 물건 창을 휴대폰처럼 아래 반에 (가로를 다 쓴다) — 태블릿 세로까지 */
+  const narrow = viewW < COMPACT_W
+  const phone = viewW < 640
+  const short = !phone && viewH < SHORT_H
+  /**
+   * 왼쪽 목록 창 — 물건 창이 뜨면 왼쪽으로 스르륵 비켜 준다: 좁은 화면, 그리고 넓어도 터치 화면(태블릿 가로·펼친 폴더블)은
+   * 목록 창과 물건 창 사이가 좁아 도는 지도가 거의 안 보이므로 목록 자리에서 돌게 한다. 닫으면 목록 창이 왼쪽에서 돌아온다
+   */
+  const listYields = (narrow || isTouch()) && pickedId != null
+  const canFold = listYields || (short && (listOpen || pickedId != null))
+  const searchFolded = canFold && !searchPref
+  /** 검색 칸을 접고 보는 방법 줄만 */
+  const canCompact = phone && listOpen && !canFold
+  const compact = bare || (canCompact && !searchPref)
 
   // 화면 가득 — 위 메뉴 줄 높이(글꼴·버튼에 따라 57~61px)를 재서 나머지를 모두 지도로. 창 크기가 바뀌면 다시 잰다
   useLayoutEffect(() => {
@@ -148,8 +161,8 @@ export function useMapStage({
 
   /** 시군구를 맞출 때 목록 창 자리를 비운다 — 넓은 화면은 왼쪽, 휴대폰은 아래 반 */
   const cityPadding = (): PaddingOptions => {
-    const top = (isShort() ? FOLDED_TOP_UNDER_HANDLE : searchBottomRef.current) + 16
-    if (isWide()) return { top, left: listPanelW() + 40, right: 72, bottom: 56 }
+    if (isWide()) return { top: isShort() ? FOLDED_TOP_UNDER_HANDLE + 16 : 28, left: listPanelW() + 40, right: 72, bottom: 56 }
+    const top = COMPACT_BOTTOM + 16
     const h = pageRef.current?.clientHeight ?? 700
     // 짧은 휴대폰에서는 목록 창이 조금 더 올라온다 (MapListPanel)
     const low = window.innerHeight <= 700
@@ -174,7 +187,7 @@ export function useMapStage({
   /** 여럿이 다 보이게 (내 목록 전체) */
   const boxPadding = (): PaddingOptions => {
     const h = pageRef.current?.clientHeight ?? 700
-    return isWide() ? { top: 72, left: listPanelW() + 64, right: 88, bottom: 72 } : { top: 56, left: 36, right: 64, bottom: Math.round(h * 0.5) + 32 }
+    return isWide() ? { top: 56, left: listPanelW() + 64, right: 88, bottom: 72 } : { top: COMPACT_BOTTOM + 24, left: 36, right: 64, bottom: Math.round(h * 0.5) + 32 }
   }
 
   const sheetOf = (id: string | null): SheetPos => (id != null && sheet?.id === id ? sheet.pos : 'half')
@@ -200,21 +213,10 @@ export function useMapStage({
     return () => clearTimeout(timer)
   }, [viewW, viewH])
 
-  /** 물건 창을 휴대폰처럼 아래 반에 (가로를 다 쓴다) — 태블릿 세로까지 */
-  const narrow = viewW < COMPACT_W
-  // 접힌 손잡이와 양옆 창이 겹치는지 — 휴대폰은 창이 가로를 다 쓰고, 좁은 창에서는 오른쪽 물건 창(최대 780px)이 가운데까지 온다
-  const center = viewW / 2
-  const leftReachesHandle = listPanelW() + 16 > center - HANDLE_HALF
-  const rightReachesHandle = pickedId != null && (narrow || viewW - 12 - sidePanelW(viewW) < center + HANDLE_HALF)
-  const handleCovered = viewW < 640 || leftReachesHandle || rightReachesHandle
-  const foldedTop = handleCovered && !bare ? FOLDED_TOP_UNDER_HANDLE : FOLDED_TOP
-  /**
-   * 왼쪽 목록 창 — 물건 창이 뜨면 왼쪽으로 스르륵 비켜 준다: 좁은 화면, 그리고 넓어도 터치 화면(태블릿 가로·펼친 폴더블)은
-   * 목록 창과 물건 창 사이가 좁아 도는 지도가 거의 안 보이므로 목록 자리에서 돌게 한다. 닫으면 목록 창이 왼쪽에서 돌아온다
-   */
-  const listYields = (narrow || isTouch()) && pickedId != null
-  /** 목록 창·물건 창의 위 끝 — 검색창 아래 (접었으면 손잡이 아래) */
-  const panelTop = canFold ? (searchFolded ? foldedTop : overlayH + 8) : searchBottom + 8
+  /** 물건 창의 위 끝 — 넓은 화면은 오른쪽을 통째로, 좁은 화면은 (위까지 펼쳤을 때) 검색 카드 아래 */
+  const panelTop = narrow ? (searchFolded ? FOLDED_TOP_UNDER_HANDLE : overlayH + 8) : FOLDED_TOP
+  /** 왼쪽 목록 창의 위 끝 — 검색 카드 바로 아래 */
+  const listTop = searchFolded ? FOLDED_TOP_UNDER_HANDLE : (canFold ? overlayH : searchBottom) + 8
 
   /** 좁은 화면에서 물건 창의 자리 — 위까지 펼치면 지도가 가려지므로 도는 것을 멈추고, 내리면 이어서 돈다 */
   const sheetPos = narrow ? sheetOf(pickedId) : 'half'
@@ -224,11 +226,11 @@ export function useMapStage({
    * 회전 멈춤 단추·나침반 자리 — 좁은 화면은 지도 설정 단추 자리(검색창이 접혀 설정 단추가 숨었을 때), 검색창이 내려와 있으면 그 아래.
    * 설정 버튼들이 내려오면 그만큼 더 아래로. 넓은 화면은 오른쪽이 물건 창이라 창 바로 왼쪽, 창과 같은 높이에
    */
-  const toolsTop = viewW < 640 ? 22 : 26
+  const toolsTop = phone ? 12 : 16
   const orbitTop = !narrow ? panelTop : searchFolded ? toolsTop : toolsTop + 48 + (toolsOpen ? tools * TOOL_H : 0)
-  const orbitRight = !narrow ? 12 + sidePanelW(viewW) + 12 : viewW < 640 ? 12 : 16
+  const orbitRight = !narrow ? 12 + sidePanelW(viewW) + 12 : phone ? 12 : 16
   /** 물건 창 위로 단추가 들어갈 자리가 있는지 — 가로로 눕힌 휴대폰은 지도가 거의 안 남는다 */
-  const orbitFits = !narrow || sheetTop(viewH - 57, sheetPos === 'down' ? 'down' : 'half', paged, swipe) >= orbitTop + ORBIT_CONTROLS_H + 8
+  const orbitFits = !narrow || sheetTop(pageH(viewH), sheetPos === 'down' ? 'down' : 'half', paged, swipe) >= orbitTop + ORBIT_CONTROLS_H + 8
 
   return {
     pageRef,
@@ -237,14 +239,17 @@ export function useMapStage({
     overlayH,
     canFold,
     searchFolded,
-    toggleSearch: () => setSearchPref(searchFolded),
+    canCompact,
+    compact,
+    toggleSearch: () => setSearchPref(!searchPref),
     bare,
+    phone,
     narrow,
     listYields,
     panelTop,
+    listTop,
+    searchBottom,
     raised,
-    /** 내 목록을 볼 때 [추천 | 지도] 단추 자리 — 왼쪽에 목록 창이 있으면 그 오른쪽, 비켜 있거나 휴대폰이면 왼쪽 위 */
-    besideList: viewW < 640 || listYields ? 'top-3 left-3' : 'top-4 left-[calc(var(--list-w)+2rem)]',
     orbit: { top: orbitTop, right: orbitRight, hidden: pickedId == null || raised || !orbitFits },
     cityPadding,
     boxPadding,

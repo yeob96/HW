@@ -97,6 +97,19 @@ class MemberApiTest {
 	}
 
 	@Test
+	@DisplayName("이용 가이드: 새 계정은 아직 안 봤고, 보거나 생략하면 다시 로그인해도 본 것으로 남는다")
+	void guidedOnce() throws Exception {
+		expectError(mvc.perform(put("/api/auth/me/guided")), 401, "UNAUTHORIZED");
+		String token = signup();
+		mvc.perform(get("/api/auth/me").header("Authorization", token)).andExpect(jsonPath("$.guided").value(false));
+		mvc.perform(put("/api/auth/me/guided").header("Authorization", token))
+				.andExpect(status().isOk())
+				.andExpect(jsonPath("$.guided").value(true));
+		mvc.perform(put("/api/auth/me/guided").header("Authorization", token)).andExpect(status().isOk());
+		mvc.perform(get("/api/auth/me").header("Authorization", token)).andExpect(jsonPath("$.guided").value(true));
+	}
+
+	@Test
 	@DisplayName("내 정보 수정: 비밀번호가 틀리면 403, 맞으면 바뀐 정보를 돌려준다")
 	void updateMe() throws Exception {
 		String token = signup();

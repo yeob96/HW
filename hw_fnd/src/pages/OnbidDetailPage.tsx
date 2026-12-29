@@ -2,12 +2,12 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { ApiError, type OnbidBidResult, type OnbidItemDetail, type OnbidRound, fetchOnbidBidResults, fetchOnbidItem, fetchOnbidRounds } from '../api/client'
 import { ApiProblem } from '../components/ApiProblem'
-import { AnalysisCard, Bar, BidResultSection, CautionSection, ExternalIcon, Facts, LevelChips, OnbidCard, PriceCard, RoundsSection, UsbdBadge } from '../components/AuctionSections'
+import { Bar, BidResultSection, CautionSection, ExternalIcon, Facts, LevelChips, OnbidCard, PriceCard, RoundsSection, UsbdBadge } from '../components/AuctionSections'
 import { BidRateStatsChart } from '../components/BidRateStatsChart'
 import { MarketComparePanel } from '../components/MarketComparePanel'
 import { CommunityPanel } from '../components/CommunityPanel'
 import { LocationPanel } from '../components/LocationPanel'
-import { FavoriteButton } from '../components/FavoriteButton'
+import { PanelActions, StickyActions } from '../components/journey/PanelActions'
 import { BidPlanPanel } from '../components/platform/BidPlanPanel'
 import { useRecordView } from '../utils/useRecordView'
 import { formatBidTime } from '../utils/format'
@@ -108,9 +108,11 @@ function Detail({ item: i, rounds, results }: { item: OnbidItemDetail; rounds: L
           <LocationCard item={i} />
           <CommunityPanel type="AUCTION" targetId={String(i.onbidCltrno)} />
           <OnbidCard item={i} />
-          <AnalysisCard item={i} />
         </aside>
       </div>
+      <StickyActions>
+        <PanelActions favorite={{ type: 'AUCTION', id: String(i.onbidCltrno) }} next={{ label: '권리 확인하기', to: `/analysis?target=${encodeURIComponent(i.cltrMngNo ?? String(i.onbidCltrno))}` }} />
+      </StickyActions>
     </>
   )
 }
@@ -163,7 +165,6 @@ function Header({ item: i }: { item: OnbidItemDetail }) {
         <p className="mt-1 text-xs text-neutral-400">물건관리번호 {i.cltrMngNo ?? '-'}</p>
 
         <div className="mt-4 flex flex-wrap gap-2">
-          <FavoriteButton type="AUCTION" id={id} variant="label" />
           <a
             href={ONBID_HOME}
             target="_blank"

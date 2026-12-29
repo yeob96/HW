@@ -71,7 +71,7 @@ export function PresaleSearch({
               </Chip>
             ))}
           </ChipGroup>
-          <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+          <div className="grid grid-cols-2 gap-2 @xl:grid-cols-4">
             <LabeledRange label="분양가">
               <PriceRangePicker compact title="분양가 (주택형별 최고가)" min={filters.minPrice} max={filters.maxPrice} onChange={(range) => update(range)} />
             </LabeledRange>

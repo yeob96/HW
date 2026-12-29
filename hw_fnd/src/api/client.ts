@@ -455,6 +455,8 @@ export interface MeView {
   aiJudgeOk?: boolean
   /** 이용이 정지됐으면 그 까닭. until 이 null 이면 영구 정지 */
   stop?: { until: string | null; reason: string } | null
+  /** 첫 로그인 이용 가이드를 봤거나 생략했는지 — false 면 한 번 띄운다 (예전 서버면 없음) */
+  guided?: boolean
   /** 내 AI 연결을 쓸 수 있는지 — 서버에서 꺼 두면 false (예전 서버면 없음) */
   aiAccess?: boolean
 }
@@ -477,6 +479,7 @@ export interface SellerStatus {
 }
 
 export const saveSeller = (kind: SellerKind) => apiSend<MeView>('/api/auth/me/seller', 'PUT', { kind }) as Promise<MeView>
+export const saveGuided = () => apiSend<MeView>('/api/auth/me/guided', 'PUT') as Promise<MeView>
 export const saveSellerChat = (ok: boolean) => apiSend<MeView>('/api/auth/me/seller-chat', 'PUT', { ok }) as Promise<MeView>
 
 /** 쓰는 화면. 권한은 주지 않는다 — SELL·BROKER 는 판매자, 나머지(예전에 고르던 목적)는 모두 구매자 화면이다 */

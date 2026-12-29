@@ -1,7 +1,8 @@
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { useCurrentUser } from '../../store/authStore'
 import { useUiStore } from '../../store/uiStore'
-import { cardBox, mutedText, primaryButton } from './styles'
+import { cardBox, mutedText, plainButton, primaryButton } from './styles'
 
 /** 목적별 화면의 틀 — 제목·설명·오른쪽 버튼 */
 export function Page({ title, summary, actions, children }: { title: string; summary?: ReactNode; actions?: ReactNode; children: ReactNode }) {
@@ -21,17 +22,51 @@ export function Page({ title, summary, actions, children }: { title: string; sum
   )
 }
 
-/** 로그인해야 볼 수 있는 화면 — 로그인 전이면 무엇을 할 수 있는지와 로그인 버튼 */
-export function LoginGate({ text, plain, children }: { text: string; /** 이미 칸 안이라 테두리 없이 */ plain?: boolean; children: ReactNode }) {
+/** 로그인해야 볼 수 있는 화면 — 로그인 전이면 무엇을 할 수 있는지와 로그인 버튼. 막다른 길이 되지 않게 로그인 없이 갈 곳도 하나 */
+export function LoginGate({
+  text,
+  points,
+  browse,
+  plain,
+  children,
+}: {
+  text: string
+  /** 로그인하면 할 수 있는 일 */
+  points?: readonly string[]
+  /** 로그인하지 않고 갈 수 있는 곳 */
+  browse?: { label: string; to: string }
+  /** 이미 칸 안이라 테두리 없이 */
+  plain?: boolean
+  children: ReactNode
+}) {
   const user = useCurrentUser()
   const openAuthModal = useUiStore((s) => s.openAuthModal)
   if (user) return children
   return (
     <div className={plain ? 'text-center' : `${cardBox} py-12 text-center`}>
-      <p className="text-sm break-keep">{text}</p>
-      <button type="button" className={`${primaryButton} mt-4`} onClick={() => openAuthModal()}>
-        로그인
-      </button>
+      <p className={points ? 'text-base font-semibold break-keep' : 'text-sm break-keep'}>{text}</p>
+      {points && (
+        <ul className="mx-auto mt-4 w-fit space-y-2 text-left text-sm text-neutral-600 dark:text-neutral-300">
+          {points.map((p) => (
+            <li key={p} className="flex gap-2 break-keep">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden className="mt-0.5 shrink-0 text-orange-600 dark:text-orange-400">
+                <path d="m5 12.5 4.5 4.5L19 7.5" />
+              </svg>
+              {p}
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className={`flex flex-wrap justify-center gap-2 ${points ? 'mt-6' : 'mt-4'}`}>
+        <button type="button" className={primaryButton} onClick={() => openAuthModal()}>
+          로그인
+        </button>
+        {browse && (
+          <Link to={browse.to} className={plainButton}>
+            {browse.label}
+          </Link>
+        )}
+      </div>
     </div>
   )
 }

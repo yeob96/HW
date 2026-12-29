@@ -54,7 +54,7 @@ export function FindPage() {
   return (
     <>
       {wish ? <Deck wish={wish} member={member} bar={bar} onAsk={ask} /> : <Waiting />}
-      <div className="pointer-events-none fixed top-[calc(var(--header-h,57px)+3.5rem)] left-3 z-[65] sm:left-4">
+      <div className="pointer-events-none fixed top-[calc(var(--header-h,57px)+7.5rem)] left-3 z-[65] sm:left-4">
         <OtherWish />
       </div>
       <AnimatePresence>{asking && <WishInterview key="ask" wish={wish} onClose={close} onDone={done} />}</AnimatePresence>

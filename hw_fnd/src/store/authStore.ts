@@ -18,6 +18,7 @@ import {
   removeFavorite,
   type Purpose,
   saveDefaultRegions,
+  saveGuided,
   savePurpose,
   type SellerKind,
   saveSeller,
@@ -93,6 +94,8 @@ interface AuthState {
   setSellerChat: (ok: boolean) => Promise<Result>
   /** 약관 동의 — 소셜로 가입했거나 약관이 바뀐 뒤 처음 들어왔을 때 */
   agreeTerms: () => Promise<Result>
+  /** 이용 가이드를 봤거나 생략했다 — 다음부터 저절로 뜨지 않는다 */
+  markGuided: () => Promise<void>
   /** 비매너 신고를 AI 가 판단해도 되는지 */
   setAiJudge: (ok: boolean) => Promise<Result>
   unlinkSocial: (provider: string) => Promise<Result>
@@ -331,6 +334,14 @@ export const useAuthStore = create<AuthState>()(
           } catch (err) {
             return { ok: false, error: errorText(err) }
           }
+        },
+
+        markGuided: async () => {
+          const before = get().me
+          if (!before || before.guided !== false) return
+          // 누르는 순간 닫힌다. 저장하지 못했으면 이번에만 안 뜨고 다음 로그인에 다시 뜬다
+          set({ me: { ...before, guided: true } })
+          await saveGuided().catch(() => {})
         },
 
         setAiJudge: async (ok) => {

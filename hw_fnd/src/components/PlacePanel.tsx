@@ -4,13 +4,13 @@ import { ApiError, type FavoriteSnapshot, type FavoriteType } from '../api/clien
 import { nameSize, useToast } from '../utils/sidePanel'
 import { ApiProblem } from './ApiProblem'
 import { CommuteBox } from './CommuteBox'
-import { FavoriteButton } from './FavoriteButton'
+import { type NextAction, PanelActions } from './journey/PanelActions'
 import { PanelAddress } from './PanelAddress'
 import type { PlacePanelProps, Placed } from './PlaceMapScreen'
 import { PanelClose, PanelToast, SidePanelFrame } from './SidePanelFrame'
 
 /**
- * 임대·분양 공고와 중개 매물 창의 공통 틀 — 이름·관심·닫기 / 도로명주소 / 내용 / 전체 화면으로 보기.
+ * 임대·분양 공고와 중개 매물 창의 공통 틀 — 이름·닫기 / 도로명주소 / 내용 / 전체 화면으로 보기 / 맨 아래 관심·다음 할 일.
  * 받는 중·오류·없어진 것(404)도 여기서 보인다. 내용은 다 받은 뒤에 그린다
  */
 export function PlacePanel({
@@ -18,6 +18,7 @@ export function PlacePanel({
   name,
   fullName,
   favorite,
+  next,
   menu,
   address,
   where,
@@ -36,6 +37,8 @@ export function PlacePanel({
   /** 줄이기 전 이름 — 이름에 마우스를 올리면 */
   fullName?: string | null
   favorite: { type: FavoriteType; id: string; snapshot?: FavoriteSnapshot } | null
+  /** 맨 아래 주황 단추 — 다음 할 일. 받는 중이면 undefined, 담는 것이 다음이면 null */
+  next: NextAction | null | undefined
   /** 이름 오른쪽 ⋯ (추천 카드에서는 카드의 것을 쓴다) */
   menu?: ReactNode
   address: string | null
@@ -68,7 +71,6 @@ export function PlacePanel({
               </h2>
             </div>
             {panel.swipe?.menu ?? menu}
-            {favorite && !panel.swipe && <FavoriteButton type={favorite.type} id={favorite.id} snapshot={favorite.snapshot} small />}
             {!panel.swipe && <PanelClose onClose={panel.onClose} label={`${noun} 닫기`} />}
           </div>
           {address ? (
@@ -78,6 +80,7 @@ export function PlacePanel({
           )}
         </>
       }
+      actions={error == null && <PanelActions key={favorite?.id} favorite={favorite} next={loading ? undefined : next} />}
       overlay={<PanelToast text={toast} />}
     >
       {missing ? (

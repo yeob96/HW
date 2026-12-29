@@ -12,7 +12,7 @@ import {
   setListingStatus,
 } from '../api/platform'
 import { DetailSection, DetailShell, InfoList } from '../components/DetailParts'
-import { FavoriteButton } from '../components/FavoriteButton'
+import { PanelActions, StickyActions } from '../components/journey/PanelActions'
 import { ListingAsk, ListingContact, ListingDescription, ListingFacts, ListingHistory, ListingMarket, ListingPhotos } from '../components/ListingSections'
 import { LocationPanel } from '../components/LocationPanel'
 import { MoneyField, TextAreaField } from '../components/platform/Fields'
@@ -22,6 +22,7 @@ import { mutedText, plainButton, primaryButton, smallButton } from '../component
 import { useAuthStore } from '../store/authStore'
 import { PROPERTY_LABEL, STATUS_LABEL, listingFacts, priceText } from '../utils/platformText'
 import { useAction } from '../utils/useAction'
+import { useListingNext, useListingRoom } from '../utils/useListingRoom'
 import { useLoad } from '../utils/useLoad'
 import { useRecordView } from '../utils/useRecordView'
 
@@ -40,6 +41,8 @@ function Detail({ d, reload }: { d: ListingDetail; reload: () => void }) {
   const l = d.listing
   const navigate = useNavigate()
   useRecordView('LISTING', l.id)
+  const room = useListingRoom(l.id)
+  const ask = useListingNext(room, l.broker != null)
   return (
     <>
       <header className="mt-3 flex items-start gap-3">
@@ -55,7 +58,6 @@ function Detail({ d, reload }: { d: ListingDetail; reload: () => void }) {
           <p className={`mt-1 ${mutedText}`}>{listingFacts(l)}</p>
         </div>
         <div className="flex shrink-0 items-center gap-1">
-          <FavoriteButton type="LISTING" id={l.id} variant="label" />
           {d.viewer === 'VISITOR' && <ListingMenu listing={l} onBlocked={() => navigate('/listings', { replace: true })} />}
         </div>
       </header>
@@ -69,12 +71,17 @@ function Detail({ d, reload }: { d: ListingDetail; reload: () => void }) {
           <ListingHistory d={d} />
         </div>
         <aside className="min-w-0 space-y-4">
-          {d.viewer === 'VISITOR' ? <ListingAsk d={d} /> : <SellerPanel d={d} reload={reload} />}
+          {d.viewer === 'VISITOR' ? <ListingAsk d={d} room={room} /> : <SellerPanel d={d} reload={reload} />}
           {d.viewer === 'OWNER' && !l.broker && l.status !== 'DONE' && <FindBroker d={d} reload={reload} />}
           <ListingContact d={d} />
           <LocationPanel name={l.title} address={l.address} lat={l.lat} lng={l.lng} type={l.propertyType} />
         </aside>
       </div>
+      {d.viewer === 'VISITOR' && (
+        <StickyActions>
+          <PanelActions favorite={{ type: 'LISTING', id: l.id }} next={ask} />
+        </StickyActions>
+      )}
     </>
   )
 }

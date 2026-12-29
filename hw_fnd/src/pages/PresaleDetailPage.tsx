@@ -4,7 +4,7 @@ import { type Presale, type RentalNoticeDetail, fetchPresale, fetchPresaleDetail
 import { DetailSection, DetailShell } from '../components/DetailParts'
 import { ToneDot } from '../components/EventCalendar'
 import { CommunityPanel } from '../components/CommunityPanel'
-import { FavoriteButton } from '../components/FavoriteButton'
+import { PanelActions, StickyActions } from '../components/journey/PanelActions'
 import { LocationPanel } from '../components/LocationPanel'
 import { NoticeFileButton } from '../components/NoticeFiles'
 import { NoticeImages } from '../components/NoticeImages'
@@ -69,7 +69,6 @@ function PresaleDetail({ p }: { p: Presale }) {
         {addressLine && <p className="mt-1 text-sm text-neutral-500 dark:text-neutral-400">{addressLine}</p>}
         {(fav || d?.noticeFile) && (
           <div className="mt-4 flex flex-wrap items-start gap-2">
-            {fav && <FavoriteButton type="PRESALE" id={fav.id} snapshot={fav.snapshot} variant="label" />}
             {d?.noticeFile && <NoticeFileButton file={d.noticeFile} />}
             {/* 관심과 같은 id(단지 관리번호:공고번호) — 신청 기록에서 이 상세로 돌아온다 */}
             {fav && <ApplyRecordButton noticeType="PRESALE" noticeId={fav.id} noticeTitle={p.houseName} judge={(prof) => judgePresale(p, prof)} />}
@@ -101,6 +100,14 @@ function PresaleDetail({ p }: { p: Presale }) {
           <PresaleLinks p={p} d={d} />
         </aside>
       </div>
+      {fav && (
+        <StickyActions>
+          <PanelActions
+            favorite={{ type: 'PRESALE', id: fav.id, snapshot: fav.snapshot }}
+            next={stage === 'closed' ? { label: '다른 공고 찾아보기', to: '/find/presale' } : { label: '신청 준비하기', to: `/ready/presale?id=${encodeURIComponent(fav.id)}` }}
+          />
+        </StickyActions>
+      )}
     </>
   )
 }

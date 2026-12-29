@@ -89,9 +89,9 @@ function BackLink({ to, label }: { to: string; label: string }) {
   )
 }
 
-export function DetailSection({ title, aside, children }: { title: string; aside?: ReactNode; children: ReactNode }) {
+export function DetailSection({ id, title, aside, children }: { id?: string; title: string; aside?: ReactNode; children: ReactNode }) {
   return (
-    <section aria-label={title} className="rounded-xl border border-neutral-200 bg-white p-4 sm:p-5 dark:border-neutral-800 dark:bg-neutral-800/40">
+    <section id={id} aria-label={title} className="scroll-mt-20 rounded-xl border border-neutral-200 bg-white p-4 sm:p-5 dark:border-neutral-800 dark:bg-neutral-800/40">
       <div className="mb-3 flex items-center gap-2">
         <h2 className="text-sm font-semibold text-neutral-900 dark:text-neutral-50">{title}</h2>
         {aside && <div className="ml-auto text-xs text-neutral-500 dark:text-neutral-400">{aside}</div>}

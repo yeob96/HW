@@ -125,6 +125,14 @@ public class MemberService {
 		return member;
 	}
 
+	/** 이용 가이드를 봤거나 생략했다 — 다음부터 저절로 뜨지 않는다 */
+	@Transactional
+	public Member setGuided(UUID memberId) {
+		Member member = get(memberId);
+		member.setGuided();
+		return member;
+	}
+
 	/** 비매너 신고를 AI 가 판단해도 되는지 — 거부하면 관리자가 본다 */
 	@Transactional
 	public Member setAiJudgeOk(UUID memberId, boolean ok) {

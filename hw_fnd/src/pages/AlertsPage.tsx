@@ -18,8 +18,8 @@ import {
   type CollectorStatus,
 } from '../api/client'
 import { BuyerNeeds } from '../components/platform/BuyerNeeds'
+import { LoginGate } from '../components/platform/PageParts'
 import { useCurrentUser } from '../store/authStore'
-import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
 import { useUnreadStore } from '../store/unreadStore'
 import { useLoad } from '../utils/useLoad'
 
@@ -175,7 +175,6 @@ export function AlertsPage() {
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') === 'rules' ? 'rules' : 'inbox'
   const user = useCurrentUser()
-  const openAuthModal = useUiStore((s) => s.openAuthModal)
   // 알림 API 는 토큰으로 회원을 알아본다. 여기서는 로그인 여부와 재구독 시점만 본다
   const userId = user?.memberId ?? null
 
@@ -222,16 +221,12 @@ export function AlertsPage() {
 
   if (!userId) {
     return (
-      <div className="mx-auto max-w-xl px-6 py-20 text-center">
-        <h1 className="text-lg font-semibold text-slate-900">알림</h1>
-        <p className="mt-2 text-sm text-slate-500">로그인하면 채팅과 새 매물, 공매 물건 소식을 받아 볼 수 있어요.</p>
-        <button
-          onClick={() => openAuthModal(AUTH_REQUIRED_MESSAGE)}
-          className="mt-4 cursor-pointer rounded-lg btn-accent px-4 py-2 text-sm font-medium"
-        >
-          로그인
-        </button>
-      </div>
+      <main className="mx-auto max-w-xl px-4 py-10">
+        <h1 className="mb-4 text-center text-xl font-bold">알림</h1>
+        <LoginGate text="기다리는 소식을 놓치지 마세요" points={['담아 둔 단지에 새 매물이 올라오면 알려 드려요', '채팅에 답이 오면 바로 알려 드려요', '담아 둔 공매 물건의 입찰이 마감되는 날 알려 드려요']} browse={{ label: '집 둘러보기', to: '/find' }}>
+          {null}
+        </LoginGate>
+      </main>
     )
   }
 

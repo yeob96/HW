@@ -4,8 +4,9 @@ import type { AssetProperty } from '../api/platform'
 import { formatArea } from '../utils/area'
 import { CONTRACT_LABEL, CONVERSION_PCT, MINE_LABEL, type Contract, areaGroups, changePct, contractOf, converted, dealsOf, myPrice, sameArea } from '../utils/contractPrice'
 import { formatManwon } from '../utils/format'
-import { type PanelPager, type PanelSwipe, type SheetPos, nameSize, panelIconBtn, useToast } from '../utils/sidePanel'
+import { type PanelPager, type PanelSwipe, type SheetPos, nameSize, useToast } from '../utils/sidePanel'
 import { takeAhead } from '../utils/ahead'
+import { useComplexNext } from '../utils/useComplexNext'
 import { useLoad } from '../utils/useLoad'
 import { useRecordView } from '../utils/useRecordView'
 import { ApiProblem } from './ApiProblem'
@@ -15,8 +16,8 @@ import { ComplexInfoBox } from './ComplexInfoBox'
 import { ComplexPresaleBox } from './ComplexPresaleBox'
 import { ComplexPriceChart, DealPairChart, type DealPairRow, type MonthRange, type PriceSeries, type TradeDot } from './ComplexPriceChart'
 import { SERIES_COLORS, eok } from '../utils/priceSeries'
-import { FavoriteButton } from './FavoriteButton'
 import { InfoTip } from './InfoTip'
+import { PanelActions } from './journey/PanelActions'
 import { LocationMapModal } from './LocationPanel'
 import { OnbidLocationMap } from './OnbidLocationMap'
 import { PanelAddress } from './PanelAddress'
@@ -44,7 +45,7 @@ const areaKey = (a: number) => Math.round(a * 10) / 10
 
 /**
  * 아파트 시세 지도에서 단지를 누르면 오른쪽에 뜨는 창 — 상세 화면으로 넘어가지 않고 지도 옆에서 본다.
- * 위에서부터: 단지명·알림·관심·닫기 / 주소·복사 / 최근 평균가와 매매·전세·월세 바꾸기, 평형 단추 /
+ * 맨 아래에는 늘 관심과 다음 할 일(이 단지 매물 보기). 위에서부터: 단지명·닫기 / 주소·복사 / 최근 평균가와 매매·전세·월세 바꾸기, 평형 단추 /
  * 시세 그래프(최근 3년·전체 기간·매매/전세·비교, 끌어 기간 보기)와 그 아래 그 기간의 거래 목록 / 분양 당시 정보 / 이야기(3개씩, 더보기).
  * 그래프에서 한 달을 누르거나 끌어 고르면 아래 목록이 그 기간만 보인다.
  * 비교를 켜면 있는 평형이 모두(10개까지) 골라지고 평형 단추가 여러 개 고르기로 바뀌어, 고른 평형마다 다른 색 선으로 전체 기간을 그린다.
@@ -105,6 +106,7 @@ export function ComplexSidePanel({
   const [page, setPage] = useState(0)
   const [mapOpen, setMapOpen] = useState(false)
   const [toast, setToast] = useToast()
+  const next = useComplexNext(swipe ? null : c.id)
 
   /** 거래의 전용면적 → 그 평형의 대표 면적. 84.9 와 85 처럼 1㎡ 안쪽으로 붙은 것은 한 평형이다 */
   const keyOf = useMemo(() => {
@@ -340,7 +342,7 @@ export function ComplexSidePanel({
       swipe={swipe}
       header={
         <>
-          {/* 1. 단지명 · 알림 · 관심 · 닫기 */}
+          {/* 1. 단지명 · 닫기 */}
           <div className="flex items-start gap-2">
             <div className="@container flex h-8 min-w-0 flex-1 items-center">
               <h2 title={c.aptNm} className={`min-w-0 font-bold ${nameSize(c.aptNm)}`}>
@@ -348,18 +350,7 @@ export function ComplexSidePanel({
               </h2>
             </div>
             {swipe?.menu}
-            {!swipe && (
-              <>
-                <button type="button" onClick={() => setToast('이 단지의 신규 실거래가·댓글 알림은 준비 중이에요')} aria-label="신규 실거래가·댓글 알림 받기" title="신규 실거래가·댓글 알림 받기" className={panelIconBtn}>
-                  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
-                    <path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9" />
-                    <path d="M10.3 21a1.94 1.94 0 0 0 3.4 0" />
-                  </svg>
-                </button>
-                <FavoriteButton type="COMPLEX" id={c.id} snapshot={snapshot} small />
-                <PanelClose onClose={onClose} label={pager ? '닫기 — 목록으로' : '닫기 — 지도를 읍면동으로'} />
-              </>
-            )}
+            {!swipe && <PanelClose onClose={onClose} label={pager ? '닫기 — 목록으로' : '닫기 — 지도를 읍면동으로'} />}
           </div>
           {/* 2. 도로명주소 (누르면 지번·우편번호) · 준공연도 · 복사 */}
           <PanelAddress
@@ -372,6 +363,7 @@ export function ComplexSidePanel({
           />
         </>
       }
+      actions={<PanelActions key={c.id} favorite={{ type: 'COMPLEX', id: c.id, snapshot }} next={next} keepLabel="관심에 담고 새 매물 알림 받기" />}
       overlay={
         <>
           <PanelToast text={toast} />

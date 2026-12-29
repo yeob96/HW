@@ -1,4 +1,4 @@
-import type { ReactNode, RefObject } from 'react'
+import { type ReactNode, type RefObject, useState } from 'react'
 import type { PopularPeriod } from '../api/client'
 import { FOLD_HANDLE_H, type MapStage } from '../utils/useMapStage'
 import type { ComplexMapControls } from './ComplexMap'
@@ -26,27 +26,68 @@ export function MapStagePage({ stage, title, covered, children }: { stage: MapSt
   )
 }
 
+/** 왼쪽 위 카드의 모양 — 검색 카드와 추천의 조건 카드가 같은 자리에 같은 모습으로 */
+export const COLUMN_CARD = 'rounded-2xl border border-white/60 bg-white/75 p-2.5 shadow-lg backdrop-blur-md dark:border-neutral-700/60 dark:bg-neutral-900/75'
+
 /**
- * 지도 위 — 가운데 검색창과 그 아래 한 줄(안내·단추). 빈 자리는 지도를 그대로 누를 수 있게.
- * 동 칸에 들어가거나 물건 창이 뜨면 위로 접힌다 — 손잡이만 위 메뉴 줄 바로 아래에 남는다 (내 목록은 손잡이도 없이)
+ * 왼쪽 기둥의 맨 위 카드 — 보는 방법(추천·지도) → 종류 → 지역·가격·검색어 → 안내. 위에서 아래로 읽으며 고르고, 바로 아래 목록으로 이어진다.
+ * 휴대폰은 지역을 고르면 검색 칸을 접어 한 줄만 남기고(compact), 좁은 화면에서 물건 창이 뜨면 카드를 통째로 올려 손잡이만 남긴다
  */
-export function MapSearchOverlay({ stage, search, below, listOpen }: { stage: MapStage; search: ReactNode; below: ReactNode; /** 목록 창이 열려 있는지 */ listOpen: boolean }) {
-  const { searchRef, overlayRef, overlayH, searchFolded, canFold, bare, toggleSearch } = stage
+export function MapSearchOverlay({ stage, views, lead, search, below }: { stage: MapStage; /** 보는 방법 — 늘 첫 줄 */ views: ReactNode; /** 종류 고르기 (공매·경매, 매매·전세·월세) */ lead?: ReactNode; search: ReactNode; /** 안내와 단추 */ below: ReactNode }) {
+  const { searchRef, overlayRef, overlayH, searchFolded, canFold, canCompact, compact, toggleSearch } = stage
+  // 접었다 펴는 동안에는 자르고, 다 펴진 뒤에는 고르는 창(지역·가격)이 카드 밖으로 열리게
+  const [settled, setSettled] = useState(!compact)
+  const [was, setWas] = useState(compact)
+  if (compact !== was) {
+    setWas(compact)
+    setSettled(false)
+  }
   return (
     <div
       ref={overlayRef}
-      style={{ transform: searchFolded ? `translateY(-${Math.max(overlayH - (bare ? 0 : FOLD_HANDLE_H), 0)}px)` : undefined }}
-      className={`pointer-events-none absolute inset-x-0 top-0 z-[70] flex flex-col gap-2 p-3 pr-16 transition-transform duration-500 ease-out sm:p-4 sm:pr-[72px] min-[1040px]:pr-4 ${canFold ? 'pb-0!' : ''}`}
+      style={{ transform: searchFolded ? `translateY(-${Math.max(overlayH - FOLD_HANDLE_H, 0)}px)` : undefined }}
+      // 휴대폰은 오른쪽에 지도 설정 단추 자리를 비우고, 넓은 화면은 목록 창과 같은 너비의 왼쪽 기둥
+      className={`pointer-events-none absolute top-0 left-0 z-[70] flex w-full flex-col p-3 pr-16 transition-transform duration-500 ease-out sm:w-[calc(var(--list-w)+2rem)] sm:p-4 ${canFold ? 'pb-0!' : ''}`}
     >
-      <div className={`pointer-events-auto mx-auto w-full max-w-(--search-w) transition-opacity duration-500 ${searchFolded ? 'pointer-events-none! opacity-0' : ''}`} inert={searchFolded}>
-        <div ref={searchRef}>{search}</div>
-        {below && (
-          // 목록 창이 열려 있으면 오른쪽 끝으로 — 가운데에 두면 좁은 창에서 목록 머리를 덮는다
-          <div className={`mt-2 flex flex-wrap items-center justify-center gap-1.5 ${listOpen ? 'sm:justify-end' : ''}`}>{below}</div>
-        )}
-      </div>
-      {/* 손잡이 — 누르면 검색창이 내려오고, 다시 누르면 올라간다 */}
-      {canFold && !bare && (
+      <section
+        ref={searchRef}
+        inert={searchFolded}
+        className={`pointer-events-auto ${COLUMN_CARD} transition-opacity duration-500 ${searchFolded ? 'pointer-events-none! opacity-0' : ''}`}
+      >
+        <div className="flex items-center gap-2">
+          {views}
+          {canCompact && (
+            <button
+              type="button"
+              onClick={toggleSearch}
+              aria-expanded={!compact}
+              className="flex h-9 shrink-0 cursor-pointer items-center gap-1 rounded-xl px-2.5 text-xs font-semibold text-neutral-600 hover:bg-neutral-500/12 dark:text-neutral-300"
+            >
+              <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
+                {compact ? <path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14m9 16-4-4" /> : <path d="m6 15 6-6 6 6" />}
+              </svg>
+              <span>{compact ? '검색' : '접기'}</span>
+            </button>
+          )}
+        </div>
+        <div
+          inert={compact}
+          onTransitionEnd={(e) => {
+            if (e.target === e.currentTarget && !compact) setSettled(true)
+          }}
+          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${compact ? 'grid-rows-[0fr] opacity-0' : 'grid-rows-[1fr] opacity-100'}`}
+        >
+          <div className={`min-h-0 ${settled && !compact ? 'overflow-visible' : 'overflow-hidden'}`}>
+            <div className="space-y-2 pt-2">
+              {lead}
+              {search}
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5 empty:hidden">{below}</div>
+            </div>
+          </div>
+        </div>
+      </section>
+      {/* 손잡이 — 누르면 검색 카드가 내려오고, 다시 누르면 올라간다 */}
+      {canFold && (
         <button
           type="button"
           onClick={toggleSearch}
@@ -54,7 +95,7 @@ export function MapSearchOverlay({ stage, search, below, listOpen }: { stage: Ma
           aria-label={searchFolded ? '검색창 펼치기' : '검색창 접기'}
           title={searchFolded ? '검색창 펼치기' : '검색창 접기'}
           style={{ height: FOLD_HANDLE_H }}
-          className="pointer-events-auto mx-auto -mt-2 flex cursor-pointer items-center gap-1 rounded-b-xl border border-t-0 border-white/50 bg-white/70 px-4 text-xs font-medium text-neutral-600 shadow-md backdrop-blur-md transition-colors hover:bg-white/90 hover:text-neutral-900 dark:border-neutral-700/50 dark:bg-neutral-900/70 dark:text-neutral-300 dark:hover:bg-neutral-900/90 dark:hover:text-neutral-50"
+          className="pointer-events-auto mx-auto flex cursor-pointer items-center gap-1 rounded-b-xl border border-t-0 border-white/50 bg-white/70 px-4 text-xs font-medium text-neutral-600 shadow-md backdrop-blur-md transition-colors hover:bg-white/90 hover:text-neutral-900 dark:border-neutral-700/50 dark:bg-neutral-900/70 dark:text-neutral-300 dark:hover:bg-neutral-900/90 dark:hover:text-neutral-50"
         >
           {searchFolded && <span>검색</span>}
           <svg viewBox="0 0 24 24" className={`size-4 transition-transform duration-300 ${searchFolded ? '' : 'rotate-180'}`} fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden>
@@ -66,20 +107,20 @@ export function MapSearchOverlay({ stage, search, below, listOpen }: { stage: Ma
   )
 }
 
-/** 검색창 아래 한 줄 안내 */
+/** 검색 칸 아래 한 줄 안내 — 다음에 무엇을 누르면 되는지 */
 export function MapStatus({ children }: { children: ReactNode }) {
   return (
     // 좁은 화면에서는 두 줄로 — 말줄임표로 자르면 '눌러 보세요' 같은 할 일이 사라진다
-    <p className="w-fit max-w-full rounded-2xl bg-white/70 px-3 py-1 text-xs break-keep text-neutral-600 shadow-sm backdrop-blur-md dark:bg-neutral-900/70 dark:text-neutral-300" role="status">
+    <p className="w-full px-1 text-xs leading-relaxed break-keep text-neutral-600 dark:text-neutral-300" role="status">
       {children}
     </p>
   )
 }
 
-/** 검색창 아래 줄 맨 앞의 종류 고르기 — 공매 | 경매 */
+/** 종류 고르기 — 공매 | 경매, 매매 | 전세 | 월세. 보는 방법 바로 아래, 검색 칸 위 */
 export function MapKindSwitch<K extends string>({ label, kinds, value, onChange }: { label: string; kinds: readonly (readonly [K, string])[]; value: K; onChange: (kind: K) => void }) {
   return (
-    <div role="radiogroup" aria-label={label} className="flex rounded-full bg-white/70 p-0.5 shadow-sm backdrop-blur-md dark:bg-neutral-900/70">
+    <div role="radiogroup" aria-label={label} className="flex flex-wrap gap-1.5">
       {kinds.map(([k, text]) => (
         <button
           key={k}
@@ -87,7 +128,11 @@ export function MapKindSwitch<K extends string>({ label, kinds, value, onChange 
           role="radio"
           aria-checked={k === value}
           onClick={() => k !== value && onChange(k)}
-          className={`cursor-pointer rounded-full px-3 py-0.5 text-xs font-semibold transition-colors ${k === value ? 'bg-orange-500 text-white' : 'text-neutral-600 hover:text-neutral-900 dark:text-neutral-300 dark:hover:text-neutral-50'}`}
+          className={`cursor-pointer rounded-full border px-3 py-1 text-xs whitespace-nowrap transition-colors ${
+            k === value
+              ? 'border-orange-500 bg-orange-500/10 font-bold text-orange-700 dark:border-orange-400 dark:text-orange-300'
+              : 'border-neutral-300/80 font-medium text-neutral-600 hover:border-neutral-500 hover:text-neutral-900 dark:border-neutral-600/80 dark:text-neutral-300 dark:hover:text-neutral-50'
+          }`}
         >
           {text}
         </button>
@@ -107,7 +152,7 @@ export function MineEntryButton({ children, onClick }: { children: ReactNode; on
 
 /**
  * 오른쪽 위 지도 설정(톱니)과, 물건을 골랐을 때의 도는 지도 멈춤·다시 시작·나침반.
- * 설정은 검색창을 접고 물건 창이 떠 있으면 숨긴다 — 물건 창이 손잡이 아래로 내려올 때 설정 단추 윗머리만 삐져나왔다.
+ * 설정은 물건 창이 그 자리를 덮으면 숨긴다 (좁은 화면에서 검색 카드를 다시 내리면 돌아온다).
  * 멈춤 단추는 물건 창을 위까지 펼치면 설정 단추처럼 위로 올라가 사라진다
  */
 export function MapCorner({
@@ -129,12 +174,12 @@ export function MapCorner({
   onRail: (on: boolean) => void
   extra?: MapTool[]
 }) {
-  const hidden = stage.searchFolded && picked
+  const hidden = picked && (stage.searchFolded || !stage.narrow)
   return (
     <>
       <div
         inert={hidden}
-        className={`absolute top-[22px] right-3 z-50 rounded-lg shadow-lg transition-[opacity,translate] duration-500 ease-out sm:top-[26px] sm:right-4 ${hidden ? 'pointer-events-none -translate-y-14 opacity-0' : ''}`}
+        className={`absolute top-3 right-3 z-50 rounded-lg shadow-lg transition-[opacity,translate] duration-500 ease-out sm:top-4 sm:right-4 ${hidden ? 'pointer-events-none -translate-y-14 opacity-0' : ''}`}
       >
         <MapToolsMenu controls={controls} zoom={false} rail={rail} onRail={onRail} extra={extra} onOpenChange={stage.setToolsOpen} />
       </div>
@@ -163,7 +208,7 @@ export function AreaTag({ city, name, count, unit, current }: { /** 같은 시�
 export const miniSelect =
   'h-7 shrink-0 cursor-pointer rounded-lg border border-neutral-300/70 bg-white/70 px-1.5 text-xs text-neutral-700 outline-none focus:border-orange-500 dark:border-neutral-600/70 dark:bg-neutral-800/70 dark:text-neutral-200'
 
-/** 왼쪽 목록 창 — 시군구를 고르면 왼쪽에서 스르륵. 많이 비치게. 휴대폰은 아래 반 */
+/** 왼쪽 목록 창 — 시군구를 고르면 검색 카드 아래로 왼쪽에서 스르륵. 많이 비치게. 휴대폰은 아래 반 */
 export function MapListPanel<S extends string>({
   label,
   shown,

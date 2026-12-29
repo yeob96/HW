@@ -4,6 +4,7 @@ import { AppHeader } from './components/AppHeader'
 import { AuthModal } from './components/AuthModal'
 import { PendingSocialLinker } from './components/PendingSocialLinker'
 import { SellerChatPrompt } from './components/SellerChatPrompt'
+import { GuideDialog } from './components/journey/GuideDialog'
 import { AccountNotices } from './components/safety/AccountNotices'
 import { SafetyDialogs } from './components/safety/SafetyDialogs'
 import { AiConnectPage } from './pages/AiConnectPage'
@@ -20,6 +21,7 @@ import { FindHome, FindPage } from './pages/FindPage'
 import { HealthPage } from './pages/HealthPage'
 import { InquiriesPage } from './pages/InquiriesPage'
 import { InvestPage } from './pages/InvestPage'
+import { ReadyPage } from './pages/ReadyPage'
 import { JevSearchPage } from './pages/JevSearchPage'
 import { LegalPage } from './pages/LegalPage'
 import { ListingDetailPage } from './pages/ListingDetailPage'
@@ -95,6 +97,7 @@ function App() {
         <Route path="/broker" element={<Navigate to="/profile?tab=seller" replace />} />
         <Route path="/purpose" element={<Navigate to="/find" replace />} />
         <Route path="/invest" element={<InvestPage />} />
+        <Route path="/ready/:kind" element={<ReadyPage />} />
         <Route path="/listings" element={<ListingsPage />} />
         <Route path="/listings/new" element={<ListingFormPage />} />
         <Route path="/listings/:id" element={<ListingDetailPage />} />
@@ -125,6 +128,7 @@ function App() {
       <SellerChatPrompt />
       <SafetyDialogs />
       <AccountNotices />
+      <GuideDialog />
     </>
   )
 }

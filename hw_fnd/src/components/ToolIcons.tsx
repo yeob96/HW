@@ -31,11 +31,3 @@ export const SearchPlusIcon = () =>
       <path d="m20 20-3.5-3.5M11 8v6M8 11h6" />
     </>,
   )
-export const ScaleIcon = () => icon(<path d="M12 4v16M8 20h8M5 7h14M5 7l-3 7a3.5 3.5 0 0 0 6 0zM19 7l-3 7a3.5 3.5 0 0 0 6 0z" />)
-export const DocCheckIcon = () =>
-  icon(
-    <>
-      <path d="M14 3H6v18h12V7z" />
-      <path d="M14 3v4h4M9 14l2 2 4-4" />
-    </>,
-  )

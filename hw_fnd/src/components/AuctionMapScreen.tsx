@@ -1,5 +1,4 @@
 import { type Dispatch, type SetStateAction, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
 import { type OnbidPlace, fetchOnbidOrgs, fetchOnbidPlaces, fetchPopularAuctions } from '../api/client'
 import { DEFAULT_USAGES, EMPTY, type Filters, detailCount, sameSet, toSearch } from '../utils/auctionFilters'
 import { formatWon } from '../utils/format'
@@ -17,7 +16,7 @@ import { PlaceMapScreen, type PlaceRow } from './PlaceMapScreen'
 import { TopTenCell } from './PopularPanel'
 import { PriceRangePicker } from './PriceRangePicker'
 import { PanelToast } from './SidePanelFrame'
-import { BellIcon, CardsIcon, DocCheckIcon, ListIcon, ScaleIcon } from './ToolIcons'
+import { BellIcon, CardsIcon, ListIcon } from './ToolIcons'
 
 /** area — 이름에서 뗀 동네 (문산읍 선유리) */
 type AuctionPlace = MapPlace & { area: string | null } & Pick<OnbidPlace, 'usage' | 'kind' | 'price' | 'ratio' | 'failed' | 'endAt' | 'warning' | 'rent'>
@@ -94,7 +93,6 @@ export function AuctionMapScreen({
   /** 카드·목록으로 — 보고 있는 지역을 조건으로 가져간다 */
   onView: (view: 'card' | 'list', areas: string[]) => void
 }) {
-  const navigate = useNavigate()
   const court = kind === 'court'
   const [showDetail, setShowDetail] = useState(false)
   const update = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }))
@@ -183,8 +181,6 @@ export function AuctionMapScreen({
       tools={(here) => [
         { key: 'card', label: '카드로 보기', onClick: () => onView('card', here), children: <CardsIcon /> },
         { key: 'list', label: '목록으로 보기', onClick: () => onView('list', here), children: <ListIcon /> },
-        { key: 'invest', label: '공매 추천·내 물건', onClick: () => navigate('/invest'), children: <ScaleIcon /> },
-        { key: 'analysis', label: '등기 권리분석', onClick: () => navigate('/analysis'), children: <DocCheckIcon /> },
         {
           key: 'alert',
           label: alert.label,

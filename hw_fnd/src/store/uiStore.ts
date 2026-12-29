@@ -11,6 +11,14 @@ interface UiState {
   sellerChatOpen: boolean
   askSellerChat: () => void
   closeSellerChat: () => void
+  /** 이용 가이드를 다시 열었는지 (첫 로그인에는 저절로 뜬다) */
+  guideOpen: boolean
+  openGuide: () => void
+  closeGuide: () => void
+  /** 가이드를 막 마쳐 진행 순서 줄을 한 번 가리켜 주는 중 */
+  journeyPointed: boolean
+  pointJourney: () => void
+  unpointJourney: () => void
 }
 
 /** 로그인 모달을 아무 화면에서나 열고 닫기 위한 전역 UI 상태. */
@@ -22,4 +30,10 @@ export const useUiStore = create<UiState>((set) => ({
   sellerChatOpen: false,
   askSellerChat: () => set({ sellerChatOpen: true }),
   closeSellerChat: () => set({ sellerChatOpen: false }),
+  guideOpen: false,
+  openGuide: () => set({ guideOpen: true }),
+  closeGuide: () => set({ guideOpen: false }),
+  journeyPointed: false,
+  pointJourney: () => set({ journeyPointed: true }),
+  unpointJourney: () => set({ journeyPointed: false }),
 }))

@@ -18,7 +18,11 @@ import { useLoad } from '../utils/useLoad'
 export function AssetPage() {
   return (
     <Page title="부동산 관리" summary="지금 사는 집과 가진 부동산·분양권의 시세, 계약 만기, 매달 드는 돈을 한곳에서 봐요.">
-      <LoginGate text="로그인하면 내 집이 얼마나 올랐는지, 전월세 계약이 언제 끝나는지, 매달 얼마가 나가는지 모아 볼 수 있어요.">
+      <LoginGate
+        text="내 집과 계약을 한곳에서 관리하세요"
+        points={['내 집이 산 값보다 얼마나 올랐는지 봐요', '전월세 계약이 끝나기 전에 미리 알려 드려요', '대출 이자와 분양권 낼 날짜를 달마다 정리해요']}
+        browse={{ label: '아파트 시세 보기', to: '/apt' }}
+      >
         <Assets />
       </LoginGate>
     </Page>

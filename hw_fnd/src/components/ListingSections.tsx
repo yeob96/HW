@@ -1,10 +1,9 @@
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { type ListingDetail, fetchInquiries, openInquiry } from '../api/platform'
-import { useCurrentUser } from '../store/authStore'
+import { type InquiryRoom, type ListingDetail, openInquiry } from '../api/platform'
 import { formatDate, formatWon } from '../utils/format'
-import { useLoad } from '../utils/useLoad'
 import { STATUS_LABEL, areaText, diffText, floorText, priceText } from '../utils/platformText'
+import { LISTING_ASK_ID } from '../utils/useListingRoom'
 import { DetailSection, InfoList } from './DetailParts'
 import { ChatComposer } from './platform/ChatComposer'
 import { ListingPhoto } from './platform/ListingCardItem'
@@ -102,14 +101,10 @@ export function ListingHistory({ d }: { d: ListingDetail }) {
 const QUICK = ['아직 거래할 수 있나요?', '보러 가도 될까요?', '가격 조정이 되나요?'] as const
 
 /** 구매자 — 채팅·방문 신청·가격 제안 */
-export function ListingAsk({ d }: { d: ListingDetail }) {
+export function ListingAsk({ d, room }: { d: ListingDetail; /** 이미 물어본 매물이면 그 대화 (useListingRoom) */ room: InquiryRoom | null }) {
   const navigate = useNavigate()
-  const user = useCurrentUser()
-  // 이미 물어본 매물이면 그 대화로 가는 길을 보인다
-  const { data: rooms } = useLoad(user ? `${user.memberId}#${d.listing.id}` : null, fetchInquiries)
-  const room = rooms?.find((r) => r.side === 'BUYER' && r.listing.id === d.listing.id)
   return (
-    <DetailSection title={d.listing.broker ? '중개사와 채팅' : '집주인과 채팅'}>
+    <DetailSection id={LISTING_ASK_ID} title={d.listing.broker ? '중개사와 채팅' : '집주인과 채팅'}>
       <LoginGate plain text="로그인하면 채팅하고, 방문 신청과 가격 제안을 할 수 있어요.">
         {room ? (
           <Link to={`/inquiries/${room.id}`} className={`${primaryButton} w-full`}>

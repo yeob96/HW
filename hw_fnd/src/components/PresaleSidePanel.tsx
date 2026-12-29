@@ -48,6 +48,7 @@ export function PresaleSidePanel({ id, title, placed, savedAddress = null, ...pa
       name={name}
       fullName={p?.houseName}
       favorite={{ type: 'PRESALE', id: noticeId, snapshot: fav?.snapshot }}
+      next={stage?.stage === 'closed' ? { label: '다른 공고 찾아보기', to: '/find/presale' } : { label: '신청 준비하기', to: `/ready/presale?id=${encodeURIComponent(noticeId)}` }}
       address={picked?.address ?? facts?.address ?? (p || loaded.loading ? null : savedAddress)}
       where={p && (extra.loading ? '주소를 찾는 중…' : whereOf(p.area))}
       loading={loaded.loading}

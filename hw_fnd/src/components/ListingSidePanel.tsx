@@ -3,6 +3,7 @@ import { fetchListing } from '../api/platform'
 import { useCurrentUser } from '../store/authStore'
 import { PROPERTY_LABEL, STATUS_LABEL, TRADE_LABEL, listingFacts, priceText } from '../utils/platformText'
 import { takeAhead } from '../utils/ahead'
+import { useListingNext, useListingRoom } from '../utils/useListingRoom'
 import { useLoad } from '../utils/useLoad'
 import { pointOf } from '../utils/myPlaces'
 import { useRecordView } from '../utils/useRecordView'
@@ -22,6 +23,8 @@ export function ListingSidePanel({ id, title, placed, savedAddress = null, ...pa
   const l = d?.listing
   useRecordView('LISTING', l?.id)
   const mine = d != null && d.viewer !== 'VISITOR'
+  const room = useListingRoom(id)
+  const ask = useListingNext(room, l?.broker != null)
 
   return (
     <PlacePanel
@@ -29,7 +32,8 @@ export function ListingSidePanel({ id, title, placed, savedAddress = null, ...pa
       noun="매물 창"
       placed={placed}
       name={l?.title ?? title ?? '매물'}
-      favorite={{ type: 'LISTING', id }}
+      favorite={mine ? null : { type: 'LISTING', id }}
+      next={mine ? { label: '내 매물 관리하기', to: favoriteHref('LISTING', id) } : ask}
       menu={l && !mine && <ListingMenu listing={l} onBlocked={panel.onClose} onOpen={() => panel.pos === 'down' && panel.onMove('half')} />}
       address={l ? l.address : loaded.loading ? null : savedAddress}
       loading={loaded.loading}
@@ -54,7 +58,7 @@ export function ListingSidePanel({ id, title, placed, savedAddress = null, ...pa
           <ListingDescription d={d} />
           <ListingHistory d={d} />
           <ListingContact d={d} />
-          {!mine && <ListingAsk d={d} />}
+          {!mine && <ListingAsk d={d} room={room} />}
         </>
       )}
     </PlacePanel>

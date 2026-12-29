@@ -18,6 +18,7 @@ import { FavoriteButton } from './FavoriteButton'
 import type { IsoPick, IsoRegions } from './isoMap'
 import { Pager } from './ListPager'
 import { FindSwitch } from './find/FindSwitch'
+import { WishInvite } from './find/WishInvite'
 import { MapLoading } from './MapLoading'
 import { AreaTag, MapCorner, MapListPanel, MapSearchOverlay, MapStagePage, MapStatus, MineEntryButton, TopTenRow } from './MapStageParts'
 import type { MapTool } from './MapToolsMenu'
@@ -212,13 +213,12 @@ export function PlaceMapScreen<T extends MapPlace>({
     controls: mapControls,
     pickedId: openId,
     placeKey: `${mine}|${area}`,
-    foldable: area != null || mine,
     listOpen: city != null,
     bare: mine,
     paged: flipping.length > 1,
     tools: 2 + extra.length,
   })
-  const { narrow, listYields, panelTop } = stage
+  const { narrow, listYields, panelTop, listTop } = stage
 
   // 철도 노선도 — 시군구로 들어가면 저절로. 단추로 고른 뜻은 저절로와 같아지게 누를 때까지 이어진다 (시세 지도와 같다)
   const [railPref, setRailPref] = useState<boolean | null>(null)
@@ -530,7 +530,8 @@ export function PlaceMapScreen<T extends MapPlace>({
 
       <MapSearchOverlay
         stage={stage}
-        listOpen={city != null}
+        views={way}
+        lead={lead?.(closeItem)}
         search={search(
           <RegionMultiPicker
             regions={tree}
@@ -545,8 +546,6 @@ export function PlaceMapScreen<T extends MapPlace>({
         )}
         below={
           <>
-            {way}
-            {lead?.(closeItem)}
             {status && <MapStatus>{status}</MapStatus>}
             {!mine && mineCount > 0 && <MineEntryButton onClick={enterMine}>내 관심 {mineCount} 보기</MineEntryButton>}
             {error != null && !city && (
@@ -558,8 +557,8 @@ export function PlaceMapScreen<T extends MapPlace>({
         }
       />
 
-      {/* 내 관심을 보는 동안에는 검색창이 없다 — 추천으로 가는 단추만 빈 자리 위쪽에 */}
-      {mine && <div className={`absolute z-[41] ${stage.besideList}`}>{way}</div>}
+      {/* 전국·시도를 보는 동안만 — 지역을 고르면 그 자리는 목록이 쓴다 */}
+      {!city && !mine && openId == null && <WishInvite kind={tab === 'listings' ? 'home' : tab} top={listTop} />}
 
       {hoveredArea && <AreaTag name={hoveredArea.name} count={hoveredArea.count} unit={unit} current={hoverArea === area} />}
 
@@ -579,7 +578,7 @@ export function PlaceMapScreen<T extends MapPlace>({
           counts={{ favorites: favorites?.length ?? null }}
           activeKey={openId && `${kind}:${openId}`}
           shown={mine && !listYields}
-          top={panelTop}
+          top={listTop}
           onKind={enterMine}
           onPick={(item) => item.id !== openId && openItem(item)}
           onHover={(key) => setHoverId(key && key.slice(kind.length + 1))}
@@ -597,7 +596,7 @@ export function PlaceMapScreen<T extends MapPlace>({
       <MapListPanel
         label="고른 시군구 물건 목록"
         shown={city != null && !listYields}
-        top={panelTop}
+        top={listTop}
         eyebrow={[shownCity?.sido, wideHere.length > 0 && `전역 공고 ${wideHere.length.toLocaleString()}`].filter(Boolean).join(' · ')}
         eyebrowTitle={wideHere.length > 0 ? `시군구를 정하지 않은 공고(시도 전체·전국) ${wideHere.length}건을 목록 끝에 함께 보여요` : undefined}
         title={shownCity?.name}
