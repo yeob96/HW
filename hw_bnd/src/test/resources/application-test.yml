@@ -9,7 +9,8 @@ spring:
     password: ''
   jpa:
     hibernate:
-      ddl-auto: create-drop
+      # create-drop 이면 오래된 테스트 서버가 닫힐 때 함께 쓰는 DB 의 테이블까지 지운다
+      ddl-auto: create
     open-in-view: false
   h2:
     console:

@@ -62,6 +62,11 @@ tasks.named('test') {
 	// 기본 프로파일이 oracle 이라, 테스트가 실제 DB 에 붙지 않도록 test 프로파일(H2 인메모리)로 고정한다.
 	// 시스템 속성은 .env 의 SPRING_PROFILES_ACTIVE 보다 우선한다
 	systemProperty 'spring.profiles.active', 'test'
+	// 설정이 다른 테스트마다 서버를 새로 띄워 쌓아 둔다 — 기본 512MB 로는 모자라 끝나지 않는다. 넷까지만 두고 오래된 것부터 닫는다
+	maxHeapSize = '1g'
+	systemProperty 'spring.test.context.cache.maxSize', '4'
+	// 빨리 돌리려면 ./gradlew test -PtestForks=2 (자바를 둘 띄워 나눠 돈다. DB 는 자바마다 따로다)
+	maxParallelForks = (findProperty('testForks') ?: 1) as int
 	// 테스트가 끝나면 커버리지 보고서를 바로 만든다 (build/reports/jacoco/test/html/index.html)
 	finalizedBy tasks.named('jacocoTestReport')
 }
