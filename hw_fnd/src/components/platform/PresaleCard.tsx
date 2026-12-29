@@ -88,7 +88,7 @@ export function PresaleCard({ item: i, open: opened, onEdit, onDeleted }: { item
               {r.interestMode === 'MONTHLY' && i.interestSoFar > 0 && <Line name="낸 이자 (어림)" value={formatWon(i.interestSoFar)} />}
             </ul>
             <ul className="mt-3 space-y-1.5 border-t border-neutral-100 pt-3 text-sm empty:hidden dark:border-neutral-800">
-              {next && <Line name={`다음에 낼 돈 · ${dot(next.dueOn)} (${until(next.dueOn, today)})`} value={formatWon(next.amount)} note={next.loan > 0 ? (next.loan === next.amount ? '모두 대출로' : `이 가운데 대출 ${formatWon(next.loan)}`) : undefined} />}
+              {next && <Line name={<>다음에 낼 돈 · <span className="whitespace-nowrap">{`${dot(next.dueOn)} (${until(next.dueOn, today)})`}</span></>} value={formatWon(next.amount)} note={next.loan > 0 ? (next.loan === next.amount ? '모두 대출로' : `이 가운데 대출 ${formatWon(next.loan)}`) : undefined} />}
               {!moved && <Line name="입주 때 정리할 돈" value={formatWon(i.atMoveIn)} note={i.loanTotal > 0 ? `잔금 + 중도금 대출${r.interestMode !== 'DEFERRED' ? '' : i.rateKnown ? ' + 이자' : ' (이자 빼고)'}` : '잔금'} />}
             </ul>
           </div>
@@ -137,7 +137,7 @@ function Fact({ name, tip, children }: { name: string; tip?: ReactNode; children
   )
 }
 
-function Line({ name, value, note, mark }: { name: string; value: string; note?: string; mark?: string }) {
+function Line({ name, value, note, mark }: { name: ReactNode; value: string; note?: string; mark?: string }) {
   return (
     <li className="flex items-baseline gap-2">
       {mark && <span className="size-2.5 shrink-0 self-center rounded-sm" style={{ background: mark }} aria-hidden />}
