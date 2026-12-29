@@ -125,6 +125,11 @@ public class MarketTradeService {
 		return attempt(api, () -> sync.ensureHouseRents(kind.name(), lawdCd, RtmsSyncService.monthsBack(months + 1)));
 	}
 
+	/** 아파트 전월세의 최근 {@code months} 개월을 맞춘다 (처음 보는 시군구만 기다린다). 받지 못하면 사유를 돌려준다 */
+	PublicApiException refreshAptRents(String lawdCd, int months) {
+		return attempt(MolitClient.RENT_API, () -> sync.ensureRents(lawdCd, RtmsSyncService.monthsBack(months + 1)));
+	}
+
 	/** 매매의 최근 {@code months} 개월을 맞춘다. 받지 못하면 사유를 돌려준다 */
 	PublicApiException refreshSales(Kind kind, String lawdCd, int months) {
 		return refresh(kind, lawdCd, RtmsSyncService.monthsBack(months + 1));

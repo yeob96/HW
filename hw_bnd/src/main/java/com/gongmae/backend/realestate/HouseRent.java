@@ -83,6 +83,26 @@ public class HouseRent extends AssignedIdEntity<UUID> {
 		this.dealDate = row.dealDate();
 	}
 
+	public String getKind() {
+		return kind;
+	}
+
+	public String getLawdCd() {
+		return lawdCd;
+	}
+
+	public String getName() {
+		return name;
+	}
+
+	public Integer getBuildYear() {
+		return buildYear;
+	}
+
+	public Integer getFloor() {
+		return floor;
+	}
+
 	public String getUmdNm() {
 		return umdNm;
 	}

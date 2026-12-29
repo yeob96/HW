@@ -103,6 +103,11 @@ public class GeocodeService {
 	 * 카카오 키 오류 등으로 못 찾은 주소는 결과에 empty 로 둔다
 	 */
 	public java.util.Map<String, Optional<KakaoLocalClient.LatLng>> addresses(Collection<String> queries) {
+		return addresses(queries, Integer.MAX_VALUE);
+	}
+
+	/** @param maxNew 캐시에 없는 주소는 앞에서부터 이만큼만 새로 찾는다 — 못 찾아본 주소는 결과에 키가 없다 */
+	public java.util.Map<String, Optional<KakaoLocalClient.LatLng>> addresses(Collection<String> queries, int maxNew) {
 		java.util.Map<String, String> keyOf = new java.util.LinkedHashMap<>();
 		for (String q : queries) {
 			String key = "A:" + q;
@@ -119,7 +124,7 @@ public class GeocodeService {
 			GeoCache g = hits.get(e.getValue());
 			if (g != null) {
 				out.put(e.getKey(), g.found() ? Optional.of(new KakaoLocalClient.LatLng(g.getLat(), g.getLng())) : Optional.empty());
-			} else {
+			} else if (missing.size() < maxNew) {
 				missing.put(e.getKey(), CompletableFuture.supplyAsync(() -> {
 					try {
 						return cached(e.getKey(), true);

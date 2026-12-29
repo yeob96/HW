@@ -14,6 +14,7 @@ import com.gongmae.backend.realestate.AptComplexRepository;
 import com.gongmae.backend.realestate.HouseDealService;
 import com.gongmae.backend.realestate.KakaoLocalClient;
 import com.gongmae.backend.realestate.MarketTradeService;
+import com.gongmae.backend.realestate.StudioRentService;
 
 /** 내 집·매물을 적을 때 자리 고르기 — 주소·건물 이름 검색, 지도에서 누른 자리의 주소, 그 자리의 아파트 단지 */
 @RestController
@@ -35,13 +36,15 @@ public class PlaceController {
 	private final AptComplexRepository complexes;
 	private final RegionResolver regions;
 	private final HouseDealService houseDeals;
+	private final StudioRentService studioRents;
 
 	public PlaceController(KakaoLocalClient kakao, AptComplexRepository complexes, RegionResolver regions,
-			HouseDealService houseDeals) {
+			HouseDealService houseDeals, StudioRentService studioRents) {
 		this.kakao = kakao;
 		this.complexes = complexes;
 		this.regions = regions;
 		this.houseDeals = houseDeals;
+		this.studioRents = studioRents;
 	}
 
 	@GetMapping("/search")
@@ -77,6 +80,12 @@ public class PlaceController {
 						c.sameLot()))
 				.toList())
 				.orElseGet(List::of);
+	}
+
+	/** 원룸·작은 집 — 시군구의 오피스텔·연립다세대 전월세를 건물마다. 로그인하지 않아도 된다 */
+	@GetMapping("/studio-rents")
+	public StudioRentService.Rents studioRents(@RequestParam String code) {
+		return studioRents.inCity(code.strip());
 	}
 
 	/** 빌라·오피스텔 — 그 주소의 동네에서 최근에 거래된 매매(rent=false) 또는 전월세(rent=true) */

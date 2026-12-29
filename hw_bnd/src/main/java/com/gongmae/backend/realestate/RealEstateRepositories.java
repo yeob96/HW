@@ -45,6 +45,15 @@ interface AptRentRepository extends JpaRepository<AptRent, java.util.UUID> {
 			where r.lawdCd in :lawdCds and r.dealDate >= :from and (r.contractType is null or r.contractType <> '갱신')
 			""")
 	List<Object[]> findNewLeases(@Param("lawdCds") Collection<String> lawdCds, @Param("from") LocalDate from);
+
+	/** 작은 집(소형 아파트·도시형 생활주택)의 새 전월세 — [complexId, 계약일, 면적, 층, 보증금, 월세] */
+	@Query("""
+			select r.complexId, r.dealDate, r.area, r.floor, r.deposit, r.monthlyRent from AptRent r
+			where r.lawdCd in :lawdCds and r.dealDate >= :from and r.area <= :maxArea
+			and (r.contractType is null or r.contractType <> '갱신')
+			""")
+	List<Object[]> findSmallLeases(@Param("lawdCds") Collection<String> lawdCds, @Param("from") LocalDate from,
+			@Param("maxArea") double maxArea);
 }
 
 interface HouseTradeRepository extends JpaRepository<HouseTrade, java.util.UUID> {
@@ -73,6 +82,11 @@ interface HouseRentRepository extends JpaRepository<HouseRent, java.util.UUID> {
 	@Query("select r from HouseRent r where r.kind = :kind and r.lawdCd = :lawdCd and r.umdNm = :umdNm and r.dealDate >= :from")
 	List<HouseRent> findInTown(@Param("kind") String kind, @Param("lawdCd") String lawdCd,
 			@Param("umdNm") String umdNm, @Param("from") LocalDate from);
+
+	/** 시군구의 작은 집(원룸) 거래 — 오피스텔과 연립다세대 함께 */
+	@Query("select r from HouseRent r where r.lawdCd in :lawdCds and r.dealDate >= :from and r.area <= :maxArea")
+	List<HouseRent> findSmall(@Param("lawdCds") Collection<String> lawdCds, @Param("from") LocalDate from,
+			@Param("maxArea") double maxArea);
 }
 
 interface RtmsSyncLogRepository extends JpaRepository<RtmsSyncLog, String> {
