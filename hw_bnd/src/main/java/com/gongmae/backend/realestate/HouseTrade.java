@@ -12,7 +12,7 @@ import jakarta.persistence.Index;
 import jakarta.persistence.Table;
 
 /**
- * 오피스텔·연립다세대 매매 실거래 한 건 — 공매 물건 시세 비교(노션 12/16~17)용.
+ * 오피스텔·연립다세대 매매와 아파트 분양권 전매 실거래 한 건 — 공매 물건 시세 비교(노션 12/16~17)와 가진 분양권의 시세용.
  *
  * <p>아파트({@link AptTrade})와 달리 단지 테이블에 묶지 않는다. 지도·단지 화면에 쓰지 않고, 같은 건물은
  * (법정동, 지번)으로 알아본다. {@link AptTrade} 처럼 (종류, 시군구, 계약월) 단위로 통째로 지우고 다시 넣는다.
@@ -25,11 +25,13 @@ public class HouseTrade extends AssignedIdEntity<UUID> {
 	public static final String OFFI = "OFFI";
 	/** 연립·다세대 */
 	public static final String RH = "RH";
+	/** 아파트 분양권·입주권 전매 */
+	public static final String SILV = "SILV";
 
 	@Id
 	private UUID id;
 
-	/** OFFI · RH */
+	/** OFFI · RH · SILV */
 	@Column(name = "kind", length = 4, nullable = false)
 	private String kind;
 
@@ -49,7 +51,7 @@ public class HouseTrade extends AssignedIdEntity<UUID> {
 	@Column(name = "bld_nm", length = 120)
 	private String name;
 
-	/** 연립·다세대 구분. 오피스텔은 null */
+	/** 연립·다세대 구분, 분양권은 '분'(분양권)·'입'(입주권). 오피스텔은 null */
 	@Column(name = "house_type", length = 20)
 	private String houseType;
 

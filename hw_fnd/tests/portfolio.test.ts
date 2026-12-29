@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { AssetItem, AssetProperty } from '../src/api/platform.ts'
+import type { AssetItem, AssetProperty, PresaleItem } from '../src/api/platform.ts'
 import { addMonths, contractAdvice, contractState, dday } from '../src/utils/contractDates.ts'
 import { monthlyLines, portfolio, sortAssets, upcomingContracts } from '../src/utils/portfolio.ts'
 
@@ -60,6 +60,14 @@ test('모아보기 — 빌려 사는 집은 그 집의 시세가 아니라 맡�
   assert.deepEqual(all.monthly.map((l) => [l.label, l.amount / MAN]), [['대출', 110], ['관리비', 20], ['받는 월세', -90]])
   assert.equal(all.monthlyNet, 40 * MAN)
   assert.deepEqual([portfolio([LAND]).gain, portfolio([]).monthlyNet], [null, 0])
+})
+
+test('모아보기 — 분양권은 시세에서 안 낸 대금을 뺀 값, 빚은 나간 대출과 쌓인 이자', () => {
+  const right = { value: 2 * EOK, liability: 1 * EOK, cost: 6 * EOK, gain: 1 * EOK, monthlyCost: 30 * MAN } as unknown as PresaleItem
+  const unknown = { value: null, liability: 0, cost: 5 * EOK, gain: null, monthlyCost: 0 } as unknown as PresaleItem
+  const all = portfolio([LET], [right, unknown])
+  assert.deepEqual([all.value, all.loan, all.gain, all.gainPct], [7 * EOK, 2 * EOK, 2 * EOK, 20])
+  assert.deepEqual(all.monthly.map((l) => [l.label, l.amount / MAN]), [['대출', 80], ['받는 월세', -90]])
 })
 
 test('한 채의 한 달 — 셈이 서버의 합과 같다', () => {

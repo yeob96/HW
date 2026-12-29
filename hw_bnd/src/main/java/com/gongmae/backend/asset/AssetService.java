@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -65,7 +66,9 @@ public class AssetService {
 	public record Item(MemberProperty property, Value value, Money money) {
 	}
 
-	public record Overview(boolean consented, List<Item> items, AssetMath.Total total) {
+	/** @param presales 가진 분양권 — 합계(total)에 함께 넣는다 */
+	public record Overview(boolean consented, List<Item> items, List<PresaleRightService.Item> presales,
+			AssetMath.Total total) {
 	}
 
 	/** 갈아타기 조건. 비우면 기본값 — 지역은 지금 집 시군구와 가까운 두 곳, 면적은 지금 집의 90~150% */
@@ -83,6 +86,7 @@ public class AssetService {
 	}
 
 	private final MemberPropertyRepository properties;
+	private final PresaleRightService presales;
 	private final MemberService members;
 	private final PropertyLocator locator;
 	private final PropertyValuer valuer;
@@ -90,9 +94,10 @@ public class AssetService {
 	private final SigunguCatalog catalog;
 	private final ListingRepository listings;
 
-	public AssetService(MemberPropertyRepository properties, MemberService members, PropertyLocator locator,
+	public AssetService(MemberPropertyRepository properties, PresaleRightService presales, MemberService members, PropertyLocator locator,
 			PropertyValuer valuer, ComplexService complexes, SigunguCatalog catalog, ListingRepository listings) {
 		this.properties = properties;
+		this.presales = presales;
 		this.members = members;
 		this.locator = locator;
 		this.valuer = valuer;
@@ -110,6 +115,7 @@ public class AssetService {
 	@Transactional
 	public void withdraw(UUID memberId) {
 		properties.deleteByMemberId(memberId);
+		presales.deleteAll(memberId);
 		members.get(memberId).setAssetConsent(false);
 	}
 
@@ -119,7 +125,22 @@ public class AssetService {
 		List<Item> items = consented
 				? properties.findByMemberIdOrderByResidenceDescCreatedAtAsc(memberId).stream().map(this::item).toList()
 				: List.of();
-		return new Overview(consented, items, AssetMath.total(items.stream().map(Item::money).toList()));
+		List<PresaleRightService.Item> rights = consented ? presales.items(memberId) : List.of();
+		return new Overview(consented, items, rights, AssetMath.total(Stream.concat(items.stream().map(Item::money),
+				rights.stream().map(PresaleRightService.Item::money)).toList()));
+	}
+
+	public PresaleRightService.Item createPresale(UUID memberId, PresaleRightService.Input input) {
+		requireConsent(memberId);
+		return presales.create(memberId, input);
+	}
+
+	public PresaleRightService.Item updatePresale(UUID memberId, UUID id, PresaleRightService.Input input) {
+		return presales.update(memberId, id, input);
+	}
+
+	public void deletePresale(UUID memberId, UUID id) {
+		presales.delete(memberId, id);
 	}
 
 	@Transactional
@@ -221,8 +242,8 @@ public class AssetService {
 				- (home.owned() ? PropertyCosts.brokerageFee(value.price()) : 0);
 		long cash = fromHome + AssetMath.orZero(InputCheck.money(q.extraCash(), "보태는 돈"))
 				+ AssetMath.orZero(InputCheck.money(q.newLoan(), "새 대출"));
-		// 지금 집은 정리한다고 보고, 따로 가진 주택만 더한다
-		int houseCount = 1 + (int) mine.stream()
+		// 지금 집은 정리한다고 보고, 따로 가진 주택만 더한다. 아파트 분양권도 취득세의 주택 수에 들어간다
+		int houseCount = 1 + presales.count(memberId) + (int) mine.stream()
 				.filter(p -> !p.isResidence() && p.owned() && p.getPropertyType().house()).count();
 
 		// 화면에 그대로 적히는 값이라 소수 첫째 자리까지만 (76.41000000000001 처럼 보이지 않게)

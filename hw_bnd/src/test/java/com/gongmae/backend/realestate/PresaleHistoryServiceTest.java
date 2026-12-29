@@ -89,4 +89,18 @@ class PresaleHistoryServiceTest {
 		assertThat(presale.available()).isTrue();
 		assertThat(presale.types()).isNotEmpty();
 	}
+
+	@Test
+	void 이름과_주소의_낱말로_찾고_늦게_입주하는_공고부터() {
+		PresaleHistoryService service = new PresaleHistoryService(null, null,
+				List.of(notice("1", "감일 푸르지오", "경기도 하남시 감이동 1", 10, "202306"),
+						notice("2", "의정부 푸르지오 2차", "경기도 의정부시 고산동 2", 10, "202806"),
+						notice("3", "감일 자이", "경기도 하남시 감일동 3", 10, "202706")));
+		assertThat(service.search("푸르지오")).extracting(PresaleHistoryService.NoticeHit::no).containsExactly("2", "1");
+		assertThat(service.search("하남 감일자이")).singleElement()
+				.satisfies(h -> assertThat(h.moveIn()).isEqualTo("2027-06"));
+		assertThat(service.search("  ")).isEmpty();
+		assertThat(service.notice("3").available()).isTrue();
+		assertThat(service.notice("9").available()).isFalse();
+	}
 }

@@ -327,4 +327,20 @@ class MolitClientTest {
 			return now;
 		}
 	}
+
+	@Test
+	@DisplayName("분양권 전매 — 준공 연도가 없고 분양권·입주권 구분이 온다")
+	void silvTrades() throws Exception {
+		String body = page(1, item("aptNm", "고산역센트럴자이", "umdNm", "고산동", "jibun", "536", "excluUseAr", "84.95", "floor",
+				"12", "dealAmount", "60,500", "dealYear", "2026", "dealMonth", "11", "dealDay", "4", "ownershipGbn", "분"));
+		try (FakeHttpServer server = new FakeHttpServer(uri -> Reply.xml(body))) {
+			assertThat(new MolitClient(server.baseUrl(), "k", quota(100)).silvTrades("41150", "202611")).singleElement()
+					.satisfies(r -> {
+						assertThat(r.price()).isEqualTo(60_500L);
+						assertThat(r.buildYear()).isNull();
+						assertThat(r.houseType()).isEqualTo("분");
+					});
+			assertThat(server.requests.get(0)).startsWith("/RTMSDataSvcSilvTrade/getRTMSDataSvcSilvTrade?");
+		}
+	}
 }

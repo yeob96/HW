@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { type AssetItem, type AssetProperty, deleteAsset } from '../../api/platform'
 import { formatManwon, formatWon } from '../../utils/format'
@@ -60,25 +60,34 @@ export function CompareLine({ compared: c }: { compared: HomeCompare }) {
 
 /** 단지 시세·내놓기·고치기·지우기 */
 export function AssetActions({ property: p, onEdit, onDeleted }: { property: AssetProperty; onEdit: () => void; onDeleted: () => void }) {
+  return (
+    <ManageButtons name={p.name} onEdit={onEdit} remove={() => deleteAsset(p.id)} onDeleted={onDeleted}>
+      {p.complexId && (
+        <Link to={`/apt/${encodeURIComponent(p.complexId)}`} className={smallButton}>
+          단지 시세
+        </Link>
+      )}
+      {p.tenure === 'OWN' ? (
+        <Link to={`/listings/new?asset=${p.id}`} className={smallButton}>
+          이 집 내놓기
+        </Link>
+      ) : (
+        <Link to="/find/home" className={smallButton}>
+          다음 집 찾아보기
+        </Link>
+      )}
+    </ManageButtons>
+  )
+}
+
+/** 왼쪽에 갈 곳(children), 오른쪽에 고치기·지우기 — 지우기는 한 번 더 묻는다 */
+export function ManageButtons({ name, onEdit, remove, onDeleted, children }: { name: string; onEdit: () => void; remove: () => Promise<unknown>; onDeleted: () => void; children?: ReactNode }) {
   const { busy, error, run } = useAction()
   const [asking, setAsking] = useState(false)
   return (
     <div>
       <div className="flex flex-wrap gap-2">
-        {p.complexId && (
-          <Link to={`/apt/${encodeURIComponent(p.complexId)}`} className={smallButton}>
-            단지 시세
-          </Link>
-        )}
-        {p.tenure === 'OWN' ? (
-          <Link to={`/listings/new?asset=${p.id}`} className={smallButton}>
-            이 집 내놓기
-          </Link>
-        ) : (
-          <Link to="/find/home" className={smallButton}>
-            다음 집 찾아보기
-          </Link>
-        )}
+        {children}
         <div className="ml-auto flex gap-2">
           <button type="button" className={smallButton} onClick={onEdit}>
             고치기
@@ -90,7 +99,7 @@ export function AssetActions({ property: p, onEdit, onDeleted }: { property: Ass
       </div>
       {asking && (
         <div role="alertdialog" aria-label="지우기 확인" className="mt-3 flex flex-wrap items-center justify-end gap-2 rounded-lg bg-red-500/5 px-3 py-2 text-sm">
-          <span className="mr-auto break-keep">‘{p.name}’을(를) 지울까요? 되돌릴 수 없어요.</span>
+          <span className="mr-auto break-keep">‘{name}’을(를) 지울까요? 되돌릴 수 없어요.</span>
           <button type="button" className={smallButton} onClick={() => setAsking(false)}>
             그대로 두기
           </button>
@@ -99,7 +108,7 @@ export function AssetActions({ property: p, onEdit, onDeleted }: { property: Ass
             className="inline-flex h-8 cursor-pointer items-center rounded-lg bg-red-600 px-3 text-xs font-semibold text-white hover:bg-red-700 disabled:opacity-50"
             disabled={busy}
             onClick={async () => {
-              if (await run(() => deleteAsset(p.id))) onDeleted()
+              if (await run(remove)) onDeleted()
             }}
           >
             지우기

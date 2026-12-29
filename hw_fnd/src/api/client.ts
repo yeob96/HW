@@ -817,6 +817,11 @@ export function fetchComplexPresale(id: string, signal?: AbortSignal): Promise<C
   return apiGet<ComplexPresale>(`/api/complexes/${id}/presale`, { signal })
 }
 
+/** 분양 공고 하나 — 단지의 분양 당시 정보와 같은 꼴 */
+export function fetchPresaleNotice(no: string, signal?: AbortSignal): Promise<ComplexPresale> {
+  return apiGet<ComplexPresale>(`/api/presale-notices/${encodeURIComponent(no)}`, { signal })
+}
+
 export function fetchComplex(id: string, signal?: AbortSignal): Promise<ComplexDetail> {
   return apiGet<ComplexDetail>(`/api/complexes/${id}`, { signal })
 }

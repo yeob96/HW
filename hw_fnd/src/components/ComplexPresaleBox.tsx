@@ -1,7 +1,8 @@
 import { useState } from 'react'
-import { type PresaleType, fetchComplexPresale } from '../api/client'
+import { type PresaleType, fetchComplexPresale, fetchPresaleNotice } from '../api/client'
 import { formatManwon } from '../utils/format'
 import { useLoad } from '../utils/useLoad'
+import { typeName } from '../utils/presaleRight'
 
 /** 처음에 보이는 주택형 수 — 나머지는 '더 보기' */
 const FIRST_ROWS = 6
@@ -9,19 +10,23 @@ const FIRST_ROWS = 6
 /**
  * 아파트 시세 단지 창의 '분양 당시 정보 · 경쟁률' 칸 — 청약홈의 그때 공고(주택형별 분양가·공급세대·1순위 경쟁률·당첨가점).
  * 청약홈에는 2020년 2월 공고부터 있어 그 전에 분양한 단지나 공고를 확실히 잇지 못한 단지는 칸을 두지 않는다.
+ * 짓고 있는 곳(가진 분양권)은 단지 대신 공고 번호로 부른다.
  * area(지금 보는 전용면적)와 같은 크기의 줄은 굵게 — 모든 줄이 같은 크기면 굵게 하지 않는다
  */
-export function ComplexPresaleBox({ complexId, area, className = '' }: { complexId: string; area: number | null; className?: string }) {
-  const loaded = useLoad(`presale:${complexId}`, (signal) => fetchComplexPresale(complexId, signal))
+export function ComplexPresaleBox({ area, className = '', ...of }: ({ complexId: string } | { noticeNo: string }) & { area: number | null; className?: string }) {
+  const key = 'noticeNo' in of ? `notice:${of.noticeNo}` : `presale:${of.complexId}`
+  const loaded = useLoad(key, (signal) => ('noticeNo' in of ? fetchPresaleNotice(of.noticeNo, signal) : fetchComplexPresale(of.complexId, signal)))
   /** 다 펼친 단지 — 단지를 바꾸면 다시 접힌다 */
   const [opened, setOpened] = useState<string | null>(null)
   const p = loaded.loading || loaded.error ? null : loaded.data
   if (!p?.available) return null
 
-  const all = opened === complexId
+  const all = opened === key
   const types = [...p.types].sort((a, b) => typeName(a).localeCompare(typeName(b), 'ko', { numeric: true }))
   const rows = all ? types : types.slice(0, FIRST_ROWS)
-  const same = (t: PresaleType) => area != null && Math.abs(t.area - area) < 1
+  // 공고에서 고른 면적이면 그 주택형만 짙게 — 단지의 면적은 반올림이 섞여 비슷한 것까지
+  const near = 'noticeNo' in of && p.types.some((t) => area != null && Math.abs(t.area - area) < 0.005) ? 0.005 : 1
+  const same = (t: PresaleType) => area != null && Math.abs(t.area - area) < near
   const marking = !types.every(same)
   const facts = [
     p.announced && `${month(p.announced)} 모집공고`,
@@ -59,7 +64,7 @@ export function ComplexPresaleBox({ complexId, area, className = '' }: { complex
         </tbody>
       </table>
       {p.types.length > FIRST_ROWS && (
-        <button type="button" onClick={() => setOpened(all ? null : complexId)} className="mt-1.5 w-full text-center text-xs text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200">
+        <button type="button" onClick={() => setOpened(all ? null : key)} className="mt-1.5 w-full text-center text-xs text-neutral-500 hover:text-neutral-800 dark:hover:text-neutral-200">
           {all ? '접기' : `주택형 ${p.types.length - FIRST_ROWS}개 더 보기`}
         </button>
       )}
@@ -81,11 +86,6 @@ export function ComplexPresaleBox({ complexId, area, className = '' }: { complex
 /** '2020-05-21' · '2022-09' → '2020.05' */
 function month(date: string): string {
   return date.slice(0, 7).replace('-', '.')
-}
-
-/** '084.8934A' → '84A' */
-function typeName(t: PresaleType): string {
-  return `${Math.floor(t.area)}${t.type.replace(/[\d.\s]/g, '')}`
 }
 
 /** 만원 → '5억 7,130' (1억이 안 되면 '9,800만원') */

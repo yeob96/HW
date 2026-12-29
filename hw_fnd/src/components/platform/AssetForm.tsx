@@ -1,4 +1,4 @@
-import { type ReactNode, useState } from 'react'
+import { useState } from 'react'
 import { fetchComplex } from '../../api/client'
 import { type AssetInput, type AssetProperty, type Tenure, saveAsset } from '../../api/platform'
 import { PROPERTY_LABEL, TENURE_LABEL } from '../../utils/platformText'
@@ -10,7 +10,7 @@ import { useLoad } from '../../utils/useLoad'
 import { CheckOption } from '../ListTemplate'
 import { AreaChips } from './AreaChips'
 import { ContractCompare } from './ContractCompare'
-import { FieldGroup, MoneyField, NumberField, SelectField, TextAreaField, TextField } from './Fields'
+import { FieldGroup, FormGroup, MoneyField, NumberField, SelectField, TextAreaField, TextField } from './Fields'
 import { ErrorLine } from './PageParts'
 import { PlaceField } from './PlaceField'
 import { cardBox, plainButton, primaryButton } from './styles'
@@ -46,11 +46,6 @@ function inputOf(p: AssetProperty): AssetInput {
 
 /** 전월세 계약은 보통 2년 */
 const USUAL_MONTHS = 24
-
-/** 칸 묶음의 이름 — 길게 이어진 칸들을 끊어 읽게 */
-function Group({ children }: { children: ReactNode }) {
-  return <h3 className="mt-2 border-t border-neutral-100 pt-4 text-sm font-semibold sm:col-span-2 dark:border-neutral-800">{children}</h3>
-}
 
 /** 현거주지는 이름을 따로 묻지 않는다 — 단지 이름이나 주소가 이름이 된다 */
 const autoName = (complexName: string | null, address: string | null) => (complexName ?? address ?? '현거주지').slice(0, 60)
@@ -128,10 +123,10 @@ export function AssetForm({ property, residence, onSaved, onCancel }: { property
         )}
         {form.residence && <ContractCompare home={form} detail={detail} loading={!!form.complexId && complex.loading} house={house} />}
         {own && <MoneyField label="지금 시세 (직접 적기)" value={form.manualValue} onChange={(v) => set({ manualValue: v })} hint={apartment ? '비워 두면 단지 실거래로 어림해요.' : '아파트가 아니면 직접 적어야 순자산에 들어가요.'} />}
-        {renting && <Group>계약</Group>}
+        {renting && <FormGroup>계약</FormGroup>}
         {own && !form.residence && (
           <>
-            <Group>세 준 계약</Group>
+            <FormGroup>세 준 계약</FormGroup>
             <FieldGroup label="세를 주었나요">
               <CheckOption checked={letOut} onChange={setLetOut}>
                 지금 세입자가 살고 있어요
@@ -158,7 +153,7 @@ export function AssetForm({ property, residence, onSaved, onCancel }: { property
             <TextField label="계약 만기일" type="date" value={form.contractTo} onChange={(v) => set({ contractTo: v })} hint="6개월·3개월·1개월 전에 알려 드려요." />
           </>
         )}
-        <Group>매달 나가는 돈</Group>
+        <FormGroup>매달 나가는 돈</FormGroup>
         <MoneyField label="남은 대출" value={form.loanBalance} onChange={(v) => set({ loanBalance: v })} />
         <NumberField label="대출 금리" value={form.loanRate} onChange={(v) => set({ loanRate: v })} unit="%" />
         <MoneyField label="한 달에 갚는 돈" value={form.loanPayment} onChange={(v) => set({ loanPayment: v })} hint="비워 두면 금리로 이자만 셈해요." />

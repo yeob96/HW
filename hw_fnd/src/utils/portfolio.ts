@@ -1,11 +1,12 @@
-import type { AssetItem } from '../api/platform'
+import type { AssetItem, PresaleItem } from '../api/platform'
 import { type ContractState, contractState } from './contractDates.ts'
 
 /** 가진 부동산 모아보기의 셈 — 무엇으로 이루어졌는지, 한 달에 얼마가 드나드는지, 다가오는 만기 */
 
 export interface Portfolio {
-  /** 시세를 아는 집의 값 + 맡겨 둔 보증금 */
+  /** 시세를 아는 집의 값(분양권은 시세 − 안 낸 대금) + 맡겨 둔 보증금 */
   value: number
+  /** 남은 대출 — 분양권은 지금까지 나간 중도금 대출과 쌓인 후불 이자 */
   loan: number
   /** 세를 주고 받아 둔, 돌려줄 보증금 */
   held: number
@@ -44,13 +45,18 @@ export function monthlyLines(i: AssetItem): MonthlyLine[] {
 /** 내 재산으로 치는 값 — 가진 집은 시세, 빌려 사는 집은 맡긴 보증금 (서버의 value 는 빌려 사는 집도 그 집의 시세다) */
 const assetValue = (i: AssetItem): number => (i.property.tenure === 'OWN' ? (i.value ?? 0) : (i.property.deposit ?? 0))
 
-export function portfolio(items: readonly AssetItem[]): Portfolio {
+export function portfolio(items: readonly AssetItem[], presales: readonly PresaleItem[] = []): Portfolio {
   const sum = (pick: (i: AssetItem) => number) => items.reduce((a, i) => a + pick(i), 0)
-  const known = items.filter((i) => i.gain != null && i.property.acquiredPrice)
-  const paid = known.reduce((a, i) => a + i.property.acquiredPrice!, 0)
-  const gain = known.length > 0 ? known.reduce((a, i) => a + i.gain!, 0) : null
+  const of = (pick: (i: PresaleItem) => number) => presales.reduce((a, i) => a + pick(i), 0)
+  const known = [
+    ...items.filter((i) => i.gain != null && i.property.acquiredPrice).map((i) => ({ paid: i.property.acquiredPrice!, gain: i.gain! })),
+    ...presales.filter((i) => i.gain != null).map((i) => ({ paid: i.cost, gain: i.gain! })),
+  ]
+  const paid = known.reduce((a, i) => a + i.paid, 0)
+  const gain = known.length > 0 ? known.reduce((a, i) => a + i.gain, 0) : null
   const merged = new Map<MonthlyLine['key'], MonthlyLine>()
-  for (const line of items.flatMap(monthlyLines)) {
+  const rights = presales.filter((i) => i.monthlyCost > 0).map((i): MonthlyLine => ({ key: 'loan', label: '대출 이자', amount: i.monthlyCost }))
+  for (const line of [...items.flatMap(monthlyLines), ...rights]) {
     const had = merged.get(line.key)
     // 상환액을 적은 집과 이자만 아는 집이 섞이면 '대출'로 부른다
     merged.set(line.key, had ? { ...line, label: had.label === line.label ? line.label : '대출', amount: had.amount + line.amount } : line)
@@ -58,8 +64,8 @@ export function portfolio(items: readonly AssetItem[]): Portfolio {
   const order: MonthlyLine['key'][] = ['rent', 'loan', 'fee', 'income']
   const monthly = [...merged.values()].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key))
   return {
-    value: sum(assetValue),
-    loan: sum((i) => i.property.loanBalance ?? 0),
+    value: sum(assetValue) + of((i) => i.value ?? 0),
+    loan: sum((i) => i.property.loanBalance ?? 0) + of((i) => i.liability),
     held: sum((i) => (i.property.tenure === 'OWN' ? (i.property.deposit ?? 0) : 0)),
     gain,
     gainPct: gain != null && paid > 0 ? Math.round((gain * 1000) / paid) / 10 : null,

@@ -35,6 +35,11 @@ export function FieldGroup({ label, required, hint, children }: { label: string;
   )
 }
 
+/** 칸 묶음의 이름 — 길게 이어진 칸들을 끊어 읽게 */
+export function FormGroup({ children }: { children: ReactNode }) {
+  return <h3 className="mt-2 border-t border-neutral-100 pt-4 text-sm font-semibold sm:col-span-2 dark:border-neutral-800">{children}</h3>
+}
+
 export function TextField({
   label,
   value,
@@ -146,6 +151,7 @@ export function NumberField({
   unit,
   scale = 1,
   integer,
+  bare,
 }: {
   label: string
   value: number | null
@@ -156,16 +162,18 @@ export function NumberField({
   /** 화면의 1 이 실제 값으로 얼마인지 — 만원 단위로 받으면 10000 */
   scale?: number
   integer?: boolean
+  /** 표 안의 칸 — 이름은 읽어 주기만 한다 */
+  bare?: boolean
 }) {
   const shown = value == null ? '' : String(Number((value / scale).toFixed(4)))
   const [draft, setDraft] = useState<string | null>(null)
   // 밖에서 값이 바뀌면(불러오기·초기화) 치던 글자를 버린다
   const text = draft != null && toValue(draft, scale, integer) === value ? draft : shown
-  return (
-    <Field label={label} required={required} hint={hint}>
+  const input = (
       <span className="relative block">
         <input
           inputMode={integer ? 'numeric' : 'decimal'}
+          aria-label={bare ? label : undefined}
           className={`${fieldClass} w-full tabular-nums ${unit ? 'pr-12' : ''}`}
           value={text}
           required={required}
@@ -179,6 +187,11 @@ export function NumberField({
         />
         {unit && <span className="pointer-events-none absolute inset-y-0 right-3 flex items-center text-xs text-neutral-400">{unit}</span>}
       </span>
+  )
+  if (bare) return input
+  return (
+    <Field label={label} required={required} hint={hint}>
+      {input}
     </Field>
   )
 }

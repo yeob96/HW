@@ -9,18 +9,16 @@ import { ASSET_SORTS, type AssetSort, monthlyLines, portfolio, sortAssets, upcom
 import { useHomeCompare } from '../../utils/useHomeCompare'
 import { AssetActions, Change, CompareLine, MonthlyList } from './AssetParts'
 import { ContractBar, DdayBadge } from './ContractBar'
-import { cardBox, mutedText } from './styles'
-
-/** 막대의 색 — 밝은·어두운 화면 모두에서 색약에도 갈리는지 셈해 고른 셋 */
-const PARTS = { net: '#ea580c', loan: '#0891b2', held: '#8b5cf6' }
+import { PARTS, cardBox, mutedText } from './styles'
 
 /** 가진 것 모두 — 순자산, 무엇으로 이루어졌는지, 한 달에 드나드는 돈 */
 export function PortfolioSummary({ data }: { data: AssetOverview }) {
-  const { total, items } = data
-  const all = portfolio(items)
+  const { total, items, presales = [] } = data
+  const all = portfolio(items, presales)
+  const waiting = presales.some((i) => i.right.interestMode === 'DEFERRED' && i.interestSoFar > 0)
   const parts = [
     { key: 'net', name: '내 몫 (순자산)', amount: total.netWorth, color: PARTS.net },
-    { key: 'loan', name: '갚을 대출', amount: all.loan, color: PARTS.loan },
+    { key: 'loan', name: waiting ? '갚을 대출 (쌓인 이자까지)' : '갚을 대출', amount: all.loan, color: PARTS.loan },
     { key: 'held', name: '세입자에게 돌려줄 보증금', amount: all.held, color: PARTS.held },
   ].filter((p) => p.amount !== 0)
   // 빚이 더 많거나 시세를 모르면 막대로 나눌 수 없다 — 숫자만
@@ -29,12 +27,12 @@ export function PortfolioSummary({ data }: { data: AssetOverview }) {
     <section aria-label="한눈에 보기" className={`${cardBox} sm:p-6`}>
       <div className="grid gap-6 md:grid-cols-[3fr_2fr]">
         <div className="min-w-0">
-          <p className={mutedText}>모두 {items.length}곳의 순자산</p>
+          <p className={mutedText}>모두 {items.length + presales.length}곳의 순자산</p>
           <p className="mt-1 text-3xl font-bold tabular-nums">{signedWon(total.netWorth)}</p>
           {all.gain != null && (
             <p className="mt-1.5 text-base font-semibold">
               <Change won={all.gain} pct={all.gainPct} />
-              <span className={`ml-2 font-normal ${mutedText}`}>산 가격을 적은 집 기준</span>
+              <span className={`ml-2 font-normal ${mutedText}`}>{presales.length > 0 ? '산 가격·분양가를 적은 곳 기준' : '산 가격을 적은 집 기준'}</span>
             </p>
           )}
           {bar && (
@@ -45,7 +43,7 @@ export function PortfolioSummary({ data }: { data: AssetOverview }) {
             </div>
           )}
           <ul className="mt-3 space-y-1.5 text-sm">
-            <Row name={total.unknownValues > 0 ? `부동산과 맡긴 보증금 (시세를 모르는 ${total.unknownValues}곳 빼고)` : '부동산과 맡긴 보증금'} value={formatWon(all.value)} />
+            <Row name={`부동산과 맡긴 보증금${total.unknownValues > 0 ? ` (시세를 모르는 ${total.unknownValues}곳 빼고)` : ''}`} value={formatWon(all.value)} />
             {parts.map((p) => (
               <Row key={p.key} name={p.name} value={p.key === 'net' ? signedWon(p.amount) : formatWon(p.amount)} mark={bar ? p.color : undefined} />
             ))}

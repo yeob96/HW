@@ -385,7 +385,7 @@ erDiagram
 
 | 도메인 | 테이블 | 쓰는 화면 |
 |---|---|---|
-| 내 자산 (8장) | `member_property` | `/asset` |
+| 내 자산 (8장) | `member_property`, `member_presale_right`, `member_presale_payment` | `/asset` |
 | 매물 거래 (8장) | `listing`, `listing_image`, `listing_history`, `listing_inquiry`, `inquiry_message`, `buyer_need`, `buyer_need_region` | `/listings`, `/buy`, `/sell`, `/inquiries` |
 | 중개 (8장) | `broker_profile`, `broker_region`, `listing_brokerage` | `/broker` |
 | 공매 조사 (8장) | `auction_note`, `auction_note_check` | `/invest`, `/auction/:id` |
@@ -1001,6 +1001,36 @@ erDiagram
         double loan_rate "연 %"
         bigint maintenance_fee "한 달"
     }
+    member_presale_right {
+        uuid id PK
+        uuid member_id FK "CASCADE"
+        varchar name "100, 단지 이름"
+        varchar notice_no "청약홈 공고 번호 — FK 아님 (앱에 든 자료)"
+        varchar address "200"
+        varchar lawd_cd "시군구"
+        double lat
+        double lng
+        boolean approx_location "번지를 못 찾아 읍면동으로 어림한 자리"
+        double area_m2 "전용면적"
+        varchar unit "40, 동·호"
+        date move_in_on "입주 예정일 — 후불 이자를 셈하는 끝"
+        bigint base_price "분양가"
+        bigint option_price "옵션비"
+        bigint premium "사들일 때 준 웃돈"
+        double loan_rate "중도금 대출, 연 %"
+        varchar interest_mode "DEFERRED FREE MONTHLY"
+        bigint manual_value "직접 적은 시세"
+        varchar memo "500"
+    }
+    member_presale_payment {
+        uuid id PK
+        uuid right_id FK "CASCADE"
+        int seq "같은 날의 차례"
+        varchar kind "CONTRACT MIDDLE BALANCE OPTION"
+        date due_on "내는 날 — 지났으면 낸 것으로 본다"
+        bigint amount
+        bigint loan_amount "이 가운데 대출"
+    }
     auction_note {
         uuid id PK
         uuid member_id FK "CASCADE, (회원, 물건) UK"
@@ -1021,6 +1051,8 @@ erDiagram
         varchar memo "300"
     }
     app_member ||--o{ member_property : "CASCADE"
+    app_member ||--o{ member_presale_right : "CASCADE"
+    member_presale_right ||--o{ member_presale_payment : "CASCADE"
     apt_complex |o--o{ member_property : "complex_id"
     app_member ||--o{ auction_note : "CASCADE"
     auction_item ||--o{ auction_note : "onbid_cltrno"
@@ -1187,6 +1219,9 @@ erDiagram
 
 `member_asset`(8.1 의 `member_property` 와 이름이 비슷하다)은 **임대·분양 자격**을 따지는 금액 한 줄이고,
 `member_property` 는 **집 한 채**다. 동의도 따로 받는다. 합치지 않은 까닭은 자격 심사 기준 금액과 시세가 다른 값이기 때문이다.
+
+분양권(`member_presale_right`)은 `member_property` 에 넣지 않았다. 아직 단지가 없고, 값이 '내는 일정'에 매여 있어 줄마다 이자를 셈해야 하기 때문이다.
+낸 돈·이자·시세는 저장하지 않고 볼 때마다 셈한다 (`PresaleMath`, `PresaleRightValuer`).
 
 ### 남은 정리거리
 

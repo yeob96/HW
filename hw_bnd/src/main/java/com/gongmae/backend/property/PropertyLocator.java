@@ -7,6 +7,7 @@ import org.springframework.stereotype.Component;
 import com.gongmae.backend.common.ApiException;
 import com.gongmae.backend.realestate.ComplexService;
 import com.gongmae.backend.realestate.GeocodeService;
+import com.gongmae.backend.realestate.NoticePointService;
 import com.gongmae.backend.realestate.SigunguCatalog;
 
 /** 사용자가 적은 집의 위치 — 고른 단지가 있으면 단지에서, 없으면 주소에서 시군구·좌표를 채운다 */
@@ -18,6 +19,10 @@ public class PropertyLocator {
 	/** @param buildYear 단지를 골랐을 때만 */
 	public record Place(String complexId, String complexName, String address, String lawdCd, Double lat, Double lng,
 			Integer buildYear) {
+	}
+
+	/** @param approx 번지까지 못 찾아 읍면동 가운데로 어림한 자리 */
+	public record Site(Place place, boolean approx) {
 	}
 
 	private final ComplexService complexes;
@@ -59,5 +64,21 @@ public class PropertyLocator {
 			log.debug("주소 좌표를 찾지 못했습니다: {}", e.getMessage());
 			return new Place(null, null, address, lawd, null, null, null);
 		}
+	}
+
+	/** 아직 짓는 곳 — 분양 공고의 '○○동 536번지 일원 ○○지구 S3블록' 같은 주소. 번지로 못 찾으면 읍면동까지로 찾는다 */
+	public Site site(String address) {
+		String lawd = regions.find(address).map(SigunguCatalog.Sigungu::code).orElse(null);
+		try {
+			for (NoticePointService.Query q : NoticePointService.queries(address)) {
+				var point = geocode.address(q.text());
+				if (point.isPresent()) {
+					return new Site(new Place(null, null, address, lawd, point.get().lat(), point.get().lng(), null), q.town());
+				}
+			}
+		} catch (RuntimeException e) {
+			log.debug("공고 주소 좌표를 찾지 못했습니다: {}", e.getMessage());
+		}
+		return new Site(new Place(null, null, address, lawd, null, null, null), false);
 	}
 }

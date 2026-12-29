@@ -41,6 +41,7 @@ public class MolitClient {
 	public static final String RENT_API = "국토교통부 아파트 전월세 실거래가";
 	public static final String OFFI_TRADE_API = "국토교통부 오피스텔 매매 실거래가";
 	public static final String RH_TRADE_API = "국토교통부 연립다세대 매매 실거래가";
+	public static final String SILV_TRADE_API = "국토교통부 아파트 분양권전매 실거래가";
 	public static final String OFFI_RENT_API = "국토교통부 오피스텔 전월세 실거래가";
 	public static final String RH_RENT_API = "국토교통부 연립다세대 전월세 실거래가";
 
@@ -121,6 +122,12 @@ public class MolitClient {
 	public List<HouseTradeRow> rhTrades(String lawdCd, String yearMonth) {
 		return fetchAll("RTMSDataSvcRHTrade2/getRTMSDataSvcRHTrade2", RH_TRADE_API, lawdCd, yearMonth,
 				item -> houseRow(lawdCd, item, "mhouseNm", text(item, "houseType")));
+	}
+
+	/** 아파트 분양권·입주권 전매. 짓는 중이라 준공 연도가 없다 */
+	public List<HouseTradeRow> silvTrades(String lawdCd, String yearMonth) {
+		return fetchAll("RTMSDataSvcSilvTrade/getRTMSDataSvcSilvTrade", SILV_TRADE_API, lawdCd, yearMonth,
+				item -> houseRow(lawdCd, item, "aptNm", text(item, "ownershipGbn")));
 	}
 
 	/** 오피스텔 전월세 */

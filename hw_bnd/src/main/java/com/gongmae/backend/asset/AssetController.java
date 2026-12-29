@@ -65,7 +65,9 @@ public class AssetController {
 			int unknownValues) {
 	}
 
-	public record OverviewView(boolean consented, List<ItemView> items, TotalView total) {
+	/** @param presales 가진 분양권 — 입주가 가까운 순. 합계에 함께 들어 있다 */
+	public record OverviewView(boolean consented, List<ItemView> items,
+			List<PresaleRightController.PresaleView> presales, TotalView total) {
 	}
 
 	public record RegionView(String code, String name) {
@@ -94,8 +96,8 @@ public class AssetController {
 	public OverviewView overview(@AuthenticationPrincipal Jwt principal) {
 		AssetService.Overview o = assets.overview(memberId(principal));
 		AssetMath.Total t = o.total();
-		return new OverviewView(o.consented(), o.items().stream().map(ItemView::of).toList(), new TotalView(t.value(),
-				t.liability(), t.netWorth(), t.gain(), t.monthlyCost(), t.unknownValues()));
+		return new OverviewView(o.consented(), o.items().stream().map(ItemView::of).toList(),
+				o.presales().stream().map(PresaleRightController.PresaleView::of).toList(), new TotalView(t.value(), t.liability(), t.netWorth(), t.gain(), t.monthlyCost(), t.unknownValues()));
 	}
 
 	@Operation(summary = "자산 정보 수집·이용 동의 🔒")

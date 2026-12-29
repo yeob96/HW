@@ -181,6 +181,18 @@ public class RealEstateController {
 		return presales.presale(id);
 	}
 
+	/** 청약홈의 지난 분양 공고 찾기 (2020-02 부터, 서울·경기·인천) — 가진 분양권을 적을 때 단지를 고른다 */
+	@GetMapping("/presale-notices")
+	public List<PresaleHistoryService.NoticeHit> presaleNotices(@RequestParam String q) {
+		return presales.search(q);
+	}
+
+	/** 분양 공고 하나 — 주택형별 분양가·경쟁률. 없으면 available=false */
+	@GetMapping("/presale-notices/{no}")
+	public PresaleHistoryService.ComplexPresale presaleNotice(@PathVariable String no) {
+		return presales.notice(no);
+	}
+
 	/** 단지의 동 번호와 자리 (브이월드 건물통합정보) — 지도에서 고른 단지의 건물마다 '101동' 을 적는다. 없거나 못 받으면 빈 목록 */
 	@GetMapping("/complexes/{id}/dongs")
 	public List<ComplexDongService.Dong> complexDongs(@PathVariable String id) {

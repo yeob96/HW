@@ -3,6 +3,7 @@ package com.gongmae.backend.realestate;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Optional;
 import java.util.Set;
 import java.util.regex.Matcher;
@@ -70,6 +71,37 @@ public class PresaleHistoryService {
 		return data == null ? List.of() : data.notices();
 	}
 
+	/** 찾은 공고 하나 — 분양권을 적을 때 고른다. moveIn 은 'yyyy-MM' */
+	public record NoticeHit(String no, String name, String address, String announced, String moveIn, Integer households) {
+	}
+
+	private static final int MAX_HITS = 20;
+
+	/** 이름이나 주소에 적은 낱말이 모두 들어 있는 공고 — 늦게 입주하는 것부터 */
+	public List<NoticeHit> search(String q) {
+		String[] words = q == null ? new String[0] : q.strip().toLowerCase(Locale.ROOT).split("\\s+");
+		if (words.length == 0 || words[0].isEmpty()) {
+			return List.of();
+		}
+		return notices.stream()
+				.filter(n -> {
+					String text = ((n.name() == null ? "" : n.name()) + "|" + (n.address() == null ? "" : n.address()))
+							.toLowerCase(Locale.ROOT);
+					String packed = text.replace(" ", "");
+					return List.of(words).stream().allMatch(w -> text.contains(w) || packed.contains(w));
+				})
+				.sorted(Comparator.comparing((Notice n) -> n.moveIn() == null ? "" : n.moveIn()).reversed())
+				.limit(MAX_HITS)
+				.map(n -> new NoticeHit(n.no(), n.name(), n.address(), n.announced(), month(n.moveIn()), n.households()))
+				.toList();
+	}
+
+	/** 공고 번호로 — 없으면 available=false */
+	public ComplexPresale notice(String no) {
+		return notices.stream().filter(n -> n.no().equals(no)).findFirst().map(PresaleHistoryService::toPresale)
+				.orElse(ComplexPresale.MISSING);
+	}
+
 	public ComplexPresale presale(String id) {
 		AptComplex c = KaptFeeService.complex(complexes, id);
 		return match(c, kapt.match(c)).map(PresaleHistoryService::toPresale).orElse(ComplexPresale.MISSING);
@@ -125,7 +157,7 @@ public class PresaleHistoryService {
 				.min(Comparator.comparingInt(n -> Math.abs(n.households() - households)));
 	}
 
-	private static double score(List<String> mine, String other) {
+	static double score(List<String> mine, String other) {
 		double best = 0;
 		for (String name : mine) {
 			if (name.length() < 3 || other.length() < 3) {
@@ -168,7 +200,7 @@ public class PresaleHistoryService {
 	}
 
 	/** 공급 주소에 '○○동 123-4' 가 이 단지의 지번과 같게 적혀 있는가 */
-	private static boolean sameLot(String address, String umdNm, String jibun) {
+	static boolean sameLot(String address, String umdNm, String jibun) {
 		String lot = KaptFeeService.lot(jibun);
 		if (address == null || umdNm == null || umdNm.isBlank() || lot == null) {
 			return false;
@@ -179,9 +211,12 @@ public class PresaleHistoryService {
 	}
 
 	private static ComplexPresale toPresale(Notice n) {
-		String moveIn = n.moveIn() != null && n.moveIn().length() == 6
-				? n.moveIn().substring(0, 4) + "-" + n.moveIn().substring(4)
-				: n.moveIn();
-		return new ComplexPresale(true, n.name(), n.announced(), moveIn, n.households(), n.kind(), n.url(), n.types());
+		return new ComplexPresale(true, n.name(), n.announced(), month(n.moveIn()), n.households(), n.kind(), n.url(),
+				n.types());
+	}
+
+	/** 'yyyyMM' → 'yyyy-MM' */
+	private static String month(String ym) {
+		return ym != null && ym.length() == 6 ? ym.substring(0, 4) + "-" + ym.substring(4) : ym;
 	}
 }

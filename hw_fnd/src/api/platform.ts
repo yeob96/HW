@@ -128,9 +128,125 @@ export interface AssetItem {
   monthlyCost: number
 }
 
+/** 분양 대금의 갈래 — 계약금 · 중도금 · 잔금 · 옵션비 */
+export type PaymentKind = 'CONTRACT' | 'MIDDLE' | 'BALANCE' | 'OPTION'
+/** 중도금 대출 이자 — DEFERRED 이자후불제 · FREE 무이자 · MONTHLY 매달 내가 냄 */
+export type InterestMode = 'DEFERRED' | 'FREE' | 'MONTHLY'
+
+export interface PresalePaymentInput {
+  kind: PaymentKind
+  dueOn: string
+  amount: number
+  /** 이 가운데 중도금 대출로 내는 돈 */
+  loan: number
+}
+
+export interface PresalePayment extends PresalePaymentInput {
+  /** 내는 날이 지났다 — 낸 것으로 본다 */
+  paid: boolean
+  interestSoFar: number
+  /** 금리가 그대로일 때 입주 예정일까지 */
+  interestTotal: number
+}
+
+export interface PresaleInput {
+  name: string
+  /** 청약홈 분양 공고 번호 — 직접 적었으면 null */
+  noticeNo: string | null
+  address: string | null
+  areaM2: number | null
+  /** 동·호 */
+  unit: string | null
+  moveInOn: string | null
+  basePrice: number | null
+  optionPrice: number | null
+  /** 분양권을 사들이며 준 웃돈 */
+  premium: number | null
+  loanRate: number | null
+  interestMode: InterestMode
+  manualValue: number | null
+  memo: string | null
+  payments: PresalePaymentInput[]
+}
+
+export interface PresaleRight extends Omit<PresaleInput, 'payments' | 'areaM2' | 'moveInOn' | 'basePrice' | 'optionPrice' | 'premium'> {
+  id: string
+  lawdCd: string | null
+  lat: number | null
+  lng: number | null
+  approxLocation: boolean
+  areaM2: number
+  moveInOn: string
+  basePrice: number
+  optionPrice: number
+  premium: number
+  payments: PresalePayment[]
+}
+
+/** 가진 분양권 하나 — 금액은 원 */
+export interface PresaleItem {
+  right: PresaleRight
+  /** 지금 시세 — 모르면 null */
+  price: number | null
+  /** MANUAL 직접 적음 · RIGHT_TRADE 이 단지 전매 실거래 · NEARBY 주변 새 아파트로 어림 · NONE 모름 */
+  basis: 'MANUAL' | 'RIGHT_TRADE' | 'NEARBY' | 'NONE'
+  basisCount: number
+  /** 이 단지의 전매 거래 — 최근 것부터 */
+  deals: { date: string; floor: number | null; area: number; price: number }[]
+  nearby: { complexId: string; name: string; umdNm: string; buildYear: number | null; km: number; area: number; price: number; pricePerM2: number }[]
+  /** 분양가 + 옵션비 + 웃돈 */
+  cost: number
+  /** 분양가와 견준 지금 시세 */
+  baseGain: number | null
+  baseGainPct: number | null
+  /** cost 와 견준 지금 시세 */
+  gain: number | null
+  gainPct: number | null
+  paid: number
+  /** 낸 대금 가운데 내 돈 */
+  myPaid: number
+  /** 내 주머니에서 나간 돈 — 낸 대금 + 웃돈 + 매달 낸 이자 */
+  myMoney: number
+  unpaid: number
+  loanNow: number
+  loanTotal: number
+  /** 이자를 셈할 수 있는지 — 대출이 있는데 금리를 안 적었으면 false */
+  rateKnown: boolean
+  interestSoFar: number
+  interestTotal: number
+  monthlyInterest: number
+  /** 입주 때 정리할 돈 — 잔금 + 대출 전액 + (후불이면) 이자 */
+  atMoveIn: number
+  /** 시세 − 아직 안 낸 대금 */
+  value: number | null
+  liability: number
+  equity: number | null
+  monthlyCost: number
+}
+
+export const deletePresale = (id: string) => apiSend<null>(`/api/assets/presales/${id}`, 'DELETE')
+
+export function savePresale(id: string | null, input: PresaleInput): Promise<PresaleItem> {
+  return apiSend<PresaleItem>(id ? `/api/assets/presales/${id}` : '/api/assets/presales', id ? 'PUT' : 'POST', input) as Promise<PresaleItem>
+}
+
+/** 청약홈의 지난 분양 공고 (2020-02 부터, 서울·경기·인천). moveIn 은 'yyyy-MM' */
+export interface PresaleNoticeHit {
+  no: string
+  name: string
+  address: string | null
+  announced: string | null
+  moveIn: string | null
+  households: number | null
+}
+
+export const searchPresaleNotices = (q: string, signal?: AbortSignal) => apiGet<PresaleNoticeHit[]>(`/api/presale-notices${queryOf({ q })}`, { signal })
+
 export interface AssetOverview {
   consented: boolean
   items: AssetItem[]
+  /** 가진 분양권 — 입주가 가까운 순. 옛 서버는 주지 않는다 */
+  presales?: PresaleItem[]
   total: { value: number; liability: number; netWorth: number; gain: number; monthlyCost: number; unknownValues: number }
 }
 

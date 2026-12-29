@@ -105,6 +105,7 @@ public class RtmsSyncService {
 		Instant since = java.time.LocalDate.now(KST).atStartOfDay(KST).toInstant();
 		Map<String, String> apis = Map.of("TRADE", MolitClient.TRADE_API, "RENT", MolitClient.RENT_API,
 				HouseTrade.OFFI, MolitClient.OFFI_TRADE_API, HouseTrade.RH, MolitClient.RH_TRADE_API,
+				HouseTrade.SILV, MolitClient.SILV_TRADE_API,
 				houseRentKind(HouseTrade.OFFI), MolitClient.OFFI_RENT_API, houseRentKind(HouseTrade.RH),
 				MolitClient.RH_RENT_API);
 		apis.forEach((kind, api) -> quota.restore(api, (int) syncLog.countSyncedSince(kind + "|", since)));
@@ -139,7 +140,7 @@ public class RtmsSyncService {
 	}
 
 	/**
-	 * 오피스텔({@link HouseTrade#OFFI})·연립다세대({@link HouseTrade#RH}) 매매 실거래를 맞춘다.
+	 * 오피스텔({@link HouseTrade#OFFI})·연립다세대({@link HouseTrade#RH}) 매매와 분양권({@link HouseTrade#SILV}) 전매 실거래를 맞춘다.
 	 * 활용신청이 안 돼 있으면 PublicApiException(NOT_REGISTERED).
 	 */
 	public void ensureHouseTrades(String kind, String lawdCd, List<String> yearMonths) {
@@ -207,8 +208,11 @@ public class RtmsSyncService {
 	}
 
 	private void syncHouseTrades(String kind, String lawd, String ym) {
-		List<MolitClient.HouseTradeRow> rows = HouseTrade.OFFI.equals(kind) ? molit.offiTrades(lawd, ym)
-				: molit.rhTrades(lawd, ym);
+		List<MolitClient.HouseTradeRow> rows = switch (kind) {
+			case HouseTrade.OFFI -> molit.offiTrades(lawd, ym);
+			case HouseTrade.SILV -> molit.silvTrades(lawd, ym);
+			default -> molit.rhTrades(lawd, ym);
+		};
 		tx.executeWithoutResult(status -> {
 			houseTrades.deleteMonth(kind, lawd, ym);
 			houseTrades.saveAll(rows.stream().map(r -> new HouseTrade(kind, ym, r)).toList());

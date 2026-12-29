@@ -124,6 +124,15 @@ public class NoticePointService {
 		}
 	}
 
+	/** 공고 주소로 찾아 볼 말들 — 정확한 것부터. 마지막 읍면동은 어림한 자리다 */
+	public record Query(String text, boolean town) {
+	}
+
+	public static List<Query> queries(String address) {
+		return Arrays.stream(Step.values()).map(s -> new Query(s.read.apply(address), s == Step.TOWN))
+				.filter(q -> q.text() != null && !q.text().isEmpty()).toList();
+	}
+
 	private static final String SIDO = "(?:서울|부산|대구|인천|광주|대전|울산|세종|경기|강원|충청|충북|충남|전라|전북|전남|경상|경북|경남|제주)";
 	private static final Pattern IN_BRACKETS = Pattern.compile("\\((" + SIDO + "[^()]*)\\)");
 	private static final Pattern TOWN = Pattern

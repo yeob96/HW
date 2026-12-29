@@ -30,7 +30,9 @@ public class MarketTradeService {
 	public enum Kind {
 		APT("아파트", MolitClient.TRADE_API),
 		OFFI("오피스텔", MolitClient.OFFI_TRADE_API),
-		RH("연립·다세대", MolitClient.RH_TRADE_API);
+		RH("연립·다세대", MolitClient.RH_TRADE_API),
+		/** 짓고 있는 아파트의 분양권·입주권 전매 */
+		SILV("아파트 분양권", MolitClient.SILV_TRADE_API);
 
 		private final String label;
 		private final String api;
@@ -98,7 +100,7 @@ public class MarketTradeService {
 		LocalDate from = today().minusMonths(months);
 		return switch (kind) {
 			case APT -> aptTrades(lawdCd, from);
-			case OFFI, RH -> houseTrades.findActive(kind.name(), lawdCd, from).stream()
+			case OFFI, RH, SILV -> houseTrades.findActive(kind.name(), lawdCd, from).stream()
 					.map(t -> new Trade(t.getName(), t.getUmdNm(), t.getJibun(), t.getArea(), t.getFloor(),
 							t.getPrice(), t.getDealDate()))
 					.toList();

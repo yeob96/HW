@@ -268,7 +268,14 @@
 | POST·DELETE | `/api/assets/consent` | 자산 정보 동의 · 거두기(적어 둔 자산이 모두 지워진다) |
 | POST | `/api/assets` | 적기. 동의 전이면 409. `residence:true` 는 회원마다 하나. 30건까지 |
 | PUT·DELETE | `/api/assets/{id}` | 고치기 · 지우기 |
+| POST | `/api/assets/presales` | 분양권 적기. `payments[]` 는 내는 일정(`kind` = `CONTRACT`·`MIDDLE`·`BALANCE`·`OPTION`, `dueOn`, `amount`, `loan`). 10건까지. 목록은 `GET /api/assets` 의 `presales[]` |
+| PUT·DELETE | `/api/assets/presales/{id}` | 분양권 고치기 · 지우기 |
 | GET | `/api/assets/better?lawdCds=&extraCash=&newLoan=&areaMin=&areaMax=&focus=&regulated=` | 지금 집보다 나은 아파트. 지역은 5곳까지, 비우면 지금 집의 시군구. 나아지는 점이 두 가지 이상인 단지만, 나빠지는 점도 `changes[]` 에 함께 |
+
+분양권의 시세 `basis` 는 `MANUAL`(직접 적음) → `RIGHT_TRADE`(그 단지·같은 면적의 최근 6개월 전매 실거래 가운데 값) → `NEARBY`(가까운 새 아파트 두 곳 이상의 ㎡당 가격) → `NONE` 차례로 정한다.
+이자는 회차마다 대출금 × 금리 × 날수 ÷ 365 를 입주 예정일까지 셈한 어림값이다. `interestSoFar` 는 오늘까지, `interestTotal` 은 금리가 그대로일 때 입주까지.
+
+단지는 로그인 없이 `GET /api/presale-notices?q=` (청약홈 공고, 20건까지)로 찾고 `GET /api/presale-notices/{no}` 로 주택형별 분양가를 받는다.
 
 ### 9.2 매물
 
