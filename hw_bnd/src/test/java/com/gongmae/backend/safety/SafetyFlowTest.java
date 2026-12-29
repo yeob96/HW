@@ -57,11 +57,15 @@ class SafetyFlowTest extends PlatformTestSupport {
 		String me = signup();
 		String title = unique();
 		String listing = list(seller, title);
+		// 좋아요한 매물은 추천에 다시 나오지 않으니, 추천은 좋아요하지 않은 같은 사람의 매물로 본다
+		String fresh = unique();
+		list(seller, fresh);
 		String other = unique();
 		list(signup(), other);
 		put("/api/favorites/LISTING/" + listing, me, "{}").andExpect(status().isOk());
 		sees(me, title, 1);
-		recommended(me, title, true);
+		recommended(me, fresh, true);
+		recommended(me, title, false);
 
 		post("/api/blocks", null, target("LISTING", listing)).andExpect(status().isUnauthorized());
 		String block = read(post("/api/blocks", me, target("LISTING", listing)).andExpect(status().isCreated()), "$.id");
@@ -69,7 +73,7 @@ class SafetyFlowTest extends PlatformTestSupport {
 
 		sees(me, title, 0);
 		sees(me, other, 1);
-		recommended(me, title, false);
+		recommended(me, fresh, false);
 		get("/api/listings/" + listing, me).andExpect(status().isNotFound())
 				.andExpect(jsonPath("$.message").value(containsString("차단한 사람")));
 		get("/api/favorites", me).andExpect(jsonPath("$.length()").value(0));
@@ -84,6 +88,7 @@ class SafetyFlowTest extends PlatformTestSupport {
 		get("/api/blocks", me).andExpect(jsonPath("$.length()").value(1));
 		delete("/api/blocks/" + block, me).andExpect(status().isNoContent());
 		sees(me, title, 1);
+		recommended(me, fresh, true);
 		get("/api/favorites", me).andExpect(jsonPath("$.length()").value(1));
 	}
 

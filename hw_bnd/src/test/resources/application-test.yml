@@ -51,6 +51,11 @@ app:
     deadline:
       initial-delay: PT24H
 
+# 내 PC 의 .env 에 든 소셜 로그인 키가 테스트에 섞이지 않게 (application.yml 이 .env 를 읽는다)
+GOOGLE_CLIENT_ID: ''
+NAVER_CLIENT_ID: ''
+KAKAO_LOGIN_CLIENT_ID: ''
+
 logging:
   level:
     org.hibernate.SQL: info
