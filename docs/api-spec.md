@@ -354,6 +354,15 @@
 
 정지된 회원이 쓰려 하면 403 `SUSPENDED`. 너무 많이 부르면 429 `TOO_MANY_REQUESTS` 와 `Retry-After` ([한도](ai-access.md)).
 
-### 9.7 AI 연결 (꺼 둠)
+### 9.7 방문 통계
+
+| 메서드 | 경로 | 설명 |
+|---|---|---|
+| POST | `/api/visits` | 화면을 본 기록 `{id, visitor, page, seconds, entry, returning, device, source}`. 열고 1초 뒤, 그리고 가리거나 떠날 때 같은 `id` 로 보낸다. 늘 204 — 로봇·틀린 형식·한도(IP 마다 1분 120번, 하루 `app.visits.daily-limit` 5만 줄)를 넘은 것은 말없이 버린다 |
+| GET | `/api/visits/stats?days=7` 🔒 관리자 | 오늘까지 `days`(1–365)일의 합계·앞 기간·날짜·화면·들어온 곳·기기 |
+
+실제로 낸 사이트에서만 보낸다. 개발 서버와 localhost, 관리자, '추적 안 함'을 켠 브라우저는 빠진다. 개발 서버에서 시험하려면 `VITE_VISITS=on`.
+
+### 9.8 AI 연결 (꺼 둠)
 
 [ai-access.md](ai-access.md) — `APP_AI_ACCESS_ENABLED` 를 켜기 전에는 주소가 없다(404).

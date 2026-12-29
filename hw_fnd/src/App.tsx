@@ -36,10 +36,12 @@ import { ProfilePage } from './pages/ProfilePage'
 import { ReportReviewPage } from './pages/ReportReviewPage'
 import { SellPage } from './pages/SellPage'
 import { TestPage } from './pages/TestPage'
+import { VisitStatsPage } from './pages/VisitStatsPage'
 import { useAuthStore } from './store/authStore'
 import { useMode } from './store/mode'
 import { useUiStore } from './store/uiStore'
 import { HOME_OF } from './utils/menus'
+import { useVisitLog } from './utils/useVisitLog'
 
 /**
  * 라우트가 바뀌면 맨 위부터 보여준다.
@@ -66,6 +68,7 @@ function App() {
   useEffect(() => {
     void refreshMe()
   }, [refreshMe])
+  useVisitLog()
 
   const authModalOpen = useUiStore((s) => s.authModalOpen)
   const authModalMessage = useUiStore((s) => s.authModalMessage)
@@ -82,6 +85,8 @@ function App() {
         <Route path="/asset" element={<AssetPage />} />
         <Route path="/sell" element={<SellPage />} />
         <Route path="/customers" element={<CustomersPage />} />
+        <Route path="/admin" element={<Navigate to="/admin/visits" replace />} />
+        <Route path="/admin/visits" element={<VisitStatsPage />} />
         <Route path="/admin/brokers" element={<BrokerReviewPage />} />
         <Route path="/admin/reports" element={<ReportReviewPage />} />
         <Route path="/legal/:doc" element={<LegalPage />} />

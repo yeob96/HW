@@ -21,6 +21,9 @@ export class ApiError extends Error {
 /** 백엔드 주소(소셜 로그인처럼 브라우저가 직접 이동해야 할 때). 개발 중에는 Spring 8080 으로 바로 간다 */
 export const BACKEND_ORIGIN = BASE_URL || (import.meta.env.DEV ? 'http://localhost:8080' : '')
 
+/** 로그인 정보 없이 직접 보낼 때의 주소 (방문 통계) */
+export const apiUrl = (path: string) => `${BASE_URL}${path}`
+
 let tokenProvider: () => string | null = () => null
 let onUnauthorized: () => void = () => {}
 

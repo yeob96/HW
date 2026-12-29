@@ -76,7 +76,7 @@ public class SecurityConfig {
 								"/api/home-wish", "/api/blocks", "/api/blocks/**", "/api/reports", "/api/reports/**",
 								"/api/sanctions", "/api/sanctions/**",
 								"/api/brokerages/**", "/api/buyer-needs/**", "/api/auction-notes/**",
-								"/api/listings/mine", "/api/brokers/me", "/api/brokers/reviews")
+								"/api/listings/mine", "/api/brokers/me", "/api/brokers/reviews", "/api/visits/stats")
 						.authenticated()
 						// AI 연결 — 어느 서비스의 요청인지 보기(/check)와 거절(/refuse)은 로그인 전에도 된다
 						.requestMatchers(HttpMethod.POST, "/api/ai/connections").authenticated()

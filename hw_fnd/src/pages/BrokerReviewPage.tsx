@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { type Broker, fetchBrokerReviews, reviewBroker } from '../api/platform'
 import { ApiProblem } from '../components/ApiProblem'
+import { AdminTabs } from '../components/admin/AdminTabs'
 import { Badge, Empty, ErrorLine, Loading, LoginGate, Page } from '../components/platform/PageParts'
 import { cardBox, mutedText, primaryButton, smallButton } from '../components/platform/styles'
 import { useCurrentUser } from '../store/authStore'
@@ -14,6 +15,7 @@ export function BrokerReviewPage() {
   const user = useCurrentUser()
   return (
     <Page title="중개사무소 확인" summary="개설등록번호와, 국세청에서 확인하지 못한 사업자등록번호를 살펴봐요.">
+      {user?.admin && <AdminTabs />}
       <LoginGate text="관리자로 로그인해 주세요.">{user?.admin ? <Reviews /> : <Empty>관리자만 볼 수 있어요.</Empty>}</LoginGate>
     </Page>
   )

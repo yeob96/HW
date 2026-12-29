@@ -12,6 +12,7 @@ import {
   handleReport,
 } from '../api/safety'
 import { ApiProblem } from '../components/ApiProblem'
+import { AdminTabs } from '../components/admin/AdminTabs'
 import { TextAreaField } from '../components/platform/Fields'
 import { Badge, Empty, ErrorLine, Loading, LoginGate, Page } from '../components/platform/PageParts'
 import { cardBox, mutedText, plainButton, primaryButton, smallButton } from '../components/platform/styles'
@@ -29,6 +30,7 @@ export function ReportReviewPage() {
   const user = useCurrentUser()
   return (
     <Page title="신고 처리" summary="불법행위는 적어 둔 확인할 점과 증거를 보고 정해요. 확실하지 않으면 ‘확인하지 못함’으로 끝내 주세요.">
+      {user?.admin && <AdminTabs />}
       <LoginGate text="관리자로 로그인해 주세요.">{user?.admin ? <Board /> : <Empty>관리자만 볼 수 있어요.</Empty>}</LoginGate>
     </Page>
   )

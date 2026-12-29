@@ -5,6 +5,7 @@ import { useAuthStore, useCurrentUser } from '../store/authStore'
 import { switchMode, useMode } from '../store/mode'
 import { useUiStore } from '../store/uiStore'
 import { useUnreadStore, useUnreadWatch } from '../store/unreadStore'
+import { ADMIN_PAGES } from '../utils/adminPages'
 import { HOME_OF, ICONS, MENUS, type MenuKey, TABS, menuAt } from '../utils/menus'
 import { missingProfileFields } from '../utils/profileFields'
 import { useDismiss } from '../utils/useDismiss'
@@ -140,10 +141,7 @@ function Account() {
     { label: seller ? '판매자 정보' : '판매자 등록', run: () => navigate('/profile?tab=seller') },
     { label: '차단·신고', note: user.stop ? '이용이 정지된 상태예요' : undefined, run: () => navigate('/profile?tab=safety') },
     ...(user.admin
-      ? [
-          { label: '중개사무소 확인 (관리자)', run: () => navigate('/admin/brokers') },
-          { label: '신고 처리 (관리자)', run: () => navigate('/admin/reports') },
-        ]
+      ? ADMIN_PAGES.map((p) => ({ label: `${p.label} (관리자)`, run: () => navigate(p.to) }))
       : []),
     {
       label: '로그아웃',
