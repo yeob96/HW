@@ -11,7 +11,7 @@ import { isEmdMap, isLabelHiddenMap, isNearMap, metersPerPx } from './mapScale'
 import { type DongLabels, addDongLabels } from './dongLabels'
 import { type FocusSpot, TiltShift } from './TiltShift'
 import { type StationPillars, addStationPillars } from './stationPillars'
-import { showPickedBorders } from './pickedBorders'
+import { showPickedBorder } from './pickedBorder'
 import { borderOf, outerBorder } from '../utils/geoShape'
 import { type Traffic, addTraffic } from './trafficLayer'
 import { type WorkPin, createWorkPin, drawWorkRoute } from './workRoute'
@@ -136,7 +136,7 @@ interface ComplexMapProps {
   subAreas?: GeoJSON.FeatureCollection | null
   /** 들어가 있는 칸 — 짙은 주황 테두리 */
   subAreaSelected?: string | null
-  /** 고른 시도(이름)·시군구(코드) — 들어가 있는 칸과 함께 테두리를 짙게 긋는다 */
+  /** 고른 시도(이름)·시군구(코드) — 읍면동까지 셋 가운데 지금 고른 가장 좁은 곳 하나만 테두리를 짙게 긋는다 */
   pickedSido?: string | null
   pickedSgg?: string | null
   onSubAreaHover?: (code: string | null) => void
@@ -842,9 +842,10 @@ export function ComplexMap({ complexes, center, selectedId, onSelect, workplace,
   useEffect(() => {
     if (!map || !iso) return
     const cells = subAreas?.features ?? []
-    const sgg = pickedSgg ? (iso.borderOf('city', pickedSgg) ?? outerBorder(cells.filter((f) => String(f.properties?.sgg) === pickedSgg).map((f) => f.geometry))) : null
-    const area = subAreaSelected ? borderOf(cells.find((f) => String(f.properties?.code) === subAreaSelected)?.geometry) : null
-    showPickedBorders(map, { sido: pickedSido ? iso.borderOf('sido', pickedSido) : null, sgg, area }, theme === 'dark')
+    const area = () => (subAreaSelected ? borderOf(cells.find((f) => String(f.properties?.code) === subAreaSelected)?.geometry) : null)
+    const sgg = () => (pickedSgg ? (iso.borderOf('city', pickedSgg) ?? outerBorder(cells.filter((f) => String(f.properties?.sgg) === pickedSgg).map((f) => f.geometry))) : null)
+    const sido = () => (pickedSido && !pickedSgg ? iso.borderOf('sido', pickedSido) : null)
+    showPickedBorder(map, area() ?? sgg() ?? sido(), theme === 'dark')
   }, [map, iso, theme, subAreas, subAreaSelected, pickedSido, pickedSgg])
 
   // 고른 단지의 건물마다 동 번호 (dongLabels) — 단지를 고르면 받아서 띄우고, 풀면 지운다
