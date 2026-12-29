@@ -127,7 +127,17 @@ export function DeckScreen({
   const [iso, setIso] = useState<IsoRegions | null>(null)
   const stage = useMapStage({ controls: mapControls, pickedId: card ? SHEET : null, placeKey: SHEET, foldable: true, listOpen: false, bare: true, paged: false, swipe: true })
   const { narrow } = stage
-  const top = narrow ? BAR_BOTTOM : 12
+  // 휴대폰에서는 조건이 길면 위 줄이 두 줄이 된다 — 끝까지 펼친 창이 그 밑에서 시작하게 잰다
+  const barRef = useRef<HTMLDivElement>(null)
+  const [barH, setBarH] = useState(36)
+  useEffect(() => {
+    const el = barRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => setBarH(el.offsetHeight))
+    ro.observe(el)
+    return () => ro.disconnect()
+  }, [])
+  const top = narrow ? BAR_GAP + barH : 12
   const pos = stage.sheetOf(SHEET)
 
   // 카드가 바뀌면 지도도 그 물건으로 — 창에 가리지 않는 곳 가운데에 붙잡아 두고 돈다
@@ -258,7 +268,7 @@ export function DeckScreen({
 
       <div className="pointer-events-none absolute inset-x-0 top-0 z-[64] flex flex-col items-start gap-2 p-3 pr-16 sm:p-4 sm:pr-20 min-[976px]:right-[calc(min(var(--side-w),100vw-var(--list-w)-7rem)+1.500rem)] min-[976px]:pr-16">
         {/* 좁은 화면에서 조건 한 줄이 옆에 안 들어가면 아랫줄로 — 잘라 내면 예산이 안 보인다 */}
-        <div className="pointer-events-auto flex max-w-full flex-wrap items-center gap-2">
+        <div ref={barRef} className="pointer-events-auto flex max-w-full flex-wrap items-center gap-2">
           <FindSwitch kind={kind} at="deck" />
           {bar}
         </div>
@@ -296,8 +306,8 @@ export function DeckScreen({
   )
 }
 
-/** 위 조건 줄 아래 끝 (px) — 휴대폰에서 창을 위까지 펼쳤을 때의 위 끝 */
-const BAR_BOTTOM = 56
+/** 위 조건 줄의 위아래 빈틈 (px) — 줄 높이에 더하면 휴대폰에서 창을 위까지 펼쳤을 때의 위 끝 */
+const BAR_GAP = 20
 
 const hiddenText = () => `이제 추천에 안 나와요 · ${useAuthStore.getState().me ? '회원정보의 ‘차단·신고’에서' : '아래 되돌리기로'} 되돌릴 수 있어요`
 

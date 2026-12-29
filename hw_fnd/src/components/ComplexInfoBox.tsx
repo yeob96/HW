@@ -4,7 +4,7 @@ import { useLoad } from '../utils/useLoad'
 import { InfoTip } from './InfoTip'
 
 /**
- * 아파트 시세 단지 창의 '단지 정보' 칸 — 시세 그래프 아래, 분양 당시 정보 위.
+ * 아파트 시세 단지 창의 '단지 정보' 칸 — 시세 그래프 아래, 분양 당시 정보 위. 추천을 넘겨 볼 때는 가격 바로 아래.
  * 왼쪽은 작은 지도(부르는 쪽이 준다 — 없으면 한 칸으로), 오른쪽은 건축물대장에서 읽은 세대수·사용승인·동수·최고층·용적률·건폐율, K-apt 의 관리비, 주차공간.
  * 그 아래 가로로 다니는 곳까지 걸리는 시간(commute — 부르는 쪽이 준다).
  * 출처와 관리비의 여름·겨울 금액은 오른쪽 물음표 안에 둔다. area 는 지금 보는 전용면적(㎡) — 관리비 추정에 쓴다
@@ -31,7 +31,8 @@ export function ComplexInfoBox({ complexId, area, map, commute, className = '' }
             <p className="py-6 text-center text-xs text-neutral-400">{b?.message ?? '단지 정보를 불러오지 못했어요'}</p>
           ) : (
             <>
-              <ul className="grid grid-cols-[minmax(0,5fr)_minmax(0,4fr)] gap-x-2 gap-y-1.5 text-[13px] text-neutral-700 dark:text-neutral-200">
+              {/* 왼쪽 칸은 적어도 글자만큼 — 창이 좁으면 '2018년 12월 (9년차)' 가 잘렸다 */}
+              <ul className="grid grid-cols-[minmax(max-content,5fr)_minmax(0,4fr)] gap-x-2 gap-y-1.5 text-[13px] text-neutral-700 dark:text-neutral-200">
                 <Fact>아파트</Fact>
                 <Fact>{b.households != null ? `${b.households.toLocaleString()}세대` : null}</Fact>
                 <Fact>{approved(b.approvedOn)}</Fact>

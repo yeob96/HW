@@ -294,6 +294,37 @@ export function ComplexSidePanel({
   const myPct = viewingMine || viewingOnly ? changePct(mineValue, recent.avg) : null
   const shownPct = myPct ?? recent.pct
 
+  /**
+   * 단지 정보 — 작은 지도(누르면 크게) | 세대수·사용승인·동수·최고층·용적률·건폐율 · 관리비 · 주차공간 / 다니는 곳까지 걸리는 시간.
+   * 추천을 넘겨 볼 때는 가격 바로 아래(내리지 않아도 보이게), 시세를 볼 때는 그래프·거래 목록 아래
+   */
+  const infoBox = (
+    <ComplexInfoBox
+      complexId={c.id}
+      area={planArea}
+      className={`mt-3 ${BOX_BG}`}
+      map={
+        c.lat != null &&
+        c.lng != null && (
+          <button
+            type="button"
+            onClick={() => setMapOpen(true)}
+            aria-label="지도 크게 보기"
+            title="지도 크게 보기"
+            className="relative aspect-[2/1] w-full cursor-pointer overflow-hidden rounded-lg border border-neutral-300 @lg:aspect-[4/3] dark:border-neutral-700"
+          >
+            {/* 작은 지도에는 정보(i) 단추를 숨긴다 — 출처는 크게 보기 창과 뒤의 큰 지도에 있다 */}
+            <span className="pointer-events-none absolute inset-0 [&_.maplibregl-ctrl-attrib]:hidden!">
+              <OnbidLocationMap lat={c.lat} lng={c.lng} approx={c.approximateLocation} bare />
+            </span>
+            <span className="absolute inset-x-0 bottom-0 bg-black/55 px-1 py-1 text-center text-xs font-medium text-white">지도 크게 보기</span>
+          </button>
+        )
+      }
+      commute={c.lat != null && c.lng != null && <CommuteBox name={c.aptNm} point={{ lat: c.lat, lng: c.lng }} approximate={c.approximateLocation} settleMs={swipe ? 500 : 0} />}
+    />
+  )
+
   return (
     <SidePanelFrame
       label={`${c.aptNm} 시세`}
@@ -404,8 +435,9 @@ export function ComplexSidePanel({
           마지막 거래 {dotDate(recent.last.date)} {eok(recent.last.value)}
         </p>
       )}
+      {swipe && infoBox}
       {/* 평형 — 체크해 여러 개를 고르는 드롭다운. 비교면 고른 평형마다 선 하나(선 색 점), 아니면 고른 평형들을 합쳐 본다 */}
-      <div className="mt-2">
+      <div className={swipe ? 'my-3' : 'mt-2'}>
         {compare ? (
           <AreaSelect
             areas={areas}
@@ -429,7 +461,7 @@ export function ComplexSidePanel({
         )}
       </div>
 
-      <hr className="my-3 border-neutral-500/20" />
+      {!swipe && <hr className="my-3 border-neutral-500/20" />}
 
       {/* 4. 시세 그래프 | 그 기간의 거래 목록 */}
       <section aria-label="시세" className={`rounded-xl border border-neutral-300/70 dark:border-neutral-700/70 ${BOX_BG}`}>
@@ -544,31 +576,8 @@ export function ComplexSidePanel({
         </div>
       </section>
 
-      {/* 4-1. 단지 정보 — 작은 지도(누르면 크게) | 세대수·사용승인·동수·최고층·용적률·건폐율 · 관리비 · 주차공간 / 다니는 곳까지 걸리는 시간 */}
-      <ComplexInfoBox
-        complexId={c.id}
-        area={planArea}
-        className={`mt-3 ${BOX_BG}`}
-        map={
-          c.lat != null &&
-          c.lng != null && (
-            <button
-              type="button"
-              onClick={() => setMapOpen(true)}
-              aria-label="지도 크게 보기"
-              title="지도 크게 보기"
-              className="relative aspect-[2/1] w-full cursor-pointer overflow-hidden rounded-lg border border-neutral-300 @lg:aspect-[4/3] dark:border-neutral-700"
-            >
-              {/* 작은 지도에는 정보(i) 단추를 숨긴다 — 출처는 크게 보기 창과 뒤의 큰 지도에 있다 */}
-              <span className="pointer-events-none absolute inset-0 [&_.maplibregl-ctrl-attrib]:hidden!">
-                <OnbidLocationMap lat={c.lat} lng={c.lng} approx={c.approximateLocation} bare />
-              </span>
-              <span className="absolute inset-x-0 bottom-0 bg-black/55 px-1 py-1 text-center text-xs font-medium text-white">지도 크게 보기</span>
-            </button>
-          )
-        }
-        commute={c.lat != null && c.lng != null && <CommuteBox name={c.aptNm} point={{ lat: c.lat, lng: c.lng }} approximate={c.approximateLocation} />}
-      />
+      {/* 4-1. 단지 정보 — 추천 카드에서는 위에 이미 있다 */}
+      {!swipe && infoBox}
 
       {/* 5. 분양 당시 정보 · 경쟁률 | 이야기 */}
       <div className="mt-3 space-y-3">

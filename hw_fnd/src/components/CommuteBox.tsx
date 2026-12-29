@@ -25,12 +25,12 @@ const MODES: readonly { key: CommuteMode; label: string; icon: ReactNode }[] = [
  * 대중교통은 가장 빠른 길로 어디서 무엇을 타고 갈아타는지 차례대로 보인다. 같은 길을 네이버지도·카카오맵에서 연다.
  * 길찾기 호출을 아끼려고 화면에 보일 때 잰다
  */
-export function CommuteBox({ name, point, approximate, className = '' }: { /** 출발지 이름 — 네이버·카카오에 적힌다 */ name: string; point: { lat: number; lng: number }; /** 읍면동 가운데처럼 어림한 자리 */ approximate?: boolean; className?: string }) {
+export function CommuteBox({ name, point, approximate, settleMs = 0, className = '' }: { /** 출발지 이름 — 네이버·카카오에 적힌다 */ name: string; point: { lat: number; lng: number }; /** 읍면동 가운데처럼 어림한 자리 */ approximate?: boolean; /** 화면에 이만큼 머문 뒤에 잰다 — 카드를 빨리 넘길 때 스친 곳까지 재지 않게 */ settleMs?: number; className?: string }) {
   const workplace = useWorkplace()
   const [picking, setPicking] = useState(false)
   const [box, seen] = useSeen<HTMLElement>()
   const [mode, setMode] = useCommuteMode()
-  const results = useCommute(seen ? point : null, workplace)
+  const results = useCommute(seen ? point : null, workplace, settleMs)
   const { route, error } = results[mode]
   const place = workplace && (workplace.name || workplace.address || '다니는 곳')
   const links = workplace && directionLinks({ name, ...point }, { name: place!, lat: workplace.lat, lng: workplace.lng }, mode)
@@ -81,6 +81,8 @@ export function CommuteBox({ name, point, approximate, className = '' }: { /** �
                 href={links[brand]}
                 target="_blank"
                 rel="noopener noreferrer"
+                // 추천 카드를 여기를 잡고 밀어도 링크가 끌려 나오지 않게
+                draggable={false}
                 className="flex h-9 min-w-0 items-center justify-center gap-1.5 rounded-lg border border-neutral-300/80 bg-white/60 px-1 font-medium transition-colors hover:border-neutral-400 hover:bg-white dark:border-neutral-700 dark:bg-neutral-900/50 dark:hover:border-neutral-500 dark:hover:bg-neutral-900"
               >
                 <BrandMark brand={brand} />
