@@ -6,6 +6,7 @@ import { fetchRegions, locateAddress } from '../../api/client'
 import { type Spot, spotAt } from '../../api/platform'
 import { readLastPlace } from '../../utils/startPlace'
 import { collapseAttribution } from '../collapseAttribution'
+import { MAP_NAME } from '../isoMap'
 import { SpotSearch } from './SpotSearch'
 import { mutedText, plainButton, primaryButton } from './styles'
 
@@ -167,6 +168,6 @@ function koreanLabels(map: MapLibreMap) {
   for (const layer of map.getStyle().layers) {
     if (layer.type !== 'symbol') continue
     const text = JSON.stringify(layer.layout?.['text-field'] ?? '')
-    if (text.includes('name')) map.setLayoutProperty(layer.id, 'text-field', ['coalesce', ['get', 'name:ko'], ['get', 'name']])
+    if (text.includes('name')) map.setLayoutProperty(layer.id, 'text-field', MAP_NAME)
   }
 }

@@ -50,9 +50,9 @@ export function PlacePanel({
   gone: string
   /** 지도에 어떻게 표시했는지 — 어림했거나 못 했으면 아래에 알린다 */
   placed?: Placed
-  /** 상세 화면 */
-  href: string
-  hrefLabel: string
+  /** 상세 화면 — 없으면 창이 전부다 */
+  href?: string
+  hrefLabel?: string
   children: ReactNode
 }) {
   const [toast, setToast] = useToast()
@@ -104,12 +104,14 @@ export function PlacePanel({
           {(placed === 'approx' || (placed === 'none' && address)) && (
             <p className="text-center text-xs text-neutral-500 dark:text-neutral-400">{placed === 'none' ? '주소로 위치를 찾지 못해 지도에는 표시하지 못했어요.' : '번지가 아직 없는 땅이라 지도에는 읍면동 가운데로 표시했어요.'}</p>
           )}
+          {href && (
           <Link
             to={href}
             className="flex h-11 items-center justify-center rounded-xl border border-neutral-500/30 bg-white/60 px-3 text-sm font-semibold transition-colors hover:bg-white/90 dark:bg-neutral-900/60 dark:hover:bg-neutral-900/90"
           >
             <span className="truncate">{hrefLabel}</span>
           </Link>
+          )}
         </div>
       )}
     </SidePanelFrame>

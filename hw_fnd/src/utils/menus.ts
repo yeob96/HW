@@ -41,7 +41,7 @@ const PLACES: readonly (readonly [RegExp, MenuKey])[] = [
   [/^\/find\/presale\b|^\/presale\b/, 'presale'],
   [/^\/find\/rental\b|^\/rental\b/, 'rental'],
   [/^\/find\/auction\b|^\/(auction|invest|analysis)\b/, 'auction'],
-  [/^\/(find|apt|listings|jev)\b/, 'home'],
+  [/^\/(find|apt|listings|studio|jev)\b/, 'home'],
   [/^\/asset\b/, 'asset'],
   [/^\/sell\b/, 'sell'],
   [/^\/customers\b/, 'customers'],

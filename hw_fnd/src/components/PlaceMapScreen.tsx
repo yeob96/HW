@@ -105,12 +105,14 @@ export function PlaceMapScreen<T extends MapPlace>({
   sorts,
   row,
   topTen,
+  head,
+  onCity,
   panel,
   tools,
   children,
 }: {
   /** 탭 이름 — 이번 접속에 보던 쪽을 탭마다 따로 기억한다 */
-  tab: 'listings' | 'presale' | 'rental' | 'auction'
+  tab: 'listings' | 'studio' | 'presale' | 'rental' | 'auction'
   title: string
   kind: FavoriteType
   unit?: string
@@ -140,6 +142,13 @@ export function PlaceMapScreen<T extends MapPlace>({
   row: (place: T) => PlaceRow
   /** 목록 창의 TOP 10 — open 은 그 물건이 지도에 있으면 그 지역으로 가서 연다 (없으면 null) */
   topTen?: (period: PopularPeriod, onPeriod: (p: PopularPeriod) => void, open: (id: string) => (() => void) | undefined) => ReactNode
+  /** 목록 맨 위에 보일 것 — 보고 있는 지역의 물건으로 */
+  head?: (shown: readonly T[]) => ReactNode
+  /**
+   * 시군구마다 따로 받는 자료(원룸 월세) — 고른 시군구가 바뀔 때마다 부르고, places 는 그 시군구의 것만 준다.
+   * 전국 건수를 모르니 지도에 건수를 적지 않고, 관심에 담지 않는 것이라 내 관심으로 시작하지도 않는다
+   */
+  onCity?: (code: string | null) => void
   /** 물건 창 — placed 는 지도에 어떻게 표시했는지 (목록에 없는 것이면 모른다) */
   panel: (item: { id: string; title: string | null; placed?: Placed }, props: PlacePanelProps) => ReactNode
   /** 지도 설정에 더할 단추 — here 는 보고 있는 지역 ("경기도>수원시 장안구", …) */
@@ -154,9 +163,11 @@ export function PlaceMapScreen<T extends MapPlace>({
   const shownId = useLinger(openId)
   /** 내 관심을 보는 중 — 왼쪽에 시군구 목록 대신 내 관심만 */
   const [mine, setMine] = useState(false)
-  const way = <FindSwitch kind={tab === 'listings' ? 'home' : tab} at={tab === 'listings' ? 'listings' : 'map'} />
+  const purpose = tab === 'listings' || tab === 'studio' ? 'home' : tab
+  const way = <FindSwitch kind={purpose} at={purpose === 'home' ? (tab as 'listings' | 'studio') : 'map'} />
   const my = useMyPlaces(mine && shownId ? `${kind}:${shownId}` : null)
-  const favorites = useMemo(() => my.favorites?.filter((i) => i.kind === kind) ?? null, [my.favorites, kind])
+  const keeps = onCity == null
+  const favorites = useMemo(() => (keeps ? (my.favorites?.filter((i) => i.kind === kind) ?? null) : null), [my.favorites, kind, keeps])
   const mineItems = useMemo(() => (mine ? (favorites ?? []) : null), [mine, favorites])
 
   const [sort, setSort] = useState(sorts[0].value)
@@ -185,6 +196,8 @@ export function PlaceMapScreen<T extends MapPlace>({
   const points = useMemo(() => all.flatMap((p) => (p.lng != null && p.lat != null ? [[p.lng, p.lat] as [number, number]] : [])), [all])
 
   // ── 고른 시군구 ──
+  const cityCode = city?.code ?? null
+  useEffect(() => onCity?.(cityCode), [onCity, cityCode])
   const cityPlaces = useMemo(() => (city ? all.filter((p) => cityOf.get(p.id) === city.code) : []), [city, all, cityOf])
   // 동 칸은 수도권만 — 처음 들어갈 때 한 번 받는다
   const [wantAreas, setWantAreas] = useState(false)
@@ -407,7 +420,7 @@ export function PlaceMapScreen<T extends MapPlace>({
     }
     const [atSido, atSgg] = startAt?.split('>') ?? []
     const picked: LastPlace | null = atSido ? { sido: atSido, code: atSgg ? cityFinder(cities)(atSido, atSgg) : null, area: null, item: null } : null
-    const start = decideStart({ loggedIn: my.member != null && !visit.browsing && !picked, favorites: favorites?.length ?? null, homes: 0, last: picked ?? readLastPlace() })
+    const start = decideStart({ loggedIn: keeps && my.member != null && !visit.browsing && !picked, favorites: favorites?.length ?? null, homes: 0, last: picked ?? readLastPlace() })
     if (!start) return
     startedFor.current = my.member
     if (start.kind === 'mine') enterMine()
@@ -447,8 +460,8 @@ export function PlaceMapScreen<T extends MapPlace>({
   // 지금 보는 곳을 이 브라우저에 적어 둔다 — 시세 지도와 함께 쓴다. 내 관심과 전국은 적지 않고, 이어서 들어가는 중에는 다 들어간 뒤에
   useEffect(() => {
     if (mine || resume || !sido) return
-    saveLastPlace({ sido, code: city?.code ?? null, area, item: city && openId ? `${kind}:${openId}` : null })
-  }, [mine, resume, sido, city, area, openId, kind])
+    saveLastPlace({ sido, code: city?.code ?? null, area, item: keeps && city && openId ? `${kind}:${openId}` : null })
+  }, [mine, resume, sido, city, area, openId, kind, keeps])
 
   // ── 그리기 ──
   const tree = useMemo(() => {
@@ -473,12 +486,16 @@ export function PlaceMapScreen<T extends MapPlace>({
       : (notice ??
         (locating && !sido
           ? '지금 계신 곳의 시도를 찾고 있어요'
+          : !keeps
+            ? sido
+              ? '시군구를 누르면 목록이 열려요'
+              : `${summary} · 시도를 눌러 보세요`
           : !places
             ? null
             : sido
               ? `${sido} ${(counts.get(sidoCode ?? '') ?? 0).toLocaleString()}${unit} · 시군구를 누르면 목록이 열려요`
               : `${summary} · 시도를 눌러 보세요`))
-  const busy = mapBusy || (loading && !places) || (city != null && areasData.loading)
+  const busy = mapBusy || (loading && !places && (keeps || city != null)) || (city != null && areasData.loading)
   const hoveredArea = city && hoverArea ? areaIndex.info.get(hoverArea) : null
   const mineCount = favorites?.length ?? 0
   const shownPlace = shownId ? all.find((p) => p.id === shownId) : undefined
@@ -522,7 +539,7 @@ export function PlaceMapScreen<T extends MapPlace>({
         onSubAreaHover={setHoverArea}
         onSubAreaClick={enterArea}
         // 시군구를 고른 뒤에는 구역 이름표 대신 동 이름표 (아래)
-        hoverTag={!city && openId == null}
+        hoverTag={keeps && !city && openId == null}
         hoverTagClassName="absolute bottom-3 left-1/2 z-40 -translate-x-1/2"
       />
 
@@ -558,7 +575,7 @@ export function PlaceMapScreen<T extends MapPlace>({
       />
 
       {/* 전국·시도를 보는 동안만 — 지역을 고르면 그 자리는 목록이 쓴다 */}
-      {!city && !mine && openId == null && <WishInvite kind={tab === 'listings' ? 'home' : tab} top={listTop} />}
+      {!city && !mine && openId == null && <WishInvite kind={purpose} top={listTop} />}
 
       {hoveredArea && <AreaTag name={hoveredArea.name} count={hoveredArea.count} unit={unit} current={hoverArea === area} />}
 
@@ -570,7 +587,7 @@ export function PlaceMapScreen<T extends MapPlace>({
           { top: panelTop, narrow, leaving: openId !== shownId, pos: stage.sheetOf(shownId), onMove: (pos) => stage.moveSheet(shownId, pos), onClose: closeItem, pager, point: pointOf(shownPlace ?? favorites?.find((i) => i.id === shownId)) },
         )}
 
-      {my.member && (
+      {my.member && keeps && (
         <MyPlacesPanel
           kinds={['favorites']}
           kind="favorites"
@@ -613,6 +630,7 @@ export function PlaceMapScreen<T extends MapPlace>({
             {shownCity && topTen(period, setPeriod, openAnywhere)}
           </TopTenRow>
         )}
+        {places && head?.(listed)}
         <ul ref={pages.listRef} className={`flex min-h-0 flex-1 basis-0 flex-col divide-y divide-neutral-500/20 overflow-hidden px-2 transition-opacity tight:group-has-data-[news=full]/list:hidden ${loading && places ? 'opacity-60' : ''}`}>
           {error != null && (
             <li className="px-1 py-2">
@@ -630,7 +648,7 @@ export function PlaceMapScreen<T extends MapPlace>({
               active={p.id === openId || (hoverSpot != null && spotKey(p) === hoverSpot)}
               onHover={(on) => setHoverId(on ? p.id : null)}
               onPick={() => p.id !== openId && openItem(p)}
-              heart={<Heart kind={kind} target={favorite ? favorite(p) : { id: p.id }} />}
+              heart={keeps && <Heart kind={kind} target={favorite ? favorite(p) : { id: p.id }} />}
             />
           ))}
         </ul>

@@ -144,6 +144,7 @@
 | GET | `/api/complexes/{id}/traffic` | 단지 둘레(1km) 도로의 지금 소통 상태 `{observedAt, roads:[{level:"FREE"\|"SLOW"\|"JAM", path:[[경도, 위도], …]}]}` — `path` 는 달리는 방향대로. **기본은 꺼 둔다**(`ROAD_TRAFFIC_ENABLED`): 꺼져 있거나 못 받으면 `observedAt: null` 에 빈 목록. 5분 동안 같은 답 |
 | GET | `/api/geo/search?q=` | 장소 검색 (카카오 로컬) |
 | GET | `/api/geo/road?q=` | 적힌 주소의 `{road, jibun, zoneNo}` — 도로명주소·지번·우편번호. 주소는 1~200자 (`address_cache` 에 둔다) |
+| GET | `/api/places/studio-rents?code=` | 시군구의 작은 집(전용 40㎡ 이하) 최근 6개월 전월세를 건물로 묶은 것 — 오피스텔·빌라(지번으로)와 소형 아파트. 처음 보는 주소는 한 번에 250곳까지만 자리를 찾고 남은 수를 `pending` 으로 준다. 활용신청이 안 된 자료가 있으면 안내 글이 함께 온다. 다가구 원룸은 지번이 공개되지 않아 없다 |
 | GET | `/api/presales?area=&fromDate=` | 분양 공고 — 청약홈 APT·무순위·임의공급·오피스텔 + LH 분양주택 (`category`). `range` 는 주택형별 최고 분양가와 면적의 범위 (LH 는 없음) |
 | GET | `/api/presales/points` · `/api/rental-notices/points` | 공고의 자리 `[{id, label, lat, lng, approx}]` — 적힌 주소 → 번지까지만 → 읍면동 가운데 순으로 찾는다. 읍면동 가운데면 `approx: true`, 못 찾은 공고는 빠진다 |
 | GET | `/api/presales/{houseManageNo}/models?category=` | 주택형별 공급세대·분양가 (category: APT·REMNDR·OPT·URBTY, LH 는 빈 목록) |
@@ -165,6 +166,7 @@
 | PUT | `/api/auth/me/terms` 🔒 | 약관 동의 `{version}` — 지금 판이 아니면 409 |
 | PUT | `/api/auth/me/seller` 🔒 | 판매자 등록 — 일반 판매자(`OWNER`)·중개사(`BROKER`). 다시 부르면 종류를 바꾼다 |
 | PUT | `/api/auth/me/seller-chat` 🔒 | 관심 누른 매물의 판매자가 먼저 채팅을 보내도 되는지 |
+| PUT | `/api/auth/me/guided` 🔒 | 이용 가이드를 봤거나 생략했다고 적는다. 회원 정보의 `guided` 가 `true` 가 되어 다시 저절로 뜨지 않는다 |
 | PUT | `/api/auth/me/ai-judge` 🔒 | 비매너 신고를 AI 가 판단해도 되는지. 거부하면 관리자가 본다 |
 | PUT | `/api/auth/me/workplace` 🔒 | 다니는 곳(회사·학교·학원) 저장 `{name, address, lat, lng}` — 좌표 없이 주소만 주면 주소로 좌표를 찾는다. 국내 좌표만 |
 | DELETE | `/api/auth/me/workplace` 🔒 | 다니는 곳 지우기 |

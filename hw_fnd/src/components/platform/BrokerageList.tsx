@@ -4,6 +4,7 @@ import { priceText } from '../../utils/platformText'
 import { useAction } from '../../utils/useAction'
 import { Badge, ErrorLine } from './PageParts'
 import { cardBox, mutedText, primaryButton, smallButton } from './styles'
+import { UserText } from '../UserText'
 
 const STATUS: Record<Brokerage['status'], { label: string; tone: 'plain' | 'accent' | 'good' | 'bad' }> = {
   REQUESTED: { label: '답을 기다려요', tone: 'accent' },
@@ -41,7 +42,11 @@ function Row({ b, reload }: { b: Brokerage; reload: () => void }) {
       <p className={`mt-1 ${mutedText}`}>
         {b.listing.address} · {b.received ? '받은 의뢰' : b.broker.officeName}
       </p>
-      {b.message && <p className="mt-2 text-sm whitespace-pre-line">{b.message}</p>}
+      {b.message && (
+        <div className="mt-2 text-sm">
+          <UserText text={b.message} />
+        </div>
+      )}
       <div className="mt-3 flex gap-2">
         {b.received && b.status === 'REQUESTED' && (
           <>

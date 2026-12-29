@@ -170,6 +170,17 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
   const lo = lo0 - pad
   const span = Math.max(1, hi0 + pad - lo)
   const at = (n: number) => `${((n - lo) / span) * 100}%`
+  // 앞 단계와 붙어 있으면 이름은 한 줄 아래로 내리고, 더 가까우면 막대 위 날짜는 뺀다 (아래 칸에 있다) — 글자가 겹치지 않게
+  const lower = new Set<string>()
+  const tight = new Set<string>()
+  const inOrder = [...onAxis].sort((x, y) => dayNum(x.from!) - dayNum(y.from!))
+  inOrder.forEach((s, i) => {
+    const prev = inOrder[i - 1]
+    if (!prev) return
+    const gap = (dayNum(s.from!) - dayNum(prev.from!)) / span
+    if (gap < 0.24 && !lower.has(prev.label)) lower.add(s.label)
+    if (gap < 0.13 && !tight.has(prev.label)) tight.add(s.label)
+  })
   // 막대의 띠·점과 아래 칸을 서로 짚어 준다 — 어느 쪽에 마우스를 올려도 같은 단계가 함께 주황으로 밝아진다
   const [hot, setHot] = useState<string | null>(null)
   const hover = (label: string) => ({ onMouseEnter: () => setHot(label), onMouseLeave: () => setHot(null) })
@@ -178,7 +189,7 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
     // 칸 수는 화면이 아니라 이 칸의 폭으로 — 지도 옆 창은 넓은 화면에서도 좁다. 넷이면 2×2 아니면 한 줄, 하나만 남아 떨어지지 않게
     <div className="@container">
       {onAxis.length > 0 && (
-        <div className="relative mx-1 mt-14 mb-9 h-2 rounded-full bg-neutral-100 dark:bg-neutral-800" aria-hidden>
+        <div className={`relative mx-1 mt-14 h-2 rounded-full ${lower.size > 0 ? 'mb-13' : 'mb-9'} bg-neutral-100 dark:bg-neutral-800`} aria-hidden>
           {onAxis.map((s) => {
             const a = dayNum(s.from!)
             const b = dayNum(s.to ?? s.from!)
@@ -187,9 +198,9 @@ export function Schedule({ steps, today }: { steps: ScheduleStep[]; today: strin
             const lit = hot === s.label
             const color = lit ? 'bg-orange-500' : now ? 'bg-orange-500' : past ? 'bg-neutral-400 dark:bg-neutral-600' : 'bg-neutral-500 dark:bg-neutral-400'
             const tone = lit ? 'font-semibold text-orange-600 dark:text-orange-400' : 'text-neutral-500 dark:text-neutral-400'
-            const text = `absolute top-4 text-[11px] whitespace-nowrap ${tone}`
+            const text = `absolute ${lower.has(s.label) ? 'top-8' : 'top-4'} text-[11px] whitespace-nowrap ${tone}`
             // 막대 위 날짜 — 범위는 시작일을 띠 왼쪽 끝에서 왼쪽으로, 종료일을 오른쪽 끝에서 오른쪽으로 펼쳐 짧은 띠에서도 겹치지 않게
-            const date = `absolute bottom-full mb-1.5 text-[10px] tabular-nums whitespace-nowrap ${tone}`
+            const date = `absolute bottom-full mb-1.5 text-[10px] tabular-nums whitespace-nowrap ${tight.has(s.label) && !lit ? 'invisible' : ''} ${tone}`
             // 띠가 아주 짧으면 양쪽 날짜가 붙어 '01.2501.29' 로 읽힌다 — 그때는 한 덩어리로 적는다
             const narrow = (b + 1 - a) / span < 0.07
             // 마우스가 잘 걸리게 위아래로 넓힌 투명한 칸 (before)

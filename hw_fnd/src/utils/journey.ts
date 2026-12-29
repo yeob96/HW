@@ -71,6 +71,7 @@ export function journeyAt(pathname: string, search = ''): { kind: FindKind; step
     case 'find':
       return { kind: isFindKind(second) ? second : 'home', step: params.has('ask') ? 'wish' : 'look' }
     case 'apt':
+    case 'studio':
     case 'jev':
       return { kind: 'home', step: 'look' }
     case 'listings':

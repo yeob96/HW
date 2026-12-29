@@ -67,6 +67,10 @@
 | 기능 | 화면 | 데이터 |
 |---|---|---|
 | 집 구하기 인터뷰와 추천 넘겨 보기 | `/find`, `/find/:kind` — 매물·청약·임대·공경매 | 올라온 매물, 실거래 단지, 분양·임대 공고, 공매 물건 |
+| 원룸·오피스텔 월세 | `/studio` — 매물구하기 → 원룸 | 전용 40㎡ 이하의 최근 6개월 전월세 실거래. 건물마다 보통 보증금·월세 |
+| 순서대로 준비하기 | `/ready/:kind` — 계약·청약 신청·임대 신청 | 확인할 것 목록 (체크는 브라우저에만) |
+| 이용 가이드 | 첫 로그인 때 한 번, 다시 보기는 내 메뉴·지구본 단추 | 목적마다 처음부터 끝까지의 순서 |
+| 영어로 보기 | 위쪽 지구본 단추 → English | 화면 글을 영어로 ([구조](docs/architecture.md#74-영어로-보기)) |
 | 부동산 관리 | `/asset` | 적어 둔 집·분양권 + 실거래·전매 시세, 중도금 대출 이자 |
 | 판매자 화면 | `/sell`, `/customers`, `/listings/new`, `/inquiries` | 내 매물과 손님 |
 | 실거래가 단지 시세 지도 | `/apt`, `/apt/:id` | 국토교통부 아파트 매매·전월세 실거래가 |
@@ -209,7 +213,8 @@ cd hw_fnd && npm install && npm run dev                             # :5173  (/a
 ```bash
 cd hw_bnd && ./gradlew test
 cd hw_ai  && .venv/Scripts/python -m pytest -q
-cd hw_fnd && npx tsc -b && npm run lint
+cd hw_fnd && npx tsc -b && npm run lint && npm test
+cd hw_fnd && npm run i18n                                          # 영어가 빠진 화면 글 찾기
 ```
 
 ---

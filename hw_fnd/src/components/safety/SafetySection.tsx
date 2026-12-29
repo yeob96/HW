@@ -203,10 +203,10 @@ function SanctionItem({ s, onDone }: { s: Sanction; onDone: () => void }) {
       {s.appeal && (
         <div className="mt-2 rounded-lg bg-neutral-500/8 px-3 py-2 text-[13px] break-keep">
           <p>
-            <b className="font-semibold">이의신청</b> {s.appealText}
+            <b className="font-semibold">이의신청</b> <span translate="no">{s.appealText}</span>
           </p>
           <p className="mt-1">
-            <b className="font-semibold">{s.appeal === 'OPEN' ? '관리자가 보고 있어요' : s.appeal === 'ACCEPTED' ? '받아들였어요' : '그대로 두기로 했어요'}</b> {s.appealReply}
+            <b className="font-semibold">{s.appeal === 'OPEN' ? '관리자가 보고 있어요' : s.appeal === 'ACCEPTED' ? '받아들였어요' : '그대로 두기로 했어요'}</b> <span translate="no">{s.appealReply}</span>
           </p>
         </div>
       )}

@@ -28,6 +28,7 @@ erDiagram
         varchar address "200"
         varchar purpose "쓰는 목적 (8장)"
         timestamp asset_consented_at "자산 정보 동의 (8장)"
+        timestamp guided_at "이용 가이드를 본 때 (10장)"
         timestamp created_at
     }
     social_account {
@@ -1245,7 +1246,7 @@ erDiagram
 | `barred_identity` | 영구 정지된 사람이 다시 가입하지 못하게 1년 동안 두는 해시 | 해시 | 없음 — 탈퇴해도 남는다 |
 | `ai_connection` | 회원이 연결한 AI 서비스 하나. 토큰은 해시만 ([ai-access.md](ai-access.md)) | 회원 + 서비스 | 회원 CASCADE |
 | `address_cache` | 적힌 주소 → 도로명주소·우편번호 | 주소가 PK | 없음 |
-| `house_rent` | 연립·오피스텔·단독 전월세 실거래 | — | 없음 |
+| `house_rent` | 연립·오피스텔·단독 전월세 실거래. 원룸 화면은 여기서 40㎡ 이하를 지번으로 묶고, 소형 아파트는 `apt_rent` 에서 더한다 | — | 없음 |
 | `page_visit` | 화면 하나를 한 번 본 것 — 화면 종류, 머문 초, 기기, 들어온 도메인, 하루마다 바뀌는 임의 번호. 회원·IP·어느 매물인지는 없다. 1년 뒤 지움 | 화면이 만든 번호가 PK | 없음 |
 
 채팅은 앞의 신고가 처리된 뒤 새로 오간 말로 다시 신고할 수 있어 `report_round` 로 가른다. 다른 대상은 한 번만 신고한다.
@@ -1256,7 +1257,7 @@ erDiagram
 
 | 테이블 | 열 |
 |---|---|
-| `app_member` | `seller_kind`, `seller_since`, `seller_chat_ok`, `ai_judge_ok`, `terms_version`, `terms_agreed_at` |
+| `app_member` | `seller_kind`, `seller_since`, `seller_chat_ok`, `ai_judge_ok`, `terms_version`, `terms_agreed_at`, `guided_at` |
 | `broker_profile` | `business_no`(유일), `opened_on`, `business_check`, `business_message`, `business_checked_at` |
 | `member_property` | `loan_payment`, `contract_from`, `contract_to` |
 | `buyer_need` | `from_interview` |

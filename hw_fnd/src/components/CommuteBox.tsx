@@ -37,7 +37,7 @@ export function CommuteBox({ name, point, approximate, settleMs = 0, className =
 
   return (
     <section ref={box} aria-label="다니는 곳까지 걸리는 시간" className={`@container text-xs ${className}`}>
-      <div className="flex min-h-6 items-center gap-2">
+      <div className={`flex min-h-6 items-center gap-2 ${place ? '' : 'flex-wrap'}`}>
         <h3 className="shrink-0 font-semibold">다니는 곳까지</h3>
         {place ? (
           <>
@@ -57,7 +57,7 @@ export function CommuteBox({ name, point, approximate, settleMs = 0, className =
             </span>
           </>
         ) : (
-          <button type="button" onClick={() => setPicking(true)} className="btn-accent ml-auto h-8 shrink-0 cursor-pointer rounded-lg px-3 text-xs font-semibold">
+          <button type="button" onClick={() => setPicking(true)} className="btn-accent h-8 max-w-full grow truncate @[17rem]:ml-auto @[17rem]:grow-0 cursor-pointer rounded-lg px-3 text-xs font-semibold">
             다니는 곳 정하고 시간 보기
           </button>
         )}

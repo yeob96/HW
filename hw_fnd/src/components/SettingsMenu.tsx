@@ -1,5 +1,5 @@
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react'
-import { type Lang, useLang } from '../store/langStore'
+import { type Lang, useLang, useLangStore } from '../store/langStore'
 import { type Theme, useEffectiveTheme, useThemeStore } from '../store/themeStore'
 import { useUiStore } from '../store/uiStore'
 import { useDismiss } from '../utils/useDismiss'
@@ -21,6 +21,8 @@ const THEMES: readonly { value: Theme | null; label: string }[] = [
  */
 export function SettingsMenu() {
   const { lang, choose } = useLang()
+  // 한국어를 쓰지 않는 브라우저로 처음 온 사람에게만 한 번 — 저절로 영어로 바꾸지는 않는다 (검색 로봇이 영어 화면을 담아 가지 않게)
+  const suggest = useLangStore((s) => s.choice == null) && !navigator.languages.some((l) => l.toLowerCase().startsWith('ko'))
   const theme = useThemeStore((s) => s.choice)
   const chooseTheme = useThemeStore((s) => s.choose)
   const effective = useEffectiveTheme()
@@ -50,12 +52,24 @@ export function SettingsMenu() {
           <circle cx="12" cy="12" r="9" />
           <path d="M3 12h18M12 3c2.6 2.6 3.8 5.600 3.800 9s-1.200 6.400-3.800 9c-2.600-2.600-3.800-5.600-3.800-9S9.400 5.600 12 3z" />
         </svg>
-        {!open && (
+        {!open && !suggest && (
           <span role="tooltip" className="pointer-events-none absolute top-full left-1/2 z-50 mt-1.5 hidden -translate-x-1/2 rounded-md bg-neutral-900 px-2 py-1 text-xs font-medium whitespace-nowrap text-white opacity-0 shadow transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 sm:block dark:bg-neutral-100 dark:text-neutral-900">
             설정
           </span>
         )}
       </button>
+      {suggest && !open && (
+        <div translate="no" lang="en" className="absolute top-full right-0 z-50 mt-1.5 flex items-center gap-1 rounded-xl bg-neutral-900 py-1 pr-1 pl-3 text-xs whitespace-nowrap text-white shadow-lg max-sm:fixed max-sm:top-14 max-sm:right-3 max-sm:mt-0">
+          <button type="button" className="h-8 cursor-pointer font-semibold" onClick={() => choose('en')}>
+            View in English
+          </button>
+          <button type="button" aria-label="Stay in Korean" className="flex h-8 w-8 cursor-pointer items-center justify-center rounded-lg text-neutral-300 hover:text-white" onClick={() => choose('ko')}>
+            <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" aria-hidden>
+              <path d="M18 6 6 18M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      )}
       {open && (
         <div role="dialog" aria-label="설정" className="absolute right-0 z-50 mt-1 w-64 space-y-4 rounded-2xl border border-neutral-200 bg-white p-4 shadow-xl max-sm:fixed max-sm:top-14 max-sm:right-3 dark:border-neutral-700 dark:bg-neutral-900">
           <Group label="언어 · Language">

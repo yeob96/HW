@@ -11,7 +11,7 @@ const BRANDS = {
 export function BrandMark({ brand }: { brand: keyof typeof BRANDS }) {
   const { bg, fg, text } = BRANDS[brand]
   return (
-    <span className="flex size-5 shrink-0 items-center justify-center rounded-md text-[11px] font-extrabold shadow-sm" style={{ background: bg, color: fg }} aria-hidden>
+    <span className="flex size-5 shrink-0 items-center justify-center rounded-md text-[11px] font-extrabold shadow-sm" style={{ background: bg, color: fg }} aria-hidden translate="no">
       {text}
     </span>
   )

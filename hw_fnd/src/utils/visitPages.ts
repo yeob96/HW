@@ -8,6 +8,7 @@ export const PAGES: Record<string, string> = {
   '/apt': '아파트 시세 지도',
   '/apt/:id': '아파트 단지 상세',
   '/listings': '올라온 매물',
+  '/studio': '원룸 월세 지도',
   '/listings/new': '매물 등록',
   '/listings/:id': '매물 상세',
   '/listings/:id/edit': '매물 고치기',

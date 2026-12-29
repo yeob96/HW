@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import type { FavoriteSnapshot, FavoriteType } from '../../api/client'
+import { isEnglish } from '../../store/langStore'
 import { journeyOfFavorite } from '../../utils/journey'
 import { useFavorite } from '../../utils/useFavorite'
 import { HeartIcon } from '../FavoriteButton'
@@ -62,7 +63,8 @@ function Keep({ favorite: f, next, keepLabel }: { favorite: { type: FavoriteType
         }`}
       >
         <HeartIcon filled={liked} size={17} />
-        {liked ? '담음' : '관심'}
+        {/* 영어에서 '관심'은 탭 이름(Saved)이라, 아직 안 담은 단추는 따로 적는다 */}
+        {liked ? '담음' : isEnglish() ? 'Save' : '관심'}
       </button>
       {then ? <Go next={then} /> : <span aria-hidden className="h-11 flex-1 animate-pulse rounded-xl bg-neutral-500/15" />}
     </>

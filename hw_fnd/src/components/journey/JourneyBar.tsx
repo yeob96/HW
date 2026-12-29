@@ -62,14 +62,14 @@ function Steps({ kind, now }: { kind: FindKind; now: JourneyStepId }) {
                   to={s.to}
                   title={s.about}
                   aria-current={current ? 'step' : undefined}
-                  className={`flex items-center gap-1 rounded-full py-1 text-xs whitespace-nowrap transition-colors sm:gap-1.5 sm:pr-1.5 sm:text-[13px] ${
+                  className={`flex items-center gap-1 rounded-full py-1 text-xs whitespace-nowrap transition-colors max-sm:[html:lang(en)_&]:text-[11px] max-sm:[html:lang(en)_&]:tracking-tight sm:gap-1.5 sm:pr-1.5 sm:text-[13px] ${
                     current ? 'font-bold text-neutral-900 dark:text-neutral-50' : 'font-medium text-neutral-500 hover:text-neutral-900 dark:text-neutral-400 dark:hover:text-neutral-100'
                   }`}
                 >
                   <StepMark n={i + 1} state={current ? 'now' : done ? 'done' : i < index ? 'past' : 'ahead'} />
                   <span className="sm:hidden">{s.short}</span>
                   <span className="hidden sm:inline">{s.label}</span>
-                  {count > 0 && <span className={`rounded-full px-1.5 text-[11px] leading-4 font-bold tabular-nums ${alert ? 'bg-[#dc2626] text-white' : 'bg-orange-500/15 text-orange-700 dark:text-orange-300'}`}>{count > 99 ? '99+' : count}</span>}
+                  {count > 0 && <span className={`rounded-full px-1.5 text-[11px] leading-4 font-bold tabular-nums ${alert ? 'bg-[#dc2626] text-white' : 'bg-orange-500/15 text-orange-700 dark:text-orange-400'}`}>{count > 99 ? '99+' : count}</span>}
                 </Link>
               </li>
             </Fragment>
@@ -82,7 +82,7 @@ function Steps({ kind, now }: { kind: FindKind; now: JourneyStepId }) {
           to={next.to}
           className="hidden h-7 shrink-0 items-center gap-1 rounded-full border border-neutral-200 px-3 text-xs font-semibold whitespace-nowrap text-neutral-600 transition-colors hover:border-orange-500 hover:text-orange-700 md:flex dark:border-neutral-700 dark:text-neutral-300 dark:hover:border-orange-400 dark:hover:text-orange-400"
         >
-          <span>다음</span>
+          <span className="[html:lang(en)_&]:after:content-[':']">다음</span>
           <span>{next.label}</span>
           <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden>
             <path d="M5 12h14M13 6l6 6-6 6" />
@@ -117,7 +117,7 @@ export function StepMark({ n, state, big = false }: { n: number; state: 'now' | 
   const size = big ? 'h-7 w-7 text-sm' : 'h-[18px] w-[18px] text-[11px]'
   const look = {
     now: 'bg-[#ea580c] text-white',
-    done: 'bg-orange-500/15 text-orange-700 dark:text-orange-300',
+    done: 'bg-orange-500/15 text-orange-700 dark:text-orange-400',
     past: 'bg-neutral-500/15 text-neutral-500 dark:text-neutral-400',
     ahead: 'border border-neutral-300 text-neutral-500 dark:border-neutral-600 dark:text-neutral-400',
   }[state]

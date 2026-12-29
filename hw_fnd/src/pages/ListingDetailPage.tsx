@@ -25,6 +25,7 @@ import { useAction } from '../utils/useAction'
 import { useListingNext, useListingRoom } from '../utils/useListingRoom'
 import { useLoad } from '../utils/useLoad'
 import { useRecordView } from '../utils/useRecordView'
+import { UserText } from '../components/UserText'
 
 /** 매물 상세 — 보는 사람(구매자·집주인·맡은 중개사)에 따라 오른쪽 칸이 달라진다 */
 export function ListingDetailPage() {
@@ -53,7 +54,9 @@ function Detail({ d, reload }: { d: ListingDetail; reload: () => void }) {
             <Badge>{l.broker ? '중개사무소 매물' : '집주인 직접'}</Badge>
             {l.held && <Badge tone="bad">운영정책으로 내려감</Badge>}
           </div>
-          <h1 className="mt-2 text-xl font-bold break-keep">{l.title}</h1>
+          <h1 className="mt-2 text-xl font-bold">
+            <UserText text={l.title} />
+          </h1>
           <p className="mt-1 text-2xl font-bold tabular-nums text-orange-600 dark:text-orange-400">{priceText(l)}</p>
           <p className={`mt-1 ${mutedText}`}>{listingFacts(l)}</p>
         </div>

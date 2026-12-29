@@ -18,6 +18,7 @@ import { messageText, priceText } from '../utils/platformText'
 import { useAction } from '../utils/useAction'
 import { usePolling } from '../utils/usePolling'
 import { Memo } from './CustomersPage'
+import { UserText } from '../components/UserText'
 
 /** 채팅 — 왼쪽에 방 목록, 오른쪽에 주고받은 글. 좁은 화면에서는 하나씩 화면 가득 */
 export function InquiriesPage() {
@@ -115,7 +116,9 @@ function RoomRow({ r, active }: { r: InquiryRoom; active: boolean }) {
           </span>
           <span className={`block truncate ${mutedText}`}>{r.listing.title}</span>
           <span className="flex items-center gap-2">
-            <span className={`min-w-0 flex-1 truncate text-sm ${r.unread > 0 ? 'font-semibold' : 'text-neutral-500 dark:text-neutral-400'}`}>{r.last ? messageText(r.last) : ''}</span>
+            <span className={`min-w-0 flex-1 truncate text-sm ${r.unread > 0 ? 'font-semibold' : 'text-neutral-500 dark:text-neutral-400'}`} translate={r.last?.kind === 'TEXT' ? 'no' : undefined}>
+              {r.last ? messageText(r.last) : ''}
+            </span>
             {r.unread > 0 && <span className="shrink-0 rounded-full bg-[#dc2626] px-1.5 text-[11px] leading-4.5 font-bold text-white tabular-nums">{r.unread}</span>}
           </span>
         </span>
@@ -258,7 +261,11 @@ function Bubble({ m, mine, first, last, busy, onDecide }: { m: InquiryMessage; m
           <div className="min-w-52 rounded-2xl border border-orange-300 bg-white p-3 text-sm dark:border-orange-500/50 dark:bg-neutral-900">
             <p className={mutedText}>{m.kind === 'VISIT' ? '📅 방문 신청' : '💰 가격 제안'}</p>
             <p className="mt-0.5 text-base font-bold tabular-nums">{messageText(m).replace(/^(방문 신청|가격 제안) /, '')}</p>
-            {m.content && <p className="mt-1 break-keep break-words whitespace-pre-line">{m.content}</p>}
+            {m.content && (
+              <div className="mt-1">
+                <UserText text={m.content} />
+              </div>
+            )}
             {m.decision === 'PENDING' && !mine ? (
               <div className="mt-3 flex gap-2">
                 <button type="button" className={`${primaryButton} h-9 flex-1 px-3`} disabled={busy} onClick={() => onDecide(true)}>
@@ -278,7 +285,9 @@ function Bubble({ m, mine, first, last, busy, onDecide }: { m: InquiryMessage; m
             {m.kind === 'OFFER' && m.decision === 'ACCEPTED' && <p className={`mt-2 break-keep ${mutedText}`}>아직 계약된 것은 아니에요. 계약서를 쓰기 전에는 돈을 보내지 마세요.</p>}
           </div>
         ) : (
-          <p className={`min-w-0 rounded-2xl px-3.5 py-2 text-sm leading-relaxed break-keep break-words whitespace-pre-line ${mine ? 'bg-[#ea580c] text-white' : 'bg-neutral-100 dark:bg-neutral-800'}`}>{m.content}</p>
+          <div className={`min-w-0 rounded-2xl px-3.5 py-2 text-sm leading-relaxed ${mine ? 'bg-[#ea580c] text-white' : 'bg-neutral-100 dark:bg-neutral-800'}`}>
+            <UserText text={m.content ?? ''} light={mine} />
+          </div>
         )}
         {last && <span className="shrink-0 pb-0.5 text-[11px] whitespace-nowrap text-neutral-400">{chatTime(m.createdAt)}</span>}
       </div>

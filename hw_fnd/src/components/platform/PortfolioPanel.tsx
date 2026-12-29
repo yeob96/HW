@@ -198,7 +198,7 @@ function AssetDetail({ item: i, onEdit, onDeleted }: { item: AssetItem; onEdit: 
     ['돌려줄 보증금', p.deposit ? formatWon(p.deposit) : null],
     ['내 몫', equityText(i)],
     ['최근 거래', compared ? <CompareLine key="c" compared={compared} /> : null],
-    ['메모', p.memo],
+    ['메모', p.memo && <span key="memo" translate="no">{p.memo}</span>],
   ]
   const lines = monthlyLines(i)
   return (

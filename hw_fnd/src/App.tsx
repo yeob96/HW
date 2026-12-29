@@ -27,6 +27,7 @@ import { LegalPage } from './pages/LegalPage'
 import { ListingDetailPage } from './pages/ListingDetailPage'
 import { ListingFormPage } from './pages/ListingFormPage'
 import { ListingsPage } from './pages/ListingsPage'
+import { StudioPage } from './pages/StudioPage'
 import { NotFoundPage } from './pages/NotFoundPage'
 import { OnbidDetailPage } from './pages/OnbidDetailPage'
 import { OnbidListPage } from './pages/OnbidListPage'
@@ -99,6 +100,7 @@ function App() {
         <Route path="/invest" element={<InvestPage />} />
         <Route path="/ready/:kind" element={<ReadyPage />} />
         <Route path="/listings" element={<ListingsPage />} />
+        <Route path="/studio" element={<StudioPage />} />
         <Route path="/listings/new" element={<ListingFormPage />} />
         <Route path="/listings/:id" element={<ListingDetailPage />} />
         <Route path="/listings/:id/edit" element={<ListingFormPage />} />

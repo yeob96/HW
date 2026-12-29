@@ -130,7 +130,7 @@ export function MapKindSwitch<K extends string>({ label, kinds, value, onChange 
           onClick={() => k !== value && onChange(k)}
           className={`cursor-pointer rounded-full border px-3 py-1 text-xs whitespace-nowrap transition-colors ${
             k === value
-              ? 'border-orange-500 bg-orange-500/10 font-bold text-orange-700 dark:border-orange-400 dark:text-orange-300'
+              ? 'border-orange-500 bg-orange-500/10 font-bold text-orange-700 dark:border-orange-400 dark:text-orange-400'
               : 'border-neutral-300/80 font-medium text-neutral-600 hover:border-neutral-500 hover:text-neutral-900 dark:border-neutral-600/80 dark:text-neutral-300 dark:hover:text-neutral-50'
           }`}
         >

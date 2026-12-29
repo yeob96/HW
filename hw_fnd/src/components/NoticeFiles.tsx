@@ -32,7 +32,9 @@ export function NoticeFileList({ files }: { files: NoticeFile[] }) {
             className="flex items-center gap-2 rounded-md px-1 py-1 text-xs text-neutral-700 hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-800"
           >
             <span className="shrink-0 rounded bg-neutral-100 px-1.5 py-0.5 text-[10px] font-semibold text-neutral-500 dark:bg-neutral-800 dark:text-neutral-400">{fileExt(f)}</span>
-            <span className="min-w-0 truncate">{fileLabel(f)}</span>
+            <span className="min-w-0 truncate" translate="no">
+              {fileLabel(f)}
+            </span>
             <DownloadIcon className="ml-auto shrink-0 text-neutral-400" />
           </a>
         </li>

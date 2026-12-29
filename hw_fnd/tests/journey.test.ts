@@ -2,7 +2,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { test } from 'node:test'
 import { compareTags } from '../src/utils/compare.ts'
-import { GUIDES, GUIDE_KEYS, guideMayOpen } from '../src/utils/guide.ts'
+import { GUIDES, guideKeys, guideMayOpen } from '../src/utils/guide.ts'
 import { JOURNEYS, JOURNEY_FAVORITES, journeyAt, journeyOfFavorite, stepAfter } from '../src/utils/journey.ts'
 import type { FindKind } from '../src/utils/menus.ts'
 import { readyKey, readyPhases, readyProgress } from '../src/utils/readySteps.ts'
@@ -91,7 +91,9 @@ test('견주기 — 같은 거래끼리 가장 싼 것, 하나만 앞설 때만'
 })
 
 test('이용 가이드 — 고른 목적마다 갈 곳이 있고, 약관·로그인 중에는 저절로 뜨지 않는다', () => {
-  for (const key of GUIDE_KEYS) {
+  assert.deepEqual([...guideKeys(true)].sort(), Object.keys(GUIDES).sort())
+  assert.deepEqual([...guideKeys(false)].sort(), Object.keys(GUIDES).sort())
+  for (const key of guideKeys(true)) {
     assert.ok(exists(GUIDES[key].start.to), GUIDES[key].start.to)
     assert.ok(GUIDES[key].steps.length >= 3)
   }

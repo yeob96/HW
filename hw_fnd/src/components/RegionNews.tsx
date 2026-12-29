@@ -60,7 +60,7 @@ export function RegionNews({ places, open, onOpen, pager }: { places: NewsPlace[
             data?.items.map((a, i) => (
               <li key={`${i} ${a.originalLink}`}>
                 <a href={a.originalLink} target="_blank" rel="noopener noreferrer" className="block rounded-lg px-2 py-2 hover:bg-neutral-500/15">
-                  <span className="line-clamp-2 text-sm leading-snug">
+                  <span className="line-clamp-2 text-sm leading-snug" translate="no">
                     {newsText(a.title).map((t, k) => (t.bold ? <b key={k}>{t.text}</b> : t.text))}
                   </span>
                   <span className="mt-0.5 block truncate text-xs text-neutral-500 dark:text-neutral-400">

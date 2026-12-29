@@ -16,6 +16,7 @@ import { type Subject, openSafety, useSafetyStore } from '../store/safetyStore'
 import { timeAgo } from '../utils/format'
 import { shrinkImage } from '../utils/shrinkImage'
 import { MoreMenu } from './MoreMenu'
+import { UserText } from './UserText'
 
 type Draft = { key: string; file: File; preview: string }
 
@@ -380,10 +381,12 @@ function PostBody({ post: p, actions, reply }: { post: CommunityPost; actions: P
     <div>
       <div className="flex items-center gap-2 text-xs">
         {reply && <span className="text-neutral-300 dark:text-neutral-600" aria-hidden>↳</span>}
-        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-neutral-100 font-semibold text-neutral-600 dark:bg-neutral-700 dark:text-neutral-200" aria-hidden>
+        <span className="flex h-6 w-6 items-center justify-center rounded-full bg-neutral-100 font-semibold text-neutral-600 dark:bg-neutral-700 dark:text-neutral-200" aria-hidden translate="no">
           {name.slice(0, 1)}
         </span>
-        <span className="font-medium text-neutral-800 dark:text-neutral-100">{name}</span>
+        <span className="font-medium text-neutral-800 dark:text-neutral-100" translate={p.authorName ? 'no' : undefined}>
+          {name}
+        </span>
         {p.mine && <span className="rounded bg-orange-100 px-1 text-[10px] font-semibold text-orange-700 dark:bg-orange-500/20">내 글</span>}
         <time dateTime={p.createdAt} title={new Date(p.createdAt).toLocaleString('ko-KR')} className="text-neutral-400">
           {timeAgo(p.createdAt)}
@@ -405,7 +408,11 @@ function PostBody({ post: p, actions, reply }: { post: CommunityPost; actions: P
           }}
         />
       ) : (
-        p.content && <p className="mt-1.5 text-sm break-keep break-words whitespace-pre-wrap text-neutral-800 dark:text-neutral-100">{p.content}</p>
+        p.content && (
+          <div className="mt-1.5 text-sm text-neutral-800 dark:text-neutral-100">
+            <UserText text={p.content} />
+          </div>
+        )
       )}
       {shown.length > 0 && (
         <ul className={`mt-2 grid gap-1.5 ${shown.length === 1 ? 'max-w-sm grid-cols-1' : 'max-w-md grid-cols-3'}`}>

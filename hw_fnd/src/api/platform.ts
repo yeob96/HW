@@ -70,6 +70,40 @@ export function fetchHouseDeals(type: 'VILLA' | 'OFFI', address: string, rent: b
   return apiGet(`/api/places/house-deals${queryOf({ type, address, rent: String(rent) })}`, { signal })
 }
 
+/** 원룸·작은 집 — 건물(지번)마다의 최근 전월세 계약. 금액은 만원, 월세 0 은 전세 */
+export interface StudioDeal {
+  dealDate: string
+  area: number
+  floor: number | null
+  deposit: number
+  monthlyRent: number
+}
+export interface StudioBuilding {
+  id: string
+  /** 오피스텔 · 연립다세대 · 소형 아파트(도시형 생활주택) — 아파트의 id 는 'APT-단지 id' */
+  kind: 'OFFI' | 'RH' | 'APT'
+  name: string | null
+  address: string
+  umdNm: string
+  buildYear: number | null
+  lat: number | null
+  lng: number | null
+  /** 새것부터 */
+  deals: StudioDeal[]
+}
+export interface StudioRents {
+  buildings: StudioBuilding[]
+  months: number
+  maxArea: number
+  /** 아직 자리를 찾지 않은 건물 수 — 0 이 될 때까지 다시 물으면 채워진다 */
+  pending: number
+  message: string | null
+}
+
+export function fetchStudioRents(code: string, signal?: AbortSignal): Promise<StudioRents> {
+  return apiGet(`/api/places/studio-rents${queryOf({ code })}`, { signal })
+}
+
 // ───────────────────────── 내 자산 ─────────────────────────
 
 /** OWN 자가 · JEONSE 전세 · MONTHLY 월세 · FREE 무상 거주 */

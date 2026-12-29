@@ -4,6 +4,7 @@ import type {
   MapLayerMouseEvent,
   StyleSpecification,
 } from 'maplibre-gl'
+import { isEnglish } from '../store/langStore'
 import { outerBorder } from '../utils/geoShape'
 import { useMapViewStore } from '../store/mapViewStore'
 import { isWideMap } from './mapScale'
@@ -1013,6 +1014,9 @@ export function fitKorea(map: MapLibreMap) {
   }
 }
 
+/** 지도에 적는 이름 — 영어 모드면 로마자 이름이 있는 것은 그것으로 */
+export const MAP_NAME: ExpressionSpecification = isEnglish() ? ['coalesce', ['get', 'name:en'], ['get', 'name:latin'], ['get', 'name']] : ['coalesce', ['get', 'name:ko'], ['get', 'name']]
+
 /** 지명 글꼴 — 영문·숫자만 받는다. 한글은 지도가 브라우저 글꼴로 직접 그린다 (localIdeographFontFamily) */
 const PLACE_GLYPHS = 'https://tiles.openfreemap.org/fonts/{fontstack}/{range}.pbf'
 const PLACE_COLOR = { light: { text: '#3f3f46', halo: '#ffffffd9' }, dark: { text: '#e7e5e4', halo: '#1c1b1ad9' } }
@@ -1073,7 +1077,7 @@ export function addIsoPlaceLabels(map: MapLibreMap, dark: boolean, shown = true)
     filter: PLACE_CLASSES,
     layout: {
       visibility: 'none',
-      'text-field': ['coalesce', ['get', 'name:ko'], ['get', 'name']],
+      'text-field': MAP_NAME,
       'text-font': ['Noto Sans Regular'],
       'text-size': ['match', ['get', 'class'], 'city', 15, 'town', 14, ['village', 'suburb'], 13, 12],
       'text-max-width': 8,
@@ -1206,7 +1210,7 @@ export function addIsoStreets(map: MapLibreMap, dark: boolean): IsoStreets {
     layout: {
       visibility: 'none',
       'symbol-placement': 'line',
-      'text-field': ['coalesce', ['get', 'name:ko'], ['get', 'name']],
+      'text-field': MAP_NAME,
       'text-font': ['Noto Sans Regular'],
       'text-size': 11,
     },

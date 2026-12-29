@@ -26,7 +26,7 @@ export function RentalSchedule({ n, today }: { n: RentalNotice; today: string })
         today={today}
         steps={[
           { label: '모집 공고', from: n.postedDate },
-          n.receiptStart ? { label: '청약 접수', from: n.receiptStart, to: n.receiptEnd } : { label: '접수 마감', from: n.closeDate },
+          n.receiptStart ? { label: '청약 접수', from: n.receiptStart, to: n.receiptEnd } : { label: '접수 마감일', from: n.closeDate },
           { label: '당첨자 발표', from: n.winnerDate },
         ]}
       />

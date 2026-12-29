@@ -9,6 +9,8 @@ import { ChatComposer } from './platform/ChatComposer'
 import { ListingPhoto } from './platform/ListingCardItem'
 import { LoginGate } from './platform/PageParts'
 import { mutedText, primaryButton, smallButton } from './platform/styles'
+import { UserText } from './UserText'
+import { isEnglish } from '../store/langStore'
 
 /** 중개 매물의 내용 칸들 — 상세 화면과 지도 옆 창이 함께 쓴다 */
 
@@ -75,7 +77,9 @@ export function ListingDescription({ d }: { d: ListingDetail }) {
   if (!d.description) return null
   return (
     <DetailSection title="설명">
-      <p className="text-sm leading-relaxed break-keep break-words whitespace-pre-line">{d.description}</p>
+      <div className="text-sm leading-relaxed">
+        <UserText text={d.description} />
+      </div>
     </DetailSection>
   )
 }
@@ -99,6 +103,8 @@ export function ListingHistory({ d }: { d: ListingDetail }) {
 
 /** 처음 묻는 말 — 누르면 바로 보낸다 */
 const QUICK = ['아직 거래할 수 있나요?', '보러 가도 될까요?', '가격 조정이 되나요?'] as const
+/** 외국인이 방을 구할 때 꼭 물어볼 것 — 영어로 보고 누르면 한국어로 간다 */
+const QUICK_EN = [...QUICK, '외국인도 계약할 수 있나요?', '체류지 변경신고(전입신고)를 할 수 있나요?', '관리비에는 무엇이 들어 있나요?'] as const
 
 /** 구매자 — 채팅·방문 신청·가격 제안 */
 export function ListingAsk({ d, room }: { d: ListingDetail; /** 이미 물어본 매물이면 그 대화 (useListingRoom) */ room: InquiryRoom | null }) {
@@ -111,7 +117,7 @@ export function ListingAsk({ d, room }: { d: ListingDetail; /** 이미 물어본
             채팅 이어서 하기{room.unread > 0 ? ` (새 글 ${room.unread})` : ''}
           </Link>
         ) : (
-          <ChatComposer quick={QUICK} send={(input) => openInquiry(d.listing.id, input)} onSent={(t) => navigate(`/inquiries/${t.room.id}`)} />
+          <ChatComposer quick={isEnglish() ? QUICK_EN : QUICK} send={(input) => openInquiry(d.listing.id, input)} onSent={(t) => navigate(`/inquiries/${t.room.id}`)} />
         )}
       </LoginGate>
     </DetailSection>

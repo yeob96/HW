@@ -1,3 +1,4 @@
+import { shown } from '../i18n'
 import type { ExpressionSpecification, GeoJSONSource, Map as MapLibreMap } from 'maplibre-gl'
 import type { ComplexDong } from '../api/client'
 import { BUILDING_DEFAULT_M, isFlatView, slabTopPx } from './isoMap'
@@ -56,7 +57,7 @@ export function addDongLabels(map: MapLibreMap, dark: boolean): DongLabels {
     features: dongs.map((d, i) => ({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [d.lng, d.lat] },
-      properties: { label: dongs.length > SHORT_FROM ? d.name.replace(/동$/, '') : d.name, h: d.h, order: i },
+      properties: { label: dongs.length > SHORT_FROM ? d.name.replace(/동$/, '') : shown(d.name), h: d.h, order: i },
     })),
   })
 

@@ -99,7 +99,7 @@ export function PresaleCard({ item: i, open: opened, onEdit, onDeleted }: { item
         <Payments item={i} today={today} />
 
         {moved && <p className="mt-4 rounded-lg bg-orange-500/10 px-3 py-2 text-sm break-keep">입주 예정일이 지났어요. 잔금을 치렀다면 이 분양권은 지우고 ‘부동산 더하기’로 옮겨 적어 주세요.</p>}
-        {r.memo && <p className="mt-4 text-sm break-keep whitespace-pre-line text-neutral-500 dark:text-neutral-400">{r.memo}</p>}
+        {r.memo && <p className="mt-4 text-sm break-keep whitespace-pre-line text-neutral-500 dark:text-neutral-400" translate="no">{r.memo}</p>}
 
         <div className="mt-6 border-t border-neutral-100 pt-4 dark:border-neutral-800">
           <ManageButtons name={r.name} onEdit={onEdit} remove={() => deletePresale(r.id)} onDeleted={onDeleted}>

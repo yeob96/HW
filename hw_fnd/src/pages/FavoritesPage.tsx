@@ -218,7 +218,7 @@ function Row({ f, active, facts, minutes, tags, onSelect }: { f: FavoriteView; a
       <div className="mt-2 flex items-center gap-1.5">
         <div className="flex min-w-0 flex-1 flex-wrap gap-1">
           {tags.map((t) => (
-            <span key={t} className="rounded-md bg-orange-500/12 px-1.5 py-0.5 text-[11px] font-semibold text-orange-800 dark:text-orange-300">
+            <span key={t} className="rounded-md bg-orange-500/12 px-1.5 py-0.5 text-[11px] font-semibold text-orange-800 dark:text-orange-400">
               {TAG_LABEL[t]}
             </span>
           ))}

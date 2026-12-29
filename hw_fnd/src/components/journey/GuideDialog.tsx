@@ -4,7 +4,7 @@ import { useLocation, useNavigate } from 'react-router-dom'
 import { useAuthStore } from '../../store/authStore'
 import { useLang } from '../../store/langStore'
 import { useUiStore } from '../../store/uiStore'
-import { GUIDES, GUIDE_KEYS, type GuideKey, guideMayOpen } from '../../utils/guide'
+import { GUIDES, type GuideKey, guideKeys, guideMayOpen } from '../../utils/guide'
 import { NavIcon } from '../NavIcon'
 import { Sheet } from '../safety/Sheet'
 import { StepMark } from './JourneyBar'
@@ -78,12 +78,12 @@ function Guide({ closable }: { closable: boolean }) {
             </ol>
           ) : (
             <div className="mt-5 grid grid-cols-2 gap-2.5">
-              {GUIDE_KEYS.map((key) => (
+              {guideKeys(lang === 'en').map((key) => (
                 <button
                   key={key}
                   type="button"
                   onClick={() => setPicked(key)}
-                  className="group flex min-h-24 cursor-pointer flex-col items-start justify-between gap-3 rounded-2xl border border-neutral-200 p-4 text-left transition-colors hover:border-orange-500 dark:border-neutral-700 dark:hover:border-orange-400"
+                  className="group flex min-h-24 first:col-span-2 cursor-pointer flex-col items-start justify-between gap-3 rounded-2xl border border-neutral-200 p-4 text-left transition-colors hover:border-orange-500 dark:border-neutral-700 dark:hover:border-orange-400"
                 >
                   <span className="text-orange-600 dark:text-orange-400">
                     <NavIcon name={GUIDES[key].icon} size={24} />

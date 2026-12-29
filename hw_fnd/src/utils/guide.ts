@@ -2,7 +2,7 @@ import { JOURNEYS } from './journey.ts'
 import type { MenuKey } from './menus.ts'
 
 /** 첫 로그인 이용 가이드 — 무엇을 하러 왔는지 고르면 그 일의 순서를 보여 주고 첫 단계로 데려간다 */
-export type GuideKey = 'home' | 'presale' | 'rental' | 'auction' | 'asset' | 'sell'
+export type GuideKey = 'studio' | 'home' | 'presale' | 'rental' | 'auction' | 'asset' | 'sell'
 
 export interface GuideStep {
   label: string
@@ -23,6 +23,18 @@ const journey = (kind: 'home' | 'presale' | 'rental' | 'auction', start: string)
 })
 
 export const GUIDES: Record<GuideKey, Guide> = {
+  studio: {
+    icon: 'home',
+    label: '자취방 구하기',
+    note: '원룸·오피스텔 월세',
+    steps: [
+      { label: '동네 월세 보기', about: '실제로 계약한 보증금과 월세를 지도에서 건물마다 봐요.' },
+      { label: '다니는 곳까지 재기', about: '회사나 학교를 적어 두면 건물마다 걸리는 시간이 나와요.' },
+      { label: '나온 방 찾아 물어보기', about: '올라온 매물에 채팅하거나, 건물 창에서 다른 앱의 방을 바로 열어요.' },
+      { label: '계약 전에 확인하기', about: '등기부와 집주인을 확인하고, 이사한 날 바로 신고해 보증금을 지켜요.' },
+    ],
+    start: { label: '동네 월세 보기', to: '/studio' },
+  },
   home: { icon: 'home', label: '집 구하기', note: '매매·전세·월세', ...journey('home', '조건부터 정하기') },
   rental: { icon: 'rental', label: '임대주택', note: 'LH·SH·행복주택', ...journey('rental', '조건부터 정하기') },
   presale: { icon: 'presale', label: '청약', note: '새 아파트 분양', ...journey('presale', '조건부터 정하기') },
@@ -51,7 +63,8 @@ export const GUIDES: Record<GuideKey, Guide> = {
   },
 }
 
-export const GUIDE_KEYS = Object.keys(GUIDES) as GuideKey[]
+/** 고르는 차례 — 외국인은 월세방을 찾는 일이 가장 많아 영어 화면에서만 자취방이 맨 앞이다 */
+export const guideKeys = (english: boolean): GuideKey[] => (english ? ['studio', 'home', 'rental', 'presale', 'auction', 'asset', 'sell'] : ['home', 'studio', 'rental', 'presale', 'auction', 'asset', 'sell'])
 
 /** 가이드를 저절로 띄우지 않을 곳 — 약관을 읽거나 로그인·연결을 마치는 중 */
 export const guideMayOpen = (pathname: string) => !/^\/(legal|auth|ai|admin)\b/.test(pathname)

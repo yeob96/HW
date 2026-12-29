@@ -4,6 +4,7 @@ import type { FavoriteType } from '../../api/client'
 import { useAuthStore } from '../../store/authStore'
 import { useFind } from '../../store/findStore'
 import { useUiStore } from '../../store/uiStore'
+import { journeyOfFavorite } from '../../utils/journey'
 import type { Reason, Widen } from '../../utils/wish'
 import { plainButton, primaryButton, smallButton } from '../platform/styles'
 
@@ -118,8 +119,8 @@ export function DeckEnd({
 
       <div className="mt-6 flex flex-col gap-2">
         {liked > 0 && member && (
-          <Link to="/favorites" className={`${primaryButton} h-11 w-full`}>
-            좋아요한 {what} 보기
+          <Link to={`/favorites?for=${journeyOfFavorite(types[0])}`} className={`${primaryButton} h-11 w-full`}>
+            좋아요한 {what} 견주기
           </Link>
         )}
         {liked > 0 && !member && (
