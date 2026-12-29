@@ -12,6 +12,7 @@ import { SocialLinkSection } from '../components/SocialLinkSection'
 import { SOCIAL_NAMES } from '../utils/pendingSocial'
 import { missingProfileFields } from '../utils/profileFields'
 import { useAuthStore, useCurrentUser } from '../store/authStore'
+import { pass } from '../store/findStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
 
 const inputClass =
@@ -59,6 +60,10 @@ export function ProfilePage() {
   const deleteAccount = useAuthStore((s) => s.deleteAccount)
   const logout = useAuthStore((s) => s.logout)
   const toggleLikeAuction = useAuthStore((s) => s.toggleLikeAuction)
+  const dropLikeAuction = (id: string) => {
+    toggleLikeAuction(id)
+    pass('AUCTION', id) // 한 번 좋아요했던 것이 추천에 다시 나오지 않게
+  }
   const openAuthModal = useUiStore((s) => s.openAuthModal)
 
   // 탭은 주소(?tab=)에 — 계정 메뉴의 '판매자 등록' 이나 공고 상세의 '판정 기록 남기기' 가 바로 그 탭을 연다
@@ -288,7 +293,7 @@ export function ProfilePage() {
 
           {activeTab === 'safety' && <SafetySection />}
 
-          {activeTab === 'auctions' && <AuctionFavoriteList ids={user.likedAuctionIds} onRemove={toggleLikeAuction} />}
+          {activeTab === 'auctions' && <AuctionFavoriteList ids={user.likedAuctionIds} onRemove={dropLikeAuction} />}
 
           {activeTab === 'ai' && <AiConnectSection />}
         </>

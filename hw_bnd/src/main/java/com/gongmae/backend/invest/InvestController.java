@@ -2,6 +2,7 @@ package com.gongmae.backend.invest;
 
 import java.time.Instant;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
@@ -19,6 +20,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.gongmae.backend.auction.AuctionItemController.ItemView;
 import com.gongmae.backend.auction.CautionRules;
+import com.gongmae.backend.member.Decided;
 import com.gongmae.backend.property.PropertyType;
 
 import io.swagger.v3.oas.annotations.Operation;
@@ -79,20 +81,25 @@ public class InvestController {
 	private final InvestService invest;
 	private final AuctionNoteService notes;
 
-	public InvestController(InvestService invest, AuctionNoteService notes) {
+	private final Decided decided;
+
+	public InvestController(InvestService invest, AuctionNoteService notes, Decided decided) {
 		this.invest = invest;
 		this.notes = notes;
+		this.decided = decided;
 	}
 
 	@Operation(summary = "추천 공매 물건",
-			description = "입찰 마감 전 매각 물건을 시세·권리 주의·낙찰가율·예산으로 점수 매긴다. 용도를 비우면 주거용만, 경고(인수 위험) 물건은 includeWarning=true 일 때만")
+			description = "입찰 마감 전 매각 물건을 시세·권리 주의·낙찰가율·예산으로 점수 매긴다. 용도를 비우면 주거용만, 경고(인수 위험) 물건은 includeWarning=true 일 때만. 로그인했으면 이미 좋아요했거나 넘긴 물건은 뺀다")
 	@GetMapping("/api/invest/recommendations")
-	public RecommendationsView recommendations(@RequestParam(required = false) Long budget,
+	public RecommendationsView recommendations(@AuthenticationPrincipal Jwt principal,
+			@RequestParam(required = false) Long budget,
 			@RequestParam(required = false) String areas, @RequestParam(required = false) String usgSclsNm,
 			@RequestParam(defaultValue = "false") boolean includeWarning,
 			@RequestParam(defaultValue = "20") int limit) {
 		InvestService.Recommendations r = invest
-				.recommend(new InvestService.RecommendQuery(budget, areas, usgSclsNm, includeWarning, limit));
+				.recommend(new InvestService.RecommendQuery(budget, areas, usgSclsNm, includeWarning, limit,
+						principal == null ? Set.of() : decided.keys(memberId(principal))));
 		return new RecommendationsView(r.compared(), r.withMarket(),
 				r.items().stream().map(RecommendationView::of).toList());
 	}

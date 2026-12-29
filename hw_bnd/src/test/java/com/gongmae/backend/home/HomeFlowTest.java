@@ -123,6 +123,29 @@ class HomeFlowTest extends PlatformTestSupport {
 	}
 
 	@Test
+	@DisplayName("추천 — 좋아요한 것은 화면이 알려 주지 않아도 빠지고, 좋아요한 매물의 단지도 다시 나오지 않는다")
+	void feedWithoutLiked() throws Exception {
+		var same = complex(COMPLEX, 60_000, 59, 2015, 37.51, 2.0, 30);
+		var other = complex("c-other", 60_000, 59, 2015, 37.52, 2.0, 30);
+		when(complexes.summaries(anyCollection(), any(), any(), anyBoolean())).thenReturn(List.of(same, other));
+		when(complexes.relocate(anyList())).thenAnswer(inv -> inv.getArgument(0));
+		when(complexes.leases(anyCollection(), any(), any())).thenReturn(new ComplexService.LeaseResult(Map.of(), null));
+		String title = "좋아요할 매물 " + UUID.randomUUID();
+		String id = read(post("/api/listings", signup(), sale(title, 850_000_000L)), "$.listing.id");
+		String body = "{\"wish\":" + WISH + "}";
+		String me = signup();
+		post("/api/home-feed", me, body).andExpect(jsonPath("$.picks[*].listing.title", hasItem(title)))
+				.andExpect(jsonPath("$.picks[?(@.complex.id=='c-other')]").isNotEmpty())
+				.andExpect(jsonPath("$.picks[?(@.complex.id=='" + COMPLEX + "')]").isEmpty());
+
+		put("/api/favorites/LISTING/" + id, me, null).andExpect(status().is2xxSuccessful());
+		put("/api/favorites/COMPLEX/c-other", me, null).andExpect(status().is2xxSuccessful());
+		post("/api/home-feed", me, body).andExpect(jsonPath("$.picks[*].listing.title", not(hasItem(title))))
+				.andExpect(jsonPath("$.picks[?(@.complex.id=='c-other')]").isEmpty())
+				.andExpect(jsonPath("$.picks[?(@.complex.id=='" + COMPLEX + "')]").isEmpty());
+	}
+
+	@Test
 	@DisplayName("넘긴 것을 저장하고, 하나만 되돌리거나 종류별로 모두 다시 본다")
 	void passes() throws Exception {
 		put("/api/passes/COMPLEX/a", null, null).andExpect(status().isUnauthorized());

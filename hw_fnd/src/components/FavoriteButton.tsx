@@ -1,6 +1,7 @@
 import { type MouseEvent, useEffect, useState } from 'react'
 import { type FavoriteSnapshot, type FavoriteType, fetchFavoriteCount } from '../api/client'
 import { useAuthStore } from '../store/authStore'
+import { pass } from '../store/findStore'
 import { AUTH_REQUIRED_MESSAGE, useUiStore } from '../store/uiStore'
 
 const NOUN: Record<FavoriteType, string> = {
@@ -65,6 +66,8 @@ export function FavoriteButton({
     }
     if (n != null) setCount({ key, n: Math.max(0, n + (liked ? -1 : 1)) })
     toggle(type, id, typeof snapshot === 'function' ? snapshot() : snapshot)
+    // 관심에서 뺀 것은 넘긴 것으로 — 한 번 좋아요했던 것이 추천에 다시 나오지 않게
+    if (liked) pass(type, id)
   }
 
   const big = variant === 'label' || !small

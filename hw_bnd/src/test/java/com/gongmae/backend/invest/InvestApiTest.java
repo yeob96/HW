@@ -132,6 +132,11 @@ class InvestApiTest {
 				.andExpect(jsonPath("$.items[1].item.onbidCltrno").value(LIEN));
 		mvc.perform(get("/api/invest/recommendations").param("budget", "500000000"))
 				.andExpect(jsonPath("$.items.length()").value(0));
+		// 좋아요한 물건은 그 회원의 추천에서 빠진다
+		String me = signup();
+		mvc.perform(put("/api/favorites/AUCTION/{id}", CLEAN).header("Authorization", me)).andExpect(status().isOk());
+		mvc.perform(get("/api/invest/recommendations").param("budget", "900000000").header("Authorization", me))
+				.andExpect(jsonPath("$.items.length()").value(0));
 	}
 
 	@Test

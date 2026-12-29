@@ -12,6 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 import org.springframework.data.domain.PageRequest;
@@ -52,7 +53,9 @@ public class InvestService {
 	 * @param areas          지역 경로 여러 개 ("시도", "시도>시군구", …) — 물건 검색과 같다
 	 * @param includeWarning 경고(인수 위험) 물건도 넣을지. 기본은 뺀다
 	 */
-	public record RecommendQuery(Long budget, String areas, String usgSclsNm, boolean includeWarning, int limit) {
+	/** @param exclude 이미 좋아요했거나 넘긴 것 — "AUCTION:번호" */
+	public record RecommendQuery(Long budget, String areas, String usgSclsNm, boolean includeWarning, int limit,
+			Set<String> exclude) {
 	}
 
 	public record Recommendation(AuctionItem item, RecommendScore.Result score, Long marketPrice, String marketScope,
@@ -123,7 +126,8 @@ public class InvestService {
 		out.sort(Comparator.comparingInt((Recommendation r) -> r.score().score()).reversed()
 				.thenComparing(r -> r.item().getOnbidCltrno()));
 		return new Recommendations(pool.size(), (int) prices.values().stream().filter(java.util.Objects::nonNull)
-				.count(), out.stream().limit(q.limit()).toList());
+				.count(), out.stream().filter(r -> !q.exclude().contains("AUCTION:" + r.item().getOnbidCltrno()))
+				.limit(q.limit()).toList());
 	}
 
 	/** 물건마다 시세 — 받아 둔 실거래만 쓰고 여섯 시간 기억한다. 견줄 수 없으면 담지 않는다 */

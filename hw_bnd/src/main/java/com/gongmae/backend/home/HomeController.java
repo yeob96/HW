@@ -1,6 +1,7 @@
 package com.gongmae.backend.home;
 
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 
@@ -18,6 +19,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.gongmae.backend.common.ApiException;
 import com.gongmae.backend.listing.ListingViews.ListingCard;
+import com.gongmae.backend.member.Decided;
 import com.gongmae.backend.property.TradeType;
 import com.gongmae.backend.realestate.ComplexService.ComplexSummary;
 
@@ -52,10 +54,12 @@ public class HomeController {
 
 	private final HomeWishService wishes;
 	private final HomeFeedService feeds;
+	private final Decided decided;
 
-	public HomeController(HomeWishService wishes, HomeFeedService feeds) {
+	public HomeController(HomeWishService wishes, HomeFeedService feeds, Decided decided) {
 		this.wishes = wishes;
 		this.feeds = feeds;
+		this.decided = decided;
 	}
 
 	@Operation(summary = "내 인터뷰 답 🔒", description = "아직 없으면 204")
@@ -83,8 +87,12 @@ public class HomeController {
 		if (request.wish() == null) {
 			throw ApiException.badRequest("먼저 찾는 집을 알려 주세요.");
 		}
-		HomeFeedService.Feed f = feeds.feed(request.wish(), request.workplace(),
-				HomeFeedService.keys(request.exclude() == null ? Stream.empty() : request.exclude().stream()),
+		Set<String> exclude = HomeFeedService.keys(request.exclude() == null ? Stream.empty() : request.exclude().stream());
+		if (principal != null) {
+			// 화면이 보낸 것에 더해 저장된 좋아요·넘긴 것도 뺀다 — 다른 기기에서 누른 것이 다시 나오지 않게
+			exclude.addAll(decided.keys(memberId(principal)));
+		}
+		HomeFeedService.Feed f = feeds.feed(request.wish(), request.workplace(), exclude,
 				principal == null ? null : memberId(principal));
 		return new FeedView(f.picks().stream().map(PickView::of).toList(), f.funnel(), f.notes());
 	}

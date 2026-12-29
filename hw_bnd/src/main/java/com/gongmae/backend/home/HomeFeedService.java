@@ -112,8 +112,11 @@ public class HomeFeedService {
 		Wish wish = input.checked(catalog);
 		List<String> notes = new ArrayList<>();
 		List<ListingService.Card> open = listings.openIn(wish.lawdCds(), viewer);
-		List<Pick> fromListings = open.stream().map(c -> pick(wish, c)).filter(p -> p != null && !exclude.contains(p.key()))
-				.toList();
+		List<Pick> fitting = open.stream().map(c -> pick(wish, c)).filter(p -> p != null).toList();
+		List<Pick> fromListings = fitting.stream().filter(p -> !exclude.contains(p.key())).toList();
+		// 맞는 매물이 올라와 있는 단지는 그 매물로 보였다 — 매물을 좋아요한 뒤에 같은 단지가 또 나오지 않게
+		Set<String> shown = fitting.stream().map(p -> p.listing().listing().getComplexId()).filter(id -> id != null)
+				.collect(Collectors.toSet());
 
 		List<ComplexSummary> towns = List.of();
 		List<Pick> fromComplexes = List.of();
@@ -122,7 +125,7 @@ public class HomeFeedService {
 				towns = complexes.summaries(wish.lawdCds(), wish.areaMin(), wish.areaMax(), false);
 				Map<String, Leases> leases = leases(wish, notes);
 				fromComplexes = towns.stream().map(c -> pick(wish, c, leases.get(c.id())))
-						.filter(p -> p != null && !exclude.contains(p.key())).toList();
+						.filter(p -> p != null && !exclude.contains(p.key()) && !shown.contains(p.complex().id())).toList();
 			} catch (PublicApiException e) {
 				log.warn("추천에 쓸 실거래를 받지 못했습니다: {}", e.getMessage());
 				notes.add("지금은 실거래를 받지 못해 올라온 매물만 보여 드려요.");
