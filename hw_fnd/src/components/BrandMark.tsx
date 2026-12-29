@@ -3,6 +3,9 @@ const BRANDS = {
   naver: { bg: '#03C75A', fg: '#fff', text: 'N' },
   kakao: { bg: '#FEE500', fg: '#3C1E1E', text: 'K' },
   hogang: { bg: '#7B3FF2', fg: '#fff', text: '호' },
+  daangn: { bg: '#FF6F0F', fg: '#fff', text: '당' },
+  zigbang: { bg: '#FA880B', fg: '#fff', text: '직' },
+  dabang: { bg: '#326CF9', fg: '#fff', text: '다' },
 }
 
 export function BrandMark({ brand }: { brand: keyof typeof BRANDS }) {

@@ -72,7 +72,7 @@ function Detail({ d, reload }: { d: ListingDetail; reload: () => void }) {
           {d.viewer === 'VISITOR' ? <ListingAsk d={d} /> : <SellerPanel d={d} reload={reload} />}
           {d.viewer === 'OWNER' && !l.broker && l.status !== 'DONE' && <FindBroker d={d} reload={reload} />}
           <ListingContact d={d} />
-          <LocationPanel name={l.title} address={l.address} lat={l.lat} lng={l.lng} />
+          <LocationPanel name={l.title} address={l.address} lat={l.lat} lng={l.lng} type={l.propertyType} />
         </aside>
       </div>
     </>
